@@ -13,7 +13,8 @@ export function authorized(request, secret) {
 }
 
 export async function runDigestTick({ api = createCloudApi('live', { pushEndpoint: EXPO_PUSH_URL }), now = Date.now() } = {}) {
-  return api.tick(now);
+  // Reads only the tiny gate doc + state-doc metadata unless something may be due.
+  return api.gatedTick(now);
 }
 
 export async function handleDigestCron(request, { secret = process.env.CRON_SECRET, run = runDigestTick } = {}) {
@@ -21,8 +22,8 @@ export async function handleDigestCron(request, { secret = process.env.CRON_SECR
   try {
     const result = await run();
     const failed = (result?.pushes || []).filter((p) => p.status !== 'ok');
-    console.log(`[digest-cron] released=${result?.released?.length || 0} retried=${result?.retried || 0} pushFailures=${failed.length}`);
-    return new Response(JSON.stringify({ ok: true, released: result?.released?.length || 0, retried: result?.retried || 0, pushFailures: failed.length }), { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+    if (!result?.skipped) console.log(`[digest-cron] gate=${result?.reason || 'n/a'} released=${result?.released?.length || 0} retried=${result?.retried || 0} pushFailures=${failed.length}`);
+    return new Response(JSON.stringify({ ok: true, skipped: Boolean(result?.skipped), released: result?.released?.length || 0, retried: result?.retried || 0, pushFailures: failed.length }), { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
   } catch (error) {
     console.error('[digest-cron] failed', error);
     return new Response(JSON.stringify({ ok: false, error: String(error?.code || error?.message || error) }), { status: 500, headers: { 'content-type': 'application/json' } });

@@ -14,7 +14,9 @@ test('cron auth: Vercel bearer secret when configured; open when not (job only r
 test('cron handler reports released/retried/push failures and never throws', async () => {
   const ok = await handleDigestCron(req('Bearer k'), { secret: 'k', run: async () => ({ released: ['PPX'], retried: 1, pushes: [{ status: 'ok' }, { status: 'retry' }] }) });
   assert.equal(ok.status, 200);
-  assert.deepEqual(await ok.json(), { ok: true, released: 1, retried: 1, pushFailures: 1 });
+  assert.deepEqual(await ok.json(), { ok: true, skipped: false, released: 1, retried: 1, pushFailures: 1 });
+  const idle = await handleDigestCron(req(), { secret: '', run: async () => ({ skipped: true, released: [], retried: 0, pushes: [] }) });
+  assert.deepEqual(await idle.json(), { ok: true, skipped: true, released: 0, retried: 0, pushFailures: 0 });
   const denied = await handleDigestCron(req(), { secret: 'k', run: async () => assert.fail('must not run') });
   assert.equal(denied.status, 401);
   const boom = await handleDigestCron(req(), { secret: '', run: async () => { throw Object.assign(new Error('x'), { code: 'ABORTED' }); } });

@@ -213,3 +213,16 @@ test('Expo ticket classification and transport failures never throw', async () =
   const mixed = await sendExpoPushes([msg, msg], async () => ({ ok: true, status: 200, json: async () => ({ data: [{ status: 'ok' }, { status: 'error', details: { error: 'DeviceNotRegistered' } }] }) }), 'https://x');
   assert.deepEqual(mixed.results.map((r) => r.status), ['ok', 'unregistered']);
 });
+
+test('nextDueAt: earliest unpresented digest or outbox retry; null when idle; ignores tokenless outbox', async () => {
+  const { nextDueAt } = await import('./deviceApi.js');
+  assert.equal(nextDueAt({ users: {} }), null);
+  const state = { users: {
+    A: { digest: { at: 500, presented: false }, pushToken: 'ExponentPushToken[abcdefghij]', pushOutbox: [] },
+    B: { digest: { at: 100, presented: true }, pushToken: 'ExponentPushToken[abcdefghij]', pushOutbox: [{ createdAt: 10, attempts: 0 }] },
+    C: { digest: null, pushToken: null, pushOutbox: [{ createdAt: 0 }] },
+  } };
+  assert.equal(nextDueAt(state), Math.min(500, 10 + OUTBOX_RETRY_AFTER_MS));
+  state.users.B.pushOutbox = [];
+  assert.equal(nextDueAt(state), 500);
+});

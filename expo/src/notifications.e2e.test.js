@@ -39,17 +39,24 @@ function fakeFirestore() {
     const u = new URL(url);
     const reply = (status, body) => ({ ok: status < 300, status, json: async () => body, text: async () => JSON.stringify(body), headers: new Map() });
     if (u.pathname.endsWith(':commit')) {
-      const w = JSON.parse(init.body).writes[0];
-      const cur = docs.get(w.update.name);
-      const pre = w.currentDocument || {};
-      if ((pre.exists === false && cur) || (pre.updateTime && (!cur || cur.updateTime !== pre.updateTime))) return reply(400, { error: { status: 'FAILED_PRECONDITION' } });
+      // Atomic multi-write commit: all preconditions checked first; every written doc gets the commit time.
+      const writes = JSON.parse(init.body).writes;
+      for (const w of writes) {
+        const cur = docs.get(w.update.name), pre = w.currentDocument || {};
+        if ((pre.exists === false && cur) || (pre.updateTime && (!cur || cur.updateTime !== pre.updateTime))) return reply(400, { error: { status: 'FAILED_PRECONDITION' } });
+      }
       version += 1;
-      docs.set(w.update.name, { fields: w.update.fields, updateTime: `t${version}` });
-      return reply(200, { writeResults: [{}] });
+      const commitTime = `2026-01-01T00:00:00.${String(version).padStart(6, '0')}Z`;
+      for (const w of writes) docs.set(w.update.name, { fields: w.update.fields, updateTime: commitTime });
+      return reply(200, { writeResults: writes.map(() => ({ updateTime: commitTime })), commitTime });
     }
     const name = decodeURIComponent(u.pathname.replace(/^\/v1\//, ''));
+    if (init.method === 'DELETE') { docs.delete(name); return reply(200, {}); }
     const doc = docs.get(name);
-    return doc ? reply(200, { name, ...doc }) : reply(404, { error: { status: 'NOT_FOUND' } });
+    if (!doc) return reply(404, { error: { status: 'NOT_FOUND' } });
+    const mask = u.searchParams.getAll('mask.fieldPaths');
+    const fields = mask.length ? Object.fromEntries(Object.entries(doc.fields).filter(([k]) => mask.includes(k))) : doc.fields;
+    return reply(200, { name, updateTime: doc.updateTime, ...(Object.keys(fields).length ? { fields } : {}) });
   };
 }
 
@@ -58,7 +65,11 @@ function world(t) {
   const docId = `e2e-${t.name.replace(/[^a-z0-9]/gi, '').slice(0, 40)}-${realNow()}`;
   const firestoreFetch = EMU ? (...a) => realFetch(...a) : fakeFirestore();
   const expo = { sent: [], mode: 'ok' };
+  const reads = { fullState: 0 };
   const fetchImpl = async (url, init) => {
+    const u = String(url);
+    // Count full reads of the big state doc (GET without a field mask).
+    if ((!init?.method || init.method === 'GET') && u.includes(`/zenExpoState/${docId}?`) && !u.includes('mask.fieldPaths')) reads.fullState += 1;
     if (String(url).startsWith('https://exp.host/')) {
       const messages = JSON.parse(init.body);
       if (expo.mode === 'down') return { ok: false, status: 503, json: async () => ({}) };
@@ -69,7 +80,20 @@ function world(t) {
   };
   const options = { fetch: fetchImpl, pushEndpoint: 'https://exp.host/--/api/v2/push/send', ...(EMU ? { root: `http://${EMU}/v1`, project: 'demo-zen', apiKey: '', authorization: 'Bearer owner' } : {}) };
   const device = () => createCloudApi(docId, options); // each call = an independent phone / server instance
-  return { expo, device };
+  const base = `${options.root || 'https://firestore.googleapis.com/v1'}/projects/${options.project || 'project-z-e00fd'}/databases/%28default%29/documents`;
+  const docName = (id) => `projects/${options.project || 'project-z-e00fd'}/databases/(default)/documents/zenExpoState/${id}`;
+  const headers = { 'Content-Type': 'application/json', ...(options.authorization ? { Authorization: options.authorization } : {}) };
+  const rest = async (path, init = {}) => { const r = await firestoreFetch(`${base}${path}`, { ...init, headers }); return { status: r.status, body: await r.json().catch(() => ({})) }; };
+  const gateDoc = async () => (await rest(`/zenExpoState/${docId}-schedule`)).body;
+  const deleteGate = () => rest(`/zenExpoState/${docId}-schedule`, { method: 'DELETE' });
+  /** Simulates an OLD app build: rewrites the state doc alone (no gate write). */
+  const oldClientWrite = async (mutate) => {
+    const cur = (await rest(`/zenExpoState/${docId}`)).body;
+    const state = JSON.parse(cur.fields.json.stringValue); mutate(state);
+    const res = await rest(':commit', { method: 'POST', body: JSON.stringify({ writes: [{ update: { name: docName(docId), fields: { json: { stringValue: JSON.stringify(state) } } }, currentDocument: { updateTime: cur.updateTime } }] }) });
+    assert.equal(res.status, 200);
+  };
+  return { expo, device, reads, gateDoc, deleteGate, oldClientWrite };
 }
 
 /** Elton (JST, Focus, summary 23:05) and friend zjf, friends with each other, both with push tokens. */
@@ -89,7 +113,7 @@ async function setup(t, { mode = 'batched' } = {}) {
   if (mode === 'relaxed') await post(eltonPhone, elton.token, '/v1/mode', { mode: 'relaxed' }, JST);
   w.expo.sent.length = 0;
   const send = (body, intent = 'anytime', extra = {}) => post(friendPhone, friend.token, '/v1/messages', { contactId: elton.user.id, body, intent, ...extra }, -480);
-  const tick = () => w.device().tick(Date.now());
+  const tick = () => w.device().gatedTick(Date.now());
   const toElton = () => w.expo.sent.filter((m) => m.to === ELTON_TOKEN);
   const eltonInbox = () => eltonPhone(`/v1/inbox?offset=${JST}`, { token: elton.token });
   return { ...w, eltonPhone, elton, friend, post, send, tick, toElton, eltonInbox };
@@ -233,4 +257,102 @@ test('Account switch on the same phone: the token follows the signed-in account 
   await other('/v1/push-token', { token: alt.token, method: 'POST', body: { token: ELTON_TOKEN } });
   await s.send('to the old account', 'realtime');
   assert.equal(s.toElton().length, 0, 'old account no longer owns this phone');
+});
+
+// ---------------------------------------------------------------- scheduler gate (cheap per-minute check)
+test('Gate: updated in the same commit as a new message (nextDueAt = 23:05 JST)', async (t) => {
+  setClock(wall(2026, 11, 29, 12, 0));
+  const s = await setup(t);
+  assert.equal((await s.gateDoc()).fields.nextDueAt.nullValue, null, 'nothing pending yet');
+  setClock(wall(2026, 11, 29, 22, 59));
+  await s.send('see you tomorrow');
+  const g = await s.gateDoc();
+  assert.equal(Number(g.fields.nextDueAt.integerValue), wall(2026, 11, 29, 23, 5));
+  // A second message that leaves nextDueAt unchanged must still keep the gate fresh (rev changes together).
+  await s.send('and another');
+  const before = s.reads.fullState;
+  setClock(wall(2026, 11, 29, 23, 0));
+  assert.equal((await s.tick()).skipped, true);
+  assert.equal(s.reads.fullState, before);
+});
+
+test('Gate: no full state read while nothing is due; exactly one release at 23:05:00 JST', async (t) => {
+  setClock(wall(2026, 11, 29, 12, 0));
+  const s = await setup(t);
+  setClock(wall(2026, 11, 29, 22, 59));
+  await s.send('see you tomorrow');
+  const before = s.reads.fullState;
+  for (const [h, m, sec] of [[23, 0, 0], [23, 1, 0], [23, 4, 59]]) {
+    setClock(wall(2026, 11, 29, h, m, sec));
+    const r = await s.tick();
+    assert.equal(r.skipped, true);
+  }
+  assert.equal(s.reads.fullState, before, 'gate kept the big doc unread');
+  assert.equal(s.toElton().length, 0);
+  setClock(wall(2026, 11, 29, 23, 5, 0));
+  const due = await s.tick();
+  assert.equal(due.skipped, false);
+  assert.equal(due.released.length, 1);
+  assert.equal(s.toElton().length, 1);
+  assert.equal((await s.gateDoc()).fields.nextDueAt.nullValue, null, 'gate recomputed in the release commit');
+  const readsAfter = s.reads.fullState;
+  setClock(wall(2026, 11, 29, 23, 6));
+  assert.equal((await s.tick()).skipped, true);
+  assert.equal(s.reads.fullState, readsAfter);
+  assert.equal(s.toElton().length, 1);
+});
+
+test('Gate: outbox retry time is in the gate (Expo down → skip inside 90 s, retry after)', async (t) => {
+  setClock(wall(2026, 11, 29, 12, 0));
+  const s = await setup(t, { mode: 'relaxed' });
+  s.expo.mode = 'down';
+  await s.send('are you there?');
+  const g = await s.gateDoc();
+  assert.ok(Number(g.fields.nextDueAt.integerValue) <= wall(2026, 11, 29, 12, 1, 30), 'retry time recorded');
+  s.expo.mode = 'ok';
+  setClock(wall(2026, 11, 29, 12, 1));
+  assert.equal((await s.tick()).skipped, true);
+  setClock(wall(2026, 11, 29, 12, 1, 31));
+  const r = await s.tick();
+  assert.equal(r.retried, 1);
+  assert.equal(s.toElton().length, 1);
+  assert.equal((await s.gateDoc()).fields.nextDueAt.nullValue, null, 'cleared after Expo accepted');
+});
+
+test('Gate: missing gate doc → full read, release still on time, gate rebuilt', async (t) => {
+  setClock(wall(2026, 11, 29, 12, 0));
+  const s = await setup(t);
+  setClock(wall(2026, 11, 29, 20, 0));
+  await s.send('evening');
+  await s.deleteGate();
+  setClock(wall(2026, 11, 29, 20, 1));
+  const rebuild = await s.tick();
+  assert.equal(rebuild.skipped, false);
+  assert.equal(rebuild.reason, 'missing');
+  assert.equal(Number((await s.gateDoc()).fields.nextDueAt.integerValue), wall(2026, 11, 29, 23, 5));
+  setClock(wall(2026, 11, 29, 20, 2));
+  assert.equal((await s.tick()).skipped, true, 'rebuilt gate is trusted again');
+  setClock(wall(2026, 11, 29, 23, 5));
+  await s.tick();
+  assert.equal(s.toElton().length, 1);
+});
+
+test('Gate: an old app build writes the state doc without the gate → stale gate is ignored, nothing missed', async (t) => {
+  setClock(wall(2026, 11, 29, 12, 0));
+  const s = await setup(t);
+  setClock(wall(2026, 11, 29, 20, 0));
+  await s.send('first'); // gate says 23:05
+  // Old client moves the digest EARLIER (21:00) without touching the gate.
+  await s.oldClientWrite((state) => {
+    const u = Object.values(state.users).find((x) => x.subject === 'elton-apple-sub');
+    u.digest.at = wall(2026, 11, 29, 21, 0);
+    for (const m of u.messages) if (!m.visible) m.releaseAt = u.digest.at;
+  });
+  setClock(wall(2026, 11, 29, 21, 0));
+  const r = await s.tick();
+  assert.equal(r.reason, 'stale');
+  assert.equal(r.released.length, 1);
+  assert.equal(s.toElton().length, 1);
+  setClock(wall(2026, 11, 29, 21, 1));
+  assert.equal((await s.tick()).skipped, true, 'gate rebuilt in the release commit');
 });

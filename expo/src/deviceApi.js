@@ -92,6 +92,17 @@ export function staleOutbox(state, now = Date.now()) {
   }
   return out;
 }
+/** Earliest moment the scheduler has work: an unpresented digest or an outbox retry. null = nothing
+ *  pending. Exact for the state it is computed from (release + retry are the only time-driven work). */
+export function nextDueAt(state) {
+  let min = null;
+  const take = (t) => { if (Number.isFinite(t) && (min === null || t < min)) min = t; };
+  for (const user of Object.values(state?.users || {})) {
+    if (user?.digest && !user.digest.presented) take(Number(user.digest.at));
+    if (user?.pushToken) for (const x of user.pushOutbox || []) take(Math.max(x.createdAt || 0, x.lastTriedAt || 0) + OUTBOX_RETRY_AFTER_MS);
+  }
+  return min;
+}
 const isActive = (contacts, id) => { const want = normalizeCode(id); return contacts.some((i) => normalizeCode(i.id) === want && kind(i) === 'active'); };
 const publicUser = (u) => ({ id: u.id, provider: u.provider, firstName: u.firstName || '', avatar: avatarOf(u), onboarded: u.onboarded ?? Boolean(u.firstName) });
 const expoPushToken = (v) => { if (typeof v !== 'string') return null; const t = v.trim(); return /^ExponentPushToken\[[A-Za-z0-9_-]{8,160}\]$/.test(t) ? t : null; };
@@ -347,10 +358,11 @@ export function createDeviceApi(storage, randomBytes = defaultBytes) {
   }
   /** Scheduler entry point (server cron): release every due digest and collect stale outbox pushes.
    *  Idempotent: a digest is released at most once (digest.presented) and outbox ids dedupe retries. */
-  api.tick = (now = Date.now()) => exclusive(() => {
+  api.tick = (now = Date.now(), { force = false } = {}) => exclusive(() => {
     const run = async (store) => {
       const state = await load(store);
-      const queued = await commit(store, state, { force: false });
+      // force: rewrite even if nothing is due, so a stale/missing schedule gate is rebuilt in the same commit.
+      const queued = await commit(store, state, { force });
       const retries = staleOutbox(state, now);
       if (retries.length && typeof store.onRetry === 'function') store.onRetry(retries);
       return { released: queued.map((q) => q.recipient.id), retried: retries.length };

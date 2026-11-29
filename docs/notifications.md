@@ -9,11 +9,13 @@ flowchart LR
   S[Friend's phone<br/>POST /v1/messages] -->|"policy(mode, intent, notifyAll)"| D{push now<br/>or digest?}
   D -->|push now| TX
   D -->|digest| H["hold message<br/>digest.at = next summary time<br/>(your timezone)"] --> TX
-  TX[["ONE Firestore write (precondition)<br/>message + pushOutbox entry + pendingEffects"]]
+  TX[["ONE Firestore commit (precondition)<br/>state doc: message + pushOutbox + pendingEffects + rev<br/>gate doc: nextDueAt + same rev"]]
   TX -->|after commit| X[Expo Push API] --> APNs --> P[Your iPhone 🔔]
   X -->|ok| C[remove outbox entry]
   X -->|fail| R[keep entry, attempts+1]
-  CRON["Vercel Cron, every minute<br/>GET /api/cron/digest"] -->|"release due digests<br/>+ resend outbox entries > 90 s old"| TX
+  CRON["Vercel Cron, every minute<br/>GET /api/cron/digest"] --> G{"gate check (tiny read)<br/>gate.rev == state.rev<br/>and now < nextDueAt?"}
+  G -->|yes: nothing due| SKIP[return, big doc not read]
+  G -->|"no: due, missing or stale"| FULL["full read + tick:<br/>release due digests,<br/>resend outbox > 90 s,<br/>recompute gate"] --> TX
   P -. app opens: run pendingEffects .-> L["arm local 23:05 notice<br/>ack {armedAt}"]
   L -. "digest.at == armedAt<br/>→ platformScheduled" .-> TX
 ```
@@ -25,11 +27,12 @@ sequenceDiagram
   participant Cron as Cron (every min)
   participant E as Elton's iPhone (JST)
   F->>DB: 22:59 zen → held, digest.at = 23:05 JST (14:05Z)
-  Cron->>DB: 23:04 tick → not due, no write
-  Cron->>DB: 23:05 tick → reveal, presented=true, outbox += digest (one write)
+  F->>DB: same commit: gate.nextDueAt = 23:05 JST
+  Cron->>DB: 23:00…23:04 ticks → read gate only (few bytes) → skip
+  Cron->>DB: 23:05 tick → gate due → full read, reveal, presented=true, outbox += digest, gate = next (one commit)
   Cron->>E: Expo push "zjf: see you tomorrow" (collapseId zen-digest)
   Cron->>DB: outcome ok → outbox entry removed
-  Cron->>DB: 23:06 tick → presented already → nothing
+  Cron->>DB: 23:06 tick → gate says nothing pending → skip
 ```
 
 ## 2. Decision table
@@ -58,8 +61,16 @@ Messages due at the same moment go out together as one push ("2 messages · zjf"
 - A request without `?offset` (e.g. the ID lookup) used to set the zone to **UTC** (`Number(null) === 0`), which moved 23:05 to 08:05 the next morning. Now only an explicit integer in [−840, 840] counts.
 - If the zone really changes (travel or DST), held zen messages are re-anchored (`rezone`) to the first summary time after they arrived, in the new zone. This is idempotent.
 
+**The gate never delays a due notification**
+- The gate doc holds `nextDueAt` = min(unpresented `digest.at`, outbox retry times) over all users. That is exactly the work `tick` can do, since releasing and retrying are its only time-driven jobs.
+- It is written **in the same atomic commit** as every write of the state doc made by current app code. Both docs carry the same new random `rev`, so a matching `rev` means the gate was computed from exactly the current state.
+- The cron skips only if `gate.rev == state.rev` **and** `now < nextDueAt` (or nothing is pending). Any other case (gate missing, `rev` mismatch because an old app build or a manual edit wrote the state alone, or something due) does a full read, runs the normal tick, and rewrites the gate in the same commit. So a skip happens only when no work is due; at worst the gate is early, never late.
+- Concurrency is unchanged: the gate check is read-only, and the release commit is still guarded by the state doc's `updateTime` precondition.
+
 **Summary job: idempotent, at-least-once**
 - `tick(now)` is a pure function of the saved state. It writes only when something became due, it is safe to retry or run concurrently, and it cannot fire early because `now < digest.at` means no-op. If a write fails, the next minute retries; if a send fails, the outbox retries (max 8 attempts, then the message shows in-app on next open).
+
+**Cost:** an idle minute reads the gate doc (about 100 bytes) plus only the state doc's `rev` field (field mask), instead of the full ~757 KB state. A full read happens only in a minute where something is due, or once after an old build has written the state.
 
 ## 4. Needs a real device / deploy
 iOS banner and sound, the APNs credentials in EAS, the local `DATE` notice firing while the app is closed, and Vercel Cron actually running every minute (that needs the Pro plan). Everything else is covered by `expo/src/notifications.test.js` (decision table, timezone) and `expo/src/notifications.e2e.test.js` (full pipeline against the Firestore emulator).
