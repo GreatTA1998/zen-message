@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, PixelRatio, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
-import { applyCropDrag, clampCrop, hasDrawnInk, paintStrokes, STROKE_WIDTH } from './stickerExport.js';
+import { applyCropDrag, captureWithinCap, clampCrop, exportScale, hasDrawnInk, paintStrokes, STROKE_WIDTH } from './stickerExport.js';
 import { ink, paper } from './chatTheme.js';
 const pad = 20, hit = 44, pathProps = { stroke: ink, strokeWidth: STROKE_WIDTH, strokeLinecap: 'round', strokeLinejoin: 'round', fill: 'none' };
 const dim = 'rgba(0,0,0,0.45)', rim = 22, grip = (mode) => (mode.length > 1 ? styles.cropKnobCorner : mode === 'n' || mode === 's' ? styles.cropKnobEdgeH : styles.cropKnobEdgeV);
@@ -62,8 +62,7 @@ async function exportDrawnSticker(strokes, captureView, size, crop) {
   }
   if (!captureView) return null;
   const { captureRef } = await import('react-native-view-shot');
-  const base64 = await captureRef(captureView, { format: 'png', quality: 0.92, result: 'base64' });
-  return typeof base64 === 'string' && base64 ? `data:image/png;base64,${base64}` : null;
+  return captureWithinCap((options) => captureRef(captureView, options));
 }
 export function DrawModal({ visible, onCancel, onDone }) {
   const insets = useSafeAreaInsets(), [strokes, setStrokes] = useState([]), [size, setSize] = useState({ width: 0, height: 0 }), [crop, setCrop] = useState(null);
@@ -73,15 +72,15 @@ export function DrawModal({ visible, onCancel, onDone }) {
   useEffect(() => { if (!visible || Platform.OS !== 'web') return undefined; const onKeyDown = (e) => { if (e.key === 'Escape') onCancel?.(); }; window.addEventListener('keydown', onKeyDown); return () => window.removeEventListener('keydown', onKeyDown); }, [visible, onCancel]);
   const finish = useCallback(async () => { if (saving.current) return; saving.current = true; try { const dataUri = await exportDrawnSticker(strokes, captureRefView, size, crop); if (dataUri) onDone?.(dataUri); } finally { saving.current = false; } }, [crop, onDone, size, strokes]);
   if (!visible) return null;
-  const topPad = Math.max(insets.top, Platform.OS === 'web' ? 16 : 8);
+  const topPad = Math.max(insets.top, Platform.OS === 'web' ? 16 : 8), k = exportScale(PixelRatio.get());
   const surface = size.width > 0 && size.height > 0 ? (
     <View style={styles.canvasInner}>
       <DrawSurface width={size.width} height={size.height} strokes={strokes} onStrokeEnd={commitStrokes} />
       <CropOverlay crop={crop} canvas={size} onChange={setCrop} />
       {Platform.OS !== 'web' && crop ? (
-        <View ref={captureRefView} collapsable={false} pointerEvents="none" style={[styles.exportCapture, { width: Math.round(crop.width), height: Math.round(crop.height) }]}>
-          <Svg width={Math.round(crop.width)} height={Math.round(crop.height)}>
-            {strokes.map((s, i) => <Path key={`export-${i}`} d={pointsToPath(s.map((p) => ({ x: p.x - crop.x, y: p.y - crop.y })))} {...pathProps} />)}
+        <View ref={captureRefView} collapsable={false} pointerEvents="none" style={[styles.exportCapture, { width: Math.max(1, Math.round(crop.width * k)), height: Math.max(1, Math.round(crop.height * k)) }]}>
+          <Svg width={Math.max(1, Math.round(crop.width * k))} height={Math.max(1, Math.round(crop.height * k))}>
+            {strokes.map((s, i) => <Path key={`export-${i}`} d={pointsToPath(s.map((p) => ({ x: (p.x - crop.x) * k, y: (p.y - crop.y) * k })))} {...pathProps} strokeWidth={STROKE_WIDTH * k} />)}
           </Svg>
         </View>
       ) : null}

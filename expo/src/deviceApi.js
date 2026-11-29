@@ -1,6 +1,7 @@
-import { createState, reduce } from './delivery.js';
+import { createState, messagePhoto, reduce } from './delivery.js';
 import { accountCode, firstName, hasConfusingCharacter, isCode, normalizeCode } from './people.js';
 import { changeMode, changeSchedule, deliverMessage, releaseDue } from './deliver.js';
+import { isMediaRef, mediaIdFor, mediaIdOf, mediaRef } from './mediaRef.js';
 const STORE_KEY = 'zen-message.device';
 const fail = (code) => { const e = new Error(code); e.code = code; throw e; };
 async function defaultBytes(length) {
@@ -149,7 +150,28 @@ export function createDeviceApi(storage, randomBytes = defaultBytes) {
   const commitInbox = async (store, state, user, opts) => { await commit(store, state, opts); return inbox(state, user); };
   const adoptCommitInbox = async (store, state, user, result) => { adopt(user, result.state); if (result.effects.length) user.pendingEffects = result.effects; return commitInbox(store, state, user); };
   const commitOk = async (store, state) => { await commit(store, state); return { ok: true }; };
-  const api = (path, { token, method = 'GET', body } = {}) => exclusive(() => (typeof storage.transact === 'function' ? storage.transact((store) => handle(store, path, { token, method, body })) : handle(storage, path, { token, method, body })));
+  const run = (path, { token, method = 'GET', body } = {}) => exclusive(() => (typeof storage.transact === 'function' ? storage.transact((store) => handle(store, path, { token, method, body })) : handle(storage, path, { token, method, body })));
+  /** Move a message's drawing/photo into its own media doc before the state-doc transaction, so the shared doc only grows by a short ref. */
+  async function offloadMedia(body) {
+    if (typeof storage.putMedia !== 'function' || !body || typeof body !== 'object') return body;
+    let next = body, fallback = null;
+    for (const kind of ['sticker', 'photo']) {
+      if (kind === 'photo' && body.sticker) continue;
+      const data = typeof body[kind] === 'string' && !isMediaRef(body[kind]) ? messagePhoto(body[kind]) : null;
+      if (!data) continue;
+      fallback ??= await hex(8);
+      const id = mediaIdFor(body.clientId, kind, fallback);
+      await storage.putMedia(id, data);
+      next = { ...next, [kind]: mediaRef(id) };
+    }
+    return next;
+  }
+  const api = async (path, options = {}) => (options.method === 'POST' && new URL(path, 'http://device.local').pathname === '/v1/messages' ? run(path, { ...options, body: await offloadMedia(options.body) }) : run(path, options));
+  /** Resolve a `zen-media:` ref to its data URI (inline data URIs pass through). */
+  api.media = async (ref) => {
+    if (!isMediaRef(ref)) return typeof ref === 'string' ? ref : null;
+    return typeof storage.getMedia === 'function' ? storage.getMedia(mediaIdOf(ref)) : null;
+  };
   async function handle(store, path, { token, method, body }) {
     const state = await load(store), url = new URL(path, 'http://device.local'), p = url.pathname;
     if (method === 'POST' && p === '/v1/session') {
@@ -249,6 +271,6 @@ export function createDeviceApi(storage, randomBytes = defaultBytes) {
   return api;
 }
 export function memoryStorage() {
-  const values = new Map();
-  return { async getItem(key) { return values.has(key) ? values.get(key) : null; }, async setItem(key, value) { values.set(key, value); } };
+  const values = new Map(), media = new Map();
+  return { async getItem(key) { return values.has(key) ? values.get(key) : null; }, async setItem(key, value) { values.set(key, value); }, async putMedia(id, data) { media.set(id, data); }, async getMedia(id) { return media.get(id) ?? null; } };
 }

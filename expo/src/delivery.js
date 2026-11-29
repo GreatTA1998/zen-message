@@ -1,5 +1,6 @@
 import { normalizeCode } from './people.js';
 import { notificationPolicy } from './notificationPolicy.js';
+import { isMediaRef } from './mediaRef.js';
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const DAY_HOURS = Array.from({ length: 24 }, (_, h) => h);
 export const INTENTS = ['anytime', 'scheduled', 'realtime'].map((id) => ({ id, label: id === 'anytime' ? 'zen' : id === 'realtime' ? 'urgent' : id }));
@@ -86,9 +87,11 @@ export function messagePhoto(value) {
 }
 const trimBody = (v) => (typeof v === 'string' ? v.trim() : '');
 export const messageSticker = (v) => messagePhoto(v);
+/** A stored message's media: an inline data URI (legacy) or a `zen-media:` ref to its own doc. */
+export const messageMedia = (v) => (isMediaRef(v) ? v : messagePhoto(v));
 const noticeText = (body, photo, sticker) => body || (sticker ? 'Drawing' : photo ? 'Photo' : '');
 function readContent(action) {
-  const body = trimBody(action.body), photo = action.sticker ? null : messagePhoto(action.photo), sticker = messageSticker(action.sticker);
+  const body = trimBody(action.body), photo = action.sticker ? null : messageMedia(action.photo), sticker = messageMedia(action.sticker);
   if ((!body && !photo && !sticker) || !INTENT_IDS.has(action.intent)) return null;
   return { body, photo, sticker };
 }
@@ -169,7 +172,7 @@ function finishDigest(state, effects) {
   return { state: { ...rolled.state, digest }, effects: plan ? [{ type: 'present', plan }] : [{ type: 'cancel-digest' }] };
 }
 const isMessage = (v) => {
-  const photo = v?.photo == null || v.photo === '' ? null : messagePhoto(v.photo), sticker = v?.sticker == null || v.sticker === '' ? null : messageSticker(v.sticker);
+  const photo = v?.photo == null || v.photo === '' ? null : messageMedia(v.photo), sticker = v?.sticker == null || v.sticker === '' ? null : messageMedia(v.sticker);
   return v && typeof v.id === 'string' && typeof v.contactId === 'string' && typeof v.contactName === 'string' && typeof v.body === 'string' && (v.photo == null || v.photo === '' || Boolean(photo)) && (v.sticker == null || v.sticker === '' || Boolean(sticker)) && (v.body.trim() || photo || sticker) && INTENT_IDS.has(v.intent) && typeof v.createdAt === 'number' && typeof v.visible === 'boolean';
 };
 const isDigest = (v) => v && typeof v.at === 'number' && Array.isArray(v.messageIds) && v.messageIds.every((id) => typeof id === 'string') && typeof v.presented === 'boolean';

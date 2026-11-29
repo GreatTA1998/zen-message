@@ -37,3 +37,21 @@ test('applyCropDrag moves and resizes within the canvas', () => {
     height: 50,
   });
 });
+
+test('exportScale caps drawings at 2 output pixels per point', async () => {
+  const { exportScale } = await import('./stickerExport.js');
+  assert.equal(exportScale(3), 2 / 3);
+  assert.equal(exportScale(2), 1);
+  assert.equal(exportScale(1), 1);
+  assert.equal(exportScale(undefined), 1);
+});
+
+test('captureWithinCap falls back to JPEG when the PNG is over the message cap', async () => {
+  const { captureWithinCap } = await import('./stickerExport.js');
+  const calls = [];
+  const uri = await captureWithinCap(async (o) => { calls.push(o.format); return o.format === 'png' ? 'A'.repeat(50) : 'B'.repeat(10); }, { maxBase64: 20 });
+  assert.deepEqual(calls, ['png', 'jpg']);
+  assert.equal(uri, `data:image/jpeg;base64,${'B'.repeat(10)}`);
+  assert.equal(await captureWithinCap(async () => 'A'.repeat(50), { maxBase64: 20 }), null);
+  assert.equal(await captureWithinCap(async () => 'QUJD'), 'data:image/png;base64,QUJD');
+});

@@ -127,3 +127,90 @@ test('hydrate restores media refs then drains', async () => {
   await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(sent, ['disk']);
 });
+
+const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
+const rejectWith = (code) => { const e = new Error(code); e.code = code; return e; };
+
+test('a rejected drawing no longer leaves every later message stuck on Sending…', async () => {
+  const sent = [];
+  const box = createOutbox({
+    load: async () => [],
+    save: async () => {},
+    media: memoryMedia(),
+    send: async (row) => {
+      if (row.id === 'big') throw rejectWith('INVALID_ARGUMENT');
+      sent.push(row.id);
+    },
+  });
+  await box.enqueue(item('big', { sticker: BIG, body: '' }));
+  await box.enqueue(item('next', { sticker: BIG, body: '' }));
+  await box.enqueue(item('text'));
+  await tick();
+  assert.deepEqual(sent, ['next', 'text']);
+  assert.deepEqual(box.snapshot().map((r) => [r.id, r.failed, r.rejected]), [['big', true, true]]);
+});
+
+test('a transient failure keeps order: later messages wait, then go after it', async () => {
+  let online = false;
+  const sent = [];
+  const box = createOutbox({
+    load: async () => [],
+    save: async () => {},
+    media: memoryMedia(),
+    send: async (row) => {
+      if (!online) throw new Error('Network request failed');
+      sent.push(row.id);
+    },
+  });
+  await box.enqueue(item('a', { sticker: BIG, body: '' }));
+  await box.enqueue(item('b'));
+  await tick();
+  assert.deepEqual(sent, []);
+  assert.deepEqual(box.snapshot().map((r) => [r.id, Boolean(r.failed)]), [['a', true], ['b', false]]);
+  online = true;
+  box.retry('a');
+  await tick();
+  assert.deepEqual(sent, ['a', 'b']);
+});
+
+test('retry re-sends the original drawing bytes (also after an app restart)', async () => {
+  const media = memoryMedia();
+  let disk = [];
+  let fail = true;
+  const payloads = [];
+  const make = () => createOutbox({
+    load: async () => disk,
+    save: async (rows) => { disk = rows.map((r) => ({ ...r })); },
+    media,
+    send: async (row) => {
+      payloads.push(row.sticker);
+      if (fail) throw new Error('Network request failed');
+    },
+  });
+  const first = make();
+  await first.enqueue(item('d', { sticker: BIG, body: '' }));
+  await tick();
+  assert.equal(first.snapshot()[0].failed, true);
+  const second = make(); // relaunch: queue JSON has no data URL; media comes back from side storage
+  fail = false;
+  await second.hydrate();
+  await tick();
+  second.retry('d');
+  await tick();
+  assert.equal(payloads.at(-1), BIG);
+  assert.equal(second.snapshot().length, 0);
+});
+
+test('hydrate drops a queued drawing whose media is gone instead of retrying it forever', async () => {
+  const sent = [];
+  const box = createOutbox({
+    load: async () => [slimOutboxItem(item('ghost', { sticker: BIG, body: '' })), slimOutboxItem(item('ok'))],
+    save: async () => {},
+    media: memoryMedia(),
+    send: async (row) => { sent.push(row.id); },
+  });
+  await box.hydrate();
+  await tick();
+  assert.deepEqual(sent, ['ok']);
+  assert.equal(box.snapshot().length, 0);
+});
