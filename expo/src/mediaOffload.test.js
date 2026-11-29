@@ -4,7 +4,7 @@ import { createDeviceApi, memoryStorage } from './deviceApi.js';
 import { messageMedia, sanitize } from './delivery.js';
 import { isMediaRef, mediaIdFor } from './mediaRef.js';
 
-const drawing = (n, ch = 'Q') => `data:image/png;base64,${ch.repeat(n)}`;
+const drawing = (n, ch = 'Q') => `data:image/png;base64,${ch.repeat(n - (n % 4))}`;
 
 async function friends(storage) {
   const a = createDeviceApi(storage, (n) => new Uint8Array(n).fill(4));
@@ -18,7 +18,7 @@ async function friends(storage) {
   return { a, b, ada, gus };
 }
 
-test('a drawing goes to its own media doc; the shared state keeps only a short ref', async () => {
+test('a drawing goes to media storage; the shared state keeps only a short ref', async () => {
   const storage = memoryStorage();
   const { a, b, ada, gus } = await friends(storage);
   const before = (await storage.getItem('zen-message.device')).length;
@@ -35,7 +35,7 @@ test('a drawing goes to its own media doc; the shared state keeps only a short r
   assert.equal(mine.sticker, got.sticker);
 });
 
-test('retrying the same message overwrites one media doc and delivers once', async () => {
+test('retrying the same message overwrites one media object and delivers once', async () => {
   const puts = [];
   const base = memoryStorage();
   const storage = { ...base, async putMedia(id, data) { puts.push(id); return base.putMedia(id, data); } };
@@ -59,6 +59,16 @@ test('photos are offloaded too, and legacy inline media still reads back', async
   assert.equal(await b.media(photo), photo);
 });
 
+test('if the upload fails (Storage not set up / no auth) the message falls back to inline', async () => {
+  const base = memoryStorage();
+  const storage = { ...base, async putMedia() { const e = new Error('storage_412'); e.status = 412; throw e; } };
+  const { a, b, ada, gus } = await friends(storage);
+  const small = drawing(400);
+  await a('/v1/messages', { token: ada.token, method: 'POST', body: { clientId: 'fb1', contactId: gus.user.id, body: '', sticker: small, intent: 'realtime' } });
+  const got = (await b('/v1/inbox?offset=0', { token: gus.token })).state.messages.find((m) => m.id === 'fb1');
+  assert.equal(got.sticker, small);
+});
+
 test('without media storage the old inline path still works', async () => {
   const base = memoryStorage();
   const storage = { getItem: base.getItem, setItem: base.setItem };
@@ -74,14 +84,16 @@ test('an oversized drawing is rejected as message_invalid (permanent) and never 
   const base = memoryStorage();
   const storage = { ...base, async putMedia(id) { puts.push(id); } };
   const { a, ada, gus } = await friends(storage);
-  await assert.rejects(a('/v1/messages', { token: ada.token, method: 'POST', body: { clientId: 'huge', contactId: gus.user.id, body: '', sticker: drawing(900001), intent: 'realtime' } }), (e) => e.code === 'message_invalid');
+  await assert.rejects(a('/v1/messages', { token: ada.token, method: 'POST', body: { clientId: 'huge', contactId: gus.user.id, body: '', sticker: drawing(900004), intent: 'realtime' } }), (e) => e.code === 'message_invalid');
   assert.deepEqual(puts, []);
 });
 
 test('media refs validate strictly', () => {
-  assert.equal(messageMedia('zen-media:abc-s'), 'zen-media:abc-s');
-  assert.equal(messageMedia('zen-media:../../x'), null);
+  assert.equal(messageMedia('zen-media:media/uid123/abc-s.png'), 'zen-media:media/uid123/abc-s.png');
+  assert.equal(messageMedia('zen-media:abc-s'), null);
+  assert.equal(messageMedia('zen-media:media/../x/abc.png'), null);
+  assert.equal(messageMedia('zen-media:media/u/abc.svg'), null);
   assert.equal(messageMedia('https://evil.example/x.png'), null);
-  const state = sanitize({ messages: [{ id: 'm', contactId: 'ABC', contactName: 'A', body: '', sticker: 'zen-media:m-s', photo: null, intent: 'realtime', createdAt: 1, visible: true }] });
+  const state = sanitize({ messages: [{ id: 'm', contactId: 'ABC', contactName: 'A', body: '', sticker: 'zen-media:media/u1/m-s.png', photo: null, intent: 'realtime', createdAt: 1, visible: true }] });
   assert.equal(state.messages.length, 1);
 });

@@ -1,7 +1,7 @@
 import { createState, messagePhoto, reduce } from './delivery.js';
 import { accountCode, firstName, hasConfusingCharacter, isCode, normalizeCode } from './people.js';
 import { changeMode, changeSchedule, deliverMessage, releaseDue } from './deliver.js';
-import { isMediaRef, mediaIdFor, mediaIdOf, mediaRef } from './mediaRef.js';
+import { isMediaRef, mediaIdFor, mediaPath, mediaRef } from './mediaRef.js';
 const STORE_KEY = 'zen-message.device';
 const fail = (code) => { const e = new Error(code); e.code = code; throw e; };
 async function defaultBytes(length) {
@@ -151,7 +151,11 @@ export function createDeviceApi(storage, randomBytes = defaultBytes) {
   const adoptCommitInbox = async (store, state, user, result) => { adopt(user, result.state); if (result.effects.length) user.pendingEffects = result.effects; return commitInbox(store, state, user); };
   const commitOk = async (store, state) => { await commit(store, state); return { ok: true }; };
   const run = (path, { token, method = 'GET', body } = {}) => exclusive(() => (typeof storage.transact === 'function' ? storage.transact((store) => handle(store, path, { token, method, body })) : handle(storage, path, { token, method, body })));
-  /** Move a message's drawing/photo into its own media doc before the state-doc transaction, so the shared doc only grows by a short ref. */
+  /**
+   * Move a message's drawing/photo to Firebase Storage before the state-doc transaction, so the shared doc only
+   * grows by a short ref. If Storage is unavailable (not set up, no auth, offline), the message falls back to the
+   * old inline path rather than failing outright.
+   */
   async function offloadMedia(body) {
     if (typeof storage.putMedia !== 'function' || !body || typeof body !== 'object') return body;
     let next = body, fallback = null;
@@ -160,17 +164,15 @@ export function createDeviceApi(storage, randomBytes = defaultBytes) {
       const data = typeof body[kind] === 'string' && !isMediaRef(body[kind]) ? messagePhoto(body[kind]) : null;
       if (!data) continue;
       fallback ??= await hex(8);
-      const id = mediaIdFor(body.clientId, kind, fallback);
-      await storage.putMedia(id, data);
-      next = { ...next, [kind]: mediaRef(id) };
+      try { const ref = await storage.putMedia(mediaIdFor(body.clientId, kind, fallback), data); if (isMediaRef(ref)) next = { ...next, [kind]: ref }; } catch { /* inline fallback */ }
     }
     return next;
   }
   const api = async (path, options = {}) => (options.method === 'POST' && new URL(path, 'http://device.local').pathname === '/v1/messages' ? run(path, { ...options, body: await offloadMedia(options.body) }) : run(path, options));
-  /** Resolve a `zen-media:` ref to its data URI (inline data URIs pass through). */
+  /** Renderable URI for a message's media: a Storage download URL for `zen-media:` refs; inline data URIs pass through. */
   api.media = async (ref) => {
     if (!isMediaRef(ref)) return typeof ref === 'string' ? ref : null;
-    return typeof storage.getMedia === 'function' ? storage.getMedia(mediaIdOf(ref)) : null;
+    return typeof storage.getMedia === 'function' ? storage.getMedia(ref) : null;
   };
   async function handle(store, path, { token, method, body }) {
     const state = await load(store), url = new URL(path, 'http://device.local'), p = url.pathname;
@@ -272,5 +274,5 @@ export function createDeviceApi(storage, randomBytes = defaultBytes) {
 }
 export function memoryStorage() {
   const values = new Map(), media = new Map();
-  return { async getItem(key) { return values.has(key) ? values.get(key) : null; }, async setItem(key, value) { values.set(key, value); }, async putMedia(id, data) { media.set(id, data); }, async getMedia(id) { return media.get(id) ?? null; } };
+  return { async getItem(key) { return values.has(key) ? values.get(key) : null; }, async setItem(key, value) { values.set(key, value); }, async putMedia(id, data) { const ref = mediaRef(mediaPath('memory', id, /^data:(image\/[a-z]+);/.exec(data)?.[1])); media.set(ref, data); return ref; }, async getMedia(ref) { return media.get(ref) ?? null; } };
 }

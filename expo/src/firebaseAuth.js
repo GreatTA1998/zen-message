@@ -49,7 +49,8 @@ export function appleSubjectFromUser(user) {
 }
 
 export function googleSubjectFromUser(user) {
-  if (!user?.uid) return null;
+  // Anonymous Firebase users only exist to read/write media in Storage; they are never an app account.
+  if (!user?.uid || user.isAnonymous) return null;
   return withEmail({ provider: 'google', subject: user.uid, firstName: firstName(user.displayName) }, user);
 }
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { mediaUri } from './api';
 import { isMediaRef } from './mediaRef';
 
-/** Renderable URI for a message photo/drawing; `zen-media:` refs load from their media doc (null while loading). */
+/** Renderable URI for a message photo/drawing; `zen-media:` refs resolve to a Storage download URL (null while loading). */
 export function useMediaUri(ref) {
   const [state, setState] = useState(() => ({ ref, uri: isMediaRef(ref) ? null : ref }));
   useEffect(() => {

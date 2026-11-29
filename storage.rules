@@ -1,0 +1,23 @@
+rules_version = '2';
+
+// Zen Message media (drawings + photos). Messages in Firestore keep only `zen-media:media/<uid>/<id>.<ext>`.
+// Any signed-in Firebase user (incl. anonymous, used by the app on iOS) may read media; uploads are
+// owner-scoped by Firebase uid, images only, under 1 MiB (the app caps base64 at 900k chars ≈ 675 KB).
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /media/{uid}/{file} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && file.matches('^[A-Za-z0-9_-]{1,120}[.](png|jpg|webp)$')
+        && request.resource.size > 0
+        && request.resource.size < 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|webp)');
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+    // Everything else stays closed.
+    match /{all=**} {
+      allow read, write: if false;
+    }
+  }
+}

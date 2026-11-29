@@ -1,7 +1,6 @@
 import { createDeviceApi } from './deviceApi.js';
 const PROJECT = 'project-z-e00fd', API_KEY = 'AIzaSyCMj9SsNMKDI9EezOzg_jowsYUOfaCbivc';
 const HOST = 'https://firestore.googleapis.com';
-const MEDIA_PREFIX = 'media-';
 function client({ host = HOST, project = PROJECT } = {}) {
   const root = `${host}/v1/projects/${project}/databases/%28default%29/documents`;
   const prefix = `projects/${project}/databases/(default)/documents/zenExpoState`;
@@ -21,13 +20,8 @@ async function sendPushes(queued) {
 export function createFirestoreStorage(docId = 'live', options = {}) {
   const { firestore, docName } = client(options), name = docName(docId);
   return {
-    /** One doc per drawing/photo (each well under the 1 MiB doc limit); the shared state doc keeps only a ref. */
-    async putMedia(id, dataUri) {
-      await firestore(':commit', { method: 'POST', body: { writes: [{ update: { name: docName(`${MEDIA_PREFIX}${id}`), fields: { data: { stringValue: dataUri } } } }] } });
-    },
-    async getMedia(id) {
-      try { const doc = await firestore(`/zenExpoState/${MEDIA_PREFIX}${id}`); return doc.fields?.data?.stringValue ?? null; } catch (error) { if (error.status === 404) return null; throw error; }
-    },
+    /** Drawings/photos go to Firebase Storage (options.media = createStorageMedia(...)); absent → inline as before. */
+    ...(options.media ? { putMedia: (mediaId, dataUri) => options.media.put(mediaId, dataUri), getMedia: (ref) => options.media.url(ref) } : {}),
     async transact(work) {
       let lastError = null;
       for (let attempt = 0; attempt < 6; attempt += 1) {

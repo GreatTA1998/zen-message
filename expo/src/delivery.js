@@ -87,7 +87,7 @@ export function messagePhoto(value) {
 }
 const trimBody = (v) => (typeof v === 'string' ? v.trim() : '');
 export const messageSticker = (v) => messagePhoto(v);
-/** A stored message's media: an inline data URI (legacy) or a `zen-media:` ref to its own doc. */
+/** A stored message's media: an inline data URI (legacy) or a `zen-media:` ref to a Firebase Storage object. */
 export const messageMedia = (v) => (isMediaRef(v) ? v : messagePhoto(v));
 const noticeText = (body, photo, sticker) => body || (sticker ? 'Drawing' : photo ? 'Photo' : '');
 function readContent(action) {
