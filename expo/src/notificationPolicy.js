@@ -7,7 +7,7 @@ import { normalizeCode } from './people.js';
  *   1. Per-person override set by the RECIPIENT ("Get all notifications" for that sender) → push now, loud.
  *   2. Recipient's global setting:
  *        Focus OFF ("notified by any message")  → push now.
- *        Focus ON  ("receiving summary at …")   → urgent: push now; zen: daily summary; scheduled: sender's time.
+ *        Focus ON  ("receiving summary at …")   → timely (stored as 'realtime'): push now; zen: daily summary; scheduled: sender's time.
  *   3. Default (no data): Focus ON, no override.
  *
  * The global toggle is an INPUT here, never a writer of overrides: nothing that changes `mode` touches

@@ -39,7 +39,7 @@ sequenceDiagram
 
 Read top to bottom; the first row that matches wins.
 
-| # | You set… | zen | scheduled (time T) | urgent |
+| # | You set… | zen | scheduled (time T) | timely |
 |---|---|---|---|---|
 | 1 | **Get all notifications** ON for this friend (Focus ON *or* OFF, doesn't matter) | **push now, loud** | **push now, loud** | **push now, loud** |
 | 2 | Override off, **Focus OFF** ("notified by any message") | **push now** | **push now** | **push now** |
@@ -64,7 +64,7 @@ Messages due at the same moment go out together as one push ("2 messages · zjf"
 **Your per-person override always wins over Focus**
 - Precedence lives in one pure function; row 1 returns before `mode` is even read, so for an override sender both Focus values give the identical answer (unit-tested for every Focus × override × intent combination).
 - The Focus toggle (`/v1/mode`) never writes contacts, and account merges carry the override over; tested by flipping Focus ON/OFF five times with sends in between.
-- The rule is applied again on the server, not only on the sender's phone. Every commit by current code and every due cron tick runs `reconcile`, which re-checks waiting messages against your **current** settings. If you turn the override on later, messages already held for the summary push now. If a friend's phone runs an old build that ignored the override (held the message) or showed a Focus-OFF zen message silently, the cron pushes it within about a minute. Messages already pushed by that old build (urgent or override) are only marked, not pushed again. `nextDueAt` is 0 while anything needs reconciling, so the gate never skips it. An old build's write also makes the gate stale, which forces a full read.
+- The rule is applied again on the server, not only on the sender's phone. Every commit by current code and every due cron tick runs `reconcile`, which re-checks waiting messages against your **current** settings. If you turn the override on later, messages already held for the summary push now. If a friend's phone runs an old build that ignored the override (held the message) or showed a Focus-OFF zen message silently, the cron pushes it within about a minute. Messages already pushed by that old build (timely or override) are only marked, not pushed again. `nextDueAt` is 0 while anything needs reconciling, so the gate never skips it. An old build's write also makes the gate stale, which forces a full read.
 - `reconcile` is idempotent: handled messages are revealed or stamped with `rule`. History from before the reconciler first ran (`ruleSince`) is never re-notified.
 
 **Correct timezone**

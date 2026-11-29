@@ -2,7 +2,10 @@ import { normalizeCode } from './people.js';
 import { effectiveDelivery, OVERRIDE_ALL, OVERRIDE_DEFAULT } from './notificationPolicy.js';
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const DAY_HOURS = Array.from({ length: 24 }, (_, h) => h);
-export const INTENTS = ['anytime', 'scheduled', 'realtime'].map((id) => ({ id, label: id === 'anytime' ? 'zen' : id === 'realtime' ? 'urgent' : id }));
+// Labels are what people see; ids are what gets stored and sent. 'realtime' (shown as "timely", formerly
+// "urgent") stays the stored id so every installed build keeps parsing it; 'urgent' is still accepted as input.
+// Note: the stored id 'timely' is a different, legacy intent (quiet push), so the label must not leak into ids.
+export const INTENTS = ['anytime', 'scheduled', 'realtime'].map((id) => ({ id, label: id === 'anytime' ? 'zen' : id === 'realtime' ? 'timely' : id }));
 const INTENT_IDS = new Set([...INTENTS.map((i) => i.id), 'timely', 'urgent']);
 const clampHour = (v, fb = 19) => (Number.isInteger(v) && v >= 0 && v <= 23 ? v : fb);
 const clampMinute = (v) => (Number.isInteger(v) && v >= 0 && v <= 59 ? v : 0);

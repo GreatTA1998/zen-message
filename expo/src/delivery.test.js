@@ -352,7 +352,8 @@ test('receipt phrase names the chosen time and ignores focus', () => {
 });
 
 test('composer placeholder uses nickname and delivery mode', () => {
-  assert.deepEqual(INTENTS.map((item) => item.label), ['zen', 'scheduled', 'urgent']);
+  assert.deepEqual(INTENTS.map((item) => item.label), ['zen', 'scheduled', 'timely']);
+  assert.deepEqual(INTENTS.map((item) => item.id), ['anytime', 'scheduled', 'realtime'], 'stored/sent ids unchanged for old builds');
   assert.equal(composerPlaceholder('nathan', 'realtime'), 'Message nathan');
   assert.equal(composerPlaceholder('nathan', 'urgent'), 'Message nathan');
   assert.equal(composerPlaceholder('nathan', 'anytime'), 'Message nathan without a notification');
