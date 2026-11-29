@@ -1,5 +1,5 @@
 import { normalizeCode } from './people.js';
-import { notificationPolicy } from './notificationPolicy.js';
+import { effectiveDelivery, OVERRIDE_ALL, OVERRIDE_DEFAULT } from './notificationPolicy.js';
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const DAY_HOURS = Array.from({ length: 24 }, (_, h) => h);
 export const INTENTS = ['anytime', 'scheduled', 'realtime'].map((id) => ({ id, label: id === 'anytime' ? 'zen' : id === 'realtime' ? 'urgent' : id }));
@@ -115,6 +115,7 @@ export function reduce(state, action) {
     case 'release': return release(state, now);
     case 'shown': return shown(state);
     case 'rezone': return rezone(state, action.offsetMinutes);
+    case 'reconcile': return reconcile(state, action.overrides, now);
     default: return { state, effects: [] };
   }
 }
@@ -144,6 +145,35 @@ function rezone(state, offsetMinutes) {
   });
   return changed ? holdDigest({ ...state, messages }) : { state, effects: [] };
 }
+/**
+ * Re-apply THE rule using the recipient's CURRENT settings. Runs on every commit by current code and on
+ * every due cron tick, so the recipient's rule wins even when the message was written by a sender phone on
+ * an old build (which decided with its own, older logic):
+ *  - held for a digest, but the rule now says "push now" (override turned on later, or an old sender
+ *    ignored the override) → reveal + push once;
+ *  - shown silently by an old sender (no `rule` stamp) although the rule says "push now" → push once.
+ *    Old builds already pushed urgent and override messages themselves, so those are only stamped.
+ * `overrides`: Set of normalized sender ids with override 'all'. Pure and idempotent: processed messages
+ * are revealed or stamped. `ruleSince` (stamped on first run) keeps history from being re-notified.
+ */
+function reconcile(state, overrides, now = Date.now()) {
+  const since = Number.isFinite(state.ruleSince) ? state.ruleSince : now;
+  const overrideOf = (m) => (overrides?.has(normalizeCode(m.contactId)) ? OVERRIDE_ALL : OVERRIDE_DEFAULT);
+  const rule = (m) => effectiveDelivery({ override: overrideOf(m), mode: state.mode, intent: m.intent });
+  const msgs = state.messages || [];
+  const due = heldMessages(msgs).filter((m) => rule(m).path === 'immediate');
+  const legacy = msgs.filter((m) => m.direction === 'in' && m.visible && !m.rule && (Number(m.createdAt) || 0) >= since);
+  const legacyPush = legacy.filter((m) => { const r = rule(m); return r.path === 'immediate' && r.rule === 'focus-off' && m.intent !== 'realtime' && m.intent !== 'urgent'; });
+  if (!due.length && !legacy.length && state.ruleSince === since) return { state, effects: [] };
+  const dueIds = new Set(due.map((m) => m.id)), legacyIds = new Set(legacy.map((m) => m.id));
+  const messages = msgs.map((m) => (dueIds.has(m.id) ? { ...m, visible: true, releaseAt: null, rule: 'reconciled' } : legacyIds.has(m.id) ? { ...m, rule: 'legacy' } : m));
+  const base = { ...state, ruleSince: since, messages };
+  const rolled = due.length ? holdDigest(base) : { state: base, effects: [] };
+  const presents = [...due, ...legacyPush].map((m) => ({ type: 'present', plan: immediatePlan({ ...m, visible: true }, overrideOf(m) === OVERRIDE_ALL) }));
+  return { state: rolled.state, effects: [...presents, ...rolled.effects] };
+}
+/** True when reconcile would change anything (used by the cron gate: such a user is due now). */
+export const needsReconcile = (state, overrides, now) => reconcile(state, overrides, now).state !== state;
 const buildMsg = (action, now, content, patch) => ({ id: action.id, contactId: action.contactId, contactName: action.contactName, body: content.body, photo: content.photo, sticker: content.sticker, intent: action.intent === 'urgent' ? 'realtime' : action.intent, createdAt: now, releaseAt: null, ...patch });
 function outgoing(state, action, now) {
   const content = readContent(action); if (!content) return { state, effects: [] };
@@ -152,7 +182,9 @@ function outgoing(state, action, now) {
 function send(state, action, now) {
   const content = readContent(action); if (!content) return { state, effects: [] };
   const message = buildMsg(action, now, content, { visible: false, direction: 'in' });
-  const policy = notificationPolicy({ intent: message.intent, mode: state.mode, notifyAll: action.notifyAll });
+  const override = action.override ?? (action.notifyAll === true ? OVERRIDE_ALL : OVERRIDE_DEFAULT);
+  const policy = effectiveDelivery({ override, mode: state.mode, intent: message.intent });
+  message.rule = policy.rule; // stamp: decided by THE rule (lets reconcile tell old-build messages apart)
   if (policy.path !== 'digest') {
     const visible = { ...message, visible: true };
     return { state: { ...state, messages: [...state.messages, visible] }, effects: policy.push ? [{ type: 'present', plan: immediatePlan(visible, policy.loud) }] : [] };

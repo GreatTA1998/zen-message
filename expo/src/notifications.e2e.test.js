@@ -356,3 +356,91 @@ test('Gate: an old app build writes the state doc without the gate → stale gat
   setClock(wall(2026, 11, 29, 21, 1));
   assert.equal((await s.tick()).skipped, true, 'gate rebuilt in the release commit');
 });
+
+// ── Per-person override vs global Focus toggle ───────────────────────────────────────────────────────────
+const eltonUser = (state) => Object.values(state.users).find((x) => x.subject === 'elton-apple-sub');
+const friendEntry = async (s) => (await s.eltonInbox()).contacts.find((c) => c.id === s.friend.user.id);
+
+test('Override: toggling global Focus on/off/on never changes the override or its behavior', async (t) => {
+  setClock(wall(2026, 11, 29, 12, 0));
+  const s = await setup(t);
+  await s.post(s.eltonPhone, s.elton.token, '/v1/notify-all', { contactId: s.friend.user.id, on: true }, JST);
+  const modes = ['batched', 'relaxed', 'batched', 'relaxed', 'batched'];
+  let n = 0;
+  for (const mode of modes) {
+    await s.post(s.eltonPhone, s.elton.token, '/v1/mode', { mode }, JST);
+    assert.equal((await friendEntry(s)).notifyAll, true, `override survives mode=${mode}`);
+    for (const intent of ['anytime', 'scheduled', 'realtime']) {
+      setClock(Date.now() + 60000);
+      const extra = intent === 'scheduled' ? { releaseAt: Date.now() + 5 * 3600000 } : {};
+      await s.send(`${mode}-${intent}`, intent, extra); n += 1;
+      const last = s.toElton().at(-1);
+      assert.equal(s.toElton().length, n, `${mode}/${intent} pushed immediately`);
+      assert.equal(last.body, `${mode}-${intent}`);
+      assert.equal(last.sound, 'default', 'override pushes are loud');
+    }
+  }
+  setClock(wall(2026, 11, 29, 23, 5)); await s.tick();
+  setClock(wall(2026, 11, 30, 23, 5)); await s.tick();
+  assert.equal(s.toElton().length, n, 'nothing held → no summary, no duplicate');
+});
+
+test('Override turned on AFTER zen messages were held → they push now (once), not at 23:05', async (t) => {
+  setClock(wall(2026, 11, 29, 12, 0));
+  const s = await setup(t);
+  await s.send('held one'); await s.send('held two');
+  assert.equal(s.toElton().length, 0);
+  await s.post(s.eltonPhone, s.elton.token, '/v1/notify-all', { contactId: s.friend.user.id, on: true }, JST);
+  assert.deepEqual(s.toElton().map((m) => m.body).sort(), ['held one', 'held two']);
+  setClock(wall(2026, 11, 29, 23, 5)); await s.tick();
+  assert.equal(s.toElton().length, 2, 'no summary for messages already pushed');
+});
+
+test('Old sender build ignores the override (holds zen for the summary) → cron pushes it within a minute', async (t) => {
+  setClock(wall(2026, 11, 29, 12, 0));
+  const s = await setup(t);
+  await s.post(s.eltonPhone, s.elton.token, '/v1/notify-all', { contactId: s.friend.user.id, on: true }, JST);
+  setClock(wall(2026, 11, 29, 12, 1)); await s.tick(); // ruleSince stamped
+  setClock(wall(2026, 11, 29, 12, 2));
+  await s.oldClientWrite((state) => { // what a pre-override build writes: held, no rule stamp, no outbox, no gate
+    const u = eltonUser(state);
+    u.messages.push({ id: 'old-1', contactId: s.friend.user.id, contactName: 'zjf', body: 'from old build', intent: 'anytime', createdAt: Date.now(), releaseAt: wall(2026, 11, 29, 23, 5), visible: false, direction: 'in' });
+    u.digest = { at: wall(2026, 11, 29, 23, 5), messageIds: ['old-1'], presented: false };
+  });
+  setClock(wall(2026, 11, 29, 12, 3));
+  const r = await s.tick();
+  assert.equal(r.reason, 'stale');
+  assert.deepEqual(s.toElton().map((m) => m.body), ['from old build']);
+  assert.equal(s.toElton()[0].sound, 'default');
+  setClock(wall(2026, 11, 29, 23, 5)); await s.tick();
+  assert.equal(s.toElton().length, 1, 'no summary afterwards');
+});
+
+test('Old sender build shows zen silently while Elton has Focus OFF → cron pushes it once; urgent (already pushed by it) is not repeated', async (t) => {
+  setClock(wall(2026, 11, 29, 12, 0));
+  const s = await setup(t, { mode: 'relaxed' });
+  setClock(wall(2026, 11, 29, 12, 1)); await s.tick();
+  const history = (await s.eltonInbox()).state.messages.length;
+  setClock(wall(2026, 11, 29, 12, 2));
+  await s.oldClientWrite((state) => {
+    const u = eltonUser(state);
+    u.messages.push({ id: 'old-zen', contactId: s.friend.user.id, contactName: 'zjf', body: 'silent zen', intent: 'anytime', createdAt: Date.now(), releaseAt: null, visible: true, direction: 'in' });
+    u.messages.push({ id: 'old-urgent', contactId: s.friend.user.id, contactName: 'zjf', body: 'urgent', intent: 'realtime', createdAt: Date.now(), releaseAt: null, visible: true, direction: 'in' });
+  });
+  setClock(wall(2026, 11, 29, 12, 3)); await s.tick();
+  assert.deepEqual(s.toElton().map((m) => m.body), ['silent zen']);
+  setClock(wall(2026, 11, 29, 12, 4)); await s.tick();
+  assert.equal(s.toElton().length, 1, 'idempotent');
+  assert.equal(history >= 0, true);
+});
+
+test('History before the reconciler first ran is never re-notified', async (t) => {
+  setClock(wall(2026, 11, 29, 12, 0));
+  const s = await setup(t, { mode: 'relaxed' });
+  await s.oldClientWrite((state) => {
+    const u = eltonUser(state); delete u.ruleSince;
+    u.messages.push({ id: 'ancient', contactId: s.friend.user.id, contactName: 'zjf', body: 'last week', intent: 'anytime', createdAt: wall(2026, 11, 22, 9, 0), releaseAt: null, visible: true, direction: 'in' });
+  });
+  setClock(wall(2026, 11, 29, 12, 5)); await s.tick();
+  assert.equal(s.toElton().length, 0);
+});

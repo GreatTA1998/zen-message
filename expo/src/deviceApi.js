@@ -1,4 +1,5 @@
-import { createState, reduce } from './delivery.js';
+import { createState, needsReconcile, reduce } from './delivery.js';
+import { OVERRIDE_ALL, readOverride } from './notificationPolicy.js';
 import { accountCode, firstName, hasConfusingCharacter, isCode, normalizeCode } from './people.js';
 import { changeMode, changeSchedule, deliverMessage, releaseDue } from './deliver.js';
 import { pushMessage } from './expoPush.js';
@@ -94,11 +95,15 @@ export function staleOutbox(state, now = Date.now()) {
 }
 /** Earliest moment the scheduler has work: an unpresented digest or an outbox retry. null = nothing
  *  pending. Exact for the state it is computed from (release + retry are the only time-driven work). */
+/** Normalized ids of senders this user wants every message from (override 'all'). */
+export const overrideSet = (user) => new Set((user?.contacts || []).filter((c) => readOverride(c) === OVERRIDE_ALL).map((c) => normalizeCode(c.id)));
 export function nextDueAt(state) {
   let min = null;
   const take = (t) => { if (Number.isFinite(t) && (min === null || t < min)) min = t; };
   for (const user of Object.values(state?.users || {})) {
     if (user?.digest && !user.digest.presented) take(Number(user.digest.at));
+    // A held message the rule now says to push (override on, or held by an old sender build) is due NOW.
+    if (Array.isArray(user?.messages) && needsReconcile(user, overrideSet(user))) take(0);
     if (user?.pushToken) for (const x of user.pushOutbox || []) take(Math.max(x.createdAt || 0, x.lastTriedAt || 0) + OUTBOX_RETRY_AFTER_MS);
   }
   return min;
@@ -106,7 +111,7 @@ export function nextDueAt(state) {
 const isActive = (contacts, id) => { const want = normalizeCode(id); return contacts.some((i) => normalizeCode(i.id) === want && kind(i) === 'active'); };
 const publicUser = (u) => ({ id: u.id, provider: u.provider, firstName: u.firstName || '', avatar: avatarOf(u), onboarded: u.onboarded ?? Boolean(u.firstName) });
 const expoPushToken = (v) => { if (typeof v !== 'string') return null; const t = v.trim(); return /^ExponentPushToken\[[A-Za-z0-9_-]{8,160}\]$/.test(t) ? t : null; };
-const contactCard = (users, c) => { const p = users[c.id]; return { id: c.id, firstName: p?.firstName || '', avatar: avatarOf(p), status: kind(c), notifyAll: c.notifyAll === true, dayHour: intOr(p?.dayHour, 19), dayMinute: intOr(p?.dayMinute, 0), offsetMinutes: intOr(p?.offsetMinutes, 0) }; };
+const contactCard = (users, c) => { const p = users[c.id]; return { id: c.id, firstName: p?.firstName || '', avatar: avatarOf(p), status: kind(c), notifyAll: readOverride(c) === OVERRIDE_ALL, dayHour: intOr(p?.dayHour, 19), dayMinute: intOr(p?.dayMinute, 0), offsetMinutes: intOr(p?.offsetMinutes, 0) }; };
 function inbox(state, user) {
   return { user: publicUser(user), contacts: user.contacts.map((c) => contactCard(state.users, c)), effects: user.pendingEffects, state: { mode: user.mode, dayHour: intOr(user.dayHour, 19), dayMinute: intOr(user.dayMinute, 0), contactId: user.contactId, messages: user.messages, digest: user.digest } };
 }
@@ -173,8 +178,12 @@ function mergeUsers(state, host, guest) {
   for (const c of guest.contacts || []) {
     if (c.id === host.id || c.id === guest.id) continue;
     host.contacts = upsertContact(host.contacts, c.id, c.status || 'active');
+    if (readOverride(c) === OVERRIDE_ALL) host.contacts = host.contacts.map((x) => (x.id === c.id ? { ...x, notifyAll: true } : x));
     const peer = state.users[c.id]; if (!peer) continue;
+    // Keep the peer's override on the merged person (it used to be dropped with the guest entry).
+    const peerOverride = readOverride((peer.contacts || []).find((x) => x.id === guest.id)) === OVERRIDE_ALL;
     peer.contacts = rmContact(peer.contacts, guest.id); peer.contacts = upsertContact(peer.contacts, host.id, c.status || 'active');
+    if (peerOverride) peer.contacts = peer.contacts.map((x) => (x.id === host.id ? { ...x, notifyAll: true } : x));
     peer.messages = (peer.messages || []).map((m) => (m.contactId === guest.id ? { ...m, contactId: host.id } : m));
     if (peer.contactId === guest.id) peer.contactId = host.id;
   }
@@ -225,7 +234,10 @@ export function createDeviceApi(storage, randomBytes = defaultBytes) {
     const queued = [];
     let dirty = false;
     for (const p of Object.values(state.users)) {
-      const released = releaseDue(p, now);
+      // 1) re-apply the rule to held messages with CURRENT settings, 2) release due digests.
+      const reconciled = reduce(p, { type: 'reconcile', overrides: overrideSet(p) });
+      const due = releaseDue(reconciled.state, now);
+      const released = { state: due.state, effects: [...reconciled.effects, ...due.effects] };
       if (released.state === p) continue;
       dirty = true;
       adopt(p, released.state);
@@ -304,9 +316,10 @@ export function createDeviceApi(storage, randomBytes = defaultBytes) {
       return inbox(state, user);
     }
     if (method === 'POST' && p === '/v1/notify-all') {
-      const id = requirePersonId(body?.contactId), match = user.contacts.find((i) => i.id === id);
+      // Writes ONLY this contact's override; the commit's reconcile pushes any of their held messages now.
+      const id = requirePersonId(body?.contactId), match = user.contacts.find((i) => normalizeCode(i.id) === id);
       if (!match || kind(match) !== 'active') fail('person_not_found');
-      match.notifyAll = body?.on === true; return commitInbox(store, state, user);
+      match.notifyAll = body?.on === true; delete match.notify; delete match.override; return commitInbox(store, state, user);
     }
     if (method === 'POST' && p === '/v1/messages') {
       const rid = normalizeCode(body?.contactId), recipient = isCode(rid) ? state.users[rid] : null;

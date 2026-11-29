@@ -1,12 +1,12 @@
 # Zen Message notifications: how they work
 
-**One rule decides everything:** `notificationPolicy(mode, intent, notifyAll)` in `expo/src/notificationPolicy.js`. Every incoming message goes exactly one of two ways: **push now** or **wait for a digest**. A **digest** is a delivery at a set moment: your daily summary time for zen messages, or the time the sender picked for scheduled ones.
+**One rule decides everything:** `effectiveDelivery({ override, mode, intent })` in `expo/src/notificationPolicy.js`. It checks, in order: **your per-person override** for that sender, then **your global Focus setting**, then the default (Focus ON, no override). Every incoming message goes exactly one of two ways: **push now** or **wait for a digest**. A **digest** is a delivery at a set moment: your daily summary time for zen messages, or the time the sender picked for scheduled ones.
 
 ## 1. Pipeline
 
 ```mermaid
 flowchart LR
-  S[Friend's phone<br/>POST /v1/messages] -->|"policy(mode, intent, notifyAll)"| D{push now<br/>or digest?}
+  S[Friend's phone<br/>POST /v1/messages] -->|"effectiveDelivery(override, mode, intent)"| D{push now<br/>or digest?}
   D -->|push now| TX
   D -->|digest| H["hold message<br/>digest.at = next summary time<br/>(your timezone)"] --> TX
   TX[["ONE Firestore commit (precondition)<br/>state doc: message + pushOutbox + pendingEffects + rev<br/>gate doc: nextDueAt + same rev"]]
@@ -15,7 +15,7 @@ flowchart LR
   X -->|fail| R[keep entry, attempts+1]
   CRON["Vercel Cron, every minute<br/>GET /api/cron/digest"] --> G{"gate check (tiny read)<br/>gate.rev == state.rev<br/>and now < nextDueAt?"}
   G -->|yes: nothing due| SKIP[return, big doc not read]
-  G -->|"no: due, missing or stale"| FULL["full read + tick:<br/>release due digests,<br/>resend outbox > 90 s,<br/>recompute gate"] --> TX
+  G -->|"no: due, missing or stale"| FULL["full read + tick:<br/>reconcile held msgs with the rule,<br/>release due digests,<br/>resend outbox > 90 s,<br/>recompute gate"] --> TX
   P -. app opens: run pendingEffects .-> L["arm local 23:05 notice<br/>ack {armedAt}"]
   L -. "digest.at == armedAt<br/>→ platformScheduled" .-> TX
 ```
@@ -37,10 +37,15 @@ sequenceDiagram
 
 ## 2. Decision table
 
-| Your mode (header text) | Friend picks **zen** | **scheduled** (time T) | **urgent** | Friend has **Get all notifications** on |
+Read top to bottom; the first row that matches wins.
+
+| # | You set… | zen | scheduled (time T) | urgent |
 |---|---|---|---|---|
-| **Focus ON**: "receiving summary at 11:05 pm" | held → **one summary push at 23:05 your time** | held → **push at T** | **push now** | **push now, loud** (any intent) |
-| **Focus OFF**: "notified by any message" | **push now** | **push now** | **push now** | **push now, loud** |
+| 1 | **Get all notifications** ON for this friend (Focus ON *or* OFF, doesn't matter) | **push now, loud** | **push now, loud** | **push now, loud** |
+| 2 | Override off, **Focus OFF** ("notified by any message") | **push now** | **push now** | **push now** |
+| 3 | Override off, **Focus ON** ("receiving summary at 11:05 pm") | held → **one summary push at 23:05 your time** | held → **push at T** | **push now** |
+
+The override is stored on **your** contact entry for that friend (`contacts[i].notifyAll`, read through `readOverride`, which also accepts older shapes). Only the "Get all notifications" switch writes it; the Focus toggle writes only `mode`.
 
 Messages due at the same moment go out together as one push ("2 messages · zjf"). If the phone already set its own local 23:05 notice, the server shows the messages without a second push.
 
@@ -55,6 +60,12 @@ Messages due at the same moment go out together as one push ("2 messages · zjf"
 - A digest is released at most once: `presented: true` flips inside a Firestore write with an `updateTime` precondition. Concurrent ticks conflict, retry, see `presented`, and do nothing. Tested with 3 parallel ticks → 1 push.
 - Outbox ids are stable (`msg-<id>`, `digest-<id>`), and enqueueing is idempotent. The cron resends only entries older than 90 s, which leaves the sending phone time to finish.
 - The remaining at-least-once retries (a crash after Expo accepted but before the "ok" write) carry the same APNs **collapse id**, so iOS *replaces* the banner instead of stacking a second one. The digest push uses `zen-digest`, the same id as the local 23:05 notice, so the two can't both show.
+
+**Your per-person override always wins over Focus**
+- Precedence lives in one pure function; row 1 returns before `mode` is even read, so for an override sender both Focus values give the identical answer (unit-tested for every Focus × override × intent combination).
+- The Focus toggle (`/v1/mode`) never writes contacts, and account merges carry the override over; tested by flipping Focus ON/OFF five times with sends in between.
+- The rule is applied again on the server, not only on the sender's phone. Every commit by current code and every due cron tick runs `reconcile`, which re-checks waiting messages against your **current** settings. If you turn the override on later, messages already held for the summary push now. If a friend's phone runs an old build that ignored the override (held the message) or showed a Focus-OFF zen message silently, the cron pushes it within about a minute. Messages already pushed by that old build (urgent or override) are only marked, not pushed again. `nextDueAt` is 0 while anything needs reconciling, so the gate never skips it. An old build's write also makes the gate stale, which forces a full read.
+- `reconcile` is idempotent: handled messages are revealed or stamped with `rule`. History from before the reconciler first ran (`ruleSince`) is never re-notified.
 
 **Correct timezone**
 - The summary time is computed in the **recipient's** zone: `offsetMinutes` = `getTimezoneOffset()` (JST = −540). 23:05 JST = **14:05Z**, and 00:30 JST counts as the JST day even though in UTC it is still the previous day. Month and year rollovers are tested.
@@ -73,4 +84,4 @@ Messages due at the same moment go out together as one push ("2 messages · zjf"
 **Cost:** an idle minute reads the gate doc (about 100 bytes) plus only the state doc's `rev` field (field mask), instead of the full ~757 KB state. A full read happens only in a minute where something is due, or once after an old build has written the state.
 
 ## 4. Needs a real device / deploy
-iOS banner and sound, the APNs credentials in EAS, the local `DATE` notice firing while the app is closed, and Vercel Cron actually running every minute (that needs the Pro plan). Everything else is covered by `expo/src/notifications.test.js` (decision table, timezone) and `expo/src/notifications.e2e.test.js` (full pipeline against the Firestore emulator).
+iOS banner and sound, the APNs credentials in EAS, the local `DATE` notice firing while the app is closed, and Vercel Cron actually running every minute (that needs the Pro plan). Everything else is covered by `expo/src/override.test.js` (override × Focus × intent matrix, stored-data shapes), `expo/src/notifications.test.js` (decision table, timezone) and `expo/src/notifications.e2e.test.js` (full pipeline against the Firestore emulator).

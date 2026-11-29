@@ -26,7 +26,7 @@ export function ChatScreen({ token, inbox, onInbox, onAdd, onLookup, onLogout, o
   const [requestBusy, setRequestBusy] = useState(false), [pendingMode, setPendingMode] = useState(null), [pendingNotify, setPendingNotify] = useState(null), [pendingClock, setPendingClock] = useState(null);
   const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [notice, setNotice] = useState(''), [contactMenuId, setContactMenuId] = useState(null);
   const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [openedAt, setOpenedAt] = useState(null);
-  const focusRequest = useRef(0), attachBusy = useRef(false), outboxRef = useRef(null), mutateRef = useRef(null), threadRef = useRef(null);
+  const focusRequest = useRef(0), writeSent = useRef(0), writeApplied = useRef(0), attachBusy = useRef(false), outboxRef = useRef(null), mutateRef = useRef(null), threadRef = useRef(null);
   const keyboardInset = useKeyboardInset(), hideChrome = Platform.OS !== 'web' && keyboardInset > 0 && panel === 'chat', insets = useSafeAreaInsets();
   useEffect(() => { loadPickedContact().then((id) => { if (id) setPickedId(id); }); loadDraft().then(setDraft); loadOpenedAt().then(setOpenedAt); }, []);
   useEffect(() => {
@@ -55,7 +55,9 @@ export function ChatScreen({ token, inbox, onInbox, onAdd, onLookup, onLogout, o
   const columns = scheduledColumns(now), choices = columns.today.concat(columns.tomorrow), selectedAt = choices.find((at) => at.getTime() === choiceAt) ?? choices[0];
   const canSend = contactActive && Boolean(contact) && (draft.trim().length > 0 || Boolean(photo) || Boolean(sticker));
   const onToggleFocus = () => { const next = focused ? 'relaxed' : 'batched', req = focusRequest.current + 1; focusRequest.current = req; setPendingMode(next); mutate('/v1/mode', { mode: next }).finally(() => { if (focusRequest.current === req) setPendingMode(null); }); };
-  const mutate = async (path, body) => onInbox(await api(path, { token, method: 'POST', body: { ...body, offsetMinutes: new Date().getTimezoneOffset() } }));
+  // Writes can overlap (Focus toggle + "Get all notifications"). Each response is a full snapshot, so an
+  // older write's response arriving last would repaint stale settings (e.g. the switch flicking off).
+  const mutate = async (path, body) => { const seq = ++writeSent.current; const next = await api(path, { token, method: 'POST', body: { ...body, offsetMinutes: new Date().getTimezoneOffset() } }); if (seq < writeApplied.current) return next; writeApplied.current = seq; return onInbox(next); };
   const pickContact = (item) => { const id = normalizeCode(item.id); if (!id) return; setPickedId(id); savePickedContact(id).catch(() => {}); setPanel(item.status === 'pending-in' ? 'request' : 'chat'); api('/v1/open', { token, method: 'POST', body: { contactId: id } }).catch(() => {}); };
   const flashNotice = (text) => { setNotice(text); setTimeout(() => setNotice(''), 2800); };
   const closeMenus = () => { setScheduleOpen(false); setAccountOpen(false); setContactMenuId(null); };
@@ -86,7 +88,7 @@ export function ChatScreen({ token, inbox, onInbox, onAdd, onLookup, onLogout, o
   const onInputSize = (e) => setInputHeight(Math.max(44, Math.min(Math.ceil(e.nativeEvent.contentSize.height), 176)));
   const toggleSchedule = () => { setAccountOpen(false); setScheduleOpen((v) => !v); }, toggleAccount = () => { setScheduleOpen(false); setAccountOpen((v) => !v); };
   const openPhoto = (uri) => { Keyboard.dismiss(); closeMenus(); setPhotoViewerUri(uri); };
-  const notifyOn = pendingNotify?.id === contact?.id ? pendingNotify.on : !!contact?.notifyAll;
+  const notifyOn = pendingNotify?.id === contact?.id ? pendingNotify.on : contact?.notifyAll === true;
   const onNotifyAll = (on) => { if (!contact) return; setPendingNotify({ id: contact.id, on }); mutate('/v1/notify-all', { contactId: contact.id, on }).catch(() => {}).finally(() => setPendingNotify(null)); };
   const composerProps = { intent, onIntent: setIntent, choiceAt, onChoice: setChoiceAt, columns, now, photo, onClearPhoto: () => setPhoto(null), sticker, onClearSticker: () => setSticker(null), onDraw: () => { Keyboard.dismiss(); setDrawOpen(true); }, draft, onChangeDraft: (v) => { setDraft(v); saveDraft(v).catch(() => {}); }, onInputSize, inputHeight, contactName: contact?.firstName || contact?.id || selectedContactId, selectedAt, canSend, onSend: () => send(), onAttach: () => attach('library'), onAttachCamera: () => attach('camera') };
   const menuOpen = scheduleOpen || accountOpen || contactMenuId;
