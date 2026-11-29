@@ -6,17 +6,16 @@ import {
   composerPlaceholder,
   createState,
   dailyClock,
-  digestPlan,
   nextDaily,
   receiptPhrase,
-  reduce,
-  sanitize,
   scheduledChoices,
   scheduledColumns,
   contactUnread,
   syncOpenedAt,
   threadMessages,
 } from './delivery.js';
+import { digestPlan } from './notifications/schedule.js';
+import { reduce } from './testing/reduce.js';
 
 function at(hour, minute, day = 17) {
   return new Date(2026, 9, day, hour, minute, 0, 0);
@@ -362,21 +361,6 @@ test('composer placeholder uses nickname and delivery mode', () => {
   const urgent = send(createState(), { id: 'u', body: 'Now', intent: 'urgent' }, at(10, 15));
   assert.equal(urgent.state.messages[0].intent, 'realtime');
   assert.equal(urgent.effects[0].plan.data.kind, 'realtime');
-});
-
-test('sanitize drops broken saved data', () => {
-  const clean = sanitize({
-    mode: 'relaxed',
-    dayHour: 99,
-    contactId: 'pip',
-    messages: [{ id: 'a', contactId: 'pip', contactName: 'Pip', body: 'Hi', intent: 'anytime', createdAt: 1, visible: true }, { nope: true }],
-    digest: { at: 5, messageIds: ['a'], presented: false },
-  });
-  assert.equal(clean.mode, 'relaxed');
-  assert.equal(clean.dayHour, 19);
-  assert.equal(clean.messages.length, 1);
-  assert.equal(clean.digest.presented, false);
-  assert.deepEqual(sanitize(null), createState());
 });
 
 test('thread lists Focus-held GHV rows; pick is independent of poll contactId', () => {

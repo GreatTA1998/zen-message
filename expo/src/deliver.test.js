@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createState } from './delivery.js';
-import { deliverMessage, changeMode, releaseDue } from './deliver.js';
-import { expoPushEndpoint, pushMessage, pushesFor } from './expoPush.js';
+import { createState, deliverMessage as deliver } from './delivery.js';
+import { reduce } from './testing/reduce.js';
+import { expoPushEndpoint, pushMessage } from './expoPush.js';
+
+// Test helpers: what the adapters would push for these effects (production pushes go through the outbox).
+const pushesFor = (effects, token) => (token ? effects.filter((e) => e.type === 'present').map((e) => pushMessage(token, e.plan)) : []);
+const deliverMessage = (sender, recipient, action) => { const r = deliver(sender, recipient, action); return { ...r, pushes: pushesFor(r.recipientEffects, recipient.pushToken) }; };
+const changeMode = (user, mode) => reduce(user, { type: 'set-mode', mode });
+const releaseDue = (user, now) => reduce(user, { type: 'release', now });
 
 function person(fields) {
   return {

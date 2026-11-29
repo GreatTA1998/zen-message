@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createDeviceApi, memoryStorage } from './deviceApi.js';
+import { createDeviceApi } from './deviceApi.js';
+import { memoryStorage } from './testing/memoryStorage.js';
 
 test('an Apple credential opens a session when the phone has no Web Crypto', async () => {
   const api = createDeviceApi(memoryStorage(), (length) => new Uint8Array(length).fill(4));

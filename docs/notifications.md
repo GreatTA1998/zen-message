@@ -1,6 +1,6 @@
 # Zen Message notifications: how they work
 
-**One rule decides everything:** `effectiveDelivery({ override, mode, intent })` in `expo/src/notificationPolicy.js`. It checks, in order: **your per-person override** for that sender, then **your global Focus setting**, then the default (Focus ON, no override). Every incoming message goes exactly one of two ways: **push now** or **wait for a digest**. A **digest** is a delivery at a set moment: your daily summary time for zen messages, or the time the sender picked for scheduled ones.
+**One rule decides everything:** `effectiveDelivery({ override, mode, intent })` in `expo/src/notifications/policy.js`. It checks, in order: **your per-person override** for that sender, then **your global Focus setting**, then the default (Focus ON, no override). Every incoming message goes exactly one of two ways: **push now** or **wait for a digest**. A **digest** is a delivery at a set moment: your daily summary time for zen messages, or the time the sender picked for scheduled ones.
 
 ## 1. Pipeline
 
@@ -83,5 +83,23 @@ Messages due at the same moment go out together as one push ("2 messages · zjf"
 
 **Cost:** an idle minute reads the gate doc (about 100 bytes) plus only the state doc's `rev` field (field mask), instead of the full ~757 KB state. A full read happens only in a minute where something is due, or once after an old build has written the state.
 
-## 4. Needs a real device / deploy
+## 4. Code map
+Everything about *whether* and *when* a message notifies is in `expo/src/notifications/`. Those are pure functions: state in, `{ state, effects }` out, no I/O, and `now` is always passed in. The other files only load, call those functions, save, and send.
+
+| File | Owns | Invariant it guarantees |
+|---|---|---|
+| `notifications/policy.js` | `effectiveDelivery`, `readOverride`, `overrideFor`, `starKind` | First match wins: override → Focus → default. With override `all`, `mode` is never read. Unknown or old override shapes read as default. |
+| `notifications/time.js` | `nextDaily`, `scheduledChoices`, `parseOffset` | Times are in the recipient's zone. `nextDaily` is always after `now`. A missing offset never means UTC. |
+| `notifications/schedule.js` | `receive`, `setMode`, `setSchedule`, `rezone`, `release`, `shown`, plans | `digest` is the earliest held moment, or null when nothing is held. It is released once. If the phone armed exactly that moment, the release only reveals; otherwise it pushes once. |
+| `notifications/reconcile.js` | `reconcile`, `settle` | Re-applies the rule with current settings: a held message the rule now says to push is pushed once; old-build silent messages are fixed. It is idempotent, and history before `ruleSince` is never re-notified. |
+| `notifications/outbox.js` | `queueEffects`, `ackEffects`, `applyPushOutcome`, `staleOutbox` | A push leaves the outbox only when Expo accepts it or the token is dead (then it shows in-app). Ids are stable, so retries are idempotent. Un-acked device effects are never dropped. |
+| `notifications/gate.js` | `nextDueAt`, `gateVerdict` | `nextDueAt` is never later than the real first due moment. The cron skips only on a fresh gate (same `rev`) with nothing due. |
+| `delivery.js` | message validation, `deliverMessage`, UI phrasing | Builds both copies of a message and hands the recipient's copy to `receive`. |
+| `deviceApi.js` | HTTP-like API over one state doc | Every write runs `settle` for every user, then routes effects through `queueEffects` in the same commit. |
+| `cloudApi.js` | Firestore transaction, gate doc, Expo send, outcome write-back | State and gate are written in one precondition commit. Pushes go out only after the commit. |
+| `expoPush.js`, `src/lib/digestCron.js`, `src/lib/expoPushProxy.js` | Expo wire format; cron and proxy HTTP adapters | They never decide anything; they only transport. |
+
+Tests target the pure modules directly: `notifications/policy.test.js`, `override.test.js`, `notifications.test.js`, and `delivery.test.js` through `testing/reduce.js`, a test-only facade over `schedule.js`.
+
+## 5. Needs a real device / deploy
 iOS banner and sound, the APNs credentials in EAS, the local `DATE` notice firing while the app is closed, and Vercel Cron actually running every minute (that needs the Pro plan). Everything else is covered by `expo/src/override.test.js` (override × Focus × intent matrix, stored-data shapes), `expo/src/notifications.test.js` (decision table, timezone) and `expo/src/notifications.e2e.test.js` (full pipeline against the Firestore emulator).

@@ -2,9 +2,12 @@
 // Pure functions only — no network, no production data.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { notificationPolicy } from './notificationPolicy.js';
-import { createState, nextDaily, reduce } from './delivery.js';
-import { applyPushOutcome, enqueuePushes, mergeEffects, OUTBOX_RETRY_AFTER_MS, parseOffset, staleOutbox } from './deviceApi.js';
+import { effectiveDelivery } from './notifications/policy.js';
+import { nextDaily, parseOffset } from './notifications/time.js';
+import { applyPushOutcome, enqueuePushes, mergeEffects, OUTBOX_RETRY_AFTER_MS, staleOutbox } from './notifications/outbox.js';
+import { nextDueAt } from './notifications/gate.js';
+import { createState } from './delivery.js';
+import { reduce } from './testing/reduce.js';
 import { pushMessage, sendExpoPushes, ticketStatus } from './expoPush.js';
 
 const JST = -540; // Date#getTimezoneOffset() in Asia/Tokyo
@@ -31,19 +34,17 @@ const TABLE = [
 ];
 for (const [mode, intent, notifyAll, path, push, loud] of TABLE) {
   test(`policy: mode=${mode} intent=${intent} notifyAll=${notifyAll} → ${path}`, () => {
-    const p = notificationPolicy({ mode, intent, notifyAll });
+    const p = effectiveDelivery({ mode, intent, override: notifyAll ? 'all' : 'default' });
     assert.equal(p.path, path);
-    assert.equal(p.push, push);
+    assert.equal(p.path === 'immediate', push);
     assert.equal(p.loud, loud);
-    assert.equal(p.digest, path === 'digest');
-    assert.equal(p.visible, path !== 'digest');
   });
 }
 
 test('every (mode × intent × notifyAll) combination notifies exactly one way: push now XOR digest', () => {
   for (const mode of ['batched', 'relaxed']) for (const intent of ['anytime', 'scheduled', 'realtime', 'urgent', 'timely']) for (const notifyAll of [false, true]) {
-    const p = notificationPolicy({ mode, intent, notifyAll });
-    assert.equal(Number(p.push) + Number(p.digest), 1, `${mode}/${intent}/${notifyAll}`);
+    const p = effectiveDelivery({ mode, intent, override: notifyAll ? 'all' : 'default' });
+    assert.ok(p.path === 'immediate' || p.path === 'digest', `${mode}/${intent}/${notifyAll}`);
   }
 });
 
@@ -179,25 +180,27 @@ test('mergeEffects keeps un-acked work: newest digest instruction wins, presents
 test('enqueuePushes: only with a token, one entry per message id (idempotent)', () => {
   const plan = { title: 'zjf', body: 'hi', quiet: false, data: { kind: 'realtime', quiet: false, messageIds: ['m1'] } };
   const noToken = { id: 'PPX', pushToken: null };
-  assert.deepEqual(enqueuePushes(noToken, [{ type: 'present', plan }], 1), []);
-  const u = { id: 'PPX', pushToken: 'ExponentPushToken[abcdefghij]' };
-  assert.equal(enqueuePushes(u, [{ type: 'present', plan }], 1).length, 1);
-  assert.equal(enqueuePushes(u, [{ type: 'present', plan }], 2).length, 0);
-  assert.equal(u.pushOutbox.length, 1);
+  assert.deepEqual(enqueuePushes(noToken, [{ type: 'present', plan }], 1).added, []);
+  const first = enqueuePushes({ id: 'PPX', pushToken: 'ExponentPushToken[abcdefghij]' }, [{ type: 'present', plan }], 1);
+  assert.equal(first.added.length, 1);
+  const again = enqueuePushes(first.user, [{ type: 'present', plan }], 2);
+  assert.equal(again.added.length, 0);
+  assert.equal(again.user.pushOutbox.length, 1);
 });
 
 test('applyPushOutcome: ok clears, transient keeps (bounded), unregistered drops token and falls back in-app', () => {
   const plan = (id) => ({ title: 't', body: 'b', quiet: false, data: { kind: 'realtime', quiet: false, messageIds: [id] } });
   const tok = 'ExponentPushToken[abcdefghij]';
-  const state = { users: { PPX: { id: 'PPX', pushToken: tok, pendingEffects: [], pushOutbox: [{ id: 'msg-a', plan: plan('a'), createdAt: 0, attempts: 0 }, { id: 'msg-b', plan: plan('b'), createdAt: 0, attempts: 0 }] } } };
-  applyPushOutcome(state, [{ userId: 'PPX', outboxId: 'msg-a', status: 'ok', to: tok }, { userId: 'PPX', outboxId: 'msg-b', status: 'retry', to: tok }], 5);
-  assert.deepEqual(state.users.PPX.pushOutbox.map((x) => [x.id, x.attempts]), [['msg-b', 1]]);
-  assert.deepEqual(staleOutbox(state, 5 + OUTBOX_RETRY_AFTER_MS - 1), []);
-  assert.equal(staleOutbox(state, 5 + OUTBOX_RETRY_AFTER_MS).length, 1);
-  applyPushOutcome(state, [{ userId: 'PPX', outboxId: 'msg-b', status: 'unregistered', to: tok }]);
-  assert.equal(state.users.PPX.pushToken, null);
-  assert.deepEqual(state.users.PPX.pushOutbox, []);
-  assert.equal(state.users.PPX.pendingEffects[0].type, 'present');
+  const user = { id: 'PPX', pushToken: tok, pendingEffects: [], pushOutbox: [{ id: 'msg-a', plan: plan('a'), createdAt: 0, attempts: 0 }, { id: 'msg-b', plan: plan('b'), createdAt: 0, attempts: 0 }] };
+  const once = applyPushOutcome(user, [{ userId: 'PPX', outboxId: 'msg-a', status: 'ok', to: tok }, { userId: 'PPX', outboxId: 'msg-b', status: 'retry', to: tok }], 5);
+  assert.deepEqual(once.pushOutbox.map((x) => [x.id, x.attempts]), [['msg-b', 1]]);
+  assert.deepEqual(staleOutbox({ users: { PPX: once } }, 5 + OUTBOX_RETRY_AFTER_MS - 1), []);
+  assert.equal(staleOutbox({ users: { PPX: once } }, 5 + OUTBOX_RETRY_AFTER_MS).length, 1);
+  const dead = applyPushOutcome(once, [{ userId: 'PPX', outboxId: 'msg-b', status: 'unregistered', to: tok }], 6);
+  assert.equal(dead.pushToken, null);
+  assert.deepEqual(dead.pushOutbox, []);
+  assert.equal(dead.pendingEffects[0].type, 'present');
+  assert.equal(applyPushOutcome(dead, [{ userId: 'PPX', outboxId: 'gone', status: 'ok' }], 7), dead, 'untouched → same object');
 });
 
 test('Expo ticket classification and transport failures never throw', async () => {
@@ -215,14 +218,13 @@ test('Expo ticket classification and transport failures never throw', async () =
 });
 
 test('nextDueAt: earliest unpresented digest or outbox retry; null when idle; ignores tokenless outbox', async () => {
-  const { nextDueAt } = await import('./deviceApi.js');
-  assert.equal(nextDueAt({ users: {} }), null);
+  assert.equal(nextDueAt({ users: {} }, 0), null);
   const state = { users: {
     A: { digest: { at: 500, presented: false }, pushToken: 'ExponentPushToken[abcdefghij]', pushOutbox: [] },
     B: { digest: { at: 100, presented: true }, pushToken: 'ExponentPushToken[abcdefghij]', pushOutbox: [{ createdAt: 10, attempts: 0 }] },
     C: { digest: null, pushToken: null, pushOutbox: [{ createdAt: 0 }] },
   } };
-  assert.equal(nextDueAt(state), Math.min(500, 10 + OUTBOX_RETRY_AFTER_MS));
+  assert.equal(nextDueAt(state, 0), Math.min(500, 10 + OUTBOX_RETRY_AFTER_MS));
   state.users.B.pushOutbox = [];
-  assert.equal(nextDueAt(state), 500);
+  assert.equal(nextDueAt(state, 0), 500);
 });

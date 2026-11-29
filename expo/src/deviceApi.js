@@ -1,8 +1,10 @@
-import { createState, needsReconcile, reduce } from './delivery.js';
-import { OVERRIDE_ALL, readOverride } from './notificationPolicy.js';
+import { createState, deliverMessage } from './delivery.js';
 import { accountCode, firstName, hasConfusingCharacter, isCode, normalizeCode } from './people.js';
-import { changeMode, changeSchedule, deliverMessage, releaseDue } from './deliver.js';
-import { pushMessage } from './expoPush.js';
+import { OVERRIDE_ALL, readOverride } from './notifications/policy.js';
+import { parseOffset } from './notifications/time.js';
+import { rezone, setMode, setSchedule, shown } from './notifications/schedule.js';
+import { settle } from './notifications/reconcile.js';
+import { ackEffects, outboxMessages, queueEffects, staleOutbox } from './notifications/outbox.js';
 const STORE_KEY = 'zen-message.device';
 const fail = (code) => { const e = new Error(code); e.code = code; throw e; };
 async function defaultBytes(length) {
@@ -14,100 +16,6 @@ async function defaultBytes(length) {
 const kind = (c) => c?.status || 'active';
 const avatarOf = (u) => (typeof u?.avatar === 'string' && u.avatar ? u.avatar : null);
 const intOr = (v, fb) => (Number.isInteger(v) ? v : fb);
-/** Minutes from Date#getTimezoneOffset (JST = -540). Only an explicit, sane integer counts: a missing
- *  query param must never reset the stored zone to UTC (Number(null) === 0). */
-export function parseOffset(raw) {
-  if (raw === null || raw === undefined || raw === '') return null;
-  const n = typeof raw === 'number' ? raw : Number(raw);
-  return Number.isInteger(n) && n >= -840 && n <= 840 ? n : null;
-}
-const OUTBOX_CAP = 100, OUTBOX_MAX_ATTEMPTS = 8, PENDING_CAP = 50;
-export const OUTBOX_RETRY_AFTER_MS = 90 * 1000;
-const isDigestEffect = (e) => e?.type === 'schedule-digest' || e?.type === 'cancel-digest';
-const effectKey = (e) => (e?.type === 'present' ? `present:${e.plan?.data?.messageIds?.[0] ?? ''}:${e.plan?.data?.kind ?? ''}` : JSON.stringify(e));
-/** Merge new device effects into the not-yet-acked queue: the newest digest instruction supersedes older
- *  ones; presents accumulate (deduped). Never silently drop an un-acked effect. */
-export function mergeEffects(pending, incoming) {
-  let out = Array.isArray(pending) ? [...pending] : [];
-  for (const e of incoming || []) {
-    if (isDigestEffect(e)) out = out.filter((x) => !isDigestEffect(x));
-    const k = effectKey(e);
-    out = out.filter((x) => effectKey(x) !== k);
-    out.push(e);
-  }
-  return out.slice(-PENDING_CAP);
-}
-/** Outbox id: one per message (immediate) or per digest moment, so retries are idempotent. */
-const outboxId = (plan) => (plan.data?.kind === 'digest' ? `digest-${plan.data.messageIds?.[0] ?? ''}` : `msg-${plan.data?.messageIds?.[0] ?? ''}`);
-export function enqueuePushes(user, effects, now) {
-  if (!user.pushToken) return [];
-  const added = [];
-  const box = Array.isArray(user.pushOutbox) ? [...user.pushOutbox] : [];
-  for (const e of effects || []) {
-    if (e?.type !== 'present' || !e.plan) continue;
-    const id = outboxId(e.plan);
-    if (box.some((x) => x.id === id)) continue;
-    const entry = { id, plan: e.plan, createdAt: now, attempts: 0 };
-    box.push(entry); added.push(entry);
-  }
-  user.pushOutbox = box.slice(-OUTBOX_CAP);
-  return added;
-}
-/** Wire messages for outbox entries, always addressed to the user's *current* token. */
-export const outboxMessages = (user, entries) => (user?.pushToken ? entries.map((x) => ({ outboxId: x.id, userId: user.id, message: pushMessage(user.pushToken, x.plan) })) : []);
-/** Apply Expo results: delivered → drop; DeviceNotRegistered → drop token, fall back to in-app present;
- *  transient failure → keep for the scheduler (bounded attempts). Pure on the parsed state. */
-export function applyPushOutcome(state, results, now = Date.now()) {
-  let changed = false;
-  for (const r of results || []) {
-    const user = state.users?.[r.userId];
-    if (!user || !Array.isArray(user.pushOutbox)) continue;
-    const ix = user.pushOutbox.findIndex((x) => x.id === r.outboxId);
-    if (ix < 0) continue;
-    const entry = user.pushOutbox[ix];
-    changed = true;
-    if (r.status === 'ok') { user.pushOutbox = user.pushOutbox.filter((x) => x.id !== r.outboxId); continue; }
-    if (r.status === 'unregistered') {
-      if (user.pushToken === r.to) user.pushToken = null;
-      user.pushOutbox = user.pushOutbox.filter((x) => x.id !== r.outboxId);
-      user.pendingEffects = mergeEffects(user.pendingEffects, [{ type: 'present', plan: entry.plan }]);
-      continue;
-    }
-    const attempts = (entry.attempts || 0) + 1;
-    if (attempts >= OUTBOX_MAX_ATTEMPTS) {
-      user.pushOutbox = user.pushOutbox.filter((x) => x.id !== r.outboxId);
-      user.pendingEffects = mergeEffects(user.pendingEffects, [{ type: 'present', plan: entry.plan }]);
-    } else {
-      user.pushOutbox = user.pushOutbox.map((x) => (x.id === r.outboxId ? { ...x, attempts, lastTriedAt: now } : x));
-    }
-  }
-  return changed;
-}
-/** Outbox entries the scheduler should (re)send: older than the retry window, so the committing client
- *  normally gets to send (and clear) first. */
-export function staleOutbox(state, now = Date.now()) {
-  const out = [];
-  for (const user of Object.values(state.users || {})) {
-    const due = (user.pushOutbox || []).filter((x) => now - Math.max(x.createdAt || 0, x.lastTriedAt || 0) >= OUTBOX_RETRY_AFTER_MS);
-    out.push(...outboxMessages(user, due));
-  }
-  return out;
-}
-/** Earliest moment the scheduler has work: an unpresented digest or an outbox retry. null = nothing
- *  pending. Exact for the state it is computed from (release + retry are the only time-driven work). */
-/** Normalized ids of senders this user wants every message from (override 'all'). */
-export const overrideSet = (user) => new Set((user?.contacts || []).filter((c) => readOverride(c) === OVERRIDE_ALL).map((c) => normalizeCode(c.id)));
-export function nextDueAt(state) {
-  let min = null;
-  const take = (t) => { if (Number.isFinite(t) && (min === null || t < min)) min = t; };
-  for (const user of Object.values(state?.users || {})) {
-    if (user?.digest && !user.digest.presented) take(Number(user.digest.at));
-    // A held message the rule now says to push (override on, or held by an old sender build) is due NOW.
-    if (Array.isArray(user?.messages) && needsReconcile(user, overrideSet(user))) take(0);
-    if (user?.pushToken) for (const x of user.pushOutbox || []) take(Math.max(x.createdAt || 0, x.lastTriedAt || 0) + OUTBOX_RETRY_AFTER_MS);
-  }
-  return min;
-}
 const isActive = (contacts, id) => { const want = normalizeCode(id); return contacts.some((i) => normalizeCode(i.id) === want && kind(i) === 'active'); };
 const publicUser = (u) => ({ id: u.id, provider: u.provider, firstName: u.firstName || '', avatar: avatarOf(u), onboarded: u.onboarded ?? Boolean(u.firstName) });
 const expoPushToken = (v) => { if (typeof v !== 'string') return null; const t = v.trim(); return /^ExponentPushToken\[[A-Za-z0-9_-]{8,160}\]$/.test(t) ? t : null; };
@@ -123,6 +31,8 @@ function upsertContact(contacts, id, status) {
   const next = [...list]; next[ix] = { ...list[ix], id, status }; return next;
 }
 const rmContact = (contacts, id) => (contacts || []).filter((i) => i.id !== id);
+const hasOverride = (contacts, id) => readOverride((contacts || []).find((x) => x.id === id)) === OVERRIDE_ALL;
+const withOverride = (contacts, id, on) => (on ? contacts.map((x) => (x.id === id ? { ...x, notifyAll: true } : x)) : contacts);
 const isBlocked = (u, other) => (u.blocked || []).includes(other);
 const block = (u, other) => { if (!isBlocked(u, other)) u.blocked = [...(u.blocked || []), other]; };
 function purgeThread(u, other) {
@@ -177,13 +87,11 @@ function mergeUsers(state, host, guest) {
   host.onboarded = Boolean(host.onboarded || guest.onboarded || host.firstName);
   for (const c of guest.contacts || []) {
     if (c.id === host.id || c.id === guest.id) continue;
-    host.contacts = upsertContact(host.contacts, c.id, c.status || 'active');
-    if (readOverride(c) === OVERRIDE_ALL) host.contacts = host.contacts.map((x) => (x.id === c.id ? { ...x, notifyAll: true } : x));
+    host.contacts = withOverride(upsertContact(host.contacts, c.id, c.status || 'active'), c.id, readOverride(c) === OVERRIDE_ALL);
     const peer = state.users[c.id]; if (!peer) continue;
-    // Keep the peer's override on the merged person (it used to be dropped with the guest entry).
-    const peerOverride = readOverride((peer.contacts || []).find((x) => x.id === guest.id)) === OVERRIDE_ALL;
-    peer.contacts = rmContact(peer.contacts, guest.id); peer.contacts = upsertContact(peer.contacts, host.id, c.status || 'active');
-    if (peerOverride) peer.contacts = peer.contacts.map((x) => (x.id === host.id ? { ...x, notifyAll: true } : x));
+    // The peer's override on the guest carries over to the merged person.
+    const peerOverride = hasOverride(peer.contacts, guest.id);
+    peer.contacts = withOverride(upsertContact(rmContact(peer.contacts, guest.id), host.id, c.status || 'active'), host.id, peerOverride);
     peer.messages = (peer.messages || []).map((m) => (m.contactId === guest.id ? { ...m, contactId: host.id } : m));
     if (peer.contactId === guest.id) peer.contactId = host.id;
   }
@@ -223,41 +131,35 @@ export function createDeviceApi(storage, randomBytes = defaultBytes) {
   }
   const exclusive = (work) => { const run = chain.then(work, work); chain = run.then(() => {}, () => {}); return run; };
   const load = async (store) => { const raw = await store.getItem(STORE_KEY); if (!raw) return { users: {}, sessions: {} }; const p = JSON.parse(raw); return { ...p, users: p.users || {}, sessions: p.sessions || {} }; };
-  const save = async (store, state) => store.setItem(STORE_KEY, JSON.stringify(state));
-  /** Device effects (local arm/cancel; presents only when there is no push token) + push outbox, in the
- *  SAME commit as the state change that caused them. Returns the newly enqueued outbox entries. */
-  const holdEffects = (p, effects, now = Date.now()) => {
-    p.pendingEffects = mergeEffects(p.pendingEffects, p.pushToken ? effects.filter((e) => e.type !== 'present') : effects);
-    return enqueuePushes(p, effects, now);
-  };
-  function releaseDueAlerts(state, now) {
+  const save = async (store, state) => store.setItem(STORE_KEY, JSON.stringify(state), state);
+  /** Route a pure result's effects (pendingEffects + push outbox) onto the stored user, in the same commit. */
+  const queue = (user, effects, now = Date.now()) => { const { user: next, added } = queueEffects(user, effects, now); Object.assign(user, next); return outboxMessages(user, added); };
+  /** Adopt a pure result onto the stored user; returns the outbox messages to send after the commit. */
+  const apply = (user, { state, effects }, now) => { adopt(user, state); return effects.length ? queue(user, effects, now) : []; };
+  /** Every write first settles every user (reconcile + due digests): that is what makes the rule server-side. */
+  function settleAll(state, now) {
     const queued = [];
     let dirty = false;
-    for (const p of Object.values(state.users)) {
-      // 1) re-apply the rule to held messages with CURRENT settings, 2) release due digests.
-      const reconciled = reduce(p, { type: 'reconcile', overrides: overrideSet(p) });
-      const due = releaseDue(reconciled.state, now);
-      const released = { state: due.state, effects: [...reconciled.effects, ...due.effects] };
-      if (released.state === p) continue;
+    for (const user of Object.values(state.users)) {
+      const settled = settle(user, now);
+      if (settled.state === user) continue;
       dirty = true;
-      adopt(p, released.state);
-      if (released.effects.length) {
-        const entries = holdEffects(p, released.effects, now);
-        queued.push({ recipient: p, effects: released.effects, outbox: outboxMessages(p, entries) });
-      }
+      const outbox = apply(user, settled, now);
+      if (settled.effects.length) queued.push({ recipient: user, effects: settled.effects, outbox });
     }
     return { queued, dirty };
   }
   async function commit(store, state, { force = true } = {}) {
-    const { queued, dirty } = releaseDueAlerts(state, Date.now());
-    if (force || dirty || queued.length) await save(store, state);
+    const { queued, dirty } = settleAll(state, Date.now());
+    if (force || dirty) await save(store, state);
     if (typeof store.onDeliver === 'function') for (const item of queued) store.onDeliver(item.recipient, item.effects, item.outbox);
     return queued;
   }
   const commitInbox = async (store, state, user, opts) => { await commit(store, state, opts); return inbox(state, user); };
-  const adoptCommitInbox = async (store, state, user, result) => { adopt(user, result.state); if (result.effects.length) user.pendingEffects = mergeEffects(user.pendingEffects, result.effects); return commitInbox(store, state, user); };
+  const adoptCommitInbox = async (store, state, user, result) => { apply(user, result); return commitInbox(store, state, user); };
   const commitOk = async (store, state) => { await commit(store, state); return { ok: true }; };
-  const api = (path, { token, method = 'GET', body } = {}) => exclusive(() => (typeof storage.transact === 'function' ? storage.transact((store) => handle(store, path, { token, method, body })) : handle(storage, path, { token, method, body })));
+  const transaction = (work) => exclusive(() => (typeof storage.transact === 'function' ? storage.transact(work) : work(storage)));
+  const api = (path, { token, method = 'GET', body } = {}) => transaction((store) => handle(store, path, { token, method, body }));
   async function handle(store, path, { token, method, body }) {
     const state = await load(store), url = new URL(path, 'http://device.local'), p = url.pathname;
     if (method === 'POST' && p === '/v1/session') {
@@ -278,8 +180,8 @@ export function createDeviceApi(storage, randomBytes = defaultBytes) {
     const offset = parseOffset(method === 'GET' ? url.searchParams.get('offset') : body?.offsetMinutes), priorOffset = user.offsetMinutes;
     if (offset !== null && offset !== priorOffset) {
       user.offsetMinutes = offset;
-      const rezoned = reduce(user, { type: 'rezone', offsetMinutes: offset });
-      if (rezoned.state !== user) { adopt(user, rezoned.state); if (rezoned.effects.length) user.pendingEffects = mergeEffects(user.pendingEffects, rezoned.effects); }
+      const rezoned = rezone(user, offset);
+      if (rezoned.state !== user) apply(user, rezoned);
     }
     const clockDirty = user.offsetMinutes !== priorOffset || mergedSelf;
     if (method === 'GET' && p === '/v1/person') {
@@ -328,16 +230,16 @@ export function createDeviceApi(storage, randomBytes = defaultBytes) {
       if (clientId && (user.messages || []).some((m) => m.id === clientId)) return inbox(state, user);
       const before = (user.messages || []).length;
       const result = deliverMessage(user, recipient, { id: clientId || (await hex(8)), body: body?.body, photo: body?.photo, sticker: body?.sticker, intent: body?.intent, releaseAt: body?.releaseAt, now: Date.now() });
-      adopt(user, result.sender); adopt(recipient, result.recipient);
+      adopt(user, result.sender);
+      const outbox = apply(recipient, { state: result.recipient, effects: result.recipientEffects });
       if ((user.messages || []).length <= before) fail('message_invalid');
       linkIncomingContacts(state, recipient);
-      const entries = result.recipientEffects.length ? holdEffects(recipient, result.recipientEffects) : [];
       await commit(store, state);
-      if (typeof store.onDeliver === 'function') store.onDeliver(recipient, result.recipientEffects, outboxMessages(recipient, entries));
+      if (typeof store.onDeliver === 'function') store.onDeliver(recipient, result.recipientEffects, outbox);
       return inbox(state, user);
     }
-    if (method === 'POST' && p === '/v1/mode') return adoptCommitInbox(store, state, user, changeMode(user, body?.mode));
-    if (method === 'POST' && p === '/v1/schedule') return adoptCommitInbox(store, state, user, changeSchedule(user, body?.dayHour, body?.dayMinute, Date.now()));
+    if (method === 'POST' && p === '/v1/mode') return adoptCommitInbox(store, state, user, setMode(user, body?.mode));
+    if (method === 'POST' && p === '/v1/schedule') return adoptCommitInbox(store, state, user, setSchedule(user, body?.dayHour, body?.dayMinute, Date.now(), user.offsetMinutes));
     if (method === 'POST' && (p === '/v1/push-token' || p === '/v1/effects/ack')) {
       if (p === '/v1/push-token') {
         const next = expoPushToken(body?.token);
@@ -345,18 +247,10 @@ export function createDeviceApi(storage, randomBytes = defaultBytes) {
         if (next) for (const other of Object.values(state.users)) if (other.id !== user.id && other.pushToken === next) other.pushToken = null;
         user.pushToken = next;
       }
-      else {
-        // Only trust "armed" for the exact digest moment the phone scheduled (a newer, earlier digest may
-        // have replaced it between the read and this ack). Old builds send no armedAt → never trusted.
-        const armedAt = Number(body?.armedAt);
-        if (body?.armedDigest && Number.isFinite(armedAt) && user.digest && !user.digest.presented && user.digest.at === armedAt) user.digest = { ...user.digest, platformScheduled: true };
-        // Remove only the effects this phone actually ran; anything enqueued since stays pending.
-        if (Array.isArray(body?.effects)) { const done = new Set(body.effects.map(effectKey)); user.pendingEffects = (user.pendingEffects || []).filter((e) => !done.has(effectKey(e))); }
-        else user.pendingEffects = [];
-      }
+      else Object.assign(user, ackEffects(user, body));
       return commitOk(store, state);
     }
-    if (method === 'POST' && p === '/v1/shown') return adoptCommitInbox(store, state, user, reduce(user, { type: 'shown', now: Date.now() }));
+    if (method === 'POST' && p === '/v1/shown') return adoptCommitInbox(store, state, user, shown(user));
     if (method === 'POST' && p === '/v1/account/delete') { purgeUser(state, user.id); return commitOk(store, state); }
     if (method === 'POST' && p === '/v1/block') { const id = requirePersonId(body?.contactId); if (!blockPair(state, user, id)) fail('person_not_found'); return commitInbox(store, state, user); }
     if (method === 'POST' && p === '/v1/report') {
@@ -371,20 +265,13 @@ export function createDeviceApi(storage, randomBytes = defaultBytes) {
   }
   /** Scheduler entry point (server cron): release every due digest and collect stale outbox pushes.
    *  Idempotent: a digest is released at most once (digest.presented) and outbox ids dedupe retries. */
-  api.tick = (now = Date.now(), { force = false } = {}) => exclusive(() => {
-    const run = async (store) => {
-      const state = await load(store);
-      // force: rewrite even if nothing is due, so a stale/missing schedule gate is rebuilt in the same commit.
-      const queued = await commit(store, state, { force });
-      const retries = staleOutbox(state, now);
-      if (retries.length && typeof store.onRetry === 'function') store.onRetry(retries);
-      return { released: queued.map((q) => q.recipient.id), retried: retries.length };
-    };
-    return typeof storage.transact === 'function' ? storage.transact(run) : run(storage);
+  api.tick = (now = Date.now(), { force = false } = {}) => transaction(async (store) => {
+    const state = await load(store);
+    // force: rewrite even if nothing is due, so a stale/missing schedule gate is rebuilt in the same commit.
+    const queued = await commit(store, state, { force });
+    const retries = staleOutbox(state, now);
+    if (retries.length && typeof store.onRetry === 'function') store.onRetry(retries);
+    return { released: queued.map((q) => q.recipient.id), retried: retries.length };
   });
   return api;
-}
-export function memoryStorage() {
-  const values = new Map();
-  return { async getItem(key) { return values.has(key) ? values.get(key) : null; }, async setItem(key, value) { values.set(key, value); } };
 }

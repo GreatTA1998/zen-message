@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { effectiveDelivery, notificationPolicy, overrideFor, readOverride, OVERRIDE_ALL, OVERRIDE_DEFAULT } from './notificationPolicy.js';
-import { createState, reduce } from './delivery.js';
-import { createDeviceApi, memoryStorage, nextDueAt } from './deviceApi.js';
+import { effectiveDelivery, overrideFor, readOverride, starKind, OVERRIDE_ALL, OVERRIDE_DEFAULT } from './notifications/policy.js';
+import { nextDueAt } from './notifications/gate.js';
+import { createState } from './delivery.js';
+import { reduce } from './testing/reduce.js';
+import { createDeviceApi } from './deviceApi.js';
+import { memoryStorage } from './testing/memoryStorage.js';
 
 // Full matrix: global summary (Focus) on/off × override all/default/zen-only × intent urgent/zen/scheduled.
 // "zen-only-if-exists": no such override exists in the data model; any unknown value reads as default.
@@ -28,10 +31,10 @@ for (const focus of ['on', 'off']) for (const ov of ['all', 'default', 'zen-only
     const override = readOverride({ notify: ov });
     const d = effectiveDelivery({ override, mode: modeOf(focus), intent });
     assert.deepEqual([d.path, d.loud, d.rule], EXPECT[key]);
-    assert.equal(Number(d.push) + Number(d.digest), 1, 'exactly one way');
+    assert.ok(d.path === 'immediate' || d.path === 'digest', 'exactly one way');
     // The reducer (what actually runs on send) agrees with the function.
     const r = reduce({ ...createState(), mode: modeOf(focus) }, { type: 'send', id: 'm', contactId: 'ZJF', contactName: 'zjf', body: 'x', intent, override, now: Date.UTC(2026, 10, 29, 3), offsetMinutes: -540 });
-    assert.equal(r.effects.some((e) => e.type === 'present'), d.push);
+    assert.equal(r.effects.some((e) => e.type === 'present'), d.path === 'immediate');
   });
 }
 
@@ -59,10 +62,10 @@ test('overrideFor: ids compared normalized (case / spaces), unknown sender → d
 });
 
 test('setMode never touches overrides; star follows the same precedence', () => {
-  assert.equal(notificationPolicy({ mode: 'batched', notifyAll: true }).starKind, 'override');
-  assert.equal(notificationPolicy({ mode: 'relaxed', notifyAll: true }).starKind, 'override');
-  assert.equal(notificationPolicy({ mode: 'relaxed' }).starKind, 'open');
-  assert.equal(notificationPolicy({ mode: 'batched' }).starKind, null);
+  assert.equal(starKind({ mode: 'batched', override: true }), 'override');
+  assert.equal(starKind({ mode: 'relaxed', override: true }), 'override');
+  assert.equal(starKind({ mode: 'relaxed' }), 'open');
+  assert.equal(starKind({ mode: 'batched' }), null);
 });
 
 const NOW = Date.UTC(2026, 10, 29, 3, 0);
@@ -95,9 +98,9 @@ test('reconcile: unstamped silent zen (old build, Focus OFF) pushes once; urgent
 
 test('gate: a user with something to reconcile is due now (cron never skips it)', () => {
   const user = { ...createState(), ruleSince: NOW - 1, contacts: [{ id: 'ZJF', status: 'active', notifyAll: true }], messages: [held('a', 'ZJF')], digest: { at: NOW + 3600000, messageIds: ['a'], presented: false } };
-  assert.equal(nextDueAt({ users: { E: user }, sessions: {} }), 0);
+  assert.equal(nextDueAt({ users: { E: user }, sessions: {} }, NOW), 0);
   const noOverride = { ...user, contacts: [{ id: 'ZJF', status: 'active' }] };
-  assert.equal(nextDueAt({ users: { E: noOverride }, sessions: {} }), NOW + 3600000);
+  assert.equal(nextDueAt({ users: { E: noOverride }, sessions: {} }, NOW), NOW + 3600000);
 });
 
 test('account merge (Google duplicate absorbed into Apple) keeps overrides on both sides', async () => {

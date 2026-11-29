@@ -28,9 +28,6 @@ export function pushMessage(token, plan) {
   };
 }
 
-export const pushesFor = (effects, token) =>
-  token ? effects.filter((e) => e.type === 'present' && e.plan).map((e) => pushMessage(token, e.plan)) : [];
-
 /** Classify one Expo push ticket. 'ok' = accepted by Expo; 'unregistered' = token is dead; else 'retry'. */
 export function ticketStatus(ticket) {
   if (ticket?.status === 'ok') return 'ok';
@@ -38,31 +35,22 @@ export function ticketStatus(ticket) {
   return 'retry';
 }
 
-/**
- * Send to Expo and return one result per message: { index, status: 'ok' | 'unregistered' | 'retry', error }.
- * Never throws: a network / HTTP failure marks every message 'retry' so the outbox keeps it.
- */
+/** Send to Expo → { ok, sent, results: [{ index, status: 'ok' | 'unregistered' | 'retry', error }] }.
+ *  Never throws: a network / HTTP failure marks every message 'retry' so the outbox keeps it. */
 export async function sendExpoPushes(messages, fetchImpl = fetch, endpoint = expoPushEndpoint()) {
   if (!messages.length) return { ok: true, sent: 0, results: [] };
-  let payload = null, httpOk = false, httpStatus = 0;
+  const allRetry = (error) => ({ ok: false, sent: 0, results: messages.map((_, index) => ({ index, status: 'retry', error })) });
+  let response, payload;
   try {
-    const response = await fetchImpl(endpoint, {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify(messages),
-    });
-    httpOk = response.ok; httpStatus = response.status;
+    response = await fetchImpl(endpoint, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(messages) });
     payload = await response.json().catch(() => null);
   } catch (error) {
-    return { ok: false, sent: 0, results: messages.map((_, index) => ({ index, status: 'retry', error: String(error?.message || error) })) };
+    return allRetry(String(error?.message || error));
   }
   const tickets = Array.isArray(payload?.data) ? payload.data : null;
-  if (!httpOk || !tickets) {
-    return { ok: false, sent: 0, results: messages.map((_, index) => ({ index, status: 'retry', error: `http_${httpStatus}` })) };
-  }
+  if (!response.ok || !tickets) return allRetry(`http_${response.status}`);
   const results = messages.map((_, index) => {
-    const ticket = tickets[index];
-    const status = ticketStatus(ticket);
+    const ticket = tickets[index], status = ticketStatus(ticket);
     return { index, status, error: status === 'ok' ? null : ticket?.details?.error || ticket?.message || 'no_ticket' };
   });
   return { ok: results.every((r) => r.status === 'ok'), sent: results.filter((r) => r.status === 'ok').length, results };
