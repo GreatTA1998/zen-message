@@ -239,7 +239,7 @@ test('a web realtime message alerts the signed-in phone once', async () => {
   assert.equal(presents(storage.delivered, apple.user.id).length, 1);
 });
 
-test('batched anytime waits for one digest, and relaxed stays private', async () => {
+test('batched anytime waits for one digest, and relaxed pushes every message (still private)', async () => {
   const storage = sharedStore();
   const phone = createDeviceApi(storage, (length) => new Uint8Array(length).fill(6));
   const web = createDeviceApi(storage, (length) => new Uint8Array(length).fill(7));
@@ -281,7 +281,7 @@ test('batched anytime waits for one digest, and relaxed stays private', async ()
   assert.equal(hidden.state.messages.every((message) => message.visible === false), true);
   assert.equal(hidden.effects.some((e) => e.type === 'schedule-digest'), true);
   assert.equal(presents(storage.delivered, apple.user.id).length, 0);
-  await phone('/v1/effects/ack', { token: apple.token, method: 'POST', body: { armedDigest: true } });
+  await phone('/v1/effects/ack', { token: apple.token, method: 'POST', body: { armedDigest: true, armedAt: hidden.state.digest.at, effects: hidden.effects } });
 
   await storage.transact(async (store) => {
     const state = JSON.parse(await store.getItem('zen-message.device'));
@@ -304,7 +304,7 @@ test('batched anytime waits for one digest, and relaxed stays private', async ()
     body: { contactId: apple.user.id, body: 'readable now', intent: 'anytime' },
   });
   assert.equal(JSON.stringify(quiet).includes('relax'), false);
-  assert.equal(presents(storage.delivered, apple.user.id).length, 0);
+  assert.equal(presents(storage.delivered, apple.user.id).length, 1);
   const readable = await phone('/v1/inbox?offset=0', { token: apple.token });
   assert.equal(readable.state.messages.some((message) => message.body === 'readable now' && message.visible), true);
 });

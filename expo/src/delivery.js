@@ -114,6 +114,7 @@ export function reduce(state, action) {
     case 'outgoing': return outgoing(state, action, now);
     case 'release': return release(state, now);
     case 'shown': return shown(state);
+    case 'rezone': return rezone(state, action.offsetMinutes);
     default: return { state, effects: [] };
   }
 }
@@ -128,6 +129,20 @@ function setSchedule(state, hour, minute, now, offsetMinutes) {
   if (dayHour === clock.hour && dayMinute === clock.minute) return { state, effects: [] };
   const at = nextDaily(new Date(now), dayHour, dayMinute, offsetMinutes).getTime();
   return holdDigest({ ...state, dayHour, dayMinute, messages: state.messages.map((i) => (i.intent === 'anytime' && !i.visible ? { ...i, releaseAt: at } : i)) });
+}
+/** Timezone changed (travel, DST, or a bad offset corrected): re-anchor held zen messages to the
+ *  first summary time after they arrived, in the recipient's *current* zone. Pure + idempotent. */
+function rezone(state, offsetMinutes) {
+  const clock = dailyClock(state);
+  let changed = false;
+  const messages = state.messages.map((i) => {
+    if (i.intent !== 'anytime' || i.visible || i.direction === 'out') return i;
+    const at = nextDaily(new Date(i.createdAt), clock.hour, clock.minute, offsetMinutes).getTime();
+    if (at === i.releaseAt) return i;
+    changed = true;
+    return { ...i, releaseAt: at };
+  });
+  return changed ? holdDigest({ ...state, messages }) : { state, effects: [] };
 }
 const buildMsg = (action, now, content, patch) => ({ id: action.id, contactId: action.contactId, contactName: action.contactName, body: content.body, photo: content.photo, sticker: content.sticker, intent: action.intent === 'urgent' ? 'realtime' : action.intent, createdAt: now, releaseAt: null, ...patch });
 function outgoing(state, action, now) {

@@ -14,11 +14,16 @@ test('Focus on: zen digests; urgent/notifyAll immediate; star only for override'
   assert.equal(starColor('override'), '#b3261e');
 });
 
-test('Focus off: zen silent+visible; yellow open stars; override stays red', () => {
-  const silent = notificationPolicy({ intent: 'anytime', mode: 'relaxed' });
-  assert.equal(silent.path, 'silent');
-  assert.equal(silent.visible, true);
-  assert.equal(silent.starKind, 'open');
+test('Focus off ("notified by any message"): every intent pushes now; yellow open stars; override stays red', () => {
+  for (const intent of ['anytime', 'scheduled', 'realtime', 'timely']) {
+    const p = notificationPolicy({ intent, mode: 'relaxed' });
+    assert.equal(p.path, 'immediate', intent);
+    assert.equal(p.push, true, intent);
+    assert.equal(p.visible, true, intent);
+    assert.equal(p.loud, false, intent);
+  }
+  const open = notificationPolicy({ intent: 'anytime', mode: 'relaxed' });
+  assert.equal(open.starKind, 'open');
   assert.equal(starColor('open'), '#c9a227');
   assert.equal(notificationPolicy({ intent: 'anytime', mode: 'relaxed', notifyAll: true }).starKind, 'override');
   assert.equal(notificationPolicy({ intent: 'realtime', mode: 'relaxed' }).path, 'immediate');

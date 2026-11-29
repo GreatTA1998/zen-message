@@ -26,8 +26,11 @@ function sanitizePushMessage(item) {
     ...(collapseId ? { collapseId } : {}),
     data: { kind: data.kind, quiet: data.quiet === true, messageIds },
   };
-  const encoded = JSON.stringify(message);
-  return encoded.includes('relax') || encoded.includes('batched') ? null : message;
+  // Privacy guard: the recipient's Focus mode must never leak through the push metadata. Only check the
+  // fields WE build — title/body are the sender's own words, and rejecting e.g. "relax, it's fine" used to
+  // 400 the whole batch and silently drop the notification.
+  const meta = JSON.stringify({ ...message, title: '', body: '' });
+  return meta.includes('relax') || meta.includes('batched') ? null : message;
 }
 
 export function sanitizePushMessages(body) {

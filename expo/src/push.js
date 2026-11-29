@@ -8,3 +8,8 @@ export async function readExpoPushToken() {
   if (current.status !== 'granted' && (await Notifications.requestPermissionsAsync()).status !== 'granted') return null;
   return (await Notifications.getExpoPushTokenAsync({ projectId })).data ?? null;
 }
+
+/** Fires when APNs/FCM rotates the device token (reinstall, restore, OS update). */
+export function addPushTokenListener(listener) {
+  try { return Notifications.addPushTokenListener(listener); } catch { return null; }
+}

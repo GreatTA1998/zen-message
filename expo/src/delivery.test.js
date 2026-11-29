@@ -85,11 +85,13 @@ test('anytime batched stays hidden and joins one digest', () => {
   assert.equal(due.effects[0].plan.body, '2 messages · Wren, Pip');
 });
 
-test('anytime relaxed is visible and silent', () => {
+test('anytime relaxed is visible and pushes immediately (notified by any message)', () => {
   const relaxed = reduce(createState(), { type: 'set-mode', mode: 'relaxed' });
   const result = send(relaxed.state, { id: 'a', body: 'Hello world', intent: 'anytime' }, at(10, 15));
   assert.equal(result.state.messages[0].visible, true);
-  assert.equal(result.effects.length, 0);
+  assert.equal(result.effects.length, 1);
+  assert.equal(result.effects[0].type, 'present');
+  assert.equal(result.effects[0].plan.quiet, false);
   assert.equal(JSON.stringify(result.effects).includes('relax'), false);
   assert.equal(result.state.digest, null);
 });
@@ -178,7 +180,7 @@ test('local-armed digest reveals without Expo present; keeps flag across batch g
   assert.equal(due.state.digest.presented, true);
 });
 
-test('relaxed scheduled is readable sooner and stays private', () => {
+test('relaxed scheduled is readable now, pushes now, and stays private', () => {
   const relaxed = reduce(createState(), { type: 'set-mode', mode: 'relaxed' }).state;
   const scheduled = reduce(relaxed, {
     type: 'send',
@@ -192,7 +194,8 @@ test('relaxed scheduled is readable sooner and stays private', () => {
   });
   const realtime = send(relaxed, { id: 'r', body: 'Now', intent: 'realtime' }, at(10, 16));
   assert.equal(scheduled.state.messages[0].visible, true);
-  assert.deepEqual(scheduled.effects, []);
+  assert.equal(scheduled.effects.length, 1);
+  assert.equal(scheduled.effects[0].type, 'present');
   assert.equal(JSON.stringify({ effects: scheduled.effects, message: scheduled.state.messages[0] }).includes('relax'), false);
   assert.equal(realtime.effects[0].plan.quiet, false);
   assert.equal(receiptPhrase(at(19, 0), at(10, 15), 0).includes('relax'), false);
@@ -279,7 +282,8 @@ test('a photo uses the same delivery as text and is not a video', () => {
   const relaxed = reduce(createState(), { type: 'set-mode', mode: 'relaxed' });
   const shown = send(relaxed.state, { id: 'p2', body: '', photo, intent: 'anytime' }, at(10, 15));
   assert.equal(shown.state.messages[0].visible, true);
-  assert.deepEqual(shown.effects, []);
+  assert.equal(shown.effects[0].plan.body, 'Photo');
+  assert.equal(JSON.stringify(shown.effects).includes('base64'), false);
 
   const scheduled = reduce(createState(), {
     type: 'send',

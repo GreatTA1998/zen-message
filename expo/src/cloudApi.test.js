@@ -29,7 +29,8 @@ async function removeSubjects(subjects) {
   });
 }
 
-test('a phone and a browser share the live hosted store', async () => {
+// Writes to the PRODUCTION Firestore document. Opt-in only: npm run test:live (ZEN_LIVE_TESTS=1).
+test('a phone and a browser share the live hosted store', { skip: process.env.ZEN_LIVE_TESTS !== '1' && 'live production store; set ZEN_LIVE_TESTS=1' }, async () => {
   const stamp = `hosted-${Date.now()}`;
   const appleSubject = `${stamp}-apple`;
   const googleSubject = `${stamp}-google`;

@@ -1,0 +1,215 @@
+// Decision-logic tests for notifications: who / when / which mode, timezone + day-boundary edges.
+// Pure functions only — no network, no production data.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { notificationPolicy } from './notificationPolicy.js';
+import { createState, nextDaily, reduce } from './delivery.js';
+import { applyPushOutcome, enqueuePushes, mergeEffects, OUTBOX_RETRY_AFTER_MS, parseOffset, staleOutbox } from './deviceApi.js';
+import { pushMessage, sendExpoPushes, ticketStatus } from './expoPush.js';
+
+const JST = -540; // Date#getTimezoneOffset() in Asia/Tokyo
+const PST = 480;
+/** Epoch ms for a wall-clock time in a zone given as getTimezoneOffset minutes. */
+const wall = (y, mo, d, h, mi, off = JST, s = 0) => Date.UTC(y, mo - 1, d, h, mi, s) + off * 60000;
+const iso = (ms) => new Date(ms).toISOString();
+
+// ---------------------------------------------------------------- decision table (policy)
+const TABLE = [
+  // mode,      intent,      notifyAll → path,        push,  loud
+  ['batched', 'anytime', false, 'digest', false, false],
+  ['batched', 'scheduled', false, 'digest', false, false],
+  ['batched', 'realtime', false, 'immediate', true, false],
+  ['batched', 'anytime', true, 'immediate', true, true],
+  ['batched', 'scheduled', true, 'immediate', true, true],
+  ['batched', 'realtime', true, 'immediate', true, true],
+  ['relaxed', 'anytime', false, 'immediate', true, false],
+  ['relaxed', 'scheduled', false, 'immediate', true, false],
+  ['relaxed', 'realtime', false, 'immediate', true, false],
+  ['relaxed', 'anytime', true, 'immediate', true, true],
+  ['relaxed', 'scheduled', true, 'immediate', true, true],
+  ['relaxed', 'realtime', true, 'immediate', true, true],
+];
+for (const [mode, intent, notifyAll, path, push, loud] of TABLE) {
+  test(`policy: mode=${mode} intent=${intent} notifyAll=${notifyAll} → ${path}`, () => {
+    const p = notificationPolicy({ mode, intent, notifyAll });
+    assert.equal(p.path, path);
+    assert.equal(p.push, push);
+    assert.equal(p.loud, loud);
+    assert.equal(p.digest, path === 'digest');
+    assert.equal(p.visible, path !== 'digest');
+  });
+}
+
+test('every (mode × intent × notifyAll) combination notifies exactly one way: push now XOR digest', () => {
+  for (const mode of ['batched', 'relaxed']) for (const intent of ['anytime', 'scheduled', 'realtime', 'urgent', 'timely']) for (const notifyAll of [false, true]) {
+    const p = notificationPolicy({ mode, intent, notifyAll });
+    assert.equal(Number(p.push) + Number(p.digest), 1, `${mode}/${intent}/${notifyAll}`);
+  }
+});
+
+// ---------------------------------------------------------------- reducer: one message → effects
+const sendTo = (state, { id = 'm', intent = 'anytime', notifyAll = false, now, offsetMinutes = JST, releaseAt } = {}) =>
+  reduce(state, { type: 'send', id, contactId: 'GHV', contactName: 'zjf', body: 'hi', intent, now, offsetMinutes, notifyAll, releaseAt });
+const elton = (patch = {}) => ({ ...createState(), dayHour: 23, dayMinute: 5, ...patch });
+
+test('Focus zen at 22:59 JST → held, digest armed for 23:05 JST the same day', () => {
+  const r = sendTo(elton(), { now: wall(2026, 11, 29, 22, 59) });
+  assert.equal(r.state.messages[0].visible, false);
+  assert.equal(iso(r.state.digest.at), iso(wall(2026, 11, 29, 23, 5)));
+  assert.deepEqual(r.effects.map((e) => e.type), ['schedule-digest']);
+});
+
+test('Focus zen at exactly 23:05:00 JST → next day (summary strictly after arrival, never in the past)', () => {
+  const r = sendTo(elton(), { now: wall(2026, 11, 29, 23, 5) });
+  assert.equal(iso(r.state.digest.at), iso(wall(2026, 11, 30, 23, 5)));
+});
+
+test('Focus zen at 23:06 JST → tomorrow 23:05 JST', () => {
+  const r = sendTo(elton(), { now: wall(2026, 11, 29, 23, 6) });
+  assert.equal(iso(r.state.digest.at), iso(wall(2026, 11, 30, 23, 5)));
+});
+
+test('Focus zen at 00:30 JST (still the previous UTC day) → 23:05 JST of the *JST* day', () => {
+  const now = wall(2026, 11, 30, 0, 30); // = 2026-11-29T15:30Z
+  assert.equal(new Date(now).getUTCDate(), 29);
+  const r = sendTo(elton(), { now });
+  assert.equal(iso(r.state.digest.at), iso(wall(2026, 11, 30, 23, 5))); // 2026-11-30T14:05Z
+  assert.equal(iso(r.state.digest.at), '2026-11-30T14:05:00.000Z');
+});
+
+test('23:05 JST is 14:05 UTC: a UTC-zoned computation would be 9 hours off', () => {
+  const at = nextDaily(new Date(wall(2026, 11, 29, 12, 0)), 23, 5, JST).getTime();
+  assert.equal(iso(at), '2026-11-29T14:05:00.000Z');
+  const wrong = nextDaily(new Date(wall(2026, 11, 29, 12, 0)), 23, 5, 0).getTime();
+  assert.equal(iso(wrong), '2026-11-29T23:05:00.000Z'); // = 08:05 JST next morning
+});
+
+test('month and year boundaries in JST', () => {
+  assert.equal(iso(nextDaily(new Date(wall(2026, 11, 30, 23, 30)), 23, 5, JST).getTime()), iso(wall(2026, 12, 1, 23, 5)));
+  assert.equal(iso(nextDaily(new Date(wall(2026, 12, 31, 23, 30)), 23, 5, JST).getTime()), iso(wall(2027, 1, 1, 23, 5)));
+});
+
+test('Focus urgent → one immediate push; Focus zen with notifyAll → one loud immediate push', () => {
+  const u = sendTo(elton(), { intent: 'realtime', now: wall(2026, 11, 29, 10, 0) });
+  assert.deepEqual(u.effects.map((e) => e.type), ['present']);
+  assert.equal(u.effects[0].plan.quiet, false);
+  const o = sendTo(elton(), { intent: 'anytime', notifyAll: true, now: wall(2026, 11, 29, 10, 0) });
+  assert.deepEqual(o.effects.map((e) => e.type), ['present']);
+  assert.equal(o.state.messages[0].visible, true);
+});
+
+test('Focus off: zen and scheduled both push immediately, never create a digest', () => {
+  for (const intent of ['anytime', 'scheduled']) {
+    const r = sendTo(elton({ mode: 'relaxed' }), { intent, now: wall(2026, 11, 29, 10, 0), releaseAt: wall(2026, 11, 29, 18, 0) });
+    assert.deepEqual(r.effects.map((e) => e.type), ['present'], intent);
+    assert.equal(r.state.digest, null);
+  }
+});
+
+test('Focus scheduled → digest at the sender-chosen time, independent of the summary time', () => {
+  const r = sendTo(elton(), { intent: 'scheduled', now: wall(2026, 11, 29, 10, 0), releaseAt: wall(2026, 11, 29, 18, 0) });
+  assert.equal(iso(r.state.digest.at), iso(wall(2026, 11, 29, 18, 0)));
+});
+
+test('release is a no-op before 23:05 JST and fires exactly once at/after it', () => {
+  const held = sendTo(elton(), { now: wall(2026, 11, 29, 22, 59) }).state;
+  assert.deepEqual(reduce(held, { type: 'release', now: wall(2026, 11, 29, 23, 4, JST, 59) }).effects, []);
+  const fired = reduce(held, { type: 'release', now: wall(2026, 11, 29, 23, 5) });
+  assert.deepEqual(fired.effects.map((e) => e.type), ['present']);
+  assert.equal(fired.effects[0].plan.data.kind, 'digest');
+  assert.equal(fired.state.messages[0].visible, true);
+  assert.equal(fired.state.digest.presented, true);
+  const again = reduce(fired.state, { type: 'release', now: wall(2026, 11, 29, 23, 6) });
+  assert.equal(again.state, fired.state);
+  assert.deepEqual(again.effects, []);
+});
+
+test('a late scheduler (e.g. 07:00 next morning) still releases once — late, never missed', () => {
+  const held = sendTo(elton(), { now: wall(2026, 11, 29, 22, 59) }).state;
+  const late = reduce(held, { type: 'release', now: wall(2026, 11, 30, 7, 0) });
+  assert.deepEqual(late.effects.map((e) => e.type), ['present']);
+});
+
+// ---------------------------------------------------------------- timezone changes
+test('rezone: travel JST → PST re-anchors held zen to 23:05 PST', () => {
+  const held = sendTo(elton(), { now: wall(2026, 11, 29, 20, 0) }).state; // 11:00Z
+  const moved = reduce(held, { type: 'rezone', offsetMinutes: PST });
+  assert.equal(iso(moved.state.messages[0].releaseAt), iso(wall(2026, 11, 29, 23, 5, PST))); // created 03:00 PST → 23:05 PST same day = 2026-11-30T07:05Z
+  assert.deepEqual(moved.effects.map((e) => e.type), ['schedule-digest']);
+});
+
+test('rezone is idempotent and a no-op for the same zone', () => {
+  const held = sendTo(elton(), { now: wall(2026, 11, 29, 20, 0) }).state;
+  const same = reduce(held, { type: 'rezone', offsetMinutes: JST });
+  assert.equal(same.state, held);
+  const once = reduce(held, { type: 'rezone', offsetMinutes: PST }).state;
+  assert.equal(reduce(once, { type: 'rezone', offsetMinutes: PST }).state, once);
+});
+
+test('rezone repairs a summary that was computed while the stored zone was wrongly UTC', () => {
+  const wrong = sendTo(elton(), { now: wall(2026, 11, 29, 20, 0), offsetMinutes: 0 }).state;
+  assert.equal(iso(wrong.digest.at), iso(wall(2026, 11, 29, 23, 5, 0))); // 08:05 JST next day
+  const fixed = reduce(wrong, { type: 'rezone', offsetMinutes: JST }).state;
+  assert.equal(iso(fixed.digest.at), iso(wall(2026, 11, 29, 23, 5)));
+});
+
+test('parseOffset: only explicit sane integers; a missing ?offset never means UTC', () => {
+  assert.equal(parseOffset(null), null);
+  assert.equal(parseOffset(undefined), null);
+  assert.equal(parseOffset(''), null);
+  assert.equal(parseOffset('-540'), -540);
+  assert.equal(parseOffset(-540), -540);
+  assert.equal(parseOffset(0), 0);
+  assert.equal(parseOffset('abc'), null);
+  assert.equal(parseOffset(9999), null);
+  assert.equal(parseOffset(5.5), null);
+});
+
+// ---------------------------------------------------------------- effect queue + outbox
+test('mergeEffects keeps un-acked work: newest digest instruction wins, presents accumulate', () => {
+  const s1 = { type: 'schedule-digest', at: 1, plan: {} };
+  const s2 = { type: 'schedule-digest', at: 2, plan: {} };
+  const p = (id) => ({ type: 'present', plan: { data: { kind: 'realtime', messageIds: [id] } } });
+  assert.deepEqual(mergeEffects([s1, p('a')], [p('b')]), [s1, p('a'), p('b')]);
+  assert.deepEqual(mergeEffects([s1, p('a')], [s2]), [p('a'), s2]);
+  assert.deepEqual(mergeEffects([p('a')], [p('a')]), [p('a')]);
+  assert.deepEqual(mergeEffects([s1], [{ type: 'cancel-digest' }]), [{ type: 'cancel-digest' }]);
+});
+
+test('enqueuePushes: only with a token, one entry per message id (idempotent)', () => {
+  const plan = { title: 'zjf', body: 'hi', quiet: false, data: { kind: 'realtime', quiet: false, messageIds: ['m1'] } };
+  const noToken = { id: 'PPX', pushToken: null };
+  assert.deepEqual(enqueuePushes(noToken, [{ type: 'present', plan }], 1), []);
+  const u = { id: 'PPX', pushToken: 'ExponentPushToken[abcdefghij]' };
+  assert.equal(enqueuePushes(u, [{ type: 'present', plan }], 1).length, 1);
+  assert.equal(enqueuePushes(u, [{ type: 'present', plan }], 2).length, 0);
+  assert.equal(u.pushOutbox.length, 1);
+});
+
+test('applyPushOutcome: ok clears, transient keeps (bounded), unregistered drops token and falls back in-app', () => {
+  const plan = (id) => ({ title: 't', body: 'b', quiet: false, data: { kind: 'realtime', quiet: false, messageIds: [id] } });
+  const tok = 'ExponentPushToken[abcdefghij]';
+  const state = { users: { PPX: { id: 'PPX', pushToken: tok, pendingEffects: [], pushOutbox: [{ id: 'msg-a', plan: plan('a'), createdAt: 0, attempts: 0 }, { id: 'msg-b', plan: plan('b'), createdAt: 0, attempts: 0 }] } } };
+  applyPushOutcome(state, [{ userId: 'PPX', outboxId: 'msg-a', status: 'ok', to: tok }, { userId: 'PPX', outboxId: 'msg-b', status: 'retry', to: tok }], 5);
+  assert.deepEqual(state.users.PPX.pushOutbox.map((x) => [x.id, x.attempts]), [['msg-b', 1]]);
+  assert.deepEqual(staleOutbox(state, 5 + OUTBOX_RETRY_AFTER_MS - 1), []);
+  assert.equal(staleOutbox(state, 5 + OUTBOX_RETRY_AFTER_MS).length, 1);
+  applyPushOutcome(state, [{ userId: 'PPX', outboxId: 'msg-b', status: 'unregistered', to: tok }]);
+  assert.equal(state.users.PPX.pushToken, null);
+  assert.deepEqual(state.users.PPX.pushOutbox, []);
+  assert.equal(state.users.PPX.pendingEffects[0].type, 'present');
+});
+
+test('Expo ticket classification and transport failures never throw', async () => {
+  assert.equal(ticketStatus({ status: 'ok', id: 'x' }), 'ok');
+  assert.equal(ticketStatus({ status: 'error', details: { error: 'DeviceNotRegistered' } }), 'unregistered');
+  assert.equal(ticketStatus({ status: 'error', details: { error: 'MessageRateExceeded' } }), 'retry');
+  const msg = pushMessage('ExponentPushToken[abcdefghij]', { title: 't', body: 'b', quiet: false, data: { kind: 'digest', quiet: false, messageIds: ['a'] } });
+  assert.equal(msg.collapseId, 'zen-digest');
+  const down = await sendExpoPushes([msg], async () => { throw new Error('offline'); }, 'https://x');
+  assert.deepEqual(down.results.map((r) => r.status), ['retry']);
+  const http500 = await sendExpoPushes([msg], async () => ({ ok: false, status: 500, json: async () => ({}) }), 'https://x');
+  assert.deepEqual(http500.results.map((r) => r.status), ['retry']);
+  const mixed = await sendExpoPushes([msg, msg], async () => ({ ok: true, status: 200, json: async () => ({ data: [{ status: 'ok' }, { status: 'error', details: { error: 'DeviceNotRegistered' } }] }) }), 'https://x');
+  assert.deepEqual(mixed.results.map((r) => r.status), ['ok', 'unregistered']);
+});
