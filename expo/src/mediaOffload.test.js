@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createDeviceApi, memoryStorage } from './deviceApi.js';
-import { messageMedia, sanitize } from './delivery.js';
+import { createDeviceApi } from './deviceApi.js';
+import { memoryStorage } from './testing/memoryStorage.js';
+import { buildMessage, messageMedia } from './delivery.js';
 import { isMediaRef, mediaIdFor } from './mediaRef.js';
 
 const drawing = (n, ch = 'Q') => `data:image/png;base64,${ch.repeat(n - (n % 4))}`;
@@ -94,6 +95,22 @@ test('media refs validate strictly', () => {
   assert.equal(messageMedia('zen-media:media/../x/abc.png'), null);
   assert.equal(messageMedia('zen-media:media/u/abc.svg'), null);
   assert.equal(messageMedia('https://evil.example/x.png'), null);
-  const state = sanitize({ messages: [{ id: 'm', contactId: 'ABC', contactName: 'A', body: '', sticker: 'zen-media:media/u1/m-s.png', photo: null, intent: 'realtime', createdAt: 1, visible: true }] });
-  assert.equal(state.messages.length, 1);
+  // sanitize() was dead code (removed on fix/notifications); buildMessage is the live validation path.
+  const msg = buildMessage({ id: 'm', contactId: 'ABC', contactName: 'A', body: '', sticker: 'zen-media:media/u1/m-s.png', intent: 'realtime' }, 1, { visible: true });
+  assert.equal(msg.sticker, 'zen-media:media/u1/m-s.png');
+  assert.equal(buildMessage({ id: 'm', contactId: 'ABC', contactName: 'A', body: '', sticker: 'zen-media:media/../x/m.png', intent: 'realtime' }, 1, {}), null);
+});
+
+test('a drawing sent as a Storage ref still notifies as "Drawing" (the push never carries media)', async () => {
+  const storage = memoryStorage();
+  const { a, b, ada, gus } = await friends(storage);
+  await b('/v1/mode', { token: gus.token, method: 'POST', body: { mode: 'relaxed' } });
+  await a('/v1/messages', { token: ada.token, method: 'POST', body: { clientId: 'n1', contactId: gus.user.id, body: '', sticker: drawing(5000), intent: 'anytime' } });
+  const raw = await storage.getItem('zen-message.device');
+  const gusState = Object.values(JSON.parse(raw).users).find((u) => u.id === gus.user.id);
+  const presents = (gusState.pendingEffects || []).filter((e) => e.type === 'present');
+  assert.equal(presents.length, 1);
+  assert.equal(presents[0].plan.body, 'Drawing');
+  assert.equal(raw.includes('data:image'), false);
+  assert.ok(isMediaRef(gusState.messages.find((m) => m.id === 'n1').sticker));
 });

@@ -1,7 +1,7 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { PersonAvatar } from './contacts';
-import { notificationPolicy, starColor } from './notificationPolicy';
+import { starColor, starKind } from './notifications/policy';
 import { contactUnread } from './delivery';
 import { normalizeCode } from './people';
 import { ink, web, side } from './chatTheme';
@@ -14,13 +14,13 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, pending
         const selected = id === selectedContactId;
         const pending = item.status === 'pending-in' || item.status === 'pending-out';
         const override = pendingNotify?.id === item.id ? pendingNotify.on : !!item.notifyAll;
-        const starKind = notificationPolicy({ mode, notifyAll: override, pending }).starKind;
+        const star = starKind({ mode, override, pending });
         const glow = openedAt && !pending && !selected && contactUnread(messages, id, openedAt[id]) ? styles.avatarHalo : null;
         return (
           <Pressable key={item.id} testID={`contact-${item.id}`} accessibilityRole="button" accessibilityLabel={item.firstName || item.id} accessibilityState={{ selected: (panel === 'chat' || panel === 'request') && selected }} onPress={() => onPick(item)} onLongPress={() => onLongPress(item.id)} style={styles.contact}>
             <View>
               <PersonAvatar id={id} name={item.firstName} uri={item.avatar} size={54} dashed={pending} style={[panel !== 'add' && selected && styles.circleOn, glow]} />
-              {starKind ? <Ionicons testID={`notify-star-${item.id}`} name="star" size={11} color={starColor(starKind)} style={styles.contactStar} importantForAccessibility="no" /> : null}
+              {star ? <Ionicons testID={`notify-star-${item.id}`} name="star" size={11} color={starColor(star)} style={styles.contactStar} importantForAccessibility="no" /> : null}
             </View>
             <Text numberOfLines={1} style={styles.contactLabel}>{item.firstName || item.id}</Text>
           </Pressable>

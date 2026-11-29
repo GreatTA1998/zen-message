@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createDeviceApi, memoryStorage } from './deviceApi.js';
+import { createDeviceApi } from './deviceApi.js';
+import { memoryStorage } from './testing/memoryStorage.js';
 import { acceptAppleCredential } from './signIn.js';
 
 test('a successful Apple credential saves the session and leaves the login screen', async () => {

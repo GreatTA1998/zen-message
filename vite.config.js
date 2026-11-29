@@ -11,6 +11,10 @@ export default {
     // viteCommonjs(),
   ],
 
+  // The digest cron route reuses expo/src (pure JS). deviceApi only tries `import('expo-crypto')` as a
+  // fallback when Web Crypto is missing (never on Node 22), so leave it unresolved.
+  build: { rollupOptions: { external: ['expo-crypto'] } },
+
   // Fixes known issue with v9 Firebase and SvelteKit
   // https://kit.svelte.dev/faq
   // https://github.com/benmccann/sveltekit-firebase/blob/9e3097fd859e4f81e4775885ecb584561f098fd3/svelte.config.js#L11

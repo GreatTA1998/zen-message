@@ -1,7 +1,11 @@
-import { createState, messagePhoto, reduce } from './delivery.js';
+import { createState, deliverMessage, messagePhoto } from './delivery.js';
 import { accountCode, firstName, hasConfusingCharacter, isCode, normalizeCode } from './people.js';
-import { changeMode, changeSchedule, deliverMessage, releaseDue } from './deliver.js';
-import { isMediaRef, mediaIdFor, mediaPath, mediaRef } from './mediaRef.js';
+import { OVERRIDE_ALL, readOverride } from './notifications/policy.js';
+import { parseOffset } from './notifications/time.js';
+import { rezone, setMode, setSchedule, shown } from './notifications/schedule.js';
+import { settle } from './notifications/reconcile.js';
+import { ackEffects, outboxMessages, queueEffects, staleOutbox } from './notifications/outbox.js';
+import { isMediaRef, mediaIdFor } from './mediaRef.js';
 const STORE_KEY = 'zen-message.device';
 const fail = (code) => { const e = new Error(code); e.code = code; throw e; };
 async function defaultBytes(length) {
@@ -16,11 +20,11 @@ const intOr = (v, fb) => (Number.isInteger(v) ? v : fb);
 const isActive = (contacts, id) => { const want = normalizeCode(id); return contacts.some((i) => normalizeCode(i.id) === want && kind(i) === 'active'); };
 const publicUser = (u) => ({ id: u.id, provider: u.provider, firstName: u.firstName || '', avatar: avatarOf(u), onboarded: u.onboarded ?? Boolean(u.firstName) });
 const expoPushToken = (v) => { if (typeof v !== 'string') return null; const t = v.trim(); return /^ExponentPushToken\[[A-Za-z0-9_-]{8,160}\]$/.test(t) ? t : null; };
-const contactCard = (users, c) => { const p = users[c.id]; return { id: c.id, firstName: p?.firstName || '', avatar: avatarOf(p), status: kind(c), notifyAll: c.notifyAll === true, dayHour: intOr(p?.dayHour, 19), dayMinute: intOr(p?.dayMinute, 0), offsetMinutes: intOr(p?.offsetMinutes, 0) }; };
+const contactCard = (users, c) => { const p = users[c.id]; return { id: c.id, firstName: p?.firstName || '', avatar: avatarOf(p), status: kind(c), notifyAll: readOverride(c) === OVERRIDE_ALL, dayHour: intOr(p?.dayHour, 19), dayMinute: intOr(p?.dayMinute, 0), offsetMinutes: intOr(p?.offsetMinutes, 0) }; };
 function inbox(state, user) {
   return { user: publicUser(user), contacts: user.contacts.map((c) => contactCard(state.users, c)), effects: user.pendingEffects, state: { mode: user.mode, dayHour: intOr(user.dayHour, 19), dayMinute: intOr(user.dayMinute, 0), contactId: user.contactId, messages: user.messages, digest: user.digest } };
 }
-const keepAccount = (u) => ({ id: u.id, firstName: u.firstName || '', avatar: avatarOf(u), onboarded: u.onboarded ?? Boolean(u.firstName), contacts: u.contacts, pushToken: u.pushToken, offsetMinutes: u.offsetMinutes, provider: u.provider, subject: u.subject, identities: userIdentities(u), email: u.email || '', pendingEffects: u.pendingEffects });
+const keepAccount = (u) => ({ id: u.id, firstName: u.firstName || '', avatar: avatarOf(u), onboarded: u.onboarded ?? Boolean(u.firstName), contacts: u.contacts, pushToken: u.pushToken, offsetMinutes: u.offsetMinutes, provider: u.provider, subject: u.subject, identities: userIdentities(u), email: u.email || '', pendingEffects: u.pendingEffects, pushOutbox: u.pushOutbox });
 function upsertContact(contacts, id, status) {
   const list = contacts || [], ix = list.findIndex((i) => i.id === id);
   if (ix < 0) return [...list, { id, status }];
@@ -28,6 +32,8 @@ function upsertContact(contacts, id, status) {
   const next = [...list]; next[ix] = { ...list[ix], id, status }; return next;
 }
 const rmContact = (contacts, id) => (contacts || []).filter((i) => i.id !== id);
+const hasOverride = (contacts, id) => readOverride((contacts || []).find((x) => x.id === id)) === OVERRIDE_ALL;
+const withOverride = (contacts, id, on) => (on ? contacts.map((x) => (x.id === id ? { ...x, notifyAll: true } : x)) : contacts);
 const isBlocked = (u, other) => (u.blocked || []).includes(other);
 const block = (u, other) => { if (!isBlocked(u, other)) u.blocked = [...(u.blocked || []), other]; };
 function purgeThread(u, other) {
@@ -82,9 +88,11 @@ function mergeUsers(state, host, guest) {
   host.onboarded = Boolean(host.onboarded || guest.onboarded || host.firstName);
   for (const c of guest.contacts || []) {
     if (c.id === host.id || c.id === guest.id) continue;
-    host.contacts = upsertContact(host.contacts, c.id, c.status || 'active');
+    host.contacts = withOverride(upsertContact(host.contacts, c.id, c.status || 'active'), c.id, readOverride(c) === OVERRIDE_ALL);
     const peer = state.users[c.id]; if (!peer) continue;
-    peer.contacts = rmContact(peer.contacts, guest.id); peer.contacts = upsertContact(peer.contacts, host.id, c.status || 'active');
+    // The peer's override on the guest carries over to the merged person.
+    const peerOverride = hasOverride(peer.contacts, guest.id);
+    peer.contacts = withOverride(upsertContact(rmContact(peer.contacts, guest.id), host.id, c.status || 'active'), host.id, peerOverride);
     peer.messages = (peer.messages || []).map((m) => (m.contactId === guest.id ? { ...m, contactId: host.id } : m));
     if (peer.contactId === guest.id) peer.contactId = host.id;
   }
@@ -123,34 +131,36 @@ export function createDeviceApi(storage, randomBytes = defaultBytes) {
     return changed;
   }
   const exclusive = (work) => { const run = chain.then(work, work); chain = run.then(() => {}, () => {}); return run; };
-  const load = async (store) => { const raw = await store.getItem(STORE_KEY); if (!raw) return { users: {}, sessions: {} }; const p = JSON.parse(raw); return { users: p.users || {}, sessions: p.sessions || {} }; };
-  const save = async (store, state) => store.setItem(STORE_KEY, JSON.stringify(state));
-  const holdEffects = (p, effects) => { p.pendingEffects = p.pushToken ? effects.filter((e) => e.type !== 'present') : effects; };
-  function releaseDueAlerts(state, now) {
+  const load = async (store) => { const raw = await store.getItem(STORE_KEY); if (!raw) return { users: {}, sessions: {} }; const p = JSON.parse(raw); return { ...p, users: p.users || {}, sessions: p.sessions || {} }; };
+  const save = async (store, state) => store.setItem(STORE_KEY, JSON.stringify(state), state);
+  /** Route a pure result's effects (pendingEffects + push outbox) onto the stored user, in the same commit. */
+  const queue = (user, effects, now = Date.now()) => { const { user: next, added } = queueEffects(user, effects, now); Object.assign(user, next); return outboxMessages(user, added); };
+  /** Adopt a pure result onto the stored user; returns the outbox messages to send after the commit. */
+  const apply = (user, { state, effects }, now) => { adopt(user, state); return effects.length ? queue(user, effects, now) : []; };
+  /** Every write first settles every user (reconcile + due digests): that is what makes the rule server-side. */
+  function settleAll(state, now) {
     const queued = [];
     let dirty = false;
-    for (const p of Object.values(state.users)) {
-      const released = releaseDue(p, now);
-      if (released.state === p) continue;
+    for (const user of Object.values(state.users)) {
+      const settled = settle(user, now);
+      if (settled.state === user) continue;
       dirty = true;
-      adopt(p, released.state);
-      if (released.effects.length) {
-        holdEffects(p, released.effects);
-        queued.push({ recipient: p, effects: released.effects });
-      }
+      const outbox = apply(user, settled, now);
+      if (settled.effects.length) queued.push({ recipient: user, effects: settled.effects, outbox });
     }
     return { queued, dirty };
   }
   async function commit(store, state, { force = true } = {}) {
-    const { queued, dirty } = releaseDueAlerts(state, Date.now());
-    if (force || dirty || queued.length) await save(store, state);
-    if (typeof store.onDeliver === 'function') for (const item of queued) store.onDeliver(item.recipient, item.effects);
+    const { queued, dirty } = settleAll(state, Date.now());
+    if (force || dirty) await save(store, state);
+    if (typeof store.onDeliver === 'function') for (const item of queued) store.onDeliver(item.recipient, item.effects, item.outbox);
     return queued;
   }
   const commitInbox = async (store, state, user, opts) => { await commit(store, state, opts); return inbox(state, user); };
-  const adoptCommitInbox = async (store, state, user, result) => { adopt(user, result.state); if (result.effects.length) user.pendingEffects = result.effects; return commitInbox(store, state, user); };
+  const adoptCommitInbox = async (store, state, user, result) => { apply(user, result); return commitInbox(store, state, user); };
   const commitOk = async (store, state) => { await commit(store, state); return { ok: true }; };
-  const run = (path, { token, method = 'GET', body } = {}) => exclusive(() => (typeof storage.transact === 'function' ? storage.transact((store) => handle(store, path, { token, method, body })) : handle(storage, path, { token, method, body })));
+  const transaction = (work) => exclusive(() => (typeof storage.transact === 'function' ? storage.transact(work) : work(storage)));
+  const run = (path, { token, method = 'GET', body } = {}) => transaction((store) => handle(store, path, { token, method, body }));
   /**
    * Move a message's drawing/photo to Firebase Storage before the state-doc transaction, so the shared doc only
    * grows by a short ref. If Storage is unavailable (not set up, no auth, offline), the message falls back to the
@@ -191,8 +201,12 @@ export function createDeviceApi(storage, randomBytes = defaultBytes) {
     let user = userFrom(state, token); if (!user) fail('sign_in_required');
     const host = absorbSelfDuplicate(state, user), mergedSelf = host.id !== user.id;
     user = host;
-    const offset = method === 'GET' ? Number(url.searchParams.get('offset')) : body?.offsetMinutes, priorOffset = user.offsetMinutes;
-    if (typeof offset === 'number' && Number.isFinite(offset)) user.offsetMinutes = offset;
+    const offset = parseOffset(method === 'GET' ? url.searchParams.get('offset') : body?.offsetMinutes), priorOffset = user.offsetMinutes;
+    if (offset !== null && offset !== priorOffset) {
+      user.offsetMinutes = offset;
+      const rezoned = rezone(user, offset);
+      if (rezoned.state !== user) apply(user, rezoned);
+    }
     const clockDirty = user.offsetMinutes !== priorOffset || mergedSelf;
     if (method === 'GET' && p === '/v1/person') {
       const code = normalizeCode(url.searchParams.get('code')), found = isCode(code) ? state.users[code] : null;
@@ -228,9 +242,10 @@ export function createDeviceApi(storage, randomBytes = defaultBytes) {
       return inbox(state, user);
     }
     if (method === 'POST' && p === '/v1/notify-all') {
-      const id = requirePersonId(body?.contactId), match = user.contacts.find((i) => i.id === id);
+      // Writes ONLY this contact's override; the commit's reconcile pushes any of their held messages now.
+      const id = requirePersonId(body?.contactId), match = user.contacts.find((i) => normalizeCode(i.id) === id);
       if (!match || kind(match) !== 'active') fail('person_not_found');
-      match.notifyAll = body?.on === true; return commitInbox(store, state, user);
+      match.notifyAll = body?.on === true; delete match.notify; delete match.override; return commitInbox(store, state, user);
     }
     if (method === 'POST' && p === '/v1/messages') {
       const rid = normalizeCode(body?.contactId), recipient = isCode(rid) ? state.users[rid] : null;
@@ -239,25 +254,27 @@ export function createDeviceApi(storage, randomBytes = defaultBytes) {
       if (clientId && (user.messages || []).some((m) => m.id === clientId)) return inbox(state, user);
       const before = (user.messages || []).length;
       const result = deliverMessage(user, recipient, { id: clientId || (await hex(8)), body: body?.body, photo: body?.photo, sticker: body?.sticker, intent: body?.intent, releaseAt: body?.releaseAt, now: Date.now() });
-      adopt(user, result.sender); adopt(recipient, result.recipient);
+      adopt(user, result.sender);
+      const outbox = apply(recipient, { state: result.recipient, effects: result.recipientEffects });
       if ((user.messages || []).length <= before) fail('message_invalid');
       linkIncomingContacts(state, recipient);
-      if (result.recipientEffects.length) holdEffects(recipient, result.recipientEffects);
       await commit(store, state);
-      if (typeof store.onDeliver === 'function') store.onDeliver(recipient, result.recipientEffects);
+      if (typeof store.onDeliver === 'function') store.onDeliver(recipient, result.recipientEffects, outbox);
       return inbox(state, user);
     }
-    if (method === 'POST' && p === '/v1/mode') return adoptCommitInbox(store, state, user, changeMode(user, body?.mode));
-    if (method === 'POST' && p === '/v1/schedule') return adoptCommitInbox(store, state, user, changeSchedule(user, body?.dayHour, body?.dayMinute, Date.now()));
+    if (method === 'POST' && p === '/v1/mode') return adoptCommitInbox(store, state, user, setMode(user, body?.mode));
+    if (method === 'POST' && p === '/v1/schedule') return adoptCommitInbox(store, state, user, setSchedule(user, body?.dayHour, body?.dayMinute, Date.now(), user.offsetMinutes));
     if (method === 'POST' && (p === '/v1/push-token' || p === '/v1/effects/ack')) {
-      if (p === '/v1/push-token') user.pushToken = expoPushToken(body?.token);
-      else {
-        if (body?.armedDigest && user.digest && !user.digest.presented) user.digest = { ...user.digest, platformScheduled: true };
-        user.pendingEffects = [];
+      if (p === '/v1/push-token') {
+        const next = expoPushToken(body?.token);
+        // One phone = one owner: a token re-registered by another account (account switch) leaves the old one.
+        if (next) for (const other of Object.values(state.users)) if (other.id !== user.id && other.pushToken === next) other.pushToken = null;
+        user.pushToken = next;
       }
+      else Object.assign(user, ackEffects(user, body));
       return commitOk(store, state);
     }
-    if (method === 'POST' && p === '/v1/shown') return adoptCommitInbox(store, state, user, reduce(user, { type: 'shown', now: Date.now() }));
+    if (method === 'POST' && p === '/v1/shown') return adoptCommitInbox(store, state, user, shown(user));
     if (method === 'POST' && p === '/v1/account/delete') { purgeUser(state, user.id); return commitOk(store, state); }
     if (method === 'POST' && p === '/v1/block') { const id = requirePersonId(body?.contactId); if (!blockPair(state, user, id)) fail('person_not_found'); return commitInbox(store, state, user); }
     if (method === 'POST' && p === '/v1/report') {
@@ -270,9 +287,15 @@ export function createDeviceApi(storage, randomBytes = defaultBytes) {
     }
     fail('not_found');
   }
+  /** Scheduler entry point (server cron): release every due digest and collect stale outbox pushes.
+   *  Idempotent: a digest is released at most once (digest.presented) and outbox ids dedupe retries. */
+  api.tick = (now = Date.now(), { force = false } = {}) => transaction(async (store) => {
+    const state = await load(store);
+    // force: rewrite even if nothing is due, so a stale/missing schedule gate is rebuilt in the same commit.
+    const queued = await commit(store, state, { force });
+    const retries = staleOutbox(state, now);
+    if (retries.length && typeof store.onRetry === 'function') store.onRetry(retries);
+    return { released: queued.map((q) => q.recipient.id), retried: retries.length };
+  });
   return api;
-}
-export function memoryStorage() {
-  const values = new Map(), media = new Map();
-  return { async getItem(key) { return values.has(key) ? values.get(key) : null; }, async setItem(key, value) { values.set(key, value); }, async putMedia(id, data) { const ref = mediaRef(mediaPath('memory', id, /^data:(image\/[a-z]+);/.exec(data)?.[1])); media.set(ref, data); return ref; }, async getMedia(ref) { return media.get(ref) ?? null; } };
 }

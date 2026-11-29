@@ -6,17 +6,16 @@ import {
   composerPlaceholder,
   createState,
   dailyClock,
-  digestPlan,
   nextDaily,
   receiptPhrase,
-  reduce,
-  sanitize,
   scheduledChoices,
   scheduledColumns,
   contactUnread,
   syncOpenedAt,
   threadMessages,
 } from './delivery.js';
+import { digestPlan } from './notifications/schedule.js';
+import { reduce } from './testing/reduce.js';
 
 function at(hour, minute, day = 17) {
   return new Date(2026, 9, day, hour, minute, 0, 0);
@@ -85,11 +84,13 @@ test('anytime batched stays hidden and joins one digest', () => {
   assert.equal(due.effects[0].plan.body, '2 messages · Wren, Pip');
 });
 
-test('anytime relaxed is visible and silent', () => {
+test('anytime relaxed is visible and pushes immediately (notified by any message)', () => {
   const relaxed = reduce(createState(), { type: 'set-mode', mode: 'relaxed' });
   const result = send(relaxed.state, { id: 'a', body: 'Hello world', intent: 'anytime' }, at(10, 15));
   assert.equal(result.state.messages[0].visible, true);
-  assert.equal(result.effects.length, 0);
+  assert.equal(result.effects.length, 1);
+  assert.equal(result.effects[0].type, 'present');
+  assert.equal(result.effects[0].plan.quiet, false);
   assert.equal(JSON.stringify(result.effects).includes('relax'), false);
   assert.equal(result.state.digest, null);
 });
@@ -178,7 +179,7 @@ test('local-armed digest reveals without Expo present; keeps flag across batch g
   assert.equal(due.state.digest.presented, true);
 });
 
-test('relaxed scheduled is readable sooner and stays private', () => {
+test('relaxed scheduled is readable now, pushes now, and stays private', () => {
   const relaxed = reduce(createState(), { type: 'set-mode', mode: 'relaxed' }).state;
   const scheduled = reduce(relaxed, {
     type: 'send',
@@ -192,7 +193,8 @@ test('relaxed scheduled is readable sooner and stays private', () => {
   });
   const realtime = send(relaxed, { id: 'r', body: 'Now', intent: 'realtime' }, at(10, 16));
   assert.equal(scheduled.state.messages[0].visible, true);
-  assert.deepEqual(scheduled.effects, []);
+  assert.equal(scheduled.effects.length, 1);
+  assert.equal(scheduled.effects[0].type, 'present');
   assert.equal(JSON.stringify({ effects: scheduled.effects, message: scheduled.state.messages[0] }).includes('relax'), false);
   assert.equal(realtime.effects[0].plan.quiet, false);
   assert.equal(receiptPhrase(at(19, 0), at(10, 15), 0).includes('relax'), false);
@@ -279,7 +281,8 @@ test('a photo uses the same delivery as text and is not a video', () => {
   const relaxed = reduce(createState(), { type: 'set-mode', mode: 'relaxed' });
   const shown = send(relaxed.state, { id: 'p2', body: '', photo, intent: 'anytime' }, at(10, 15));
   assert.equal(shown.state.messages[0].visible, true);
-  assert.deepEqual(shown.effects, []);
+  assert.equal(shown.effects[0].plan.body, 'Photo');
+  assert.equal(JSON.stringify(shown.effects).includes('base64'), false);
 
   const scheduled = reduce(createState(), {
     type: 'send',
@@ -348,7 +351,8 @@ test('receipt phrase names the chosen time and ignores focus', () => {
 });
 
 test('composer placeholder uses nickname and delivery mode', () => {
-  assert.deepEqual(INTENTS.map((item) => item.label), ['zen', 'scheduled', 'urgent']);
+  assert.deepEqual(INTENTS.map((item) => item.label), ['zen', 'scheduled', 'timely']);
+  assert.deepEqual(INTENTS.map((item) => item.id), ['anytime', 'scheduled', 'realtime'], 'stored/sent ids unchanged for old builds');
   assert.equal(composerPlaceholder('nathan', 'realtime'), 'Message nathan');
   assert.equal(composerPlaceholder('nathan', 'urgent'), 'Message nathan');
   assert.equal(composerPlaceholder('nathan', 'anytime'), 'Message nathan without a notification');
@@ -357,21 +361,6 @@ test('composer placeholder uses nickname and delivery mode', () => {
   const urgent = send(createState(), { id: 'u', body: 'Now', intent: 'urgent' }, at(10, 15));
   assert.equal(urgent.state.messages[0].intent, 'realtime');
   assert.equal(urgent.effects[0].plan.data.kind, 'realtime');
-});
-
-test('sanitize drops broken saved data', () => {
-  const clean = sanitize({
-    mode: 'relaxed',
-    dayHour: 99,
-    contactId: 'pip',
-    messages: [{ id: 'a', contactId: 'pip', contactName: 'Pip', body: 'Hi', intent: 'anytime', createdAt: 1, visible: true }, { nope: true }],
-    digest: { at: 5, messageIds: ['a'], presented: false },
-  });
-  assert.equal(clean.mode, 'relaxed');
-  assert.equal(clean.dayHour, 19);
-  assert.equal(clean.messages.length, 1);
-  assert.equal(clean.digest.presented, false);
-  assert.deepEqual(sanitize(null), createState());
 });
 
 test('thread lists Focus-held GHV rows; pick is independent of poll contactId', () => {

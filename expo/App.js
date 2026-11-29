@@ -13,7 +13,7 @@ import { clearOutbox, loadSession, saveDraft, savePickedContact, saveSession } f
 import { deleteFirebaseUser } from './src/accountAuth';
 import { restoreAuthSubject } from './src/firebaseAuth';
 import { finishSignIn } from './src/signIn';
-import { readExpoPushToken } from './src/push';
+import { addPushTokenListener, readExpoPushToken } from './src/push';
 
 const MISSING = {
   apple_capability: 'Apple sign-in needs the Apple capability on this device.',
@@ -47,8 +47,8 @@ function Root() {
     if (write) writeGen.current += 1;
     setInbox(next);
     if (next?.effects?.length) {
-      const armedDigest = await runNotificationEffects(next.effects);
-      await api('/v1/effects/ack', { token: current, method: 'POST', body: { armedDigest } });
+      const { armedAt } = await runNotificationEffects(next.effects);
+      await api('/v1/effects/ack', { token: current, method: 'POST', body: { armedDigest: armedAt !== null, armedAt, effects: next.effects } });
     }
     return next;
   }, []);
@@ -115,10 +115,15 @@ function Root() {
     if (!token) return undefined;
     let alive = true;
     (async () => {
-      const pushToken = await readExpoPushToken();
-      if (alive && pushToken) await api('/v1/push-token', { token, method: 'POST', body: { token: pushToken } });
+      try {
+        const pushToken = await readExpoPushToken();
+        if (alive && pushToken) await api('/v1/push-token', { token, method: 'POST', body: { token: pushToken } });
+      } catch { /* simulator / web / permission denied: in-app effects still run on open */ }
     })();
-    return () => { alive = false; };
+    const rotated = addPushTokenListener(() => {
+      readExpoPushToken().then((next) => next && alive && api('/v1/push-token', { token, method: 'POST', body: { token: next } })).catch(() => {});
+    });
+    return () => { alive = false; rotated?.remove?.(); };
   }, [token]);
 
   useEffect(() => {
@@ -157,6 +162,8 @@ function Root() {
   }, [user?.id]);
 
   const onLogout = async () => {
+    // Detach this phone from the account so it stops receiving that account's pushes.
+    if (tokenRef.current) await api('/v1/push-token', { token: tokenRef.current, method: 'POST', body: { token: null } }).catch(() => {});
     await saveSession(null);
     await savePickedContact(null);
     await saveDraft('');

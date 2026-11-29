@@ -4,8 +4,6 @@ import { createCloudApi, createFirestoreStorage } from './cloudApi.js';
 import { accountCode } from './people.js';
 
 const DOC = 'live';
-// Writes test accounts into the PRODUCTION state doc. Opt-in only: ZEN_LIVE_TESTS=1.
-const live = process.env.ZEN_LIVE_TESTS === '1' ? {} : { skip: 'writes to production; set ZEN_LIVE_TESTS=1 to run' };
 
 async function removeSubjects(subjects) {
   const storage = createFirestoreStorage(DOC);
@@ -31,7 +29,8 @@ async function removeSubjects(subjects) {
   });
 }
 
-test('a phone and a browser share the live hosted store', live, async () => {
+// Writes to the PRODUCTION Firestore document. Opt-in only: npm run test:live (ZEN_LIVE_TESTS=1).
+test('a phone and a browser share the live hosted store', { skip: process.env.ZEN_LIVE_TESTS !== '1' && 'live production store; set ZEN_LIVE_TESTS=1' }, async () => {
   const stamp = `hosted-${Date.now()}`;
   const appleSubject = `${stamp}-apple`;
   const googleSubject = `${stamp}-google`;

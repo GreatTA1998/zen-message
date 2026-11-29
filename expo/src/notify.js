@@ -53,8 +53,10 @@ export function listenForDigest(onDigest) {
   });
 }
 
+/** Runs device effects in order. Returns { armedAt }: the digest moment a local DATE notice is armed for
+ *  (null if none), so the ack can tell the server exactly which digest the phone will announce. */
 export async function runNotificationEffects(effects) {
-  let armedDigest = false;
+  let armedAt = null;
   for (const effect of effects || []) {
     if (effect.type === 'present') {
       try {
@@ -65,8 +67,8 @@ export async function runNotificationEffects(effects) {
           trigger: Platform.OS === 'android' ? { channelId: plan.quiet ? 'zen-quiet' : 'zen-normal' } : null,
         });
       } catch { /* present failed */ }
-    } else if (effect.type === 'schedule-digest') armedDigest = (await armDigest(effect.at)) || armedDigest;
-    else if (effect.type === 'cancel-digest') await cancelDigest();
+    } else if (effect.type === 'schedule-digest') armedAt = (await armDigest(effect.at)) ? Number(effect.at) : null;
+    else if (effect.type === 'cancel-digest') { await cancelDigest(); armedAt = null; }
   }
-  return armedDigest;
+  return { armedAt };
 }
