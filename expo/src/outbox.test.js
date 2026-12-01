@@ -104,10 +104,11 @@ test('serialized persist; fail keeps media; retry acks remove', async () => {
   await box.persist([item('a', { sticker: BIG }), item('b')]);
   await box.drain();
   assert.equal(box.snapshot()[0].failed, true);
+  assert.deepEqual(sent, ['b']);
   assert.ok(media.has('a'));
   box.retry('a');
   await new Promise((r) => setTimeout(r, 30));
-  assert.deepEqual(sent, ['a', 'b']);
+  assert.deepEqual(sent, ['b', 'a']);
   assert.equal(media.has('a'), false);
 });
 
@@ -150,7 +151,7 @@ test('a rejected drawing no longer leaves every later message stuck on Sendingâ€
   assert.deepEqual(box.snapshot().map((r) => [r.id, r.failed, r.rejected]), [['big', true, true]]);
 });
 
-test('a transient failure keeps order: later messages wait, then go after it', async () => {
+test('a transient failure does not trap later messages on Sendingâ€¦; retry still sends the failed one', async () => {
   let online = false;
   const sent = [];
   const box = createOutbox({
@@ -158,19 +159,20 @@ test('a transient failure keeps order: later messages wait, then go after it', a
     save: async () => {},
     media: memoryMedia(),
     send: async (row) => {
-      if (!online) throw new Error('Network request failed');
+      if (row.id === 'a' && !online) throw new Error('Network request failed');
       sent.push(row.id);
     },
   });
   await box.enqueue(item('a', { sticker: BIG, body: '' }));
   await box.enqueue(item('b'));
   await tick();
-  assert.deepEqual(sent, []);
-  assert.deepEqual(box.snapshot().map((r) => [r.id, Boolean(r.failed)]), [['a', true], ['b', false]]);
+  assert.deepEqual(sent, ['b']);
+  assert.deepEqual(box.snapshot().map((r) => [r.id, Boolean(r.failed), Boolean(r.rejected)]), [['a', true, false]]);
   online = true;
   box.retry('a');
   await tick();
-  assert.deepEqual(sent, ['a', 'b']);
+  assert.deepEqual(sent, ['b', 'a']);
+  assert.equal(box.snapshot().length, 0);
 });
 
 test('retry re-sends the original drawing bytes (also after an app restart)', async () => {
@@ -232,8 +234,8 @@ test('a hung send times out so drain is not blocked forever', async () => {
   await box.enqueue(item('later'));
   await tick(60);
   assert.ok(Date.now() - t0 < 500);
-  assert.deepEqual(sent, []);
-  assert.deepEqual(box.snapshot().map((r) => [r.id, Boolean(r.failed), Boolean(r.rejected)]), [['hang', true, false], ['later', false, false]]);
+  assert.deepEqual(sent, ['later']);
+  assert.deepEqual(box.snapshot().map((r) => [r.id, Boolean(r.failed), Boolean(r.rejected)]), [['hang', true, false]]);
 });
 
 test('Firestore size-limit errors are permanent even when only the message text is set', () => {

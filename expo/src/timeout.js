@@ -7,6 +7,7 @@
  */
 export const FIRESTORE_STRING_LIMIT = 1048487;
 export const STORAGE_PUT_TIMEOUT_MS = 8000;
+export const FIRESTORE_TIMEOUT_MS = 8000;
 /** Covers an 8s Storage put (then fallback) plus the Firestore commit. */
 export const SEND_TIMEOUT_MS = 16_000;
 
