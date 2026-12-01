@@ -2,6 +2,7 @@ import { createDeviceApi } from './deviceApi.js';
 import { sendExpoPushes } from './expoPush.js';
 import { gateVerdict, nextDueAt } from './notifications/gate.js';
 import { applyPushOutcome } from './notifications/outbox.js';
+import { FIRESTORE_TIMEOUT_MS, withTimeout } from './timeout.js';
 const PROJECT = 'project-z-e00fd', API_KEY = 'AIzaSyCMj9SsNMKDI9EezOzg_jowsYUOfaCbivc';
 const STORE_KEY = 'zen-message.device';
 const conflict = (error) => error?.code === 'FAILED_PRECONDITION' || error?.code === 'ABORTED';
@@ -15,6 +16,7 @@ const conflict = (error) => error?.code === 'FAILED_PRECONDITION' || error?.code
  */
 export function createFirestoreStorage(docId = 'live', options = {}) {
   const project = options.project || PROJECT, apiKey = options.apiKey ?? API_KEY, fetchImpl = options.fetch || ((...a) => fetch(...a));
+  const timeoutMs = Number.isFinite(options.timeoutMs) ? options.timeoutMs : FIRESTORE_TIMEOUT_MS;
   const root = options.root || `${options.host || 'https://firestore.googleapis.com'}/v1`;
   const base = `${root}/projects/${project}/databases/%28default%29/documents`;
   const gateId = `${docId}-schedule`, docName = (id) => `projects/${project}/databases/(default)/documents/zenExpoState/${id}`;
@@ -27,12 +29,18 @@ export function createFirestoreStorage(docId = 'live', options = {}) {
     const value = at === null ? { nullValue: null } : { integerValue: String(Math.floor(at)) };
     return { update: { name: docName(gateId), fields: { nextDueAt: value, rev: { stringValue: rev }, doc: { stringValue: docId } } } };
   };
+  const firestoreTimeout = () => { const e = new Error('firestore_timeout'); e.code = 'firestore_timeout'; return e; };
   async function firestore(path, { method = 'GET', body } = {}) {
     const sep = path.includes('?') ? '&' : '?';
-    const response = await fetchImpl(`${base}${path}${apiKey ? `${sep}key=${apiKey}` : ''}`, { method, headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(options.authorization ? { Authorization: options.authorization } : {}) }, body: body ? JSON.stringify(body) : undefined });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) { const error = new Error(payload.error?.message || payload.error?.status || 'request_failed'); error.code = payload.error?.status || 'request_failed'; error.status = response.status; throw error; }
-    return payload;
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    const work = (async () => {
+      const response = await fetchImpl(`${base}${path}${apiKey ? `${sep}key=${apiKey}` : ''}`, { method, headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(options.authorization ? { Authorization: options.authorization } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: ac?.signal });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) { const error = new Error(payload.error?.message || payload.error?.status || 'request_failed'); error.code = payload.error?.status || 'request_failed'; error.status = response.status; throw error; }
+      return payload;
+    })();
+    try { return await withTimeout(work, timeoutMs, firestoreTimeout()); }
+    catch (error) { ac?.abort(); if (error?.name === 'AbortError') throw firestoreTimeout(); throw error; }
   }
   const readOrNull = async (path) => { try { return await firestore(path); } catch (error) { if (error.status === 404) return null; throw error; } };
   async function transactRaw(work) {

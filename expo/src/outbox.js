@@ -36,20 +36,19 @@ export function createOutbox({ load, save, send, media, onChange = () => {}, tim
     return { ...row, photo: blob.photo || null, sticker: blob.sticker || null };
   }
   /**
-   * Oldest-first. A transient failure (offline, contention) stops the queue so order is kept; a permanent
-   * rejection (the server will never accept this exact message) is marked failed but no longer blocks
-   * every later message behind it.
+   * Oldest-first among messages that are still sendable. A failed or rejected row stays in the queue
+   * ("Not sent · Tap to retry") and later messages are still drained, so a hung or failed earlier
+   * send cannot leave later text stuck on Sending… forever. Successful sends keep their relative order.
    */
   async function drain() {
     if (busy) return; busy = true;
     try {
       for (;;) {
-        const item = items.find((row) => !row.rejected);
-        if (!item || item.failed) break;
+        const item = items.find((row) => !row.rejected && !row.failed);
+        if (!item) break;
         try { await withTimeout(send(item), timeoutMs, sendTimeout()); await media.remove(item.id); await persist(items.filter((row) => row.id !== item.id)); } catch (error) {
           const rejected = isPermanentSendError(error);
           setItems(items.map((row) => (row.id === item.id ? { ...row, failed: true, rejected } : row)));
-          if (!rejected) break;
         }
       }
     } finally { busy = false; }
