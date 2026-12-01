@@ -11,5 +11,11 @@
       "source": "/assets/:path*",
       "destination": "/app/assets/:path*"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/digest",
+      "schedule": "* * * * *"
+    }
   ]
 }

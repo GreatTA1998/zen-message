@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createState } from './delivery.js';
-import { deliverMessage, changeMode, releaseDue } from './deliver.js';
-import { expoPushEndpoint, pushMessage, pushesFor } from './expoPush.js';
+import { createState, deliverMessage as deliver } from './delivery.js';
+import { reduce } from './testing/reduce.js';
+import { expoPushEndpoint, pushMessage } from './expoPush.js';
+
+// Test helpers: what the adapters would push for these effects (production pushes go through the outbox).
+const pushesFor = (effects, token) => (token ? effects.filter((e) => e.type === 'present').map((e) => pushMessage(token, e.plan)) : []);
+const deliverMessage = (sender, recipient, action) => { const r = deliver(sender, recipient, action); return { ...r, pushes: pushesFor(r.recipientEffects, recipient.pushToken) }; };
+const changeMode = (user, mode) => reduce(user, { type: 'set-mode', mode });
+const releaseDue = (user, now) => reduce(user, { type: 'release', now });
 
 function person(fields) {
   return {
@@ -34,15 +40,18 @@ test('batched anytime schedules one digest and does not tell the sender', () => 
   assert.equal(JSON.stringify(result.sender.messages).includes('batched'), false);
 });
 
-test('relaxed anytime is silent and private', () => {
+test('Focus off ("notified by any message"): zen pushes immediately and stays private', () => {
   const result = deliverMessage(
     person({ id: 'ada', username: 'ada' }),
     person({ id: 'bea', username: 'bea', mode: 'relaxed', pushToken: 'ExponentPushToken[bea]' }),
     { id: 'm1', body: 'Hello', intent: 'anytime', now }
   );
   assert.equal(result.recipient.messages[0].visible, true);
-  assert.deepEqual(result.recipientEffects, []);
-  assert.deepEqual(result.pushes, []);
+  assert.equal(result.recipientEffects.length, 1);
+  assert.equal(result.recipientEffects[0].type, 'present');
+  assert.equal(result.pushes.length, 1);
+  assert.equal(result.pushes[0].sound, 'default');
+  assert.equal(JSON.stringify(result.pushes).includes('relax'), false);
   assert.equal(JSON.stringify({ effects: result.senderEffects, message: result.sender.messages[0] }).includes('relax'), false);
 });
 
@@ -81,7 +90,8 @@ test('scheduled waits for the chosen time and realtime is one normal push', () =
     now,
   });
   assert.equal(sooner.recipient.messages[0].visible, true);
-  assert.deepEqual(sooner.pushes, []);
+  assert.equal(sooner.pushes.length, 1);
+  assert.equal(sooner.pushes[0].collapseId, 't2');
 });
 
 test('the window sends one digest push', () => {

@@ -7,6 +7,10 @@ export function mergeOutbox(disk, memory) {
 }
 export const slimOutboxItem = ({ photo, sticker, hasPhoto, hasSticker, ...rest }) => ({ ...rest, photo: null, sticker: null });
 const isData = (v) => typeof v === 'string' && v.startsWith('data:image/');
+const PERMANENT = new Set(['message_invalid', 'person_not_found', 'INVALID_ARGUMENT']);
+/** The server rejected this exact payload; resending it unchanged cannot succeed. */
+export const isPermanentSendError = (error) => PERMANENT.has(error?.code);
+const hasContent = (row) => Boolean(row && ((typeof row.body === 'string' && row.body.trim()) || row.photo || row.sticker));
 export function createOutbox({ load, save, send, media, onChange = () => {} }) {
   let items = [], gate = Promise.resolve(), busy = false;
   const setItems = (next) => { items = next; onChange(items); };
@@ -28,20 +32,35 @@ export function createOutbox({ load, save, send, media, onChange = () => {} }) {
     const blob = (await media.get(row.id)) || {};
     return { ...row, photo: blob.photo || null, sticker: blob.sticker || null };
   }
+  /**
+   * Oldest-first. A transient failure (offline, contention) stops the queue so order is kept; a permanent
+   * rejection (the server will never accept this exact message) is marked failed but no longer blocks
+   * every later message behind it.
+   */
   async function drain() {
     if (busy) return; busy = true;
     try {
-      while (items[0] && !items[0].failed) {
-        const item = items[0];
-        try { await send(item); await media.remove(item.id); await persist(items.slice(1)); } catch { setItems([{ ...item, failed: true }, ...items.slice(1)]); break; }
+      for (;;) {
+        const item = items.find((row) => !row.rejected);
+        if (!item || item.failed) break;
+        try { await send(item); await media.remove(item.id); await persist(items.filter((row) => row.id !== item.id)); } catch (error) {
+          const rejected = isPermanentSendError(error);
+          setItems(items.map((row) => (row.id === item.id ? { ...row, failed: true, rejected } : row)));
+          if (!rejected) break;
+        }
       }
     } finally { busy = false; }
   }
   async function enqueue(item) { const prev = items; try { await persist([...prev, item]); } catch (error) { setItems(prev); throw error; } drain(); return item; }
   return {
     snapshot: () => items, persist, enqueue, drain,
-    retry(id) { persist(items.map((row) => (row.id === id ? { ...row, failed: false } : row))).catch(() => {}); drain(); },
-    resume() { setItems(items.map((row) => (row.failed ? { ...row, failed: false } : row))); drain(); },
-    async hydrate() { const disk = []; for (const row of (await load()) || []) disk.push(await restore(row)); await persist(mergeOutbox(disk, items)); drain(); },
+    // Tapping retry re-attempts that message now, plus any transiently failed message ahead of it (order is kept).
+    retry(id) { persist(items.map((row) => (row.id === id ? { ...row, failed: false, rejected: false } : row.failed && !row.rejected ? { ...row, failed: false } : row))).catch(() => {}); drain(); },
+    resume() { setItems(items.map((row) => (row.failed ? { ...row, failed: false, rejected: false } : row))); drain(); },
+    async hydrate() {
+      // A row whose side-stored media is gone has nothing left to send (and renders as nothing): drop it rather than retry it forever.
+      const disk = []; for (const row of (await load()) || []) { const full = await restore(row); if (hasContent(full)) disk.push(full); }
+      await persist(mergeOutbox(disk, items)); drain();
+    },
   };
 }

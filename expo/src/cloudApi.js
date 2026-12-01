@@ -1,36 +1,109 @@
 import { createDeviceApi } from './deviceApi.js';
+import { sendExpoPushes } from './expoPush.js';
+import { gateVerdict, nextDueAt } from './notifications/gate.js';
+import { applyPushOutcome } from './notifications/outbox.js';
 const PROJECT = 'project-z-e00fd', API_KEY = 'AIzaSyCMj9SsNMKDI9EezOzg_jowsYUOfaCbivc';
-const ROOT = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/%28default%29/documents`;
-const DOC_PREFIX = `projects/${PROJECT}/databases/(default)/documents/zenExpoState`;
-async function firestore(path, { method = 'GET', body } = {}) {
-  const response = await fetch(`${ROOT}${path}${path.includes('?') ? '&' : '?'}key=${API_KEY}`, { method, headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) { const error = new Error(payload.error?.status || 'request_failed'); error.code = payload.error?.status || 'request_failed'; error.status = response.status; throw error; }
-  return payload;
-}
+const STORE_KEY = 'zen-message.device';
 const conflict = (error) => error?.code === 'FAILED_PRECONDITION' || error?.code === 'ABORTED';
-async function sendPushes(queued) {
-  if (!queued.length) return;
-  try { const { pushesFor, sendExpoPushes } = await import('./expoPush.js'); const messages = queued.flatMap((item) => pushesFor(item.effects, item.recipient?.pushToken)); if (messages.length) await sendExpoPushes(messages); } catch { /* inbox refresh */ }
-}
-export function createFirestoreStorage(docId = 'live') {
-  const name = `${DOC_PREFIX}/${docId}`;
+
+/**
+ * Firestore adapter. The whole app state is one JSON doc, written with an updateTime precondition
+ * (optimistic transaction, 6 attempts) together with the scheduler gate doc (see notifications/gate.js),
+ * both stamped with the same random `rev`. Pushes are sent only AFTER the commit, then their Expo outcome
+ * is written back. `options` (host or root/project/apiKey/fetch/pushEndpoint/authorization) exist for the emulator;
+ * `options.media` (createStorageMedia(...)) sends drawings/photos to Firebase Storage, absent → inline as before.
+ */
+export function createFirestoreStorage(docId = 'live', options = {}) {
+  const project = options.project || PROJECT, apiKey = options.apiKey ?? API_KEY, fetchImpl = options.fetch || ((...a) => fetch(...a));
+  const root = options.root || `${options.host || 'https://firestore.googleapis.com'}/v1`;
+  const base = `${root}/projects/${project}/databases/%28default%29/documents`;
+  const gateId = `${docId}-schedule`, docName = (id) => `projects/${project}/databases/(default)/documents/zenExpoState/${id}`;
+  const newRev = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  /** `state` is the parsed doc when the caller passed it; writers that only pass the JSON (offload script,
+   *  test seeds) get it parsed here; unparseable → due now, so the gate can never hide work. */
+  const gateWrite = (state, json, rev) => {
+    let at = 0;
+    try { at = nextDueAt(state ?? JSON.parse(json), Date.now()); } catch { /* due now */ }
+    const value = at === null ? { nullValue: null } : { integerValue: String(Math.floor(at)) };
+    return { update: { name: docName(gateId), fields: { nextDueAt: value, rev: { stringValue: rev }, doc: { stringValue: docId } } } };
+  };
+  async function firestore(path, { method = 'GET', body } = {}) {
+    const sep = path.includes('?') ? '&' : '?';
+    const response = await fetchImpl(`${base}${path}${apiKey ? `${sep}key=${apiKey}` : ''}`, { method, headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(options.authorization ? { Authorization: options.authorization } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) { const error = new Error(payload.error?.message || payload.error?.status || 'request_failed'); error.code = payload.error?.status || 'request_failed'; error.status = response.status; throw error; }
+    return payload;
+  }
+  const readOrNull = async (path) => { try { return await firestore(path); } catch (error) { if (error.status === 404) return null; throw error; } };
+  async function transactRaw(work) {
+    let lastError = null;
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const current = await readOrNull(`/zenExpoState/${docId}`);
+      const updateTime = current?.updateTime || null;
+      let next = current?.fields?.json?.stringValue ?? null;
+      let dirty = false, nextState = null; const outbox = [];
+      const result = await work({
+        async getItem() { return next; },
+        async setItem(_key, value, state) { next = value; nextState = state ?? null; dirty = true; },
+        onDeliver(_recipient, _effects, entries) { if (Array.isArray(entries)) outbox.push(...entries); },
+        onRetry(entries) { if (Array.isArray(entries)) outbox.push(...entries); },
+      });
+      if (!dirty) return { result, outbox };
+      try {
+        const rev = newRev();
+        await firestore(':commit', { method: 'POST', body: { writes: [{ update: { name: docName(docId), fields: { json: { stringValue: next }, rev: { stringValue: rev } } }, currentDocument: updateTime ? { updateTime } : { exists: false } }, gateWrite(nextState, next, rev)] } });
+        return { result, outbox };
+      } catch (error) { lastError = error; if (!conflict(error) || attempt === 5) throw error; outbox.length = 0; }
+    }
+    throw lastError;
+  }
+  /** Send outbox pushes, then record outcomes (best effort; anything not recorded is retried by the scheduler). */
+  async function flush(outbox) {
+    if (!outbox.length) return [];
+    const sent = await sendExpoPushes(outbox.map((x) => x.message), fetchImpl, options.pushEndpoint);
+    const results = sent.results.map((r) => ({ outboxId: outbox[r.index].outboxId, userId: outbox[r.index].userId, to: outbox[r.index].message.to, status: r.status, error: r.error }));
+    for (const r of results) if (r.status !== 'ok' && typeof console !== 'undefined') console.warn(`[zen push] ${r.userId} ${r.outboxId}: ${r.status} ${r.error || ''}`);
+    try {
+      await transactRaw(async (store) => {
+        const raw = await store.getItem(STORE_KEY); if (!raw) return;
+        const state = JSON.parse(raw);
+        let changed = false;
+        for (const [id, user] of Object.entries(state.users || {})) {
+          const next = applyPushOutcome(user, results.filter((r) => r.userId === id), Date.now());
+          if (next !== user) { state.users[id] = next; changed = true; }
+        }
+        if (changed) await store.setItem(STORE_KEY, JSON.stringify(state), state);
+      });
+    } catch { /* outcome not recorded → entry stays in outbox → scheduler retries (collapse id dedupes) */ }
+    return results;
+  }
+  /** Cheap scheduler check: the gate doc (a few bytes) + only the state doc's `rev` field (field mask, no JSON). */
+  async function gate(now) {
+    const [g, meta] = await Promise.all([readOrNull(`/zenExpoState/${gateId}`), readOrNull(`/zenExpoState/${docId}?mask.fieldPaths=rev`)]);
+    const at = g?.fields?.nextDueAt;
+    const parsed = g ? { rev: g.fields?.rev?.stringValue, nextDueAt: at && 'integerValue' in at ? Number(at.integerValue) : null } : null;
+    return gateVerdict({ hasState: Boolean(meta), gate: parsed, stateRev: meta?.fields?.rev?.stringValue }, now);
+  }
   return {
+    gate,
+    ...(options.media ? { putMedia: (mediaId, dataUri) => options.media.put(mediaId, dataUri), getMedia: (ref) => options.media.url(ref) } : {}),
     async transact(work) {
-      let lastError = null;
-      for (let attempt = 0; attempt < 6; attempt += 1) {
-        let updateTime = null, next = null;
-        try { const current = await firestore(`/zenExpoState/${docId}`); updateTime = current.updateTime || null; next = current.fields?.json?.stringValue ?? null; } catch (error) { if (error.status !== 404) throw error; }
-        let dirty = false; const queued = [];
-        const result = await work({ async getItem() { return next; }, async setItem(_key, value) { next = value; dirty = true; }, onDeliver(recipient, effects) { queued.push({ recipient, effects }); } });
-        if (!dirty) return result;
-        try {
-          await firestore(':commit', { method: 'POST', body: { writes: [{ update: { name, fields: { json: { stringValue: next } } }, currentDocument: updateTime ? { updateTime } : { exists: false } }] } });
-          await sendPushes(queued); return result;
-        } catch (error) { lastError = error; if (!conflict(error) || attempt === 5) throw error; }
-      }
-      throw lastError;
+      const { result, outbox } = await transactRaw(work);
+      const pushes = await flush(outbox).catch(() => []);
+      if (Array.isArray(result?.released)) result.pushes = pushes; // scheduler ticks report what was sent
+      return result;
     },
   };
 }
-export const createCloudApi = (docId = 'live') => createDeviceApi(createFirestoreStorage(docId));
+export function createCloudApi(docId = 'live', options) {
+  const storage = createFirestoreStorage(docId, options);
+  const api = createDeviceApi(storage);
+  /** Scheduler entry: skip the full state read unless the gate says work may be due (or can't be trusted). */
+  api.gatedTick = async (now = Date.now()) => {
+    const verdict = await storage.gate(now);
+    if (verdict.skip) return { skipped: true, reason: verdict.reason, released: [], retried: 0, pushes: [] };
+    const result = await api.tick(now, { force: verdict.force });
+    return { ...result, skipped: false, reason: verdict.reason };
+  };
+  return api;
+}

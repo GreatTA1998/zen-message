@@ -6,7 +6,7 @@
     "build": "vite build",
     "package": "svelte-kit package",
     "preview": "svelte-kit preview",
-    "test": "node --test src/lib/firebaseAuthProxy.test.js src/lib/expoPushProxy.test.js"
+    "test": "node --test src/lib/firebaseAuthProxy.test.js src/lib/expoPushProxy.test.js src/lib/digestCron.test.js"
   },
   "devDependencies": {
     "@sveltejs/adapter-auto": "next",

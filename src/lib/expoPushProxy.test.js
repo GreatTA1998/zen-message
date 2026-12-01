@@ -39,9 +39,9 @@ test('a digest and a timely notice are allowed through', () => {
   assert.equal(messages[1].sound, null);
 });
 
-test('anything that names relax or batched is refused', () => {
-  assert.equal(sanitizePushMessages([message({ body: 'relax is on' })]), null);
-  assert.equal(sanitizePushMessages([message({ title: 'batched' })]), null);
+test('metadata that names relax or batched (a mode leak) is refused', () => {
+  assert.equal(sanitizePushMessages([message({ collapseId: 'relaxed' })]), null);
+  assert.equal(sanitizePushMessages([message({ collapseId: 'batched-1' })]), null);
 });
 
 test('a token that is not an Expo push token is refused', () => {
@@ -72,4 +72,10 @@ test('the proxy posts the filtered message to Expo and returns the ticket', asyn
   assert.equal(forwarded.body[0].data.kind, 'realtime');
   const payload = await response.json();
   assert.equal(payload.data[0].status, 'ok');
+});
+
+test('a message whose TEXT says "relax" or "batched" is still delivered (only metadata is privacy-checked)', () => {
+  const messages = sanitizePushMessages([message({ body: 'relax, the batched photos are coming' })]);
+  assert.equal(messages?.length, 1);
+  assert.equal(messages[0].body, 'relax, the batched photos are coming');
 });
