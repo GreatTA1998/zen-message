@@ -1,3 +1,4 @@
+import { SEND_TIMEOUT_MS, withTimeout } from './timeout.js';
 /** FIFO outbox (#81). Queue JSON never stores data-URLs — media is side-stored by id. */
 export function mergeOutbox(disk, memory) {
   const map = new Map();
@@ -8,10 +9,12 @@ export function mergeOutbox(disk, memory) {
 export const slimOutboxItem = ({ photo, sticker, hasPhoto, hasSticker, ...rest }) => ({ ...rest, photo: null, sticker: null });
 const isData = (v) => typeof v === 'string' && v.startsWith('data:image/');
 const PERMANENT = new Set(['message_invalid', 'person_not_found', 'INVALID_ARGUMENT']);
+const SIZE_RE = /longer than 1048487|exceeds the maximum size allowed|invalid document/i;
 /** The server rejected this exact payload; resending it unchanged cannot succeed. */
-export const isPermanentSendError = (error) => PERMANENT.has(error?.code);
+export const isPermanentSendError = (error) => PERMANENT.has(error?.code) || SIZE_RE.test(String(error?.message || ''));
+const sendTimeout = () => { const e = new Error('send_timeout'); e.code = 'send_timeout'; return e; };
 const hasContent = (row) => Boolean(row && ((typeof row.body === 'string' && row.body.trim()) || row.photo || row.sticker));
-export function createOutbox({ load, save, send, media, onChange = () => {} }) {
+export function createOutbox({ load, save, send, media, onChange = () => {}, timeoutMs = SEND_TIMEOUT_MS }) {
   let items = [], gate = Promise.resolve(), busy = false;
   const setItems = (next) => { items = next; onChange(items); };
   const persist = (next) => {
@@ -43,7 +46,7 @@ export function createOutbox({ load, save, send, media, onChange = () => {} }) {
       for (;;) {
         const item = items.find((row) => !row.rejected);
         if (!item || item.failed) break;
-        try { await send(item); await media.remove(item.id); await persist(items.filter((row) => row.id !== item.id)); } catch (error) {
+        try { await withTimeout(send(item), timeoutMs, sendTimeout()); await media.remove(item.id); await persist(items.filter((row) => row.id !== item.id)); } catch (error) {
           const rejected = isPermanentSendError(error);
           setItems(items.map((row) => (row.id === item.id ? { ...row, failed: true, rejected } : row)));
           if (!rejected) break;

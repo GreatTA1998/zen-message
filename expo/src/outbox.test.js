@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createOutbox, mergeOutbox, slimOutboxItem } from './outbox.js';
+import { createOutbox, isPermanentSendError, mergeOutbox, slimOutboxItem } from './outbox.js';
 
 const BIG = `data:image/jpeg;base64,${'A'.repeat(120000)}`;
 const item = (id, extra = {}) => ({
@@ -213,4 +213,37 @@ test('hydrate drops a queued drawing whose media is gone instead of retrying it 
   await tick();
   assert.deepEqual(sent, ['ok']);
   assert.equal(box.snapshot().length, 0);
+});
+
+test('a hung send times out so drain is not blocked forever', async () => {
+  const sent = [];
+  const box = createOutbox({
+    load: async () => [],
+    save: async () => {},
+    media: memoryMedia(),
+    timeoutMs: 25,
+    send: async (row) => {
+      if (row.id === 'hang') return new Promise(() => {});
+      sent.push(row.id);
+    },
+  });
+  const t0 = Date.now();
+  await box.enqueue(item('hang', { sticker: BIG, body: '' }));
+  await box.enqueue(item('later'));
+  await tick(60);
+  assert.ok(Date.now() - t0 < 500);
+  assert.deepEqual(sent, []);
+  assert.deepEqual(box.snapshot().map((r) => [r.id, Boolean(r.failed), Boolean(r.rejected)]), [['hang', true, false], ['later', false, false]]);
+});
+
+test('Firestore size-limit errors are permanent even when only the message text is set', () => {
+  const arg = rejectWith('INVALID_ARGUMENT');
+  arg.message = 'The value of property json is longer than 1048487 bytes';
+  assert.equal(isPermanentSendError(arg), true);
+  const sized = new Error('A document cannot be written because it exceeds the maximum size allowed.');
+  sized.code = 'request_failed';
+  sized.status = 400;
+  assert.equal(isPermanentSendError(sized), true);
+  const net = new Error('Network request failed');
+  assert.equal(isPermanentSendError(net), false);
 });

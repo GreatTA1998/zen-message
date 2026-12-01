@@ -6,6 +6,7 @@ import { rezone, setMode, setSchedule, shown } from './notifications/schedule.js
 import { settle } from './notifications/reconcile.js';
 import { ackEffects, outboxMessages, queueEffects, staleOutbox } from './notifications/outbox.js';
 import { isMediaRef, mediaIdFor } from './mediaRef.js';
+import { FIRESTORE_STRING_LIMIT, STORAGE_PUT_TIMEOUT_MS, utf8Bytes, withTimeout } from './timeout.js';
 const STORE_KEY = 'zen-message.device';
 const fail = (code) => { const e = new Error(code); e.code = code; throw e; };
 async function defaultBytes(length) {
@@ -112,7 +113,7 @@ function absorbSelfDuplicate(state, user) {
   if (!(other.contacts || []).some((i) => i.id === user.id && kind(i) === 'active')) return user;
   return mergeUsers(state, other, user);
 }
-export function createDeviceApi(storage, randomBytes = defaultBytes) {
+export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTimeoutMs = STORAGE_PUT_TIMEOUT_MS } = {}) {
   let chain = Promise.resolve();
   async function bytes(n) { const s = await randomBytes(n); return s instanceof Uint8Array ? s : Uint8Array.from(s); }
   async function hex(n) { const s = await bytes(n); return [...s].map((v) => v.toString(16).padStart(2, '0')).join(''); }
@@ -132,7 +133,11 @@ export function createDeviceApi(storage, randomBytes = defaultBytes) {
   }
   const exclusive = (work) => { const run = chain.then(work, work); chain = run.then(() => {}, () => {}); return run; };
   const load = async (store) => { const raw = await store.getItem(STORE_KEY); if (!raw) return { users: {}, sessions: {} }; const p = JSON.parse(raw); return { ...p, users: p.users || {}, sessions: p.sessions || {} }; };
-  const save = async (store, state) => store.setItem(STORE_KEY, JSON.stringify(state), state);
+  const save = async (store, state) => {
+    const json = JSON.stringify(state);
+    if (utf8Bytes(json) > FIRESTORE_STRING_LIMIT) fail('message_invalid');
+    return store.setItem(STORE_KEY, json, state);
+  };
   /** Route a pure result's effects (pendingEffects + push outbox) onto the stored user, in the same commit. */
   const queue = (user, effects, now = Date.now()) => { const { user: next, added } = queueEffects(user, effects, now); Object.assign(user, next); return outboxMessages(user, added); };
   /** Adopt a pure result onto the stored user; returns the outbox messages to send after the commit. */
@@ -163,18 +168,22 @@ export function createDeviceApi(storage, randomBytes = defaultBytes) {
   const run = (path, { token, method = 'GET', body } = {}) => transaction((store) => handle(store, path, { token, method, body }));
   /**
    * Move a message's drawing/photo to Firebase Storage before the state-doc transaction, so the shared doc only
-   * grows by a short ref. If Storage is unavailable (not set up, no auth, offline), the message falls back to the
-   * old inline path rather than failing outright.
+   * grows by a short ref. A hung or failed put (412, timeout, no auth) falls back to inline only if the state doc
+   * still fits under Firestore's 1 MiB field cap; otherwise save() rejects as message_invalid (permanent).
    */
   async function offloadMedia(body) {
     if (typeof storage.putMedia !== 'function' || !body || typeof body !== 'object') return body;
     let next = body, fallback = null;
+    const putTimedOut = () => { const e = new Error('storage_timeout'); e.code = 'storage_408'; e.status = 408; return e; };
     for (const kind of ['sticker', 'photo']) {
       if (kind === 'photo' && body.sticker) continue;
       const data = typeof body[kind] === 'string' && !isMediaRef(body[kind]) ? messagePhoto(body[kind]) : null;
       if (!data) continue;
       fallback ??= await hex(8);
-      try { const ref = await storage.putMedia(mediaIdFor(body.clientId, kind, fallback), data); if (isMediaRef(ref)) next = { ...next, [kind]: ref }; } catch { /* inline fallback */ }
+      try {
+        const ref = await withTimeout(storage.putMedia(mediaIdFor(body.clientId, kind, fallback), data), mediaTimeoutMs, putTimedOut());
+        if (isMediaRef(ref)) next = { ...next, [kind]: ref };
+      } catch { /* inline fallback; oversized writes fail in save() */ }
     }
     return next;
   }
