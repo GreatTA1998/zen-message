@@ -17,6 +17,7 @@ import { loadDraft, loadOpenedAt, loadOutbox, loadPickedContact, outboxMedia, sa
 import { createOutbox } from './outbox';
 import { ContactActionsMenu } from './contactActions';
 import { pickCameraPhoto, pickLibraryPhoto } from './pickPhoto';
+import { appendPastedText, captionTextFromClipboard, photoFromPastePayload } from './clipboardPhoto';
 import { DrawModal } from './DrawModal';
 import { useKeyboardInset } from './useKeyboardInset';
 
@@ -85,12 +86,34 @@ export function ChatScreen({ token, inbox, onInbox, onAdd, onLookup, onLogout, o
     setDraft(''); saveDraft('').catch(() => {}); setPhoto(null); setSticker(null); setInputHeight(44);
   };
   const attach = async (source) => { if (attachBusy.current) return; attachBusy.current = true; try { const next = source === 'camera' ? await pickCameraPhoto() : await pickLibraryPhoto(); if (next) { setSticker(null); setPhoto(next); } } finally { attachBusy.current = false; } };
+  const pastePhoto = async (payload) => {
+    if (attachBusy.current) return;
+    attachBusy.current = true;
+    try {
+      const next = await photoFromPastePayload(payload);
+      if (next) { setSticker(null); setPhoto(next); }
+      let text = captionTextFromClipboard(payload?.text || '');
+      if (!text && payload?.uris?.length) {
+        try {
+          const { getStringAsync } = await import('expo-clipboard');
+          text = captionTextFromClipboard(await getStringAsync());
+        } catch {}
+      }
+      if (text) {
+        setDraft((current) => {
+          const combined = appendPastedText(current, text);
+          saveDraft(combined).catch(() => {});
+          return combined;
+        });
+      }
+    } finally { attachBusy.current = false; }
+  };
   const onInputSize = (e) => setInputHeight(Math.max(44, Math.min(Math.ceil(e.nativeEvent.contentSize.height), 176)));
   const toggleSchedule = () => { setAccountOpen(false); setScheduleOpen((v) => !v); }, toggleAccount = () => { setScheduleOpen(false); setAccountOpen((v) => !v); };
   const openPhoto = (uri) => { Keyboard.dismiss(); closeMenus(); setPhotoViewerUri(uri); };
   const notifyOn = pendingNotify?.id === contact?.id ? pendingNotify.on : contact?.notifyAll === true;
   const onNotifyAll = (on) => { if (!contact) return; setPendingNotify({ id: contact.id, on }); mutate('/v1/notify-all', { contactId: contact.id, on }).catch(() => {}).finally(() => setPendingNotify(null)); };
-  const composerProps = { intent, onIntent: setIntent, choiceAt, onChoice: setChoiceAt, columns, now, photo, onClearPhoto: () => setPhoto(null), sticker, onClearSticker: () => setSticker(null), onDraw: () => { Keyboard.dismiss(); setDrawOpen(true); }, draft, onChangeDraft: (v) => { setDraft(v); saveDraft(v).catch(() => {}); }, onInputSize, inputHeight, contactName: contact?.firstName || contact?.id || selectedContactId, selectedAt, canSend, onSend: () => send(), onAttach: () => attach('library'), onAttachCamera: () => attach('camera') };
+  const composerProps = { intent, onIntent: setIntent, choiceAt, onChoice: setChoiceAt, columns, now, photo, onClearPhoto: () => setPhoto(null), sticker, onClearSticker: () => setSticker(null), onDraw: () => { Keyboard.dismiss(); setDrawOpen(true); }, draft, onChangeDraft: (v) => { setDraft(v); saveDraft(v).catch(() => {}); }, onInputSize, inputHeight, contactName: contact?.firstName || contact?.id || selectedContactId, selectedAt, canSend, onSend: () => send(), onAttach: () => attach('library'), onAttachCamera: () => attach('camera'), onPastePhoto: pastePhoto };
   const menuOpen = scheduleOpen || accountOpen || contactMenuId;
   return (
     <View style={styles.root}>
