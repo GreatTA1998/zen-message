@@ -4,12 +4,14 @@ import { createDeviceApi } from './deviceApi.js';
 import { memoryStorage } from './testing/memoryStorage.js';
 import { buildMessage, messageMedia } from './delivery.js';
 import { isMediaRef, mediaIdFor } from './mediaRef.js';
+import { FIRESTORE_STRING_LIMIT, utf8Bytes } from './timeout.js';
+import { createOutbox } from './outbox.js';
 
 const drawing = (n, ch = 'Q') => `data:image/png;base64,${ch.repeat(n - (n % 4))}`;
 
-async function friends(storage) {
-  const a = createDeviceApi(storage, (n) => new Uint8Array(n).fill(4));
-  const b = createDeviceApi(storage, (n) => new Uint8Array(n).fill(5));
+async function friends(storage, options) {
+  const a = createDeviceApi(storage, (n) => new Uint8Array(n).fill(4), options);
+  const b = createDeviceApi(storage, (n) => new Uint8Array(n).fill(5), options);
   const ada = await a('/v1/session', { method: 'POST', body: { provider: 'apple', subject: 'apple-ada-1' } });
   const gus = await b('/v1/session', { method: 'POST', body: { provider: 'google', subject: 'google-gus-1' } });
   await a('/v1/profile', { token: ada.token, method: 'POST', body: { nickname: 'Ada' } });
@@ -113,4 +115,77 @@ test('a drawing sent as a Storage ref still notifies as "Drawing" (the push neve
   assert.equal(presents[0].plan.body, 'Drawing');
   assert.equal(raw.includes('data:image'), false);
   assert.ok(isMediaRef(gusState.messages.find((m) => m.id === 'n1').sticker));
+});
+
+async function fillState(storage, headroom) {
+  const raw = JSON.parse(await storage.getItem('zen-message.device'));
+  raw.filler = '';
+  const base = utf8Bytes(JSON.stringify(raw));
+  raw.filler = 'x'.repeat(Math.max(0, FIRESTORE_STRING_LIMIT - headroom - base));
+  const json = JSON.stringify(raw);
+  if (utf8Bytes(json) > FIRESTORE_STRING_LIMIT - headroom) raw.filler = raw.filler.slice(0, raw.filler.length - (utf8Bytes(json) - (FIRESTORE_STRING_LIMIT - headroom)));
+  await storage.setItem('zen-message.device', JSON.stringify(raw));
+  return utf8Bytes(JSON.stringify(raw));
+}
+
+function failingPut(base, putMedia) {
+  return { ...base, getItem: base.getItem, setItem: base.setItem, putMedia, getMedia: base.getMedia };
+}
+
+const item = (id, extra = {}) => ({ id, contactId: 'x', contactName: 'x', body: extra.body ?? '', photo: null, sticker: extra.sticker ?? null, intent: 'realtime', createdAt: 1, visible: true, releaseAt: null, direction: 'out', ...extra });
+const memoryMedia = () => { const map = new Map(); return { put: async (id, media) => map.set(id, media), get: async (id) => map.get(id) || null, remove: async (id) => map.delete(id) }; };
+const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+
+test('if Storage returns 412, an inline drawing that would blow the 1 MiB doc is rejected and later text still sends', async () => {
+  const base = memoryStorage();
+  const storage = failingPut(base, async () => { const e = new Error('storage_412'); e.status = 412; e.code = 'storage_412'; throw e; });
+  const { a, ada, gus } = await friends(storage);
+  await fillState(storage, 3000);
+  const big = drawing(20000);
+  await assert.rejects(a('/v1/messages', { token: ada.token, method: 'POST', body: { clientId: 'too-big', contactId: gus.user.id, body: '', sticker: big, intent: 'realtime' } }), (e) => e.code === 'message_invalid');
+  const sent = [];
+  const box = createOutbox({
+    load: async () => [], save: async () => {}, media: memoryMedia(),
+    send: async (row) => { await a('/v1/messages', { token: ada.token, method: 'POST', body: { clientId: row.id, contactId: gus.user.id, body: row.body, photo: row.photo, sticker: row.sticker, intent: 'realtime' } }); sent.push(row.id); },
+  });
+  await box.enqueue(item('too-big', { sticker: big, body: '' }));
+  await box.enqueue(item('text', { body: 'hello after drawing' }));
+  await tick();
+  assert.deepEqual(sent, ['text']);
+  assert.deepEqual(box.snapshot().map((r) => [r.id, r.failed, r.rejected]), [['too-big', true, true]]);
+  const raw = await storage.getItem('zen-message.device');
+  assert.equal(raw.includes(big), false);
+  assert.ok(utf8Bytes(raw) <= FIRESTORE_STRING_LIMIT);
+});
+
+test('a hung Storage put times out; a small drawing still sends inline', async () => {
+  const base = memoryStorage();
+  const storage = failingPut(base, () => new Promise(() => {}));
+  const { a, b, ada, gus } = await friends(storage, { mediaTimeoutMs: 20 });
+  const small = drawing(400);
+  const t0 = Date.now();
+  await a('/v1/messages', { token: ada.token, method: 'POST', body: { clientId: 'hang-small', contactId: gus.user.id, body: '', sticker: small, intent: 'realtime' } });
+  assert.ok(Date.now() - t0 < 500);
+  const got = (await b('/v1/inbox?offset=0', { token: gus.token })).state.messages.find((m) => m.id === 'hang-small');
+  assert.equal(got.sticker, small);
+});
+
+test('a hung Storage put times out; an oversized inline is rejected and later text still sends', async () => {
+  const base = memoryStorage();
+  const storage = failingPut(base, () => new Promise(() => {}));
+  const { a, ada, gus } = await friends(storage, { mediaTimeoutMs: 20 });
+  await fillState(storage, 3000);
+  const big = drawing(20000);
+  const sent = [];
+  const box = createOutbox({
+    load: async () => [], save: async () => {}, media: memoryMedia(), timeoutMs: 400,
+    send: async (row) => { await a('/v1/messages', { token: ada.token, method: 'POST', body: { clientId: row.id, contactId: gus.user.id, body: row.body, photo: row.photo, sticker: row.sticker, intent: 'realtime' } }); sent.push(row.id); },
+  });
+  const t0 = Date.now();
+  await box.enqueue(item('hang-big', { sticker: big, body: '' }));
+  await box.enqueue(item('text', { body: 'later' }));
+  await tick(80);
+  assert.ok(Date.now() - t0 < 800);
+  assert.deepEqual(sent, ['text']);
+  assert.deepEqual(box.snapshot().map((r) => [r.id, r.failed, r.rejected]), [['hang-big', true, true]]);
 });

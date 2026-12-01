@@ -23,14 +23,20 @@ test('mediaPath is deterministic and refuses odd ids/types', () => {
 
 test('put uploads bytes with the user token to media/<uid>/<id>.<ext>; url resolves via metadata and caches', async () => {
   const calls = [];
+  const bodySize = (body) => body?.size ?? body?.byteLength ?? body?.length;
   const fetchImpl = async (url, init = {}) => {
-    calls.push({ url, method: init.method || 'GET', auth: init.headers?.Authorization, type: init.headers?.['Content-Type'], size: init.body?.length });
+    calls.push({ url, method: init.method || 'GET', auth: init.headers?.Authorization, type: init.headers?.['Content-Type'], size: bodySize(init.body), bodyType: init.body?.constructor?.name });
     return { ok: true, status: 200, json: async () => ({ name: 'x', downloadTokens: 'tok1,tok2' }) };
   };
   const m = createStorageMedia({ bucket: 'b', host: 'https://h', auth: async () => ({ uid: 'U1', token: 'T' }), fetchImpl });
   const ref = await m.put('c1-s', `data:image/png;base64,${Buffer.from('hello').toString('base64')}`);
   assert.equal(ref, 'zen-media:media/U1/c1-s.png');
-  assert.deepEqual(calls[0], { url: 'https://h/v0/b/b/o?name=media%2FU1%2Fc1-s.png', method: 'POST', auth: 'Firebase T', type: 'image/png', size: 5 });
+  assert.equal(calls[0].url, 'https://h/v0/b/b/o?name=media%2FU1%2Fc1-s.png');
+  assert.equal(calls[0].method, 'POST');
+  assert.equal(calls[0].auth, 'Firebase T');
+  assert.equal(calls[0].type, 'image/png');
+  assert.equal(calls[0].size, 5);
+  assert.ok(calls[0].bodyType === 'Blob' || calls[0].bodyType === 'ArrayBuffer');
   assert.equal(await m.url(ref), 'https://h/v0/b/b/o/media%2FU1%2Fc1-s.png?alt=media&token=tok1');
   assert.equal(calls.length, 1); // cached from the upload response
   const reader = createStorageMedia({ bucket: 'b', host: 'https://h', auth: async () => ({ uid: 'U2', token: 'R' }), fetchImpl });
@@ -44,4 +50,13 @@ test('put fails loudly without an identity or on a Storage error (caller falls b
   await assert.rejects(none.put('a-s', 'data:image/png;base64,AAAA'), (e) => e.status === 401);
   const broken = createStorageMedia({ auth: async () => ({ uid: 'U', token: 'T' }), fetchImpl: async () => ({ ok: false, status: 412, json: async () => ({ error: { code: 412, message: 'A required service account is missing necessary permissions.' } }) }) });
   await assert.rejects(broken.put('a-s', 'data:image/png;base64,AAAA'), (e) => e.status === 412);
+});
+
+test('put times out when auth or the upload never completes', async () => {
+  const hung = createStorageMedia({ auth: () => new Promise(() => {}), fetchImpl: async () => { throw new Error('should not fetch'); }, timeoutMs: 20 });
+  const t0 = Date.now();
+  await assert.rejects(hung.put('a-s', 'data:image/png;base64,AAAA'), (e) => e.status === 408 && e.code === 'storage_408');
+  assert.ok(Date.now() - t0 < 500);
+  const hungPut = createStorageMedia({ auth: async () => ({ uid: 'U', token: 'T' }), fetchImpl: () => new Promise(() => {}), timeoutMs: 20 });
+  await assert.rejects(hungPut.put('a-s', 'data:image/png;base64,AAAA'), (e) => e.status === 408);
 });
