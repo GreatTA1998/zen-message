@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { AppState, StyleSheet, Text, View } from 'react-native';
+import * as Updates from 'expo-updates';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { api, inboxPath } from './src/api';
 import { LoginView } from './src/LoginView';
 import { OnboardingView } from './src/OnboardingView';
 import { listenForDigest, prepareNotifications, runNotificationEffects } from './src/notify';
-import { paper } from './src/chatTheme';
+import { ink, paper } from './src/chatTheme';
+import { APPLIED_UPDATE_KEY, applyReadyUpdate, noticeForLaunch, UPDATE_NOTICE_MS } from './src/appUpdate';
 import { ChatScreen } from './src/ChatScreen';
 import { hasConfusingCharacter, isCode, normalizeCode } from './src/people';
 import { clearOutbox, loadSession, saveDraft, savePickedContact, saveSession } from './src/session';
@@ -36,8 +39,36 @@ function Root() {
   const [user, setUser] = useState(null);
   const [inbox, setInbox] = useState(null);
   const [notice, setNotice] = useState('');
+  const [updateNotice, setUpdateNotice] = useState('');
   const tokenRef = useRef(null);
   const writeGen = useRef(0);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const last = await AsyncStorage.getItem(APPLIED_UPDATE_KEY);
+        const text = noticeForLaunch({ updateId: Updates.updateId, isEmbeddedLaunch: Updates.isEmbeddedLaunch, lastShownId: last });
+        if (!text || !alive) return;
+        setUpdateNotice(text);
+        await AsyncStorage.setItem(APPLIED_UPDATE_KEY, Updates.updateId);
+        setTimeout(() => { if (alive) setUpdateNotice(''); }, UPDATE_NOTICE_MS);
+      } catch { /* Updates unavailable (web, tests) */ }
+    })();
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    let alive = true, busy = false;
+    const run = () => {
+      if (!alive || busy) return;
+      busy = true;
+      applyReadyUpdate(Updates).catch(() => {}).finally(() => { busy = false; });
+    };
+    run();
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') run(); });
+    return () => { alive = false; sub.remove(); };
+  }, []);
 
   useEffect(() => {
     if (inbox?.user) setUser(inbox.user);
@@ -226,11 +257,18 @@ function Root() {
     );
   }
 
-  return <SafeAreaView style={styles.frame} edges={['top', 'bottom']}>{body}</SafeAreaView>;
+  return (
+    <SafeAreaView style={styles.frame} edges={['top', 'bottom']}>
+      {body}
+      {updateNotice ? <View testID="app-update-notice" style={styles.updateNotice} pointerEvents="none"><Text style={styles.updateNoticeText}>{updateNotice}</Text></View> : null}
+    </SafeAreaView>
+  );
 }
 
 const styles = StyleSheet.create({
   boot: { flex: 1, backgroundColor: paper },
   provider: { flex: 1, backgroundColor: paper },
   frame: { flex: 1, backgroundColor: paper },
+  updateNotice: { position: 'absolute', left: 24, right: 24, bottom: 24, alignItems: 'center', zIndex: 20 },
+  updateNoticeText: { color: ink, backgroundColor: paper, borderWidth: 1, borderColor: ink, paddingHorizontal: 14, paddingVertical: 8, fontSize: 14, lineHeight: 18 },
 });
