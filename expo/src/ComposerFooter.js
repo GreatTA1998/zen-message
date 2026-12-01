@@ -1,14 +1,46 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { TextInputWrapper } from 'expo-paste-input';
 import { INTENTS, choiceLabel, composerPlaceholder, dayPhrase } from './delivery';
 import { ink, paper, web, side } from './chatTheme';
+import { captionTextFromClipboard, imageFilesFromClipboardData, plainTextFromClipboardData, shouldHandleComposerPaste } from './clipboardPhoto';
 
 export function ComposerFooter({
   testID, intent, onIntent, choiceAt, onChoice, columns, now, photo, onClearPhoto, sticker, onClearSticker, onDraw,
-  draft, onChangeDraft, onInputSize, inputHeight, contactName, selectedAt, canSend, onSend, onAttach, onAttachCamera,
+  draft, onChangeDraft, onInputSize, inputHeight, contactName, selectedAt, canSend, onSend, onAttach, onAttachCamera, onPastePhoto,
 }) {
   const [timesOpen, setTimesOpen] = useState(false);
+  const composerRef = useRef(null);
+  const composerArmed = useRef(false);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined' || !onPastePhoto) return undefined;
+    const rootNode = () => composerRef.current;
+    const onFocusIn = (e) => {
+      composerArmed.current = shouldHandleComposerPaste(rootNode(), e.target, e.target, false);
+    };
+    const onPointerDown = (e) => {
+      if (shouldHandleComposerPaste(rootNode(), e.target, e.target, false)) composerArmed.current = true;
+    };
+    const onPaste = (e) => {
+      if (!shouldHandleComposerPaste(rootNode(), e.target, document.activeElement, composerArmed.current)) return;
+      if (!imageFilesFromClipboardData(e.clipboardData).length) return;
+      e.preventDefault();
+      onPastePhoto({
+        clipboardData: e.clipboardData,
+        text: captionTextFromClipboard(plainTextFromClipboardData(e.clipboardData)),
+      });
+    };
+    document.addEventListener('paste', onPaste);
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      document.removeEventListener('paste', onPaste);
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
+  }, [onPastePhoto]);
   const drawEnabled = Platform.OS === 'web' || Platform.OS === 'ios';
   const chooseIntent = (id) => { onIntent(id); setTimesOpen(id === 'scheduled'); };
   const choiceCell = (at, index) => {
@@ -19,6 +51,18 @@ export function ComposerFooter({
       </Pressable>
     );
   };
+
+  const input = (
+    <TextInput testID={testID} value={draft} onChangeText={onChangeDraft} onContentSizeChange={onInputSize} placeholder={composerPlaceholder(contactName, intent, selectedAt)} placeholderTextColor="#8a8a8a" multiline numberOfLines={2} style={[styles.input, { height: inputHeight }]} />
+  );
+  const pasteableInput = Platform.OS === 'web' || !onPastePhoto ? input : (
+    <TextInputWrapper onPaste={(payload) => {
+      if (payload?.type !== 'images' || !payload.uris?.length) return;
+      onPastePhoto({ uris: payload.uris });
+    }}>
+      {input}
+    </TextInputWrapper>
+  );
 
   return (
     <View style={styles.composerWrap}>
@@ -34,7 +78,7 @@ export function ComposerFooter({
           </View>
         </View>
       ) : null}
-      <View testID="composer-bar" style={[styles.composer, web && styles.webComposer]}>
+      <View ref={composerRef} testID="composer-bar" style={[styles.composer, web && styles.webComposer]}>
         {photo || sticker ? (
           <View style={styles.previewWrap}>
             <Image testID={photo ? 'photo-preview' : 'draw-preview'} source={{ uri: photo || sticker }} resizeMode={photo ? 'cover' : 'contain'} style={styles.preview} />
@@ -43,7 +87,7 @@ export function ComposerFooter({
             </Pressable>
           </View>
         ) : null}
-        <TextInput testID={testID} value={draft} onChangeText={onChangeDraft} onContentSizeChange={onInputSize} placeholder={composerPlaceholder(contactName, intent, selectedAt)} placeholderTextColor="#8a8a8a" multiline numberOfLines={2} style={[styles.input, { height: inputHeight }]} />
+        {pasteableInput}
         <View style={styles.boxTools}>
           {drawEnabled ? (
             <Pressable testID="attach-draw" accessibilityRole="button" accessibilityLabel="Draw" onPress={onDraw} style={styles.photoButton}>
