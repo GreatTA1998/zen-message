@@ -41,8 +41,7 @@ export function ChatScreen({ token, inbox, onInbox, onAdd, onLookup, onLogout, o
     if (!openedLoaded) return;
     setOpenedAt((cur) => { const next = syncOpenedAt(cur || {}, contacts, state?.messages, panel === 'chat' ? selectedContactId : null); if (next !== cur) saveOpenedAt(next).catch(() => {}); return next; });
   }, [openedLoaded, contacts, state?.messages, selectedContactId, panel]);
-  const contact = contacts.find((i) => normalizeCode(i.id) === selectedContactId) ?? null, contactActive = contact?.status === 'active' || !contact?.status;
-  const contactPendingIn = contact?.status === 'pending-in', contactPendingOut = contact?.status === 'pending-out';
+  const contact = contacts.find((i) => normalizeCode(i.id) === selectedContactId) ?? null, contactActive = contact?.status === 'active' || !contact?.status, contactPendingIn = contact?.status === 'pending-in', contactPendingOut = contact?.status === 'pending-out';
   const messages = useMemo(() => {
     if (!selectedContactId || !contact || !contactActive) return [];
     const base = threadMessages(state?.messages, selectedContactId), seen = new Set(base.map((i) => i.id));
@@ -88,7 +87,7 @@ export function ChatScreen({ token, inbox, onInbox, onAdd, onLookup, onLogout, o
   const onInputSize = (e) => setInputHeight(Math.max(44, Math.min(Math.ceil(e.nativeEvent.contentSize.height), 176)));
   const toggleSchedule = () => { setAccountOpen(false); setScheduleOpen((v) => !v); }, toggleAccount = () => { setScheduleOpen(false); setAccountOpen((v) => !v); };
   const openPhoto = (uri) => { Keyboard.dismiss(); closeMenus(); setPhotoViewerUri(uri); };
-  const notifyOn = pendingNotify?.id === contact?.id ? pendingNotify.on : contact?.notifyAll === true;
+  const notifyOn = pendingNotify && pendingNotify.id === contact?.id ? pendingNotify.on : contact?.notifyAll === true;
   const onNotifyAll = (on) => { if (!contact) return; setPendingNotify({ id: contact.id, on }); mutate('/v1/notify-all', { contactId: contact.id, on }).catch(() => {}).finally(() => setPendingNotify(null)); };
   const composerProps = { intent, onIntent: setIntent, choiceAt, onChoice: setChoiceAt, columns, now, photo, onClearPhoto: () => setPhoto(null), sticker, onClearSticker: () => setSticker(null), onDraw: () => { Keyboard.dismiss(); setDrawOpen(true); }, draft, onChangeDraft: (v) => { setDraft(v); saveDraft(v).catch(() => {}); }, onInputSize, inputHeight, contactName: contact?.firstName || contact?.id || selectedContactId, selectedAt, canSend, onSend: () => send(), onAttach: () => attach('library'), onAttachCamera: () => attach('camera') };
   const menuOpen = scheduleOpen || accountOpen || contactMenuId;
