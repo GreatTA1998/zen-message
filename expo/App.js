@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import * as Updates from 'expo-updates';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
@@ -9,7 +9,7 @@ import { LoginView } from './src/LoginView';
 import { OnboardingView } from './src/OnboardingView';
 import { listenForDigest, prepareNotifications, runNotificationEffects } from './src/notify';
 import { ink, paper } from './src/chatTheme';
-import { APPLIED_UPDATE_KEY, applyReadyUpdate, noticeForLaunch, UPDATE_NOTICE_MS } from './src/appUpdate';
+import { APPLIED_UPDATE_KEY, noticeForLaunch, UPDATE_NOTICE_MS } from './src/appUpdate';
 import { ChatScreen } from './src/ChatScreen';
 import { hasConfusingCharacter, isCode, normalizeCode } from './src/people';
 import { clearOutbox, loadSession, saveDraft, savePickedContact, saveSession } from './src/session';
@@ -56,18 +56,6 @@ function Root() {
       } catch { /* Updates unavailable (web, tests) */ }
     })();
     return () => { alive = false; };
-  }, []);
-
-  useEffect(() => {
-    let alive = true, busy = false;
-    const run = () => {
-      if (!alive || busy) return;
-      busy = true;
-      applyReadyUpdate(Updates).catch(() => {}).finally(() => { busy = false; });
-    };
-    run();
-    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') run(); });
-    return () => { alive = false; sub.remove(); };
   }, []);
 
   useEffect(() => {
