@@ -10,6 +10,7 @@ import { OnboardingView } from './src/OnboardingView';
 import { listenForDigest, prepareNotifications, runNotificationEffects } from './src/notify';
 import { ink, paper } from './src/chatTheme';
 import { APPLIED_UPDATE_KEY, noticeForLaunch, UPDATE_NOTICE_MS } from './src/appUpdate';
+import { ErrorBoundary, resolveBootPhase } from './src/boot';
 import { ChatScreen } from './src/ChatScreen';
 import { hasConfusingCharacter, isCode, normalizeCode } from './src/people';
 import { clearOutbox, loadSession, saveDraft, savePickedContact, saveSession } from './src/session';
@@ -34,7 +35,9 @@ export default function App() {
 }
 
 function Root() {
-  const [ready, setReady] = useState(false);
+  const [booted, setBooted] = useState(false);
+  const [inboxSettled, setInboxSettled] = useState(false);
+  const [bootKey, setBootKey] = useState(0);
   const [token, setToken] = useState(null);
   const [user, setUser] = useState(null);
   const [inbox, setInbox] = useState(null);
@@ -42,6 +45,7 @@ function Root() {
   const [updateNotice, setUpdateNotice] = useState('');
   const tokenRef = useRef(null);
   const writeGen = useRef(0);
+  const phase = resolveBootPhase({ booted, token, inboxSettled });
 
   useEffect(() => {
     let alive = true;
@@ -81,12 +85,19 @@ function Root() {
     return deliverInbox(current, next);
   }, [deliverInbox]);
 
+  // Mark inbox applied once (payload, empty, or null on failure) before BootPhase ready.
+  const applyInboxOnce = useCallback(async () => {
+    try { await refresh(); setInboxSettled(true); }
+    catch (error) { if (error?.code === 'sign_in_required') throw error; setInbox(null); setInboxSettled(true); }
+  }, [refresh]);
+
   const bindSession = useCallback(async (session) => {
     tokenRef.current = session.token;
     setToken(session.token);
     setUser(session.user);
-    await refresh();
-  }, [refresh]);
+    setInboxSettled(false);
+    await applyInboxOnce();
+  }, [applyInboxOnce]);
 
   const signInDeps = useCallback(() => ({ request: api, saveSession, loadSession, refresh: bindSession }), [bindSession]);
 
@@ -101,11 +112,12 @@ function Root() {
           tokenRef.current = saved;
           setToken(saved);
           try {
-            await refresh();
+            await applyInboxOnce();
           } catch (error) {
             if (error?.code === 'sign_in_required') {
               tokenRef.current = null;
               setToken(null);
+              setInboxSettled(false);
               await saveSession(null);
               saved = null;
             }
@@ -118,11 +130,11 @@ function Root() {
           }
         }
       } finally {
-        if (alive) setReady(true);
+        if (alive) setBooted(true);
       }
     })();
     return () => { alive = false; };
-  }, [refresh, signInDeps]);
+  }, [applyInboxOnce, signInDeps, bootKey]);
 
   useEffect(() => {
     if (!token) return undefined;
@@ -167,6 +179,7 @@ function Root() {
       tokenRef.current = null;
       setToken(null);
       setUser(null);
+      setInboxSettled(false);
     }
   };
 
@@ -181,7 +194,6 @@ function Root() {
   }, [user?.id]);
 
   const onLogout = async () => {
-    // Detach this phone from the account so it stops receiving that account's pushes.
     if (tokenRef.current) await api('/v1/push-token', { token: tokenRef.current, method: 'POST', body: { token: null } }).catch(() => {});
     await saveSession(null);
     await savePickedContact(null);
@@ -191,6 +203,7 @@ function Root() {
     setToken(null);
     setUser(null);
     setInbox(null);
+    setInboxSettled(false);
   };
 
   const onDeleteAccount = async () => {
@@ -231,23 +244,26 @@ function Root() {
     await refresh();
   };
 
-  if (!ready) return <View style={styles.boot} />;
+  const retryBoot = () => {
+    setBooted(false);
+    setInboxSettled(false);
+    setBootKey((k) => k + 1);
+  };
 
   const sessionUser = user ?? inbox?.user ?? null;
-  let body = null;
-  if (!token) {
-    body = <LoginView onSubject={onSubject} notice={notice} />;
-  } else if (sessionUser && sessionUser.onboarded === false) {
-    body = <OnboardingView userId={sessionUser.id} onSaveNickname={saveNickname} onContinue={refresh} />;
-  } else {
-    body = (
-      <ChatScreen token={token} inbox={inbox} onInbox={(next) => deliverInbox(token, next, { write: true })} onAdd={onAdd} onLookup={onLookup} onLogout={onLogout} onDeleteAccount={onDeleteAccount} />
-    );
+  let body = <View style={styles.boot} />;
+  if (phase === 'signedOut') body = <LoginView onSubject={onSubject} notice={notice} />;
+  else if (phase === 'ready') {
+    body = sessionUser && sessionUser.onboarded === false
+      ? <OnboardingView userId={sessionUser.id} onSaveNickname={saveNickname} onContinue={refresh} />
+      : <ChatScreen token={token} inbox={inbox} onInbox={(next) => deliverInbox(token, next, { write: true })} onAdd={onAdd} onLookup={onLookup} onLogout={onLogout} onDeleteAccount={onDeleteAccount} />;
   }
 
   return (
     <SafeAreaView style={styles.frame} edges={['top', 'bottom']}>
-      {body}
+      <ErrorBoundary key={bootKey} onRetry={retryBoot} onLogout={onLogout}>
+        {body}
+      </ErrorBoundary>
       {updateNotice ? <View testID="app-update-notice" style={styles.updateNotice} pointerEvents="none"><Text style={styles.updateNoticeText}>{updateNotice}</Text></View> : null}
     </SafeAreaView>
   );
