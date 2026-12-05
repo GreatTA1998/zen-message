@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import * as Updates from 'expo-updates';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
@@ -8,8 +8,8 @@ import { api, inboxPath } from './src/api';
 import { LoginView } from './src/LoginView';
 import { OnboardingView } from './src/OnboardingView';
 import { listenForDigest, prepareNotifications, runNotificationEffects } from './src/notify';
-import { ink, paper } from './src/chatTheme';
-import { APPLIED_UPDATE_KEY, noticeForLaunch, UPDATE_NOTICE_MS } from './src/appUpdate';
+import { paper } from './src/chatTheme';
+import { APPLIED_UPDATE_KEY, noticeForLaunch } from './src/appUpdate';
 import { ErrorBoundary, resolveBootPhase } from './src/boot';
 import { ChatScreen } from './src/ChatScreen';
 import { hasConfusingCharacter, isCode, normalizeCode } from './src/people';
@@ -18,6 +18,7 @@ import { deleteFirebaseUser } from './src/accountAuth';
 import { restoreAuthSubject } from './src/firebaseAuth';
 import { finishSignIn } from './src/signIn';
 import { addPushTokenListener, readExpoPushToken } from './src/push';
+import { Snackbar } from './src/Snackbar';
 
 const MISSING = {
   apple_capability: 'Apple sign-in needs the Apple capability on this device.',
@@ -47,6 +48,8 @@ function Root() {
   const writeGen = useRef(0);
   const phase = resolveBootPhase({ booted, token, inboxSettled });
 
+  const clearUpdateNotice = useCallback(() => setUpdateNotice(''), []);
+
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -56,7 +59,6 @@ function Root() {
         if (!text || !alive) return;
         setUpdateNotice(text);
         await AsyncStorage.setItem(APPLIED_UPDATE_KEY, Updates.updateId);
-        setTimeout(() => { if (alive) setUpdateNotice(''); }, UPDATE_NOTICE_MS);
       } catch { /* Updates unavailable (web, tests) */ }
     })();
     return () => { alive = false; };
@@ -264,7 +266,7 @@ function Root() {
       <ErrorBoundary key={bootKey} onRetry={retryBoot} onLogout={onLogout}>
         {body}
       </ErrorBoundary>
-      {updateNotice ? <View testID="app-update-notice" style={styles.updateNotice} pointerEvents="none"><Text style={styles.updateNoticeText}>{updateNotice}</Text></View> : null}
+      <Snackbar testID="app-update-notice" text={updateNotice} onDismiss={clearUpdateNotice} />
     </SafeAreaView>
   );
 }
@@ -273,6 +275,4 @@ const styles = StyleSheet.create({
   boot: { flex: 1, backgroundColor: paper },
   provider: { flex: 1, backgroundColor: paper },
   frame: { flex: 1, backgroundColor: paper },
-  updateNotice: { position: 'absolute', left: 24, right: 24, bottom: 24, alignItems: 'center', zIndex: 20 },
-  updateNoticeText: { color: ink, backgroundColor: paper, borderWidth: 1, borderColor: ink, paddingHorizontal: 14, paddingVertical: 8, fontSize: 14, lineHeight: 18 },
 });

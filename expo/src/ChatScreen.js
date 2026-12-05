@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, Image, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,6 +20,7 @@ import { pickCameraPhoto, pickLibraryPhoto } from './pickPhoto';
 import { appendPastedText, captionTextFromClipboard, photoFromPastePayload } from './clipboardPhoto';
 import { DrawModal } from './DrawModal';
 import { useKeyboardInset } from './useKeyboardInset';
+import { Snackbar } from './Snackbar';
 
 export function ChatScreen({ token, inbox, onInbox, onAdd, onLookup, onLogout, onDeleteAccount }) {
   const [draft, setDraft] = useState(''), [photo, setPhoto] = useState(null), [sticker, setSticker] = useState(null), [drawOpen, setDrawOpen] = useState(false);
@@ -59,7 +60,8 @@ export function ChatScreen({ token, inbox, onInbox, onAdd, onLookup, onLogout, o
   // older write's response arriving last would repaint stale settings (e.g. the switch flicking off).
   const mutate = async (path, body) => { const seq = ++writeSent.current; const next = await api(path, { token, method: 'POST', body: { ...body, offsetMinutes: new Date().getTimezoneOffset() } }); if (seq < writeApplied.current) return next; writeApplied.current = seq; return onInbox(next); };
   const pickContact = (item) => { const id = normalizeCode(item.id); if (!id) return; setPickedId(id); savePickedContact(id).catch(() => {}); setPanel(item.status === 'pending-in' ? 'request' : 'chat'); api('/v1/open', { token, method: 'POST', body: { contactId: id } }).catch(() => {}); };
-  const flashNotice = (text) => { setNotice(text); setTimeout(() => setNotice(''), 2800); };
+  const clearNotice = useCallback(() => setNotice(''), []);
+  const flashNotice = (text) => setNotice(text);
   const closeMenus = () => { setScheduleOpen(false); setAccountOpen(false); setContactMenuId(null); };
   const syncPickedAfterRemoval = (targetId, nextInbox) => { if (normalizeCode(pickedId) !== normalizeCode(targetId)) return; const nextId = normalizeCode(nextInbox?.contacts?.[0]?.id) || null; setPickedId(nextId); savePickedContact(nextId).catch(() => {}); };
   const withRequestBusy = async (fn) => { setRequestBusy(true); try { await fn(); } finally { setRequestBusy(false); } };
@@ -168,7 +170,7 @@ export function ChatScreen({ token, inbox, onInbox, onAdd, onLookup, onLogout, o
             <Pressable testID="photo-viewer-close" accessibilityRole="button" accessibilityLabel="Close" onPress={() => setPhotoViewerUri(null)} style={[styles.photoViewerClose, { top: insets.top + 8 }]} hitSlop={8}><Feather name="x" size={28} color={paper} /></Pressable>
           </Pressable>
         </Modal>
-        {notice ? <View testID="chat-notice" style={styles.chatNotice} pointerEvents="none"><Text style={styles.chatNoticeText}>{notice}</Text></View> : null}
+        <Snackbar testID="chat-notice" text={notice} onDismiss={clearNotice} />
       </View>
     </View>
   );
@@ -183,7 +185,6 @@ const styles = StyleSheet.create({
   popover: { position: 'absolute', top: '100%', right: 0, marginTop: 8, width: 200, backgroundColor: paper, borderWidth: 1, borderColor: ink, zIndex: 6 },
   scheduleLine: { color: ink, fontSize: 16, lineHeight: 20 }, schedulePrefix: { flexShrink: 1 }, scheduleTime: { flexShrink: 0, textDecorationLine: 'underline' },
   contactMenuPopover: { position: 'absolute', top: 124, left: side, zIndex: 6 },
-  chatNotice: { position: 'absolute', left: side, right: side, bottom: 18, alignItems: 'center', zIndex: 12 }, chatNoticeText: { color: ink, backgroundColor: paper, borderWidth: 1, borderColor: ink, paddingHorizontal: 14, paddingVertical: 8, fontSize: 14, lineHeight: 18 },
   photoViewer: { flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }, photoViewerImage: { width: '100%', height: '100%' }, photoViewerClose: { position: 'absolute', left: 12, padding: 10 },
   menuText: { color: ink, fontSize: 16, lineHeight: 21 }, backdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 3 },
   pendingMain: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }, pendingText: { color: ink, fontSize: 17, lineHeight: 22, textAlign: 'center' },
