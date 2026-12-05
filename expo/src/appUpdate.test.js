@@ -12,6 +12,7 @@ test('the update snackbar is shown once for a new OTA, never for the embedded bi
 });
 
 test('JS never checks, fetches, or reloads updates itself (launch crash, expo/expo#47315)', () => {
-  const src = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(src, /reloadAsync|fetchUpdateAsync|checkForUpdateAsync|applyReadyUpdate/);
+  for (const p of ['../App.js', './boot.js', './bootPhase.js']) {
+    assert.doesNotMatch(readFileSync(new URL(p, import.meta.url), 'utf8'), /reloadAsync|fetchUpdateAsync|checkForUpdateAsync|applyReadyUpdate/);
+  }
 });
