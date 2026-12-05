@@ -40,7 +40,7 @@ export function ThreadMessage({ message, onRetry, onOpenPhoto, onReportIncoming,
       )}
       {message._out ? (
         <Text testID={`outbox-${message.id}`} style={[styles.menuTextQuiet, { alignSelf: 'flex-end' }]}>
-          {message.failed ? 'Not sent · Tap to retry' : 'Sending…'}
+          {message.failed || message.status === 'failed' ? 'Not sent · Tap to retry' : message.status === 'queued' ? 'Queued' : 'Sending…'}
         </Text>
       ) : null}
     </Pressable>

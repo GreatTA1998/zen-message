@@ -114,7 +114,6 @@ function absorbSelfDuplicate(state, user) {
   return mergeUsers(state, other, user);
 }
 export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTimeoutMs = STORAGE_PUT_TIMEOUT_MS } = {}) {
-  let chain = Promise.resolve();
   async function bytes(n) { const s = await randomBytes(n); return s instanceof Uint8Array ? s : Uint8Array.from(s); }
   async function hex(n) { const s = await bytes(n); return [...s].map((v) => v.toString(16).padStart(2, '0')).join(''); }
   function mintCode(users, provider, subject) {
@@ -131,7 +130,6 @@ export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTime
     }
     return changed;
   }
-  const exclusive = (work) => { const run = chain.then(work, work); chain = run.then(() => {}, () => {}); return run; };
   const load = async (store) => { const raw = await store.getItem(STORE_KEY); if (!raw) return { users: {}, sessions: {} }; const p = JSON.parse(raw); return { ...p, users: p.users || {}, sessions: p.sessions || {} }; };
   const save = async (store, state) => {
     const json = JSON.stringify(state);
@@ -164,7 +162,7 @@ export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTime
   const commitInbox = async (store, state, user, opts) => { await commit(store, state, opts); return inbox(state, user); };
   const adoptCommitInbox = async (store, state, user, result) => { apply(user, result); return commitInbox(store, state, user); };
   const commitOk = async (store, state) => { await commit(store, state); return { ok: true }; };
-  const transaction = (work) => exclusive(() => (typeof storage.transact === 'function' ? storage.transact(work) : work(storage)));
+  const transaction = (work) => (typeof storage.transact === 'function' ? storage.transact(work) : work(storage));
   const run = (path, { token, method = 'GET', body } = {}) => transaction((store) => handle(store, path, { token, method, body }));
   /**
    * Move a message's drawing/photo to Firebase Storage before the state-doc transaction, so the shared doc only
