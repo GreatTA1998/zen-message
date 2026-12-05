@@ -58,7 +58,7 @@ export function ChatScreen({ token, inbox, onInbox, onAdd, onLookup, onLogout, o
   const onToggleFocus = () => { const next = focused ? 'relaxed' : 'batched', req = focusRequest.current + 1; focusRequest.current = req; setPendingMode(next); mutate('/v1/mode', { mode: next }).finally(() => { if (focusRequest.current === req) setPendingMode(null); }); };
   // Writes can overlap (Focus toggle + "Get all notifications"). Each response is a full snapshot, so an
   // older write's response arriving last would repaint stale settings (e.g. the switch flicking off).
-  const mutate = async (path, body) => { const seq = ++writeSent.current; const next = await api(path, { token, method: 'POST', body: { ...body, offsetMinutes: new Date().getTimezoneOffset() } }); if (seq < writeApplied.current) return next; writeApplied.current = seq; return onInbox(next); };
+  const mutate = async (path, body, { apply = true } = {}) => { const seq = ++writeSent.current; const next = await api(path, { token, method: 'POST', body: { ...body, offsetMinutes: new Date().getTimezoneOffset() } }); if (seq < writeApplied.current) return next; writeApplied.current = seq; if (!apply) { Promise.resolve(onInbox(next)).catch(() => {}); return next; } return onInbox(next); };
   const pickContact = (item) => { const id = normalizeCode(item.id); if (!id) return; setPickedId(id); savePickedContact(id).catch(() => {}); setPanel(item.status === 'pending-in' ? 'request' : 'chat'); api('/v1/open', { token, method: 'POST', body: { contactId: id } }).catch(() => {}); };
   const clearNotice = useCallback(() => setNotice(''), []);
   const flashNotice = (text) => setNotice(text);
@@ -72,14 +72,9 @@ export function ChatScreen({ token, inbox, onInbox, onAdd, onLookup, onLogout, o
     Alert.alert('Block contact', 'You will not receive messages from them.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Block', style: 'destructive', onPress: run }]);
   };
   const adoptSticker = (dataUri) => { const next = messageSticker(dataUri); if (!next) return; setPhoto(null); setSticker(next); };
-  if (!outboxRef.current) {
-    outboxRef.current = createOutbox({
-      load: loadOutbox, save: saveOutbox, media: outboxMedia, onChange: setPendingOutbound,
-      send: (item) => mutateRef.current('/v1/messages', { clientId: item.id, contactId: item.contactId, body: item.body, photo: item.photo, sticker: item.sticker, intent: item.intent, releaseAt: item.releaseAt || undefined }),
-    });
-  }
+  if (!outboxRef.current) outboxRef.current = createOutbox({ load: loadOutbox, save: saveOutbox, media: outboxMedia, onChange: setPendingOutbound, send: (item) => mutateRef.current('/v1/messages', { clientId: item.id, contactId: item.contactId, body: item.body, photo: item.photo, sticker: item.sticker, intent: item.intent, releaseAt: item.releaseAt || undefined }, { apply: false }) });
   const outbox = outboxRef.current; mutateRef.current = mutate;
-  useEffect(() => { let alive = true; outbox.hydrate().catch(() => {}); const sub = AppState.addEventListener('change', (s) => { if (s !== 'active' || !alive) return; outbox.resume(); }); return () => { alive = false; sub.remove(); }; }, [token, outbox]);
+  useEffect(() => { let alive = true; outbox.hydrate().catch(() => {}); const sub = AppState.addEventListener('change', (s) => { if (s === 'active' && alive) outbox.drain(); }); return () => { alive = false; sub.remove(); }; }, [token, outbox]);
   const send = async (text = draft) => {
     const body = text.trim(); if ((!body && !photo && !sticker) || !contact) return;
     const item = { id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, contactId: contact.id, contactName: contact.firstName || contact.id, body, photo: sticker ? null : photo, sticker, intent, createdAt: Date.now(), visible: true, releaseAt: intent === 'scheduled' ? selectedAt?.getTime() : null, direction: 'out' };

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createFirestoreStorage } from './cloudApi.js';
 
-test('a hung Firestore fetch is aborted so the exclusive chain can move on', async () => {
+test('a hung Firestore fetch is aborted so a timed-out write cannot hang forever', async () => {
   let aborted = false;
   const fetchImpl = (url, init = {}) => new Promise((_, reject) => {
     const err = new Error('aborted'); err.name = 'AbortError';

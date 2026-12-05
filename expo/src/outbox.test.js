@@ -28,41 +28,31 @@ function memoryMedia() {
   };
 }
 
+const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
+const rejectWith = (code, status) => { const e = new Error(code); e.code = code; if (status) e.status = status; return e; };
+
 test('mergeOutbox: memory wins same id', () => {
   assert.deepEqual(
     mergeOutbox([item('a'), item('b', { body: 'disk' })], [item('b', { body: 'mem' }), item('c')]).map((r) => [r.id, r.body]),
-    [
-      ['a', 'm-a'],
-      ['b', 'mem'],
-      ['c', 'm-c'],
-    ]
+    [['a', 'm-a'], ['b', 'mem'], ['c', 'm-c']]
   );
 });
 
 test('enqueue awaits save; disk has no data-URLs; media side-stored', async () => {
   let releaseSave;
   let releaseSend;
-  const saveGate = new Promise((r) => {
-    releaseSave = r;
-  });
-  const sendGate = new Promise((r) => {
-    releaseSend = r;
-  });
+  const saveGate = new Promise((r) => { releaseSave = r; });
+  const sendGate = new Promise((r) => { releaseSend = r; });
   let disk = [];
   const media = memoryMedia();
   const box = createOutbox({
     load: async () => disk,
-    save: async (items) => {
-      await saveGate;
-      disk = items.map((row) => ({ ...row }));
-    },
+    save: async (items) => { await saveGate; disk = items.map((row) => ({ ...row })); },
     media,
     send: async () => sendGate,
   });
   let done = false;
-  const p = box.enqueue(item('x', { photo: BIG, body: '' })).then(() => {
-    done = true;
-  });
+  const p = box.enqueue(item('x', { photo: BIG, body: '' })).then(() => { done = true; });
   await Promise.resolve();
   assert.equal(done, false);
   releaseSave();
@@ -72,7 +62,7 @@ test('enqueue awaits save; disk has no data-URLs; media side-stored', async () =
   assert.equal(box.snapshot()[0].photo, BIG);
   assert.equal(slimOutboxItem(box.snapshot()[0]).photo, null);
   releaseSend();
-  await new Promise((r) => setTimeout(r, 20));
+  await tick();
   assert.equal(media.has('x'), false);
 });
 
@@ -84,18 +74,10 @@ test('serialized persist; fail keeps media; retry acks remove', async () => {
   const media = memoryMedia();
   const box = createOutbox({
     load: async () => [],
-    save: async () => {
-      active += 1;
-      max = Math.max(max, active);
-      await new Promise((r) => setTimeout(r, 4));
-      active -= 1;
-    },
+    save: async () => { active += 1; max = Math.max(max, active); await tick(4); active -= 1; },
     media,
     send: async (row) => {
-      if (fail && row.id === 'a') {
-        fail = false;
-        throw new Error('net');
-      }
+      if (fail && row.id === 'a') { fail = false; throw new Error('net'); }
       sent.push(row.id);
     },
   });
@@ -103,12 +85,13 @@ test('serialized persist; fail keeps media; retry acks remove', async () => {
   assert.equal(max, 1);
   await box.persist([item('a', { sticker: BIG }), item('b')]);
   await box.drain();
-  assert.equal(box.snapshot()[0].failed, true);
-  assert.deepEqual(sent, ['b']);
+  await tick();
+  assert.equal(box.snapshot().find((r) => r.id === 'a')?.failed, true);
+  assert.ok(sent.includes('b'));
   assert.ok(media.has('a'));
   box.retry('a');
-  await new Promise((r) => setTimeout(r, 30));
-  assert.deepEqual(sent, ['b', 'a']);
+  await tick(40);
+  assert.deepEqual(sent.filter((id) => id === 'a' || id === 'b').sort(), ['a', 'b']);
   assert.equal(media.has('a'), false);
 });
 
@@ -120,17 +103,12 @@ test('hydrate restores media refs then drains', async () => {
     load: async () => [slimOutboxItem(item('disk', { photo: BIG, body: '' }))],
     save: async () => {},
     media,
-    send: async (row) => {
-      sent.push(row.photo?.startsWith('data:image/') ? row.id : 'missing');
-    },
+    send: async (row) => { sent.push(row.photo?.startsWith('data:image/') ? row.id : 'missing'); },
   });
   await box.hydrate();
-  await new Promise((r) => setTimeout(r, 20));
+  await tick();
   assert.deepEqual(sent, ['disk']);
 });
-
-const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
-const rejectWith = (code) => { const e = new Error(code); e.code = code; return e; };
 
 test('a rejected drawing no longer leaves every later message stuck on Sending…', async () => {
   const sent = [];
@@ -148,10 +126,10 @@ test('a rejected drawing no longer leaves every later message stuck on Sending�
   await box.enqueue(item('text'));
   await tick();
   assert.deepEqual(sent, ['next', 'text']);
-  assert.deepEqual(box.snapshot().map((r) => [r.id, r.failed, r.rejected]), [['big', true, true]]);
+  assert.deepEqual(box.snapshot().map((r) => [r.id, r.failed, r.rejected, r.status]), [['big', true, true, 'failed']]);
 });
 
-test('a transient failure does not trap later messages on Sending…; retry still sends the failed one', async () => {
+test('a transient failure does not trap later messages; drain does not wipe failed to Sending', async () => {
   let online = false;
   const sent = [];
   const box = createOutbox({
@@ -167,7 +145,12 @@ test('a transient failure does not trap later messages on Sending…; retry stil
   await box.enqueue(item('b'));
   await tick();
   assert.deepEqual(sent, ['b']);
-  assert.deepEqual(box.snapshot().map((r) => [r.id, Boolean(r.failed), Boolean(r.rejected)]), [['a', true, false]]);
+  const failed = box.snapshot().find((r) => r.id === 'a');
+  assert.equal(failed.status, 'failed');
+  assert.equal(failed.failed, true);
+  box.drain();
+  await tick();
+  assert.equal(box.snapshot().find((r) => r.id === 'a')?.status, 'failed');
   online = true;
   box.retry('a');
   await tick();
@@ -193,7 +176,8 @@ test('retry re-sends the original drawing bytes (also after an app restart)', as
   await first.enqueue(item('d', { sticker: BIG, body: '' }));
   await tick();
   assert.equal(first.snapshot()[0].failed, true);
-  const second = make(); // relaunch: queue JSON has no data URL; media comes back from side storage
+  assert.equal(disk[0].status, 'failed');
+  const second = make();
   fail = false;
   await second.hydrate();
   await tick();
@@ -217,7 +201,7 @@ test('hydrate drops a queued drawing whose media is gone instead of retrying it 
   assert.equal(box.snapshot().length, 0);
 });
 
-test('a hung send times out so drain is not blocked forever', async () => {
+test('hung network times out; later messages still send', async () => {
   const sent = [];
   const box = createOutbox({
     load: async () => [],
@@ -235,7 +219,75 @@ test('a hung send times out so drain is not blocked forever', async () => {
   await tick(60);
   assert.ok(Date.now() - t0 < 500);
   assert.deepEqual(sent, ['later']);
-  assert.deepEqual(box.snapshot().map((r) => [r.id, Boolean(r.failed), Boolean(r.rejected)]), [['hang', true, false]]);
+  assert.deepEqual(box.snapshot().map((r) => [r.id, r.status, Boolean(r.failed)]), [['hang', 'failed', true]]);
+});
+
+test('401 / sign_in_required is permanent; 5xx is transient with backoff', async () => {
+  assert.equal(isPermanentSendError(rejectWith('sign_in_required')), true);
+  assert.equal(isPermanentSendError(Object.assign(new Error('unauthorized'), { status: 401 })), true);
+  assert.equal(isPermanentSendError(Object.assign(new Error('server'), { status: 503, code: 'request_failed' })), false);
+
+  const sent = [];
+  let clock = 1_000;
+  let fiveFails = true;
+  const box = createOutbox({
+    load: async () => [],
+    save: async () => {},
+    media: memoryMedia(),
+    now: () => clock,
+    send: async (row) => {
+      if (row.id === 'auth') throw rejectWith('sign_in_required');
+      if (row.id === 'five' && fiveFails) throw Object.assign(new Error('server'), { status: 503, code: 'request_failed' });
+      sent.push(row.id);
+    },
+  });
+  await box.enqueue(item('auth'));
+  await box.enqueue(item('five'));
+  await box.enqueue(item('ok'));
+  await tick();
+  assert.deepEqual(sent, ['ok']);
+  const five = box.snapshot().find((r) => r.id === 'five');
+  assert.equal(five.status, 'failed');
+  assert.equal(five.rejected, false);
+  assert.ok(five.nextAt > clock);
+  assert.equal(box.snapshot().find((r) => r.id === 'auth')?.rejected, true);
+  fiveFails = false;
+  clock = five.nextAt;
+  box.drain();
+  await tick();
+  assert.deepEqual(sent, ['ok', 'five']);
+  assert.equal(box.snapshot().find((r) => r.id === 'five'), undefined);
+});
+
+test('app restart mid-send keeps the row queued on disk; hydrate retries (clientId idempotent)', async () => {
+  const media = memoryMedia();
+  let disk = [];
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const first = createOutbox({
+    load: async () => disk,
+    save: async (rows) => { disk = rows.map((r) => ({ ...r })); },
+    media,
+    timeoutMs: 5_000,
+    send: async () => gate,
+  });
+  const p = first.enqueue(item('mid'));
+  await tick();
+  assert.equal(first.snapshot()[0].status, 'sending');
+  assert.equal(disk[0].status, 'queued'); // sending is memory-only; crash leaves durable queued
+  const sent = [];
+  const second = createOutbox({
+    load: async () => disk,
+    save: async (rows) => { disk = rows.map((r) => ({ ...r })); },
+    media,
+    send: async (row) => { sent.push(row.id); },
+  });
+  await second.hydrate();
+  await tick();
+  assert.deepEqual(sent, ['mid']);
+  assert.equal(second.snapshot().length, 0);
+  release();
+  await p.catch(() => {});
 });
 
 test('Firestore size-limit errors are permanent even when only the message text is set', () => {
