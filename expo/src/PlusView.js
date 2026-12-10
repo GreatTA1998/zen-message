@@ -3,25 +3,29 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { ink, paper } from './chatTheme';
-import { CODE_LENGTH, isCode, normalizeCode } from './people';
+import { CODE_LENGTH, isLookupCode, normalizeCode } from './people';
 
-const digitsOnly = (value) => String(value ?? '').replace(/\D/g, '').slice(0, CODE_LENGTH);
+/** New IDs are 2 digits; legacy letter IDs are 3 chars until migration. */
+const LOOKUP_MAX = 3;
+const typeCode = (value) => normalizeCode(value).replace(/[^0-9A-Z]/g, '').slice(0, LOOKUP_MAX);
 
 export function PlusView({ code, onLookup, onAdd }) {
   const [value, setValue] = useState('');
   const [status, setStatus] = useState('');
-  const normalized = digitsOnly(value);
-  const ready = isCode(normalized) && normalized !== normalizeCode(code);
+  const normalized = typeCode(value);
+  const ready = isLookupCode(normalized) && normalized !== normalizeCode(code);
 
   useEffect(() => {
+    if (!normalized) { setStatus(''); return undefined; }
     if (normalized.length < CODE_LENGTH) { setStatus(''); return undefined; }
-    if (!isCode(normalized)) { setStatus('Enter a 2-digit ID.'); return undefined; }
+    if (!isLookupCode(normalized)) { setStatus('Enter a 2-digit or 3-letter ID.'); return undefined; }
     if (normalized === normalizeCode(code)) { setStatus('That is your ID.'); return undefined; }
     let alive = true;
     setStatus('…');
     const handle = setTimeout(() => {
       Promise.resolve(onLookup(normalized)).then((result) => {
-        if (alive) setStatus(result?.found ? (result.name || normalized) : 'No one has that ID.');
+        if (!alive) return;
+        setStatus(result?.found ? (result.name || normalized) : (result?.error || 'No one has that ID.'));
       });
     }, 120);
     return () => { alive = false; clearTimeout(handle); };
@@ -35,12 +39,11 @@ export function PlusView({ code, onLookup, onAdd }) {
           <TextInput
             testID="person-code"
             value={value}
-            keyboardType="number-pad"
-            inputMode="numeric"
+            autoCapitalize="characters"
             autoCorrect={false}
-            maxLength={CODE_LENGTH}
-            onChangeText={(next) => setValue(digitsOnly(next))}
-            placeholder="00"
+            maxLength={LOOKUP_MAX}
+            onChangeText={(next) => setValue(typeCode(next))}
+            placeholder="ID"
             placeholderTextColor="#8a8a8a"
             style={styles.input}
           />
