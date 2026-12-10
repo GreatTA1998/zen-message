@@ -153,7 +153,7 @@ function Root() {
         } else {
           const restored = await restoreAuthSubject();
           if (restored?.subject && alive) {
-            await finishSignIn(restored.provider, { user: restored.subject, firstName: restored.firstName || '', email: restored.email || '' }, signInDeps());
+            await finishSignIn(restored.provider, { user: restored.subject, idToken: restored.idToken, firstName: restored.firstName || '', email: restored.email || '' }, signInDeps());
           }
         }
       } finally {
@@ -202,7 +202,7 @@ function Root() {
     setSigningIn(true);
     setNotice('');
     try {
-      const outcome = await finishSignIn(result.provider, { user: result.subject, firstName: result.firstName || '', email: result.email || '' }, signInDeps());
+      const outcome = await finishSignIn(result.provider, { user: result.subject, idToken: result.idToken, firstName: result.firstName || '', email: result.email || '' }, signInDeps());
       setNotice(outcome.notice);
       if (!outcome.token) {
         tokenRef.current = null;
