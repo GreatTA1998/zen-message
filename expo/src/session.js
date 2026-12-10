@@ -2,7 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { normalizeCode } from './people.js';
 import { parseOutbox, serializeOutbox } from './outbox.js';
 
-const S = 'zen-message.session';
 const P = 'zen-message.picked-contact';
 const D = 'zen-message.draft';
 const O = 'zen-message.opened-at';
@@ -23,9 +22,7 @@ async function put(key, value) {
   else await AsyncStorage.setItem(key, value);
 }
 
-export const loadSession = () => get(S);
-export const saveSession = (token) => put(S, token || null);
-/** Optional Simulator/harness stub: `{ id, firstName, friendId, friendName }`. Production never writes this. */
+/** Optional Simulator/harness stub: `{ id, firstName, friendId, friendName, customToken? }`. Production never writes this. */
 export async function loadHarness() {
   try {
     const parsed = JSON.parse((await get(H, 'null')) || 'null');
@@ -33,6 +30,13 @@ export async function loadHarness() {
   } catch {
     return null;
   }
+}
+/** Drop a one-shot sim customToken after Firebase has consumed it (never log the token). */
+export async function clearHarnessToken() {
+  const harness = await loadHarness();
+  if (!harness?.customToken) return;
+  const { customToken: _drop, ...rest } = harness;
+  await put(H, JSON.stringify(rest));
 }
 export const loadPickedContact = async () => normalizeCode(await get(P, '')) || null;
 export const savePickedContact = (id) => put(P, normalizeCode(id) || null);

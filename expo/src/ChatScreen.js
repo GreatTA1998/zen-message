@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, Image, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api } from './api';
+import {
+  acceptRequest, blockContact, declineRequest, openThread, reportContact,
+  sendMessage, setMode, setNotifyAll, setSchedule, syncOffset,
+} from './data/actions';
 import { PersonAvatar } from './contacts';
 import { dailyClock, dayPhrase, messageSticker, scheduledColumns, syncOpenedAt, threadMessages } from './delivery';
 import { FriendRequestView } from './FriendRequestView';
@@ -22,13 +25,13 @@ import { DrawModal } from './DrawModal';
 import { useKeyboardInset } from './useKeyboardInset';
 import { Snackbar } from './Snackbar';
 
-export function ChatScreen({ token, inbox, onInbox, onAdd, onLookup, onLogout, onDeleteAccount }) {
+export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }) {
   const [draft, setDraft] = useState(''), [photo, setPhoto] = useState(null), [sticker, setSticker] = useState(null), [drawOpen, setDrawOpen] = useState(false);
   const [inputHeight, setInputHeight] = useState(44), [intent, setIntent] = useState('anytime'), [choiceAt, setChoiceAt] = useState(null), [panel, setPanel] = useState('chat');
   const [requestBusy, setRequestBusy] = useState(false), [pendingMode, setPendingMode] = useState(null), [pendingNotify, setPendingNotify] = useState(null), [pendingClock, setPendingClock] = useState(null);
   const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [notice, setNotice] = useState(''), [contactMenuId, setContactMenuId] = useState(null);
   const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [openedAt, setOpenedAt] = useState(null);
-  const focusRequest = useRef(0), writeSent = useRef(0), writeApplied = useRef(0), attachBusy = useRef(false), outboxRef = useRef(null), mutateRef = useRef(null), threadRef = useRef(null), ownerRef = useRef('');
+  const focusRequest = useRef(0), attachBusy = useRef(false), outboxRef = useRef(null), threadRef = useRef(null), ownerRef = useRef('');
   const keyboardInset = useKeyboardInset(), hideChrome = Platform.OS !== 'web' && keyboardInset > 0 && panel === 'chat', insets = useSafeAreaInsets();
   useEffect(() => { loadPickedContact().then((id) => { if (id) setPickedId(id); }); loadDraft().then(setDraft); loadOpenedAt().then(setOpenedAt); }, []);
   useEffect(() => {
@@ -54,21 +57,59 @@ export function ChatScreen({ token, inbox, onInbox, onAdd, onLookup, onLogout, o
   const clock = pendingClock && (pendingClock.hour !== serverClock.hour || pendingClock.minute !== serverClock.minute) ? pendingClock : serverClock;
   const summaryTime = focused ? dayPhrase(clock.hour, clock.minute, true).replace(/ /g, '') : '', accountId = inbox?.user?.id ?? '', now = new Date();
   ownerRef.current = accountId;
+  useEffect(() => {
+    if (!accountId) return undefined;
+    syncOffset().catch(() => {});
+  }, [accountId]);
+  // Clear optimistic Focus / notify / clock once the listener catches up.
+  useEffect(() => {
+    if (pendingMode != null && state?.mode === pendingMode) setPendingMode(null);
+  }, [state?.mode, pendingMode]);
+  useEffect(() => {
+    if (!pendingClock) return;
+    if (serverClock.hour === pendingClock.hour && serverClock.minute === pendingClock.minute) setPendingClock(null);
+  }, [serverClock.hour, serverClock.minute, pendingClock]);
+  useEffect(() => {
+    if (!pendingNotify) return;
+    const edge = contacts.find((c) => normalizeCode(c.id) === normalizeCode(pendingNotify.id));
+    if (edge && (edge.notifyAll === true) === pendingNotify.on) setPendingNotify(null);
+  }, [contacts, pendingNotify]);
   const columns = scheduledColumns(now), choices = columns.today.concat(columns.tomorrow), selectedAt = choices.find((at) => at.getTime() === choiceAt) ?? choices[0];
   const canSend = contactActive && Boolean(contact) && (draft.trim().length > 0 || Boolean(photo) || Boolean(sticker));
-  const onToggleFocus = () => { const next = focused ? 'relaxed' : 'batched', req = focusRequest.current + 1; focusRequest.current = req; setPendingMode(next); mutate('/v1/mode', { mode: next }).finally(() => { if (focusRequest.current === req) setPendingMode(null); }); };
-  // Writes can overlap (Focus toggle + "Get all notifications"). Each response is a full snapshot, so an
-  // older write's response arriving last would repaint stale settings (e.g. the switch flicking off).
-  const mutate = async (path, body, { apply = true } = {}) => { const seq = ++writeSent.current; const next = await api(path, { token, method: 'POST', body: { ...body, offsetMinutes: new Date().getTimezoneOffset() } }); if (seq < writeApplied.current) return next; writeApplied.current = seq; if (!apply) { Promise.resolve(onInbox(next)).catch(() => {}); return next; } return onInbox(next); };
-  const pickContact = (item) => { const id = normalizeCode(item.id); if (!id) return; setPickedId(id); savePickedContact(id).catch(() => {}); setPanel(item.status === 'pending-in' ? 'request' : 'chat'); api('/v1/open', { token, method: 'POST', body: { contactId: id } }).catch(() => {}); };
+  const onToggleFocus = () => {
+    const next = focused ? 'relaxed' : 'batched', req = focusRequest.current + 1;
+    focusRequest.current = req;
+    setPendingMode(next);
+    setMode(next).catch(() => {}).finally(() => { if (focusRequest.current === req) setPendingMode(null); });
+  };
+  const pickContact = (item) => {
+    const id = normalizeCode(item.id);
+    if (!id) return;
+    setPickedId(id);
+    savePickedContact(id).catch(() => {});
+    setPanel(item.status === 'pending-in' ? 'request' : 'chat');
+    openThread(id).catch(() => {});
+  };
   const clearNotice = useCallback(() => setNotice(''), []);
   const flashNotice = (text) => setNotice(text);
   const closeMenus = () => { setScheduleOpen(false); setAccountOpen(false); setContactMenuId(null); };
-  const syncPickedAfterRemoval = (targetId, nextInbox) => { if (normalizeCode(pickedId) !== normalizeCode(targetId)) return; const nextId = normalizeCode(nextInbox?.contacts?.[0]?.id) || null; setPickedId(nextId); savePickedContact(nextId).catch(() => {}); };
+  const syncPickedAfterRemoval = (targetId) => {
+    if (normalizeCode(pickedId) !== normalizeCode(targetId)) return;
+    const nextId = normalizeCode(contacts.find((c) => normalizeCode(c.id) !== normalizeCode(targetId))?.id) || null;
+    setPickedId(nextId);
+    savePickedContact(nextId).catch(() => {});
+  };
   const withRequestBusy = async (fn) => { setRequestBusy(true); try { await fn(); } finally { setRequestBusy(false); } };
-  const reportContact = async (targetId, messageId) => { try { await api('/v1/report', { token, method: 'POST', body: { contactId: targetId, messageId } }); flashNotice('Report received.'); } catch { flashNotice('Could not send report.'); } };
+  const report = async (targetId, messageId) => { try { await reportContact(targetId, messageId); flashNotice('Report received.'); } catch { flashNotice('Could not send report.'); } };
   const confirmBlock = (targetId) => {
-    const run = async () => { try { const next = await api('/v1/block', { token, method: 'POST', body: { contactId: targetId } }); onInbox(next); syncPickedAfterRemoval(targetId, next); setPanel('chat'); flashNotice('Contact blocked.'); } catch { flashNotice('Could not block contact.'); } };
+    const run = async () => {
+      try {
+        await blockContact(targetId);
+        syncPickedAfterRemoval(targetId);
+        setPanel('chat');
+        flashNotice('Contact blocked.');
+      } catch { flashNotice('Could not block contact.'); }
+    };
     if (Platform.OS === 'web') { if (window.confirm('Block this contact? You will not receive messages from them.')) run(); return; }
     Alert.alert('Block contact', 'You will not receive messages from them.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Block', style: 'destructive', onPress: run }]);
   };
@@ -77,10 +118,10 @@ export function ChatScreen({ token, inbox, onInbox, onAdd, onLookup, onLogout, o
     load: () => loadOutbox(ownerRef.current),
     save: (items) => saveOutbox(items, ownerRef.current),
     media: outboxMedia, onChange: setPendingOutbound,
-    send: (item) => mutateRef.current('/v1/messages', { clientId: item.id, contactId: item.contactId, body: item.body, photo: item.photo, sticker: item.sticker, intent: item.intent, releaseAt: item.releaseAt || undefined }, { apply: false }),
+    send: (item) => sendMessage(item),
   });
-  const outbox = outboxRef.current; mutateRef.current = mutate;
-  useEffect(() => { if (!accountId) return undefined; let alive = true; outbox.hydrate().catch(() => {}); const sub = AppState.addEventListener('change', (s) => { if (s === 'active' && alive) outbox.drain(); }); return () => { alive = false; sub.remove(); }; }, [token, outbox, accountId]);
+  const outbox = outboxRef.current;
+  useEffect(() => { if (!accountId) return undefined; let alive = true; outbox.hydrate().catch(() => {}); const sub = AppState.addEventListener('change', (s) => { if (s === 'active' && alive) outbox.drain(); }); return () => { alive = false; sub.remove(); }; }, [outbox, accountId]);
   const send = async (text = draft) => {
     const body = text.trim(); if ((!body && !photo && !sticker) || !contact) return;
     const item = { id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, contactId: contact.id, contactName: contact.firstName || contact.id, body, photo: sticker ? null : photo, sticker, intent, createdAt: Date.now(), visible: true, releaseAt: intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() : null, direction: 'out' };
@@ -114,7 +155,11 @@ export function ChatScreen({ token, inbox, onInbox, onAdd, onLookup, onLogout, o
   const toggleSchedule = () => { setAccountOpen(false); setScheduleOpen((v) => !v); }, toggleAccount = () => { setScheduleOpen(false); setAccountOpen((v) => !v); };
   const openPhoto = (uri) => { Keyboard.dismiss(); closeMenus(); setPhotoViewerUri(uri); };
   const notifyOn = pendingNotify && pendingNotify.id === contact?.id ? pendingNotify.on : contact?.notifyAll === true;
-  const onNotifyAll = (on) => { if (!contact) return; setPendingNotify({ id: contact.id, on }); mutate('/v1/notify-all', { contactId: contact.id, on }).catch(() => {}).finally(() => setPendingNotify(null)); };
+  const onNotifyAll = (on) => {
+    if (!contact) return;
+    setPendingNotify({ id: contact.id, on });
+    setNotifyAll(contact.id, on).catch(() => {}).finally(() => setPendingNotify(null));
+  };
   const composerProps = { intent, onIntent: setIntent, choiceAt, onChoice: setChoiceAt, columns, now, photo, onClearPhoto: () => setPhoto(null), sticker, onClearSticker: () => setSticker(null), onDraw: () => { Keyboard.dismiss(); setDrawOpen(true); }, draft, onChangeDraft: (v) => { setDraft(v); saveDraft(v).catch(() => {}); }, onInputSize, inputHeight, contactName: contact?.firstName || contact?.id || selectedContactId, selectedAt, canSend, onSend: () => send(), onAttach: () => attach('library'), onAttachCamera: () => attach('camera'), onPastePhoto: pastePhoto };
   const menuOpen = scheduleOpen || accountOpen || contactMenuId;
   return (
@@ -137,7 +182,7 @@ export function ChatScreen({ token, inbox, onInbox, onAdd, onLookup, onLogout, o
                     </Pressable>
                   </View>
                 )}
-                {scheduleOpen ? <View testID="schedule-popover" style={styles.popover}><ScheduleSettings hour={clock.hour} minute={clock.minute} onChoose={(h, m) => { setScheduleOpen(false); setPendingClock({ hour: h, minute: m }); mutate('/v1/schedule', { dayHour: h, dayMinute: m }).catch(() => setPendingClock(null)); }} /></View> : null}
+                {scheduleOpen ? <View testID="schedule-popover" style={styles.popover}><ScheduleSettings hour={clock.hour} minute={clock.minute} onChoose={(h, m) => { setScheduleOpen(false); setPendingClock({ hour: h, minute: m }); setSchedule(h, m).catch(() => setPendingClock(null)); }} /></View> : null}
               </View>
             </View>
             <Pressable testID="account-settings-button" accessibilityRole="button" accessibilityLabel="Account settings" accessibilityState={{ expanded: accountOpen }} hitSlop={6} onPress={toggleAccount}>
@@ -147,16 +192,16 @@ export function ChatScreen({ token, inbox, onInbox, onAdd, onLookup, onLogout, o
           </View>
         </View>
         <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} pendingNotify={pendingNotify} openedAt={openedAt} messages={state?.messages} hideChrome={hideChrome} onPick={pickContact} onLongPress={(id) => { closeMenus(); setContactMenuId(id); }} onToggleAdd={() => setPanel((c) => (c === 'add' ? 'chat' : 'add'))} />
-        {contactMenuId && !hideChrome ? <View testID="contact-actions-popover" style={styles.contactMenuPopover}><ContactActionsMenu contactId={contactMenuId} onReport={() => reportContact(contactMenuId)} onBlock={() => confirmBlock(contactMenuId)} onClose={() => setContactMenuId(null)} /></View> : null}
+        {contactMenuId && !hideChrome ? <View testID="contact-actions-popover" style={styles.contactMenuPopover}><ContactActionsMenu contactId={contactMenuId} onReport={() => report(contactMenuId)} onBlock={() => confirmBlock(contactMenuId)} onClose={() => setContactMenuId(null)} /></View> : null}
         {panel === 'add' ? <PlusView code={inbox?.user?.id} onLookup={onLookup} onAdd={async (code) => { const result = await onAdd(code); if (!result) setPanel('chat'); return result; }} /> : null}
-        {panel === 'request' && contactPendingIn && contact ? <FriendRequestView contact={contact} busy={requestBusy} onAccept={() => withRequestBusy(async () => { await mutate('/v1/friend-request/accept', { contactId: contact.id }); setPanel('chat'); })} onDecline={() => withRequestBusy(async () => { const declinedId = contact.id; const next = await mutate('/v1/friend-request/decline', { contactId: declinedId }); syncPickedAfterRemoval(declinedId, next); setPanel('chat'); })} /> : null}
+        {panel === 'request' && contactPendingIn && contact ? <FriendRequestView contact={contact} busy={requestBusy} onAccept={() => withRequestBusy(async () => { await acceptRequest(contact.id); setPanel('chat'); })} onDecline={() => withRequestBusy(async () => { const declinedId = contact.id; await declineRequest(declinedId); syncPickedAfterRemoval(declinedId); setPanel('chat'); })} /> : null}
         {panel === 'chat' ? (
           <View style={[styles.main, web && styles.webFill]}>
             {contactPendingOut ? <View style={styles.pendingMain}><Text style={styles.pendingText}>Waiting for {contact.firstName || contact.id} to accept.</Text></View> : (
               <>
                 <View style={[styles.thread, web && styles.webFill]}>
                   <ScrollView ref={threadRef} style={styles.thread} contentContainerStyle={[styles.threadContent, web && styles.webThread]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false} contentInsetAdjustmentBehavior="never" onContentSizeChange={() => threadRef.current?.scrollToEnd({ animated: false })}>
-                    {messages.map((message) => <ThreadMessage key={message.id} message={message} onRetry={message.failed ? () => outbox.retry(message.id) : undefined} onOpenPhoto={openPhoto} onReportIncoming={(mid) => { if (contact?.id) reportContact(contact.id, mid); }} onBlockIncoming={() => { if (contact?.id) confirmBlock(contact.id); }} />)}
+                    {messages.map((message) => <ThreadMessage key={message.id} message={message} onRetry={message.failed ? () => outbox.retry(message.id) : undefined} onOpenPhoto={openPhoto} onReportIncoming={(mid) => { if (contact?.id) report(contact.id, mid); }} onBlockIncoming={() => { if (contact?.id) confirmBlock(contact.id); }} />)}
                   </ScrollView>
                 </View>
                 {contactActive ? <View style={styles.footer}>{contact ? <View style={styles.notifyRow}><Text style={styles.menuText}>Get all notifications</Text><Switch testID={`notify-all-${contact.id}`} accessibilityLabel="Get all notifications" value={notifyOn} onValueChange={onNotifyAll} trackColor={{ false: '#d1d1d6', true: '#34c759' }} /></View> : null}<ComposerFooter testID="composer" {...composerProps} /></View> : null}

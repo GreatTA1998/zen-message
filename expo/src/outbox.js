@@ -26,7 +26,7 @@ export function serializeOutbox(items, ownerId) {
   if (!id || !items?.length) return null;
   return JSON.stringify({ ownerId: id, items });
 }
-const PERMANENT = new Set(['message_invalid', 'person_not_found', 'INVALID_ARGUMENT']);
+const PERMANENT = new Set(['message_invalid', 'person_not_found', 'INVALID_ARGUMENT', 'permission-denied', 'not-found', 'failed-precondition', 'invalid-argument']);
 const SIZE_RE = /longer than 1048487|exceeds the maximum size allowed|invalid document/i;
 export const isPermanentSendError = (error) => !isAuthFailure(error) && (PERMANENT.has(error?.code) || SIZE_RE.test(String(error?.message || '')));
 /** Visible "Not sent" window before an automatic retry; grows with attempts. */

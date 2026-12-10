@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { mediaUri } from './api';
+import { mediaUri } from './mediaStorage';
 import { isMediaRef } from './mediaRef';
 
 /** Renderable URI for a message photo/drawing; `zen-media:` refs resolve to a Storage download URL (null while loading). */

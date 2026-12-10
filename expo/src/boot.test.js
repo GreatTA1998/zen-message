@@ -7,16 +7,16 @@ const app = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
 const boot = readFileSync(new URL('./boot.js', import.meta.url), 'utf8');
 const chat = readFileSync(new URL('./ChatScreen.js', import.meta.url), 'utf8');
 
-test('BootPhase: loading until session+inbox settle; signedOut without token; ready after inbox applied', () => {
-  assert.equal(resolveBootPhase({ booted: false, token: null, inboxSettled: false }), 'loading');
-  assert.equal(resolveBootPhase({ booted: true, token: null, inboxSettled: false }), 'signedOut');
-  assert.equal(resolveBootPhase({ booted: true, token: 't', inboxSettled: false }), 'loading');
-  assert.equal(resolveBootPhase({ booted: true, token: 't', inboxSettled: true }), 'ready');
+test('BootPhase: loading until auth+inbox settle; signedOut without uid; ready after inbox', () => {
+  assert.equal(resolveBootPhase({ booted: false, uid: null, inboxReady: false }), 'loading');
+  assert.equal(resolveBootPhase({ booted: true, uid: null, inboxReady: false }), 'signedOut');
+  assert.equal(resolveBootPhase({ booted: true, uid: '07', inboxReady: false }), 'loading');
+  assert.equal(resolveBootPhase({ booted: true, uid: '07', inboxReady: true }), 'ready');
 });
 
 test('BootPhase safe when crashed (ErrorBoundary path)', () => {
-  assert.equal(resolveBootPhase({ booted: true, token: 't', inboxSettled: true, crashed: true }), 'safe');
-  assert.equal(resolveBootPhase({ booted: false, token: null, inboxSettled: false, crashed: true }), 'safe');
+  assert.equal(resolveBootPhase({ booted: true, uid: '07', inboxReady: true, crashed: true }), 'safe');
+  assert.equal(resolveBootPhase({ booted: false, uid: null, inboxReady: false, crashed: true }), 'safe');
 });
 
 test('throw in child → ErrorBoundary state maps to SafeMode (BootPhase safe)', () => {
@@ -27,40 +27,28 @@ test('throw in child → ErrorBoundary state maps to SafeMode (BootPhase safe)',
   assert.match(boot, /if \(this\.state\.error\) return <SafeMode/);
   assert.match(boot, /Couldn't load/);
   assert.match(boot, /safe-retry|safe-logout/);
-  assert.equal(resolveBootPhase({ booted: true, token: 't', inboxSettled: true, crashed: Boolean(next.error) }), 'safe');
+  assert.equal(resolveBootPhase({ booted: true, uid: '07', inboxReady: true, crashed: Boolean(next.error) }), 'safe');
 });
 
-test('ready allows empty contacts — ChatScreen must not crash; blank inbox after failure expires to login (no "?")', () => {
-  assert.equal(resolveBootPhase({ booted: true, token: 'tok', inboxSettled: true }), 'ready');
-  assert.equal(resolveBootPhase({ booted: true, token: null, inboxSettled: false }), 'signedOut');
-  assert.match(app, /inboxRef\.current = seeded/);
-  assert.match(app, /setInbox\(seeded\)/);
-  assert.doesNotMatch(app, /if \(!inboxRef\.current\?\.user\?\.id\) \{ expireSession\(\); return; \}/);
-  assert.match(app, /loadHarness/);
-  assert.match(app, /setInboxSettled\(true\)/);
-  assert.match(app, /applyInboxOnce/);
-  // Sign-in seeds then awaits first inbox while LoginView stays busy (signingIn).
-  const bind = app.slice(app.indexOf('const bindSession'), app.indexOf('const signInDeps'));
-  assert.match(bind, /setInboxSettled\(false\)/);
-  assert.match(bind, /await applyInboxOnce\(\)/);
+test('ready allows empty contacts — ChatScreen must not crash; no poll or session token', () => {
+  assert.equal(resolveBootPhase({ booted: true, uid: '07', inboxReady: true }), 'ready');
+  assert.equal(resolveBootPhase({ booted: true, uid: null, inboxReady: false }), 'signedOut');
+  assert.match(app, /useAuthUser/);
+  assert.match(app, /useInbox/);
+  assert.match(app, /signInWithProvider/);
+  assert.match(app, /signOutUser/);
+  assert.doesNotMatch(app, /setInterval/);
+  assert.doesNotMatch(app, /deliverInbox|writeGen|loadSession|saveSession|finishSignIn/);
+  assert.doesNotMatch(app, /\/v1\//);
   assert.match(app, /signingIn \|\| phase === 'signedOut'/);
-  // Stale background inbox must not paint after logout / account switch.
-  assert.match(bind, /writeGen\.current \+= 1/);
-  const refresh = app.slice(app.indexOf('const refresh = useCallback'), app.indexOf('const inboxRef'));
-  assert.match(refresh, /tokenRef\.current !== current/);
-  const expire = app.slice(app.indexOf('const expireSession'), app.indexOf('useEffect(() => { setAuthSignOut'));
-  assert.match(expire, /writeGen\.current \+= 1/);
-  // Late ChatScreen writes must pass the render-time token so deliverInbox can drop after logout/switch.
-  assert.match(app, /deliverInbox\(token,/);
-  assert.doesNotMatch(app, /onInbox=\{\(next\) => deliverInbox\(tokenRef\.current/);
-  assert.match(app, /isAuthFailure|expireSession|setAuthSignOut/);
+  assert.match(app, /cancelArmedDigest/);
   assert.match(chat, /contacts = inbox\?\.contacts \?\? \[\]/);
-  assert.match(chat, /pendingNotify && pendingNotify\.id === contact\?\.id/);
+  assert.match(chat, /sendMessage/);
+  assert.doesNotMatch(chat, /from '\.\/api'|onInbox|token,/);
   const pendingNotify = null, contact = null;
   const notifyOn = pendingNotify && pendingNotify.id === contact?.id ? pendingNotify.on : contact?.notifyAll === true;
   assert.equal(notifyOn, false);
   assert.deepEqual(({ contacts: [] }).contacts ?? [], []);
-  assert.deepEqual((null)?.contacts ?? [], []);
 });
 
 test('ChatScreen mounts only in ready (not loading / signedOut / safe)', () => {
@@ -73,4 +61,13 @@ test('ChatScreen mounts only in ready (not loading / signedOut / safe)', () => {
   assert.match(readyBlock, /phase === 'ready'/);
   assert.doesNotMatch(app, /phase === 'loading'[\s\S]{0,80}<ChatScreen/);
   assert.doesNotMatch(app, /phase === 'signedOut'[\s\S]{0,80}<ChatScreen/);
+});
+
+test('logout is optimistic: signOutUser without awaiting push revoke; keeps outbox', () => {
+  const logout = app.slice(app.indexOf('const onLogout'), app.indexOf('const onDeleteAccount'));
+  assert.match(logout, /signOutUser\(\)/);
+  assert.match(logout, /unregisterPushToken/);
+  assert.doesNotMatch(logout, /await /);
+  assert.doesNotMatch(logout, /clearOutbox/);
+  assert.match(app.slice(app.indexOf('const onDeleteAccount'), app.indexOf('const onAdd')), /clearOutbox/);
 });

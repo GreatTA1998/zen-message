@@ -30,7 +30,7 @@ test('login busy state disables buttons and shows Signing you in until parent cl
   assert.match(app, /setSigningIn\(true\)/);
   assert.match(app, /busy=\{signingIn\}/);
   assert.match(app, /signingIn \|\| phase === 'signedOut'/);
-  // Busy login covers await applyInboxOnce so Chat never mounts on an empty seed.
-  assert.match(app, /setInboxSettled\(false\)/);
-  assert.match(app, /await applyInboxOnce\(\)/);
+  // Busy login covers signInWithProvider until Firebase auth settles; Chat waits on useInbox.
+  assert.match(app, /signInWithProvider/);
+  assert.match(app, /useInbox/);
 });
