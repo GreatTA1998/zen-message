@@ -3,6 +3,7 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ink, paper } from './chatTheme';
 import { LOGO } from './contacts';
 import { boundaryStateFromError } from './bootPhase';
+import { recordCrashError } from './crashlytics';
 
 export { resolveBootPhase } from './bootPhase';
 
@@ -21,6 +22,7 @@ export function SafeMode({ onRetry, onLogout }) {
 export class ErrorBoundary extends Component {
   state = { error: null };
   static getDerivedStateFromError(error) { return boundaryStateFromError(error); }
+  componentDidCatch(error) { recordCrashError(error); }
   reset = () => { this.setState({ error: null }); this.props.onRetry?.(); };
   render() {
     if (this.state.error) return <SafeMode onRetry={this.reset} onLogout={this.props.onLogout} />;

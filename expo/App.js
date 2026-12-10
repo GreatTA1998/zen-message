@@ -9,6 +9,7 @@ import { listenForDigest, prepareNotifications, runNotificationEffects } from '.
 import { paper } from './src/chatTheme';
 import { ErrorBoundary, resolveBootPhase } from './src/boot';
 import { ChatScreen } from './src/ChatScreen';
+import { setCrashUserId } from './src/crashlytics';
 import { hasConfusingCharacter, isCode, normalizeCode } from './src/people';
 import { clearOutbox, loadHarness, loadSession, saveDraft, savePickedContact, saveSession } from './src/session';
 import { deleteFirebaseUser } from './src/accountAuth';
@@ -52,6 +53,10 @@ function Root() {
   useEffect(() => {
     if (inbox?.user) setUser(inbox.user);
   }, [inbox?.user]);
+
+  useEffect(() => {
+    setCrashUserId(user?.id || inbox?.user?.id || null);
+  }, [user?.id, inbox?.user?.id]);
 
   // Auth expire keeps outbox (per ownerId); clears draft/pick so another account cannot see them.
   const expireSession = useCallback(() => {

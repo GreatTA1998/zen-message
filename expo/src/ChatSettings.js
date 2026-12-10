@@ -5,9 +5,11 @@ import * as Updates from 'expo-updates';
 import { DAY_HOURS, dayPhrase } from './delivery';
 import { ink } from './chatTheme';
 import { UPDATE_EXPLAIN, runningLabel } from './appUpdate';
+import { crashTest } from './crashlytics';
 
 const DELETE_ACCOUNT_CONSEQUENCE = 'Your account, contacts, and messages are permanently removed from Zen Message and sign-in is cleared. This cannot be undone.';
 const expo = Constants.expoConfig;
+const crashTestEnabled = __DEV__ || process.env.EXPO_PUBLIC_CRASH_TEST === '1';
 
 const menuPress = (testID, label, onPress, style) => (
   <Pressable key={testID} testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={style}>
@@ -20,7 +22,16 @@ export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
 
   return (
     <View testID="account-menu" style={armingDelete ? styles.accountMenuWide : null}>
-      <View style={styles.menuRow}><Text testID="account-id" style={styles.menuText}>ID {userId}</Text></View>
+      <Pressable
+        testID="account-id"
+        accessibilityRole="text"
+        accessibilityLabel={`ID ${userId}`}
+        onLongPress={crashTestEnabled ? () => { try { crashTest(); } catch { /* no native SDK */ } } : undefined}
+        delayLongPress={1200}
+        style={styles.menuRow}
+      >
+        <Text style={styles.menuText}>ID {userId}</Text>
+      </Pressable>
       <View testID="app-build-row" style={styles.menuRowQuiet}>
         <Text testID="app-build-line" style={styles.menuTextQuiet}>{runningLabel(expo, Updates.createdAt, Updates.updateId, Constants.nativeBuildVersion)}</Text>
         <Text testID="app-build-explain" style={[styles.menuTextQuiet, { marginTop: 4, fontSize: 12 }]}>{UPDATE_EXPLAIN}</Text>
