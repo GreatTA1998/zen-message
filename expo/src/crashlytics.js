@@ -1,8 +1,8 @@
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 
-/** Lazy native Crashlytics — no-op on web / missing native module (Expo Go, tests). */
+/** Lazy native Crashlytics — skip require when RNFB native module is absent (old TestFlight). */
 function native() {
-  if (Platform.OS === 'web') return null;
+  if (Platform.OS === 'web' || !NativeModules.RNFBAppModule) return null;
   try {
     // eslint-disable-next-line global-require
     return require('@react-native-firebase/crashlytics').default();
