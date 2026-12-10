@@ -2,19 +2,23 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { api, inboxPath, isAuthFailure, setAuthSignOut } from './src/api';
+import { signInWithCustomToken } from 'firebase/auth';
+import { deleteAccount, signInWithProvider, signOutUser } from './src/data/auth';
+import { useAuthUser } from './src/data/useAuthUser';
+import { useInbox } from './src/data/useInbox';
+import {
+  addContact, lookup, registerPushToken, saveNickname, unregisterPushToken,
+} from './src/data/actions';
+import { firebaseAuth } from './src/data/firebase';
 import { LoginView } from './src/LoginView';
 import { OnboardingView } from './src/OnboardingView';
-import { listenForDigest, prepareNotifications, runNotificationEffects } from './src/notify';
+import { cancelArmedDigest, prepareNotifications } from './src/notify';
 import { paper } from './src/chatTheme';
 import { ErrorBoundary, resolveBootPhase } from './src/boot';
 import { ChatScreen } from './src/ChatScreen';
 import { setCrashUserId } from './src/crashlytics';
 import { isLookupCode, normalizeCode } from './src/people';
-import { clearOutbox, loadHarness, loadSession, saveDraft, savePickedContact, saveSession } from './src/session';
-import { deleteFirebaseUser } from './src/accountAuth';
-import { restoreAuthSubject } from './src/firebaseAuth';
-import { finishSignIn } from './src/signIn';
+import { clearHarnessToken, clearOutbox, loadHarness, saveDraft, savePickedContact } from './src/session';
 import { addPushTokenListener, readExpoPushToken } from './src/push';
 import { UpdateBanner } from './src/UpdateBanner';
 
@@ -38,147 +42,153 @@ export default function App() {
 }
 
 function Root() {
-  const [booted, setBooted] = useState(false);
-  const [inboxSettled, setInboxSettled] = useState(false);
+  const [prepDone, setPrepDone] = useState(false);
   const [bootKey, setBootKey] = useState(0);
-  const [token, setToken] = useState(null);
-  const [user, setUser] = useState(null);
-  const [inbox, setInbox] = useState(null);
   const [notice, setNotice] = useState('');
   const [signingIn, setSigningIn] = useState(false);
-  const tokenRef = useRef(null);
-  const writeGen = useRef(0);
-  const phase = resolveBootPhase({ booted, token, inboxSettled });
+  const { uid, ready: authReady } = useAuthUser();
 
+  // Any auth teardown must clear unscoped draft/pick so the next account cannot restore them.
+  const prevUid = useRef(undefined);
   useEffect(() => {
-    if (inbox?.user) setUser(inbox.user);
-  }, [inbox?.user]);
-
-  useEffect(() => {
-    setCrashUserId(user?.id || inbox?.user?.id || null);
-  }, [user?.id, inbox?.user?.id]);
-
-  // Auth expire keeps outbox (per ownerId); clears draft/pick so another account cannot see them.
-  const expireSession = useCallback(() => {
-    writeGen.current += 1; // drop in-flight inbox GETs for the prior session
-    tokenRef.current = null;
-    setToken(null); setUser(null); setInbox(null); setInboxSettled(false);
-    saveSession(null).catch(() => {});
-    savePickedContact(null).catch(() => {});
-    saveDraft('').catch(() => {});
-  }, []);
-  useEffect(() => { setAuthSignOut(expireSession); return () => setAuthSignOut(null); }, [expireSession]);
-
-  const deliverInbox = useCallback(async (current, next, { write = false } = {}) => {
-    if (write) writeGen.current += 1;
-    if (tokenRef.current !== current) return null;
-    setInbox(next);
-    if (next?.effects?.length) {
-      const { armedAt } = await runNotificationEffects(next.effects);
-      if (tokenRef.current !== current) return null;
-      await api('/v1/effects/ack', { token: current, method: 'POST', body: { armedDigest: armedAt !== null, armedAt, effects: next.effects } });
+    if (prevUid.current && !uid) {
+      savePickedContact(null).catch(() => {});
+      saveDraft('').catch(() => {});
     }
-    return next;
-  }, []);
-
-  const refresh = useCallback(async () => {
-    const current = tokenRef.current;
-    if (!current) return null;
-    const gen = writeGen.current;
-    const next = await api(inboxPath(), { token: current });
-    // Session switched or a write invalidated this poll — never paint another account's inbox.
-    if (writeGen.current !== gen || tokenRef.current !== current) return null;
-    return deliverInbox(current, next);
-  }, [deliverInbox]);
-
-  const inboxRef = useRef(null);
-  useEffect(() => { inboxRef.current = inbox; }, [inbox]);
-
-  // Never settle a blank "?" profile: seed from session user on sign-in; cold-start inbox failure → login.
-  const applyInboxOnce = useCallback(async () => {
-    try {
-      await refresh();
-      if (!tokenRef.current) return;
-      setInboxSettled(true);
-    } catch (error) {
-      if (isAuthFailure(error)) return;
-      if (!tokenRef.current) return;
-      // Cold start has no seeded user yet — keep the token and settle; do not wipe login on flaky inbox.
-      setInboxSettled(true);
-    }
-  }, [expireSession, refresh]);
-
-  // Keep login busy until the first inbox lands (signingIn). Do not settle on an empty seed.
-  const bindSession = useCallback(async (session) => {
-    writeGen.current += 1; // invalidate any prior account's in-flight applyInboxOnce
-    tokenRef.current = session.token;
-    setToken(session.token);
-    setUser(session.user);
-    if (session.user) {
-      const seeded = { user: session.user, contacts: [], state: { messages: [] } };
-      inboxRef.current = seeded;
-      setInbox(seeded);
-    }
-    setInboxSettled(false);
-    await applyInboxOnce();
-  }, [applyInboxOnce]);
-
-  const signInDeps = useCallback(() => ({ request: api, saveSession, loadSession, refresh: bindSession }), [bindSession]);
+    prevUid.current = uid;
+  }, [uid]);
 
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
-        await Promise.race([prepareNotifications(), new Promise((resolve) => setTimeout(resolve, 4000))]);
-        const saved = await loadSession();
-        if (!alive) return;
-        if (saved) {
-          tokenRef.current = saved;
-          setToken(saved);
-          const harness = await loadHarness();
-          if (harness?.id) {
-            const seeded = {
-              user: { id: harness.id, firstName: harness.firstName || '', onboarded: true },
-              contacts: harness.friendId ? [{ id: harness.friendId, firstName: harness.friendName || harness.friendId, status: 'active' }] : [],
-              state: { messages: [] },
-            };
-            inboxRef.current = seeded;
-            setInbox(seeded);
-            setUser(seeded.user);
-            setInboxSettled(true);
-            applyInboxOnce();
-          } else {
-            await applyInboxOnce();
-          }
-        } else {
-          const restored = await restoreAuthSubject();
-          if (restored?.subject && alive) {
-            await finishSignIn(restored.provider, { user: restored.subject, firstName: restored.firstName || '', email: restored.email || '' }, signInDeps());
+        await Promise.race([prepareNotifications(), new Promise((r) => setTimeout(r, 4000))]);
+        await cancelArmedDigest();
+        const harness = await loadHarness();
+        if (harness?.customToken && alive) {
+          const auth = firebaseAuth();
+          if (auth) {
+            try {
+              await signInWithCustomToken(auth, harness.customToken);
+              await clearHarnessToken();
+            } catch { /* sim seed may be stale */ }
           }
         }
       } finally {
-        if (alive) setBooted(true);
+        if (alive) setPrepDone(true);
       }
     })();
     return () => { alive = false; };
-  }, [applyInboxOnce, signInDeps, bootKey]);
+  }, [bootKey]);
+
+  const onSubject = async (result) => {
+    const blocked = signInNotice(result);
+    if (blocked) { setNotice(blocked); return; }
+    if (result?.cancelled) return;
+    setSigningIn(true);
+    setNotice('');
+    try {
+      // Providers should return idToken (P2); Google iOS may already be on Firebase without one — mint from currentUser.
+      let payload = result;
+      if (!payload?.idToken) {
+        const user = firebaseAuth()?.currentUser;
+        if (user && !user.isAnonymous) {
+          payload = {
+            ...payload,
+            idToken: await user.getIdToken(),
+            firstName: payload?.firstName || user.displayName?.split(/\s+/)[0] || '',
+          };
+        }
+      }
+      if (!payload?.idToken) return;
+      const outcome = await signInWithProvider(payload);
+      if (outcome?.notice) setNotice(outcome.notice);
+    } catch (error) {
+      setNotice(signInNotice({ error: error?.code || 'sign_in_failed' }) || 'Could not finish sign-in.');
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  // Clear chrome immediately; revoke push while still authenticated, then sign out.
+  const onLogout = () => {
+    savePickedContact(null).catch(() => {});
+    saveDraft('').catch(() => {});
+    void (async () => {
+      try {
+        const t = await readExpoPushToken();
+        if (t) await unregisterPushToken(t);
+      } catch { /* simulator / web / permission denied */ }
+      await signOutUser();
+    })();
+  };
+
+  const onDeleteAccount = async () => {
+    const message = await deleteAccount();
+    if (message) return message;
+    await clearOutbox();
+    savePickedContact(null).catch(() => {});
+    saveDraft('').catch(() => {});
+    return '';
+  };
+
+  const retryBoot = () => {
+    setPrepDone(false);
+    setBootKey((k) => k + 1);
+  };
+
+  // key={uid||'out'} remounts Session so useInbox never keeps the prior account's snapshots.
+  return (
+    <SafeAreaView style={styles.frame} edges={['top', 'bottom']}>
+      <ErrorBoundary key={bootKey} onRetry={retryBoot} onLogout={onLogout}>
+        <Session
+          key={uid || 'out'}
+          uid={uid}
+          prepDone={prepDone}
+          authReady={authReady}
+          signingIn={signingIn}
+          notice={notice}
+          onSubject={onSubject}
+          onLogout={onLogout}
+          onDeleteAccount={onDeleteAccount}
+        />
+      </ErrorBoundary>
+      <UpdateBanner />
+    </SafeAreaView>
+  );
+}
+
+function Session({
+  uid, prepDone, authReady, signingIn, notice, onSubject, onLogout, onDeleteAccount,
+}) {
+  const [holdOnboarding, setHoldOnboarding] = useState(false);
+  const { inbox, ready: inboxReady } = useInbox(uid);
+  const phase = resolveBootPhase({
+    booted: prepDone && authReady,
+    uid,
+    inboxReady: Boolean(uid) && inboxReady,
+  });
 
   useEffect(() => {
-    if (!token) return undefined;
-    const handle = setInterval(() => { refresh().catch(() => {}); }, 4000);
-    return () => clearInterval(handle);
-  }, [refresh, token]);
+    setCrashUserId(uid || null);
+  }, [uid]);
+
+  // Keep the share-ID step after saveNickname flips onboarded via the listener.
+  useEffect(() => {
+    if (!uid) { setHoldOnboarding(false); return; }
+    if (inbox?.user?.onboarded === false) setHoldOnboarding(true);
+  }, [uid, inbox?.user?.onboarded]);
 
   useEffect(() => {
-    if (!token) return undefined;
+    if (!uid) return undefined;
     let alive = true, sent = null, device = null;
     const register = (next) => {
       if (!alive || !next || next === sent) return null;
       sent = next;
-      return api('/v1/push-token', { token, method: 'POST', body: { token: next } }).catch((error) => { sent = null; throw error; });
+      return registerPushToken(next).catch((error) => { sent = null; throw error; });
     };
     (async () => {
-      try { await register(await readExpoPushToken()); } catch { /* simulator / web / permission denied: in-app effects still run on open */ }
+      try { await register(await readExpoPushToken()); } catch { /* simulator / web / permission denied */ }
     })();
     // Reading the Expo token can re-emit the same device token, so only a new device token triggers a re-read.
     const rotated = addPushTokenListener((event) => {
@@ -187,122 +197,45 @@ function Root() {
       readExpoPushToken().then(register).catch(() => {});
     });
     return () => { alive = false; rotated?.remove?.(); };
-  }, [token]);
-
-  useEffect(() => {
-    const subscription = listenForDigest(() => {
-      const current = tokenRef.current;
-      if (!current) return;
-      api('/v1/shown', { token: current, method: 'POST', body: {} })
-        .then((next) => deliverInbox(current, next, { write: true }))
-        .catch(() => {});
-    });
-    return () => subscription.remove();
-  }, [deliverInbox]);
-
-  const onSubject = async (result) => {
-    const blocked = signInNotice(result);
-    if (blocked) { setNotice(blocked); return; }
-    if (!result?.subject) return;
-    setSigningIn(true);
-    setNotice('');
-    try {
-      const outcome = await finishSignIn(result.provider, { user: result.subject, firstName: result.firstName || '', email: result.email || '' }, signInDeps());
-      setNotice(outcome.notice);
-      if (!outcome.token) {
-        tokenRef.current = null;
-        setToken(null);
-        setUser(null);
-        setInbox(null);
-        setInboxSettled(false);
-      }
-    } finally {
-      setSigningIn(false);
-    }
-  };
+  }, [uid]);
 
   const onLookup = useCallback(async (raw) => {
     const code = normalizeCode(raw);
-    if (!isLookupCode(code) || code === user?.id) return { found: false };
+    if (!isLookupCode(code) || code === uid) return { found: false };
     try {
-      return await api(`/v1/person?code=${encodeURIComponent(code)}`, { token: tokenRef.current });
+      return await lookup(code);
     } catch {
-      // Do not pretend a timeout/OCC failure is "not found" — ADD stays enabled for valid IDs.
       return { found: false, error: 'Could not look up that ID.' };
     }
-  }, [user?.id]);
-
-  // Optimistic: login UI immediately; push revoke is best-effort and must never block (~5s Firestore waits).
-  const onLogout = () => {
-    const previous = tokenRef.current;
-    expireSession();
-    if (previous) api('/v1/push-token', { token: previous, method: 'POST', body: { token: null } }).catch(() => {});
-  };
-
-  const onDeleteAccount = async () => {
-    const current = tokenRef.current;
-    if (!current) return 'Could not delete account.';
-    try {
-      await api('/v1/account/delete', { token: current, method: 'POST', body: {} });
-    } catch {
-      return 'Could not delete account.';
-    }
-    const authResult = await deleteFirebaseUser();
-    if (!authResult.ok) {
-      if (authResult.code === 'recent_login') return 'Sign in again, then delete account.';
-      return 'Account data was removed. Sign-in could not be cleared.';
-    }
-    await clearOutbox();
-    onLogout();
-    return '';
-  };
+  }, [uid]);
 
   const onAdd = async (raw) => {
     const code = normalizeCode(raw);
     if (!isLookupCode(code)) return 'Enter a 2-digit or 3-letter ID.';
-    if (code === user?.id) return 'That is your ID.';
+    if (code === uid) return 'That is your ID.';
     try {
-      setInbox(await api('/v1/contacts', { token, method: 'POST', body: { code } }));
+      await addContact(code);
       return '';
     } catch (error) {
-      if (error.code === 'code_invalid') return 'Enter a 2-digit or 3-letter ID.';
-      if (error.code === 'person_not_found') return 'No one has that ID.';
+      if (error.code === 'code_invalid' || error.code === 'invalid-argument') return 'Enter a 2-digit or 3-letter ID.';
+      if (error.code === 'person_not_found' || error.code === 'not-found') return 'No one has that ID.';
       return 'Could not add that ID.';
     }
   };
 
-  const saveNickname = async (nickname) => {
-    const next = await api('/v1/profile', { token, method: 'POST', body: { nickname } });
-    if (next?.user) setUser(next.user);
-    await refresh();
+  const onSaveNickname = async (nickname) => {
+    await saveNickname(nickname);
   };
 
-  const retryBoot = () => {
-    setBooted(false);
-    setInboxSettled(false);
-    setBootKey((k) => k + 1);
-  };
-
-  const sessionUser = user ?? inbox?.user ?? null;
+  const sessionUser = inbox?.user ?? null;
   let body = <View style={styles.boot} />;
-  // Keep login mounted with busy UI through session create (avoids a blank boot flash).
   if (signingIn || phase === 'signedOut') body = <LoginView onSubject={onSubject} notice={notice} busy={signingIn} />;
   else if (phase === 'ready') {
-    body = sessionUser && sessionUser.onboarded === false
-      ? <OnboardingView userId={sessionUser.id} onSaveNickname={saveNickname} onContinue={refresh} />
-      // Pass the ChatScreen render's `token`, not tokenRef.current: deliverInbox drops when
-      // tokenRef !== that snapshot, so a late A write after B signs in cannot paint A's inbox.
-      : <ChatScreen token={token} inbox={inbox} onInbox={(next) => deliverInbox(token, next, { write: true })} onAdd={onAdd} onLookup={onLookup} onLogout={onLogout} onDeleteAccount={onDeleteAccount} />;
+    body = holdOnboarding && sessionUser
+      ? <OnboardingView userId={sessionUser.id} onSaveNickname={onSaveNickname} onContinue={() => setHoldOnboarding(false)} />
+      : <ChatScreen inbox={inbox} onAdd={onAdd} onLookup={onLookup} onLogout={onLogout} onDeleteAccount={onDeleteAccount} />;
   }
-
-  return (
-    <SafeAreaView style={styles.frame} edges={['top', 'bottom']}>
-      <ErrorBoundary key={bootKey} onRetry={retryBoot} onLogout={onLogout}>
-        {body}
-      </ErrorBoundary>
-      <UpdateBanner />
-    </SafeAreaView>
-  );
+  return body;
 }
 
 const styles = StyleSheet.create({

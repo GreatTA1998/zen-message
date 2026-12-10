@@ -1,9 +1,9 @@
 /** BootPhase: loading | signedOut | safe | ready — ChatScreen mounts only in ready. */
-export function resolveBootPhase({ booted, token, inboxSettled, crashed }) {
+export function resolveBootPhase({ booted, uid, inboxReady, crashed }) {
   if (crashed) return 'safe';
   if (!booted) return 'loading';
-  if (!token) return 'signedOut';
-  if (!inboxSettled) return 'loading';
+  if (!uid) return 'signedOut';
+  if (!inboxReady) return 'loading';
   return 'ready';
 }
 
