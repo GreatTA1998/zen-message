@@ -131,9 +131,16 @@ export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTime
     }
     return changed;
   }
-  const load = async (store) => { const raw = await store.getItem(STORE_KEY); if (!raw) return { users: {}, sessions: {} }; const p = JSON.parse(raw); return { ...p, users: p.users || {}, sessions: p.sessions || {} }; };
-  const save = async (store, state) => {
+  const loaded = new WeakMap();
+  const load = async (store) => {
+    const raw = await store.getItem(STORE_KEY), p = raw ? JSON.parse(raw) : {}, state = { ...p, users: p.users || {}, sessions: p.sessions || {} };
+    loaded.set(state, JSON.stringify(state)); return state;
+  };
+  /** Stores only a changed state: a request that changes nothing never rewrites the shared doc, so it never fails a
+   *  concurrent write's precondition. `force` rewrites anyway (the cron rebuilding a stale gate). */
+  const save = async (store, state, force) => {
     const json = JSON.stringify(state);
+    if (!force && json === loaded.get(state)) return;
     if (utf8Bytes(json) > FIRESTORE_STRING_LIMIT) fail('message_invalid');
     return store.setItem(STORE_KEY, json, state);
   };
@@ -141,28 +148,22 @@ export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTime
   const queue = (user, effects, now = Date.now()) => { const { user: next, added } = queueEffects(user, effects, now); Object.assign(user, next); return outboxMessages(user, added); };
   /** Adopt a pure result onto the stored user; returns the outbox messages to send after the commit. */
   const apply = (user, { state, effects }, now) => { adopt(user, state); return effects.length ? queue(user, effects, now) : []; };
-  /** Every write first settles every user (reconcile + due digests): that is what makes the rule server-side. */
-  function settleAll(state, now) {
-    const queued = [];
-    let dirty = false;
-    for (const user of Object.values(state.users)) {
+  /** Settles `users` (reconcile + due digests) — the people a request touched; the cron settles everyone — then saves. */
+  async function commit(store, state, users, { force = false } = {}) {
+    const queued = [], now = Date.now();
+    for (const user of users) {
       const settled = settle(user, now);
       if (settled.state === user) continue;
-      dirty = true;
       const outbox = apply(user, settled, now);
       if (settled.effects.length) queued.push({ recipient: user, effects: settled.effects, outbox });
     }
-    return { queued, dirty };
-  }
-  async function commit(store, state, { force = true } = {}) {
-    const { queued, dirty } = settleAll(state, Date.now());
-    if (force || dirty) await save(store, state);
+    await save(store, state, force);
     if (typeof store.onDeliver === 'function') for (const item of queued) store.onDeliver(item.recipient, item.effects, item.outbox);
     return queued;
   }
-  const commitInbox = async (store, state, user, opts) => { await commit(store, state, opts); return inbox(state, user); };
+  const commitInbox = async (store, state, user, others = []) => { await commit(store, state, [user, ...others]); return inbox(state, user); };
   const adoptCommitInbox = async (store, state, user, result) => { apply(user, result); return commitInbox(store, state, user); };
-  const commitOk = async (store, state) => { await commit(store, state); return { ok: true }; };
+  const commitOk = async (store, state, users) => { await commit(store, state, users); return { ok: true }; };
   const transaction = (work) => (typeof storage.transact === 'function' ? storage.transact(work) : work(storage));
   const run = (path, { token, method = 'GET', body } = {}) => transaction((store) => handle(store, path, { token, method, body }));
   const api = async (path, options = {}) => (options.method === 'POST' && new URL(path, 'http://device.local').pathname === '/v1/messages' ? run(path, { ...options, body: await offloadMedia(options.body, storage.putMedia, mediaTimeoutMs) }) : run(path, options));
@@ -183,45 +184,39 @@ export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTime
       else user = { ...createState(), id: mintCode(state.users, provider, subject), provider, subject, identities: [{ provider, subject }], email, firstName: '', onboarded: false, pushToken: null, offsetMinutes: 0, contacts: [], pendingEffects: [] };
       user = absorbSelfDuplicate(state, user); state.users[user.id] = user;
       const sessionToken = await hex(24); state.sessions[sessionToken] = user.id;
-      await commit(store, state); return { token: sessionToken, user: publicUser(user) };
+      await commit(store, state, [user]); return { token: sessionToken, user: publicUser(user) };
     }
     let user = userFrom(state, token); if (!user) fail('sign_in_required');
-    const host = absorbSelfDuplicate(state, user), mergedSelf = host.id !== user.id;
-    user = host;
+    user = absorbSelfDuplicate(state, user);
     const offset = parseOffset(method === 'GET' ? url.searchParams.get('offset') : body?.offsetMinutes), priorOffset = user.offsetMinutes;
     if (offset !== null && offset !== priorOffset) {
       user.offsetMinutes = offset;
       const rezoned = rezone(user, offset);
       if (rezoned.state !== user) apply(user, rezoned);
     }
-    const clockDirty = user.offsetMinutes !== priorOffset || mergedSelf;
     if (method === 'GET' && p === '/v1/person') {
       const code = normalizeCode(url.searchParams.get('code')), found = isLookupCode(code) ? state.users[code] : null;
       if (!found || found.id === user.id) return { found: false };
       return { found: true, name: found.firstName || found.id };
     }
-    // Read-only when quiet: never settle-write the shared doc on the 4s poll (send/cron/mutates settle instead).
-    if (method === 'GET' && p === '/v1/inbox') {
-      const linked = linkIncomingContacts(state, user);
-      if (linked || clockDirty) return commitInbox(store, state, user, { force: true });
-      return inbox(state, user);
-    }
+    // The 4s poll never writes: links and a new offset show in this response and are stored by the user's next write.
+    if (method === 'GET' && p === '/v1/inbox') { linkIncomingContacts(state, user); return inbox(state, user); }
     if (method === 'POST' && p === '/v1/profile') {
       const nickname = firstName(body?.nickname); if (!nickname) fail('nickname_missing');
-      user.firstName = nickname; user.onboarded = true; await commit(store, state); return { user: publicUser(user) };
+      user.firstName = nickname; user.onboarded = true; await commit(store, state, [user]); return { user: publicUser(user) };
     }
     if (method === 'POST' && p === '/v1/contacts') {
       const code = normalizeCode(body?.code);
       if (code && !isLookupCode(code)) fail('code_invalid');
       const found = isLookupCode(code) ? state.users[code] : null; if (!found || found.id === user.id) fail('person_not_found');
-      sendFriendRequest(state, user, found); if (!user.contactId) user.contactId = found.id; return commitInbox(store, state, user);
+      sendFriendRequest(state, user, found); if (!user.contactId) user.contactId = found.id; return commitInbox(store, state, user, [found]);
     }
     if (method === 'POST' && p.startsWith('/v1/friend-request/')) {
       const accept = p.endsWith('/accept'), id = requirePersonId(body?.contactId), other = requirePendingIn(state, user, id);
       if (accept) { becomeFriends(state, user.id, other.id); user.contactId = other.id; if (!other.contactId) other.contactId = user.id; }
       else if (p.endsWith('/decline')) { user.contacts = rmContact(user.contacts, id); other.contacts = rmContact(other.contacts, user.id); if (user.contactId === id) user.contactId = user.contacts[0]?.id ?? null; }
       else fail('not_found');
-      return commitInbox(store, state, user);
+      return commitInbox(store, state, user, [other]);
     }
     if (method === 'POST' && p === '/v1/open') {
       const id = normalizeCode(body?.contactId), match = isLookupCode(id) ? user.contacts.find((i) => normalizeCode(i.id) === id) : null;
@@ -229,7 +224,7 @@ export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTime
         const canonical = normalizeCode(match.id), touch = normalizeCode(user.contactId) !== canonical || match.id !== canonical;
         if (normalizeCode(user.contactId) !== canonical) user.contactId = canonical;
         if (match.id !== canonical) match.id = canonical;
-        if (touch) await commit(store, state);
+        if (touch) await commit(store, state, [user]);
       }
       return inbox(state, user);
     }
@@ -250,7 +245,7 @@ export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTime
       const outbox = apply(recipient, { state: result.recipient, effects: result.recipientEffects });
       if ((user.messages || []).length <= before) fail('message_invalid');
       linkIncomingContacts(state, recipient);
-      await commit(store, state);
+      await commit(store, state, [user, recipient]);
       if (typeof store.onDeliver === 'function') store.onDeliver(recipient, result.recipientEffects, outbox);
       return inbox(state, user);
     }
@@ -264,10 +259,10 @@ export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTime
         user.pushToken = next;
       }
       else Object.assign(user, ackEffects(user, body));
-      return commitOk(store, state);
+      return commitOk(store, state, [user]);
     }
     if (method === 'POST' && p === '/v1/shown') return adoptCommitInbox(store, state, user, shown(user));
-    if (method === 'POST' && p === '/v1/account/delete') { purgeUser(state, user.id); return commitOk(store, state); }
+    if (method === 'POST' && p === '/v1/account/delete') { purgeUser(state, user.id); return commitOk(store, state, []); }
     if (method === 'POST' && p === '/v1/block') { const id = requirePersonId(body?.contactId); if (!blockPair(state, user, id)) fail('person_not_found'); return commitInbox(store, state, user); }
     if (method === 'POST' && p === '/v1/report') {
       const id = requirePersonId(body?.contactId), other = state.users[id];
@@ -275,7 +270,7 @@ export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTime
       const messageId = typeof body?.messageId === 'string' ? body.messageId.slice(0, 32) : null;
       if (messageId && !(user.messages || []).some((m) => m.id === messageId && m.contactId === id)) fail('person_not_found');
       state.reports = state.reports || []; state.reports.push({ id: await hex(8), reporterId: user.id, reportedId: id, messageId, at: Date.now() });
-      return commitOk(store, state);
+      return commitOk(store, state, [user]);
     }
     fail('not_found');
   }
@@ -284,7 +279,7 @@ export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTime
   api.tick = (now = Date.now(), { force = false } = {}) => transaction(async (store) => {
     const state = await load(store);
     // force: rewrite even if nothing is due, so a stale/missing schedule gate is rebuilt in the same commit.
-    const queued = await commit(store, state, { force });
+    const queued = await commit(store, state, Object.values(state.users), { force });
     const retries = staleOutbox(state, now);
     if (retries.length && typeof store.onRetry === 'function') store.onRetry(retries);
     return { released: queued.map((q) => q.recipient.id), retried: retries.length };

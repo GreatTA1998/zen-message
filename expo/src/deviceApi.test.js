@@ -715,3 +715,22 @@ test('email links a Google sign-in onto an existing Apple account', async () => 
   });
   assert.equal(google.user.id, apple.user.id);
 });
+
+test('a write settles only the people it touches; another user\'s due digest waits for the cron', async () => {
+  const storage = memoryStorage();
+  const phone = createDeviceApi(storage, (length) => new Uint8Array(length).fill(2));
+  const web = createDeviceApi(storage, (length) => new Uint8Array(length).fill(5));
+  const ada = await phone('/v1/session', { method: 'POST', body: { provider: 'apple', subject: 'apple-touched-only' } });
+  const gus = await web('/v1/session', { method: 'POST', body: { provider: 'google', subject: 'google-touched-only' } });
+  await web('/v1/contacts', { token: gus.token, method: 'POST', body: { code: ada.user.id } });
+  await phone('/v1/friend-request/accept', { token: ada.token, method: 'POST', body: { contactId: gus.user.id } });
+  await web('/v1/messages', { token: gus.token, method: 'POST', body: { contactId: ada.user.id, body: 'held', intent: 'anytime' } });
+  const raw = JSON.parse(await storage.getItem('zen-message.device'));
+  raw.users[ada.user.id].digest.at = Date.now() - 1000;
+  await storage.setItem('zen-message.device', JSON.stringify(raw));
+  await web('/v1/mode', { token: gus.token, method: 'POST', body: { mode: 'relaxed' } });
+  const held = () => storage.getItem('zen-message.device').then((s) => JSON.parse(s).users[ada.user.id].messages.every((m) => !m.visible));
+  assert.equal(await held(), true);
+  await phone.tick(Date.now());
+  assert.equal(await held(), false);
+});

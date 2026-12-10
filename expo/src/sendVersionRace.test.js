@@ -57,3 +57,19 @@ test('send under parallel inbox polls: no FAILED_PRECONDITION wall (read-only in
   const received = await phone('/v1/inbox?offset=0', { token: apple.token });
   assert.equal(received.state.messages.some((m) => m.body === 'race-ok'), true);
 });
+
+test('add contact under polls and no-op acks: only the add commits, first try', async () => {
+  const docId = `add-${Date.now()}`, fake = fakeFirestore();
+  let commits = 0;
+  const fetchImpl = (url, init) => { if (String(url).endsWith(':commit')) commits += 1; return fake(url, init); };
+  const api = createCloudApi(docId, { fetch: fetchImpl, project: 'demo', apiKey: '', root: 'https://firestore.googleapis.com/v1' });
+  const ada = await api('/v1/session', { method: 'POST', body: { provider: 'apple', subject: `a-${docId}` } });
+  const gus = await api('/v1/session', { method: 'POST', body: { provider: 'google', subject: `g-${docId}` } });
+  const before = commits;
+  const noise = Array.from({ length: 12 }, (_, i) => (i % 2
+    ? api('/v1/inbox?offset=-480', { token: ada.token })
+    : api('/v1/effects/ack', { token: ada.token, method: 'POST', body: { effects: [] } })));
+  const [added] = await Promise.all([api('/v1/contacts', { token: ada.token, method: 'POST', body: { code: gus.user.id } }), ...noise]);
+  assert.equal(added.contacts.some((c) => c.id === gus.user.id && c.status === 'pending-out'), true);
+  assert.equal(commits - before, 1);
+});
