@@ -1,5 +1,5 @@
 import { createState, deliverMessage, messagePhoto } from './delivery.js';
-import { accountCode, firstName, hasConfusingCharacter, isCode, normalizeCode } from './people.js';
+import { accountCode, firstName, isLookupCode, normalizeCode } from './people.js';
 import { OVERRIDE_ALL, readOverride } from './notifications/policy.js';
 import { parseOffset } from './notifications/time.js';
 import { rezone, setMode, setSchedule, shown } from './notifications/schedule.js';
@@ -78,7 +78,7 @@ function attachIdentity(user, provider, subject) {
 const findByIdentity = (state, provider, subject) => Object.values(state.users).find((u) => userIdentities(u).some((i) => i.provider === provider && i.subject === subject)) ?? null;
 const findByEmail = (state, email) => (email ? Object.values(state.users).find((u) => u.email === email) ?? null : null);
 const mapGuestId = (id, guest, host) => (id === guest ? host : id);
-function requirePersonId(raw) { const id = normalizeCode(raw); if (!isCode(id)) fail('person_not_found'); return id; }
+function requirePersonId(raw) { const id = normalizeCode(raw); if (!isLookupCode(id)) fail('person_not_found'); return id; }
 function requirePendingIn(state, user, id) { const other = state.users[id]; const pending = user.contacts.find((i) => i.id === id && kind(i) === 'pending-in'); if (!other || !pending) fail('person_not_found'); return other; }
 function mergeUsers(state, host, guest) {
   if (!host || !guest || host.id === guest.id) return host;
@@ -124,7 +124,7 @@ export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTime
     let changed = false;
     for (const m of user.messages || []) {
       if (m.direction !== 'in' || !m.contactId || m.contactId === user.id) continue;
-      const pid = normalizeCode(m.contactId); if (!isCode(pid) || !state.users[pid]) continue;
+      const pid = normalizeCode(m.contactId); if (!isLookupCode(pid) || !state.users[pid]) continue;
       if (!isActive(user.contacts, pid)) { user.contacts = upsertContact(user.contacts, pid, 'active'); changed = true; }
       if (!user.contactId) { user.contactId = pid; changed = true; }
     }
@@ -216,7 +216,7 @@ export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTime
     }
     const clockDirty = user.offsetMinutes !== priorOffset || mergedSelf;
     if (method === 'GET' && p === '/v1/person') {
-      const code = normalizeCode(url.searchParams.get('code')), found = isCode(code) ? state.users[code] : null;
+      const code = normalizeCode(url.searchParams.get('code')), found = isLookupCode(code) ? state.users[code] : null;
       if (!found || found.id === user.id) return { found: false };
       return { found: true, name: found.firstName || found.id };
     }
@@ -227,8 +227,8 @@ export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTime
     }
     if (method === 'POST' && p === '/v1/contacts') {
       const code = normalizeCode(body?.code);
-      if (hasConfusingCharacter(code) || (code && !isCode(code))) fail('code_invalid');
-      const found = isCode(code) ? state.users[code] : null; if (!found || found.id === user.id) fail('person_not_found');
+      if (code && !isLookupCode(code)) fail('code_invalid');
+      const found = isLookupCode(code) ? state.users[code] : null; if (!found || found.id === user.id) fail('person_not_found');
       sendFriendRequest(state, user, found); if (!user.contactId) user.contactId = found.id; return commitInbox(store, state, user);
     }
     if (method === 'POST' && p.startsWith('/v1/friend-request/')) {
@@ -239,7 +239,7 @@ export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTime
       return commitInbox(store, state, user);
     }
     if (method === 'POST' && p === '/v1/open') {
-      const id = normalizeCode(body?.contactId), match = isCode(id) ? user.contacts.find((i) => normalizeCode(i.id) === id) : null;
+      const id = normalizeCode(body?.contactId), match = isLookupCode(id) ? user.contacts.find((i) => normalizeCode(i.id) === id) : null;
       if (match) {
         const canonical = normalizeCode(match.id), touch = normalizeCode(user.contactId) !== canonical || match.id !== canonical;
         if (normalizeCode(user.contactId) !== canonical) user.contactId = canonical;
@@ -255,7 +255,7 @@ export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTime
       match.notifyAll = body?.on === true; delete match.notify; delete match.override; return commitInbox(store, state, user);
     }
     if (method === 'POST' && p === '/v1/messages') {
-      const rid = normalizeCode(body?.contactId), recipient = isCode(rid) ? state.users[rid] : null;
+      const rid = normalizeCode(body?.contactId), recipient = isLookupCode(rid) ? state.users[rid] : null;
       if (!recipient || !isActive(user.contacts, recipient.id) || isBlocked(user, recipient.id) || isBlocked(recipient, user.id)) fail('person_not_found');
       const clientId = typeof body?.clientId === 'string' && body.clientId.length > 0 && body.clientId.length <= 48 ? body.clientId : '';
       if (clientId && (user.messages || []).some((m) => m.id === clientId)) return inbox(state, user);

@@ -13,7 +13,7 @@ test('an Apple credential opens a session when the phone has no Web Crypto', asy
       body: { provider: 'apple', subject: 'apple-user-001' },
     });
     assert.equal(session.token, '04'.repeat(24));
-    assert.match(session.user.id, /^[023456789ABCDEFGHJKMNOPQRSTUVWXYZ]{3}$/);
+    assert.match(session.user.id, /^\d{2}$/);
     const inbox = await api('/v1/inbox?offset=0', { token: session.token });
     assert.equal(inbox.user.id, session.user.id);
   } finally {
@@ -30,7 +30,7 @@ test('an Apple credential opens a session on the device', async () => {
   assert.equal(typeof session.token, 'string');
   assert.equal(session.token.length, 48);
   assert.equal(session.user.provider, 'apple');
-  assert.match(session.user.id, /^[023456789ABCDEFGHJKMNOPQRSTUVWXYZ]{3}$/);
+  assert.match(session.user.id, /^\d{2}$/);
 
   const inbox = await api(`/v1/inbox?offset=${new Date().getTimezoneOffset()}`, { token: session.token });
   assert.equal(inbox.user.id, session.user.id);
@@ -310,7 +310,7 @@ test('batched anytime waits for one digest, and relaxed pushes every message (st
   assert.equal(readable.state.messages.some((message) => message.body === 'readable now' && message.visible), true);
 });
 
-test('three characters show a nickname or not found before add', async () => {
+test('two digits show a nickname or not found before add; legacy letter IDs still look up', async () => {
   const api = createDeviceApi(memoryStorage(), (length) => new Uint8Array(length).fill(4));
   const ada = await api('/v1/session', {
     method: 'POST',
@@ -325,12 +325,27 @@ test('three characters show a nickname or not found before add', async () => {
   assert.equal(found.found, true);
   assert.equal(found.name, 'Ada');
   assert.equal(JSON.stringify(found).includes('relax'), false);
-  const missing = await api('/v1/person?code=ZZZ', { token: bea.token });
+  const missing = await api('/v1/person?code=99', { token: bea.token });
   assert.deepEqual(missing, { found: false });
-  // SZB is alphabet-valid; a miss must not imply the ID format is wrong.
+  // Legacy letter ID format remains accepted on lookup until migration rewrites rows.
   assert.deepEqual(await api('/v1/person?code=SZB', { token: bea.token }), { found: false });
   const self = await api(`/v1/person?code=${bea.user.id}`, { token: bea.token });
   assert.deepEqual(self, { found: false });
+});
+
+test('new sign-in fails clearly when all 100 numeric IDs are taken', async () => {
+  const storage = memoryStorage();
+  const seed = { users: {}, sessions: {} };
+  for (let i = 0; i < 100; i += 1) {
+    const id = String(i).padStart(2, '0');
+    seed.users[id] = { id, provider: 'apple', subject: `taken-${id}`, identities: [{ provider: 'apple', subject: `taken-${id}` }], contacts: [], messages: [], firstName: '', onboarded: false };
+  }
+  await storage.setItem('zen-message.device', JSON.stringify(seed));
+  const api = createDeviceApi(storage);
+  await assert.rejects(
+    api('/v1/session', { method: 'POST', body: { provider: 'google', subject: 'overflow-user' } }),
+    (error) => error.code === 'code_exhausted',
+  );
 });
 
 test('account deletion removes the user and their data', async () => {
