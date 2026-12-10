@@ -28,7 +28,7 @@ export function ChatScreen({ token, inbox, onInbox, onAdd, onLookup, onLogout, o
   const [requestBusy, setRequestBusy] = useState(false), [pendingMode, setPendingMode] = useState(null), [pendingNotify, setPendingNotify] = useState(null), [pendingClock, setPendingClock] = useState(null);
   const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [notice, setNotice] = useState(''), [contactMenuId, setContactMenuId] = useState(null);
   const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [openedAt, setOpenedAt] = useState(null);
-  const focusRequest = useRef(0), writeSent = useRef(0), writeApplied = useRef(0), attachBusy = useRef(false), outboxRef = useRef(null), mutateRef = useRef(null), threadRef = useRef(null);
+  const focusRequest = useRef(0), writeSent = useRef(0), writeApplied = useRef(0), attachBusy = useRef(false), outboxRef = useRef(null), mutateRef = useRef(null), threadRef = useRef(null), ownerRef = useRef('');
   const keyboardInset = useKeyboardInset(), hideChrome = Platform.OS !== 'web' && keyboardInset > 0 && panel === 'chat', insets = useSafeAreaInsets();
   useEffect(() => { loadPickedContact().then((id) => { if (id) setPickedId(id); }); loadDraft().then(setDraft); loadOpenedAt().then(setOpenedAt); }, []);
   useEffect(() => {
@@ -53,6 +53,7 @@ export function ChatScreen({ token, inbox, onInbox, onAdd, onLookup, onLogout, o
   const mode = pendingMode ?? state?.mode ?? 'batched', focused = mode !== 'relaxed', serverClock = dailyClock(state);
   const clock = pendingClock && (pendingClock.hour !== serverClock.hour || pendingClock.minute !== serverClock.minute) ? pendingClock : serverClock;
   const summaryTime = focused ? dayPhrase(clock.hour, clock.minute, true).replace(/ /g, '') : '', accountId = inbox?.user?.id ?? '', now = new Date();
+  ownerRef.current = accountId;
   const columns = scheduledColumns(now), choices = columns.today.concat(columns.tomorrow), selectedAt = choices.find((at) => at.getTime() === choiceAt) ?? choices[0];
   const canSend = contactActive && Boolean(contact) && (draft.trim().length > 0 || Boolean(photo) || Boolean(sticker));
   const onToggleFocus = () => { const next = focused ? 'relaxed' : 'batched', req = focusRequest.current + 1; focusRequest.current = req; setPendingMode(next); mutate('/v1/mode', { mode: next }).finally(() => { if (focusRequest.current === req) setPendingMode(null); }); };
@@ -72,9 +73,14 @@ export function ChatScreen({ token, inbox, onInbox, onAdd, onLookup, onLogout, o
     Alert.alert('Block contact', 'You will not receive messages from them.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Block', style: 'destructive', onPress: run }]);
   };
   const adoptSticker = (dataUri) => { const next = messageSticker(dataUri); if (!next) return; setPhoto(null); setSticker(next); };
-  if (!outboxRef.current) outboxRef.current = createOutbox({ load: loadOutbox, save: saveOutbox, media: outboxMedia, onChange: setPendingOutbound, send: (item) => mutateRef.current('/v1/messages', { clientId: item.id, contactId: item.contactId, body: item.body, photo: item.photo, sticker: item.sticker, intent: item.intent, releaseAt: item.releaseAt || undefined }, { apply: false }) });
+  if (!outboxRef.current) outboxRef.current = createOutbox({
+    load: () => loadOutbox(ownerRef.current),
+    save: (items) => saveOutbox(items, ownerRef.current),
+    media: outboxMedia, onChange: setPendingOutbound,
+    send: (item) => mutateRef.current('/v1/messages', { clientId: item.id, contactId: item.contactId, body: item.body, photo: item.photo, sticker: item.sticker, intent: item.intent, releaseAt: item.releaseAt || undefined }, { apply: false }),
+  });
   const outbox = outboxRef.current; mutateRef.current = mutate;
-  useEffect(() => { let alive = true; outbox.hydrate().catch(() => {}); const sub = AppState.addEventListener('change', (s) => { if (s === 'active' && alive) outbox.drain(); }); return () => { alive = false; sub.remove(); }; }, [token, outbox]);
+  useEffect(() => { if (!accountId) return undefined; let alive = true; outbox.hydrate().catch(() => {}); const sub = AppState.addEventListener('change', (s) => { if (s === 'active' && alive) outbox.drain(); }); return () => { alive = false; sub.remove(); }; }, [token, outbox, accountId]);
   const send = async (text = draft) => {
     const body = text.trim(); if ((!body && !photo && !sticker) || !contact) return;
     const item = { id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, contactId: contact.id, contactName: contact.firstName || contact.id, body, photo: sticker ? null : photo, sticker, intent, createdAt: Date.now(), visible: true, releaseAt: intent === 'scheduled' ? selectedAt?.getTime() : null, direction: 'out' };

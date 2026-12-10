@@ -1,4 +1,5 @@
 import { isAuthFailure } from './authFailure.js';
+import { normalizeCode } from './people.js';
 import { SEND_TIMEOUT_MS, withTimeout } from './timeout.js';
 /** queued → sending → acked|failed. Media side-stored by id. */
 export function mergeOutbox(disk, memory) {
@@ -8,6 +9,23 @@ export function mergeOutbox(disk, memory) {
   return [...map.values()];
 }
 export const slimOutboxItem = ({ photo, sticker, hasPhoto, hasSticker, ...rest }) => ({ ...rest, photo: null, sticker: null });
+const outboxOk = (item) => item && typeof item.id === 'string' && typeof item.contactId === 'string' && typeof item.createdAt === 'number' && typeof item.body === 'string';
+/** Disk envelope `{ ownerId, items }` — other accounts on the device must not drain it. */
+export function parseOutbox(raw, ownerId) {
+  const id = normalizeCode(ownerId);
+  if (!id || raw == null || raw === '') return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) return [];
+    if (!parsed || parsed.ownerId !== id || !Array.isArray(parsed.items)) return [];
+    return parsed.items.filter(outboxOk);
+  } catch { return []; }
+}
+export function serializeOutbox(items, ownerId) {
+  const id = normalizeCode(ownerId);
+  if (!id || !items?.length) return null;
+  return JSON.stringify({ ownerId: id, items });
+}
 const PERMANENT = new Set(['message_invalid', 'person_not_found', 'INVALID_ARGUMENT']);
 const SIZE_RE = /longer than 1048487|exceeds the maximum size allowed|invalid document/i;
 export const isPermanentSendError = (error) => !isAuthFailure(error) && (PERMANENT.has(error?.code) || SIZE_RE.test(String(error?.message || '')));

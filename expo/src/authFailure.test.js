@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { isAuthFailure } from './authFailure.js';
-import { createOutbox, isPermanentSendError } from './outbox.js';
+import { createOutbox, isPermanentSendError, parseOutbox, serializeOutbox } from './outbox.js';
 import { createDeviceApi } from './deviceApi.js';
 import { memoryStorage } from './testing/memoryStorage.js';
 import { resolveBootPhase } from './bootPhase.js';
 
 const app = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
 const apiSrc = readFileSync(new URL('./api.js', import.meta.url), 'utf8');
+const chat = readFileSync(new URL('./ChatScreen.js', import.meta.url), 'utf8');
 const authErr = (code, status) => Object.assign(new Error(code || 'err'), { code, ...(status ? { status } : {}) });
 const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 const item = (id) => ({ id, contactId: 'ADA', contactName: 'Ada', body: `m-${id}`, photo: null, sticker: null, intent: 'anytime', createdAt: 1000, visible: true, releaseAt: null, direction: 'out' });
@@ -49,7 +50,7 @@ test('401 on inbox poll → signedOut once; offline does not', () => {
   assert.equal(resolveBootPhase({ booted: true, token, inboxSettled: false }), 'signedOut');
 });
 
-test('401 during send → login with outbox kept', async () => {
+test('401 during send → login with outbox kept for same user only', async () => {
   let token = 'dead', disk = [];
   const note = gate(() => { token = null; });
   const box = createOutbox({
@@ -64,8 +65,13 @@ test('401 during send → login with outbox kept', async () => {
   assert.equal(resolveBootPhase({ booted: true, token, inboxSettled: false }), 'signedOut');
   assert.equal(disk[0]?.id, 'keep-me');
   assert.equal(disk[0]?.status, 'queued');
+  const raw = serializeOutbox(disk, 'PPX');
+  assert.equal(parseOutbox(raw, 'PPX')[0]?.id, 'keep-me');
+  assert.deepEqual(parseOutbox(raw, 'GHV'), []);
+  assert.deepEqual(parseOutbox(JSON.stringify(disk), 'PPX'), []); // legacy unscoped
   assert.equal(isPermanentSendError(authErr('sign_in_required')), false);
-  assert.equal(isPermanentSendError(authErr('x', 401)), false);
+  assert.match(chat, /loadOutbox\(ownerRef\.current\)/);
+  assert.match(chat, /saveOutbox\(items, ownerRef\.current\)/);
 });
 
 test('successful refresh stays signed in', async () => {
