@@ -23,6 +23,7 @@ test('throw in child → ErrorBoundary state maps to SafeMode (BootPhase safe)',
   const next = boundaryStateFromError(new Error('boom'));
   assert.ok(next.error);
   assert.match(boot, /getDerivedStateFromError\(error\) \{ return boundaryStateFromError\(error\); \}/);
+  assert.match(boot, /componentDidCatch\(error\) \{ recordCrashError\(error\); \}/);
   assert.match(boot, /if \(this\.state\.error\) return <SafeMode/);
   assert.match(boot, /Couldn't load/);
   assert.match(boot, /safe-retry|safe-logout/);

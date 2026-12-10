@@ -28,7 +28,10 @@ module.exports = () => {
       {
         ios: {
           deploymentTarget: '16.4',
+          // Keep static + modular_headers: Google Sign-In already depends on this.
+          // RNFirebase pinned to 23.x (CocoaPods) so we avoid SPM/dynamic which breaks that path.
           useFrameworks: 'static',
+          forceStaticLinking: ['RNFBApp', 'RNFBCrashlytics'],
           extraPods: [
             { name: 'AppCheckCore', modular_headers: true },
             { name: 'GoogleUtilities', modular_headers: true },

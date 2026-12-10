@@ -1,0 +1,46 @@
+{
+  "project_info": {
+    "project_number": "37588438028",
+    "project_id": "project-z-e00fd",
+    "storage_bucket": "project-z-e00fd.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:37588438028:android:fed0d86f5392d86ad67229",
+        "android_client_info": {
+          "package_name": "com.greatta1998.zenmessage"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "37588438028-du0vj0shhbf7vj0tu393gt6lo12opf3k.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDp73IjWV1Z1stpYLGKaL86wzhheTmBsOc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "37588438028-du0vj0shhbf7vj0tu393gt6lo12opf3k.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "37588438028-6j05327766lh6pjcdmb5aauktcjr9na7.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.greatta1998.zenmessage"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
