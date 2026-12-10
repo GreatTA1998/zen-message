@@ -5,7 +5,7 @@ import test from 'node:test';
 import { effectiveDelivery } from './notifications/policy.js';
 import { nextDaily, parseOffset } from './notifications/time.js';
 import { applyPushOutcome, enqueuePushes, mergeEffects, OUTBOX_RETRY_AFTER_MS, staleOutbox } from './notifications/outbox.js';
-import { nextDueAt } from './notifications/gate.js';
+import { nextDueAt } from './notifications/reconcile.js';
 import { createState } from './delivery.js';
 import { reduce } from './testing/reduce.js';
 import { pushMessage, sendExpoPushes, ticketStatus } from './expoPush.js';

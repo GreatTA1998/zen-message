@@ -1,47 +1,43 @@
+import { createHash } from 'node:crypto';
 import { createDeviceApi } from './deviceApi.js';
-import { projectBlob } from './mailbox.js';
-import { isLookupCode, normalizeCode } from './people.js';
+import { blobIndex, isLive, userFields } from './mailbox.js';
+import { isLookupCode } from './people.js';
 import { sendExpoPushes } from './expoPush.js';
-import { gateVerdict, nextDueAt } from './notifications/gate.js';
 import { applyPushOutcome } from './notifications/outbox.js';
 import { FIRESTORE_TIMEOUT_MS, withTimeout } from './timeout.js';
-const PROJECT = 'project-z-e00fd', API_KEY = 'AIzaSyCMj9SsNMKDI9EezOzg_jowsYUOfaCbivc';
-const STORE_KEY = 'zen-message.device';
+const PROJECT = 'project-z-e00fd';
 const conflict = (error) => error?.code === 'FAILED_PRECONDITION' || error?.code === 'ABORTED';
+const hashToken = (token) => createHash('sha256').update(String(token)).digest('hex');
 const value = (v) => (v == null ? { nullValue: null } : typeof v === 'string' ? { stringValue: v } : typeof v === 'boolean' ? { booleanValue: v }
   : typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v })
   : Array.isArray(v) ? { arrayValue: { values: v.map(value) } } : { mapValue: { fields: fieldsOf(v) } });
 const fieldsOf = (object) => Object.fromEntries(Object.entries(object).map(([k, v]) => [k, value(v)]));
-const HOST_WRITER = { writer: { stringValue: 'host' } };
+const decode = (v) => ('mapValue' in v ? decodeFields(v.mapValue.fields) : 'arrayValue' in v ? (v.arrayValue.values || []).map(decode)
+  : 'integerValue' in v ? Number(v.integerValue) : 'nullValue' in v ? null : Object.values(v)[0]);
+const decodeFields = (fields = {}) => Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, decode(v)]));
+const canon = (v) => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x));
+const filter = (field, op, v) => ({ fieldFilter: { field: { fieldPath: field }, op, value: value(v) } });
+const STAMP = [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }];
 
 /**
- * Firestore adapter. The whole app state is one JSON doc, written with an updateTime precondition
- * (optimistic transaction, 6 attempts) together with the scheduler gate doc (see notifications/gate.js),
- * both stamped with the same random `rev`. Pushes are sent only AFTER the commit, then their Expo outcome
- * is written back. `options` (host or root/project/apiKey/fetch/pushEndpoint) exist for the emulator; `authorization`
- * is a header value or an async provider of one (the host's service account, src/lib/serviceAccount.js);
- * `options.media` (createStorageMedia(...)) sends drawings/photos to Firebase Storage, absent → inline as before.
- * `options.zenUsers` ({ hashToken }, host only): every commit also writes the `zenUsers/{id}` docs whose projection
- * (mailbox.js) changed and stamps `writer: "host"` on the blob. Installed apps replace the whole blob doc, which drops the
- * stamp; the next host transaction (the cron within a minute) then rewrites every user doc. One commit holds at most
- * 500 writes, so the blob must be split (S4) before it holds ~490 users.
+ * Firestore storage for deviceApi, one record per doc (mailbox.js): `transact(work, scope)` loads only what `scope`
+ * names — the session user found by its hashed token, named people, a push token's holders (each with its live
+ * messages), specific messages, the contacts' cards, or (`world`) everything — and commits only the docs the work
+ * changed, each under its own updateTime precondition (6 attempts). Every written user doc, and the owner of every
+ * written message, gets `updatedAt` = commit time: that is the inbox cursor. `read` scopes never write. Pushes are sent
+ * after the commit and their outcomes recorded on just those users.
+ *
+ * `world` names the data set: `live` is the production collections; any other name lives under `zenWorlds/{world}/`
+ * (previews, tests). `options.blob` is the old shared state doc (`zenExpoState/{blob}`) that installed app builds from
+ * before the host API still write; `ingest` folds their additions in. `pushEndpoint` absent → pushes stay queued.
  */
-export function createFirestoreStorage(docId = 'live', options = {}) {
-  const project = options.project || PROJECT, apiKey = options.apiKey ?? API_KEY, fetchImpl = options.fetch || ((...a) => fetch(...a));
+export function createFirestoreStorage(world = 'live', options = {}) {
+  const project = options.project || PROJECT, apiKey = options.apiKey ?? '', fetchImpl = options.fetch || ((...a) => fetch(...a));
   const timeoutMs = Number.isFinite(options.timeoutMs) ? options.timeoutMs : FIRESTORE_TIMEOUT_MS;
-  const root = options.root || `${options.host || 'https://firestore.googleapis.com'}/v1`;
-  const base = `${root}/projects/${project}/databases/%28default%29/documents`;
-  const users = options.zenUsers || null, docPath = (path) => `projects/${project}/databases/(default)/documents/${path}`;
-  const gateId = `${docId}-schedule`, docName = (id) => docPath(`zenExpoState/${id}`);
-  const newRev = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-  /** `state` is the parsed doc when the caller passed it; writers that only pass the JSON (offload script,
-   *  test seeds) get it parsed here; unparseable → due now, so the gate can never hide work. */
-  const gateWrite = (state, json, rev) => {
-    let at = 0;
-    try { at = nextDueAt(state ?? JSON.parse(json), Date.now()); } catch { /* due now */ }
-    const value = at === null ? { nullValue: null } : { integerValue: String(Math.floor(at)) };
-    return { update: { name: docName(gateId), fields: { nextDueAt: value, rev: { stringValue: rev }, doc: { stringValue: docId } } } };
-  };
+  const root = `projects/${project}/databases/(default)/documents`, prefix = world === 'live' ? '' : `/zenWorlds/${world}`;
+  const base = `${options.root || `${options.host || 'https://firestore.googleapis.com'}/v1`}/${root.replace('(default)', '%28default%29')}`;
+  const name = (path) => `${root}${prefix}/${path}`, idOf = (doc) => doc.name.split('/').pop();
+  const userDoc = (id) => `zenUsers/${id}`, messageDoc = (owner, id) => `zenMessages/${owner}_${id}`;
   const firestoreTimeout = () => { const e = new Error('firestore_timeout'); e.code = 'firestore_timeout'; return e; };
   async function firestore(path, { method = 'GET', body } = {}) {
     const sep = path.includes('?') ? '&' : '?';
@@ -56,108 +52,149 @@ export function createFirestoreStorage(docId = 'live', options = {}) {
     try { return await withTimeout(work, timeoutMs, firestoreTimeout()); }
     catch (error) { ac?.abort(); if (error?.name === 'AbortError') throw firestoreTimeout(); throw error; }
   }
-  const readOrNull = async (path) => { try { return await firestore(path); } catch (error) { if (error.status === 404) return null; throw error; } };
-  const hostWrote = (doc) => doc?.fields?.writer?.stringValue === 'host';
-  /** zenUsers writes taking `prev` (blob JSON; undefined = unknown, so every existing doc is listed) to `next`. */
-  async function userWrites(prev, next) {
-    const now = Date.now(), project = (json) => new Map(json ? projectBlob(JSON.parse(json), { hashToken: users.hashToken, now }).users.map((u) => [u.id, u.fields]) : []);
-    const before = prev === undefined ? new Map(((await firestore('/zenUsers?pageSize=1000&mask.fieldPaths=email')).documents || []).map((d) => [d.name.split('/').pop(), null])) : project(prev);
-    const after = project(next);
-    return [
-      ...[...after].filter(([id, fields]) => JSON.stringify(fields) !== JSON.stringify(before.get(id))).map(([id, fields]) => ({ update: { name: docPath(`zenUsers/${id}`), fields: fieldsOf(fields) } })),
-      ...[...before.keys()].filter((id) => !after.has(id)).map((id) => ({ delete: docPath(`zenUsers/${id}`) })),
-    ];
+  const get = async (path) => { try { return await firestore(`${prefix}/${path}`); } catch (error) { if (error.status === 404) return null; throw error; } };
+  async function query(collectionId, filters = [], { fields } = {}) {
+    const where = filters.length > 1 ? { compositeFilter: { op: 'AND', filters } } : filters[0];
+    const structuredQuery = { from: [{ collectionId }], ...(where ? { where } : {}), ...(fields ? { select: { fields: fields.map((fieldPath) => ({ fieldPath })) } } : {}) };
+    return (await firestore(`${prefix}:runQuery`, { method: 'POST', body: { structuredQuery } })).filter((row) => row.document).map((row) => row.document);
   }
-  async function transactRaw(work) {
+  const commit = (writes) => firestore(':commit', { method: 'POST', body: { writes } });
+  const precondition = (before) => (before ? { updateTime: before.updateTime } : { exists: false });
+  const put = (path, fields, before) => ({ update: { name: name(path), fields: fieldsOf(fields) }, updateTransforms: STAMP, currentDocument: precondition(before) });
+  const touch = (path) => ({ update: { name: name(path), fields: {} }, updateMask: { fieldPaths: [] }, updateTransforms: STAMP, currentDocument: { exists: true } });
+  const remove = (path, before) => ({ delete: name(path), currentDocument: precondition(before) });
+
+  async function load(scope) {
+    const state = { users: {}, sessions: {}, reports: [], cards: {}, complete: Boolean(scope.world || (scope.read && scope.since === '')) };
+    const snap = { state, users: new Map(), reports: new Map() };
+    const take = (doc) => {
+      const id = idOf(doc);
+      if (!snap.users.has(id)) { snap.users.set(id, { updateTime: doc.updateTime, fields: decodeFields(doc.fields), messages: new Map() }); state.users[id] = { ...JSON.parse(doc.fields.json.stringValue), messages: [] }; }
+      return id;
+    };
+    const add = (docs) => { for (const doc of docs) {
+      const f = decodeFields(doc.fields), owner = snap.users.get(f.ownerId), m = JSON.parse(f.json);
+      if (!owner || owner.messages.has(m.id)) continue;
+      owner.messages.set(m.id, { updateTime: doc.updateTime, json: f.json, live: f.live }); state.users[f.ownerId].messages.push(m);
+    } };
+    if (scope.world) {
+      const [users, messages, reports] = await Promise.all(['zenUsers', 'zenMessages', 'zenReports'].map((c) => query(c)));
+      users.forEach(take); add(messages);
+      for (const doc of reports) { snap.reports.set(idOf(doc), doc.updateTime); state.reports.push(JSON.parse(doc.fields.json.stringValue)); }
+    }
+    const [mine, people, holders] = await Promise.all([
+      scope.token ? query('zenUsers', [filter('sessionKeys', 'ARRAY_CONTAINS', hashToken(scope.token))]) : [],
+      Promise.all((scope.people || []).filter(isLookupCode).map((id) => get(userDoc(id)))),
+      scope.pushToken ? query('zenUsers', [filter('pushToken', 'EQUAL', scope.pushToken)]) : [],
+    ]);
+    const me = mine[0] ? take(mine[0]) : null;
+    [...people.filter(Boolean), ...holders].forEach(take);
+    if (me) { state.sessions[scope.token] = me; state.cursor = snap.users.get(me).fields.updatedAt; }
+    if (scope.world || !me) return snap;
+    if (scope.read) {
+      if (scope.since === undefined) return snap;
+      if (scope.since && scope.since === state.cursor) { state.unchanged = true; return snap; }
+      add(await query('zenMessages', [filter('ownerId', 'EQUAL', me), ...(scope.since ? [{ fieldFilter: { field: { fieldPath: 'updatedAt' }, op: 'GREATER_THAN', value: { timestampValue: scope.since } } }] : [])]));
+    } else {
+      const owners = [...snap.users.keys()];
+      (await Promise.all(owners.map((id) => query('zenMessages', [filter('ownerId', 'EQUAL', id), ...(scope.history ? [] : [filter('live', 'EQUAL', true)])])))).forEach(add);
+      add((await Promise.all((scope.messageIds || []).filter((id) => typeof id === 'string' && id).map((id) => get(messageDoc(me, id))))).filter(Boolean));
+    }
+    const cards = (state.users[me].contacts || []).map((c) => c.id).filter((id) => !state.users[id] && isLookupCode(id));
+    for (const doc of await Promise.all(cards.map((id) => get(`${userDoc(id)}?mask.fieldPaths=card`)))) if (doc?.fields?.card) state.cards[idOf(doc)] = decode(doc.fields.card);
+    return snap;
+  }
+
+  /** The writes that take the loaded snapshot to `next`, plus the contacts whose card of this user changed. */
+  function diff(snap, next) {
+    const writes = [], peers = new Set(), now = Date.now(), keys = {};
+    for (const [token, id] of Object.entries(next.sessions || {})) if (snap.state.sessions[token] !== id) (keys[id] ??= []).push(hashToken(token));
+    for (const [id, before] of snap.users) if (!next.users[id]) writes.push(remove(userDoc(id), before), ...[...before.messages].map(([mid, m]) => remove(messageDoc(id, mid), m)));
+    for (const [id, user] of Object.entries(next.users)) {
+      const before = snap.users.get(id), kept = new Set();
+      let touched = false;
+      for (const m of user.messages || []) {
+        const was = before?.messages.get(m.id), json = JSON.stringify(m), live = isLive(user, m);
+        kept.add(m.id);
+        if (was?.json === json && was.live === live) continue;
+        writes.push(put(messageDoc(id, m.id), { ownerId: id, json, live }, was)); touched = true;
+      }
+      for (const [mid, was] of before?.messages || []) if (!kept.has(mid)) { writes.push(remove(messageDoc(id, mid), was)); touched = true; }
+      const fields = userFields(user, [...new Set([...(before?.fields.sessionKeys || []), ...(keys[id] || [])])], now);
+      if (!before || Object.keys(fields).some((k) => canon(fields[k]) !== canon(before.fields[k]))) writes.push(put(userDoc(id), fields, before));
+      else if (touched) writes.push(touch(userDoc(id)));
+      if (before && canon(fields.card) !== canon(before.fields.card)) for (const c of user.contacts || []) if (!next.users[c.id]) peers.add(c.id);
+    }
+    const reports = new Set((next.reports || []).map((r) => r.id));
+    for (const r of next.reports || []) if (!snap.reports.has(r.id)) writes.push(put(`zenReports/${r.id}`, { json: JSON.stringify(r) }, null));
+    for (const [id, updateTime] of snap.reports) if (!reports.has(id)) writes.push(remove(`zenReports/${id}`, { updateTime }));
+    return { writes, peers };
+  }
+
+  async function transactRaw(work, scope = {}, extra = []) {
     let lastError = null;
     for (let attempt = 0; attempt < 6; attempt += 1) {
-      const current = await readOrNull(`/zenExpoState/${docId}`);
-      const updateTime = current?.updateTime || null, prev = current?.fields?.json?.stringValue ?? null;
-      let next = prev;
-      let dirty = false, nextState = null; const outbox = [];
+      const snap = await load(scope), outbox = [];
+      let next = null;
       const result = await work({
-        async getItem() { return next; },
-        async setItem(_key, value, state) { next = value; nextState = state ?? null; dirty = true; },
+        async getItem() { return JSON.stringify(snap.state); },
+        async setItem(_key, json, state) { if (scope.read) throw new Error('read_only'); next = state ?? JSON.parse(json); },
         onDeliver(_recipient, _effects, entries) { if (Array.isArray(entries)) outbox.push(...entries); },
         onRetry(entries) { if (Array.isArray(entries)) outbox.push(...entries); },
       });
-      const heal = Boolean(users && current && !hostWrote(current));
-      if (!dirty && !heal) return { result, outbox };
-      try {
-        const rev = newRev(), currentDocument = updateTime ? { updateTime } : { exists: false };
-        const blob = dirty
-          ? [{ update: { name: docName(docId), fields: { json: { stringValue: next }, rev: { stringValue: rev }, ...(users ? HOST_WRITER : {}) } }, currentDocument }, gateWrite(nextState, next, rev)]
-          : [{ update: { name: docName(docId), fields: HOST_WRITER }, updateMask: { fieldPaths: ['writer'] }, currentDocument }];
-        await firestore(':commit', { method: 'POST', body: { writes: [...blob, ...(users ? await userWrites(heal ? undefined : prev, next) : [])] } });
-        return { result, outbox };
-      } catch (error) { lastError = error; if (!conflict(error) || attempt === 5) throw error; outbox.length = 0; }
+      const { writes, peers } = next ? diff(snap, next) : { writes: [], peers: [] };
+      if (!writes.length && !extra.length) return { result, outbox };
+      try { await commit([...writes, ...extra]); }
+      catch (error) { lastError = error; if (!conflict(error) || attempt === 5) throw error; continue; }
+      // Contacts re-read a changed card on their next poll; a deleted contact just fails its own commit.
+      await Promise.all([...peers].map((id) => commit([touch(userDoc(id))]).catch(() => {})));
+      return { result, outbox };
     }
     throw lastError;
   }
-  /** Send outbox pushes, then record outcomes (best effort; anything not recorded is retried by the scheduler). */
+  /** Send outbox pushes, then record outcomes on those users (best effort; unrecorded entries are retried by the cron). */
   async function flush(outbox) {
-    if (!outbox.length) return [];
+    if (!outbox.length || !options.pushEndpoint) return [];
     const sent = await sendExpoPushes(outbox.map((x) => x.message), fetchImpl, options.pushEndpoint);
     const results = sent.results.map((r) => ({ outboxId: outbox[r.index].outboxId, userId: outbox[r.index].userId, to: outbox[r.index].message.to, status: r.status, error: r.error }));
     for (const r of results) if (r.status !== 'ok' && typeof console !== 'undefined') console.warn(`[zen push] ${r.userId} ${r.outboxId}: ${r.status} ${r.error || ''}`);
+    const people = [...new Set(results.map((r) => r.userId))];
     try {
       await transactRaw(async (store) => {
-        const raw = await store.getItem(STORE_KEY); if (!raw) return;
-        const state = JSON.parse(raw);
-        let changed = false;
-        for (const [id, user] of Object.entries(state.users || {})) {
-          const next = applyPushOutcome(user, results.filter((r) => r.userId === id), Date.now());
-          if (next !== user) { state.users[id] = next; changed = true; }
-        }
-        if (changed) await store.setItem(STORE_KEY, JSON.stringify(state), state);
-      });
-    } catch { /* outcome not recorded → entry stays in outbox → scheduler retries (collapse id dedupes) */ }
+        const state = JSON.parse(await store.getItem());
+        for (const id of people) if (state.users[id]) state.users[id] = applyPushOutcome(state.users[id], results.filter((r) => r.userId === id), Date.now());
+        await store.setItem(null, null, state);
+      }, { people });
+    } catch { /* outcome not recorded → entry stays in outbox → the cron retries (collapse id dedupes) */ }
     return results;
   }
-  /** Cheap scheduler check: the gate doc (a few bytes) + only the state doc's `rev`/`writer` fields (field mask, no JSON).
-   *  An installed app wrote last → tick anyway, so that transaction heals zenUsers. */
-  async function gate(now) {
-    const [g, meta] = await Promise.all([readOrNull(`/zenExpoState/${gateId}`), readOrNull(`/zenExpoState/${docId}?mask.fieldPaths=rev&mask.fieldPaths=writer`)]);
-    const at = g?.fields?.nextDueAt;
-    const parsed = g ? { rev: g.fields?.rev?.stringValue, nextDueAt: at && 'integerValue' in at ? Number(at.integerValue) : null } : null;
-    const verdict = gateVerdict({ hasState: Boolean(meta), gate: parsed, stateRev: meta?.fields?.rev?.stringValue }, now);
-    return users && meta && !hostWrote(meta) ? { ...verdict, skip: false, reason: 'heal' } : verdict;
-  }
-  /** `GET /v1/person` from zenUsers: the caller's session-hash query and the looked-up user doc, in parallel, never the
-   *  blob. null = can't answer here (session not in zenUsers yet, or no such user doc) → the blob decides. */
-  async function person(token, rawCode) {
-    const code = normalizeCode(rawCode), where = { fieldFilter: { field: { fieldPath: 'sessionKeys' }, op: 'ARRAY_CONTAINS', value: { stringValue: users.hashToken(token) } } };
-    const [rows, found] = await Promise.all([
-      firestore(':runQuery', { method: 'POST', body: { structuredQuery: { from: [{ collectionId: 'zenUsers' }], where, select: { fields: [{ fieldPath: '__name__' }] }, limit: 1 } } }),
-      isLookupCode(code) ? readOrNull(`/zenUsers/${code}?mask.fieldPaths=json`) : null,
-    ]);
-    const me = rows.find((row) => row.document)?.document.name.split('/').pop();
-    if (!me) return null;
-    if (!isLookupCode(code) || code === me) return { found: false };
-    return found ? { found: true, name: JSON.parse(found.fields.json.stringValue).firstName || code } : null;
+  /** Old app builds still write the shared blob. When it changed since the last pass, hand `absorb` its sessions that
+   *  are new and the index of what was already copied (null = never: a full backfill), in one world transaction that
+   *  also records the new index. */
+  async function ingest(absorb) {
+    if (!options.blob) return false;
+    const [blob, mark] = await Promise.all([firestore(`/zenExpoState/${options.blob}`).catch((e) => (e.status === 404 ? null : Promise.reject(e))), get('zenMeta/ingest')]);
+    if (!blob?.fields?.json || mark?.fields?.blobTime?.stringValue === blob.updateTime) return false;
+    const data = JSON.parse(blob.fields.json.stringValue), previous = mark ? JSON.parse(mark.fields.index.stringValue) : null;
+    const known = new Set(previous?.sessions || []);
+    const sessions = Object.fromEntries(Object.entries(data.sessions || {}).filter(([token]) => !known.has(hashToken(token))));
+    const marker = { update: { name: name('zenMeta/ingest'), fields: fieldsOf({ blobTime: blob.updateTime, index: JSON.stringify(blobIndex(data, hashToken)) }) }, currentDocument: precondition(mark) };
+    await transactRaw((store) => absorb(store, { ...data, sessions }, previous), { world: true }, [marker]);
+    return true;
   }
   return {
-    gate,
-    ...(users ? { person } : {}),
     ...(options.media ? { putMedia: (mediaId, dataUri) => options.media.put(mediaId, dataUri), getMedia: (ref) => options.media.url(ref) } : {}),
-    async transact(work) {
-      const { result, outbox } = await transactRaw(work);
+    async transact(work, scope) {
+      const { result, outbox } = await transactRaw(work, scope);
       const pushes = await flush(outbox).catch(() => []);
-      if (Array.isArray(result?.released)) result.pushes = pushes; // scheduler ticks report what was sent
+      if (Array.isArray(result?.released)) result.pushes = pushes; // cron ticks report what was sent
       return result;
     },
+    /** Users with cron work due by `now` (mailbox.js `dueAt`). */
+    due: async (now) => (await query('zenUsers', [filter('dueAt', 'LESS_THAN_OR_EQUAL', Math.floor(now))], { fields: ['__name__'] })).map(idOf),
+    ingest,
   };
 }
-export function createCloudApi(docId = 'live', options) {
-  const storage = createFirestoreStorage(docId, options);
-  const api = createDeviceApi(storage);
-  if (storage.person) api.person = storage.person;
-  /** Scheduler entry: skip the full state read unless the gate says work may be due (or can't be trusted). */
-  api.gatedTick = async (now = Date.now()) => {
-    const verdict = await storage.gate(now);
-    if (verdict.skip) return { skipped: true, reason: verdict.reason, released: [], retried: 0, pushes: [] };
-    const result = await api.tick(now, { force: verdict.force });
-    return { ...result, skipped: false, reason: verdict.reason };
-  };
-  return api;
+export function createCloudApi(world = 'live', options) {
+  return createDeviceApi(createFirestoreStorage(world, options));
 }

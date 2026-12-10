@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { effectiveDelivery, overrideFor, readOverride, starKind, OVERRIDE_ALL, OVERRIDE_DEFAULT } from './notifications/policy.js';
-import { nextDueAt } from './notifications/gate.js';
+import { nextDueAt } from './notifications/reconcile.js';
 import { createState } from './delivery.js';
 import { reduce } from './testing/reduce.js';
 import { createDeviceApi } from './deviceApi.js';

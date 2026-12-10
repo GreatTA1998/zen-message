@@ -2,6 +2,7 @@ import { normalizeCode } from '../people.js';
 import { effectiveDelivery, isUrgent, OVERRIDE_ALL, OVERRIDE_DEFAULT, overridesOf } from './policy.js';
 import { isReceiveByIntent } from './policy.js';
 import { clearNotify, heldMessages, immediatePlan, pendingNotifyIds, release } from './schedule.js';
+import { nextRetryAt } from './outbox.js';
 
 /** Re-apply THE rule with the recipient's CURRENT settings (beats old sender builds and late overrides):
  *  held but now "push now" → reveal + push once; shown silently by an old build in Focus OFF → push once
@@ -40,3 +41,16 @@ export function settle(user, now) {
 
 /** True when settle would change anything other than a future digest (the cron must run now). */
 export const needsReconcile = (user, now) => reconcile(user, overridesOf(user), now).state !== user;
+
+/** Earliest moment the cron has work (unpresented digest, outbox retry, anything to reconcile = now); null = idle.
+ *  Invariant: never LATER than the real first due moment, so the cron never runs late. */
+export function nextDueAt(state, now) {
+  const times = [];
+  for (const user of Object.values(state?.users || {})) {
+    if (user?.digest && !user.digest.presented) times.push(Number(user.digest.at));
+    if (Array.isArray(user?.messages) && needsReconcile(user, now)) times.push(0);
+    times.push(nextRetryAt(user));
+  }
+  const finite = times.filter(Number.isFinite);
+  return finite.length ? Math.min(...finite) : null;
+}
