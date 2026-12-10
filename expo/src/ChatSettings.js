@@ -4,7 +4,7 @@ import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import { DAY_HOURS, dayPhrase } from './delivery';
 import { ink } from './chatTheme';
-import { UPDATE_EXPLAIN, appBuildLine } from './appUpdate';
+import { UPDATE_EXPLAIN, runningLabel } from './appUpdate';
 
 const DELETE_ACCOUNT_CONSEQUENCE = 'Your account, contacts, and messages are permanently removed from Zen Message and sign-in is cleared. This cannot be undone.';
 const expo = Constants.expoConfig;
@@ -22,7 +22,7 @@ export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
     <View testID="account-menu" style={armingDelete ? styles.accountMenuWide : null}>
       <View style={styles.menuRow}><Text testID="account-id" style={styles.menuText}>ID {userId}</Text></View>
       <View testID="app-build-row" style={styles.menuRowQuiet}>
-        <Text testID="app-build-line" style={styles.menuTextQuiet}>{appBuildLine(expo?.version ?? '—', expo?.ios?.buildNumber ?? String(expo?.android?.versionCode ?? '—'), Updates.updateId)}</Text>
+        <Text testID="app-build-line" style={styles.menuTextQuiet}>{runningLabel(expo, Updates.createdAt, Updates.updateId, Constants.nativeBuildVersion)}</Text>
         <Text testID="app-build-explain" style={[styles.menuTextQuiet, { marginTop: 4, fontSize: 12 }]}>{UPDATE_EXPLAIN}</Text>
       </View>
       {menuPress('logout-button', 'Log out', onLogout, styles.menuRow)}
