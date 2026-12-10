@@ -4,16 +4,26 @@ export const UPDATE_NOTICE_MS = 5000;
 export const UPDATE_EXPLAIN =
   'A downloaded update applies only after you fully close and reopen the app. This line shows which update is running now.';
 
-export const appBuildLine = (version, buildNumber, updateId) =>
-  `Version ${version} · build ${buildNumber} · update ${updateId ? String(updateId).slice(0, 8) : 'embedded'}`;
+/** Same id in banner + account menu. No EAS seq counter — version/build + Taipei createdAt + 8-char updateId. */
+export function runningLabel(expo, createdAt, updateId) {
+  const d = createdAt instanceof Date ? createdAt : createdAt ? new Date(createdAt) : null;
+  const when = d && !Number.isNaN(+d)
+    ? d.toLocaleString('en-US', { timeZone: 'Asia/Taipei', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).replace(',', '')
+    : null;
+  return [
+    `${expo?.version ?? '—'} (${expo?.ios?.buildNumber ?? String(expo?.android?.versionCode ?? '—')})`,
+    when,
+    updateId ? String(updateId).slice(0, 8) : 'embedded',
+  ].filter(Boolean).join(' · ');
+}
 
 /** Priority: applied > pending > downloading > checking > null (idle). */
 export function bannerFromNative({
-  updateId, isEmbeddedLaunch, lastSeenId,
+  updateId, isEmbeddedLaunch, lastSeenId, label,
   isChecking = false, isDownloading = false, isUpdatePending = false,
 }) {
   if (updateId && !isEmbeddedLaunch && updateId !== lastSeenId) {
-    return { kind: 'applied', text: "Updated. You're on the latest version.", ms: UPDATE_NOTICE_MS, spin: false };
+    return { kind: 'applied', text: `Updated to ${label}.`, ms: UPDATE_NOTICE_MS, spin: false };
   }
   if (isUpdatePending) return { kind: 'pending', text: 'Update downloaded. Close and reopen the app to apply it.', ms: null, spin: false };
   if (isDownloading) return { kind: 'downloading', text: 'Downloading update…', ms: null, spin: true };
