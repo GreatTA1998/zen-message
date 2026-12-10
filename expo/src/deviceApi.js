@@ -8,7 +8,7 @@ import { ackEffects, outboxMessages, queueEffects, staleOutbox } from './notific
 import { isMediaRef, mediaIdFor } from './mediaRef.js';
 import { FIRESTORE_STRING_LIMIT, STORAGE_PUT_TIMEOUT_MS, utf8Bytes, withTimeout } from './timeout.js';
 const STORE_KEY = 'zen-message.device';
-const fail = (code) => { const e = new Error(code); e.code = code; throw e; };
+const fail = (code) => { const e = new Error(code); e.code = code; e.expected = true; throw e; };
 async function defaultBytes(length) {
   const read = globalThis.crypto?.getRandomValues;
   if (typeof read === 'function') try { const out = new Uint8Array(length); read.call(globalThis.crypto, out); return out; } catch { /* Hermes */ }
