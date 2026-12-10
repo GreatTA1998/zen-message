@@ -15,18 +15,25 @@ export function apiHost(env = typeof process !== 'undefined' ? process.env : {},
 }
 
 /** POST JSON to the host with a Firebase ID token. Returns parsed JSON or throws `{ code, status }`. */
-export async function hostPost(path, body, idToken, { fetchImpl = (...a) => fetch(...a), host = apiHost() } = {}) {
-  const response = await fetchImpl(`${host}${path.startsWith('/') ? path : `/${path}`}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}) },
-    body: JSON.stringify(body ?? {}),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const err = new Error(payload.error || payload.code || `host_${response.status}`);
-    err.code = payload.code || `host_${response.status}`;
-    err.status = response.status;
-    throw err;
+export async function hostPost(path, body, idToken, { fetchImpl = (...a) => fetch(...a), host = apiHost(), timeoutMs = 4000 } = {}) {
+  const ac = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ac && timeoutMs > 0 ? setTimeout(() => ac.abort(), timeoutMs) : null;
+  try {
+    const response = await fetchImpl(`${host}${path.startsWith('/') ? path : `/${path}`}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}) },
+      body: JSON.stringify(body ?? {}),
+      signal: ac?.signal,
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const err = new Error(payload.error || payload.code || `host_${response.status}`);
+      err.code = payload.code || `host_${response.status}`;
+      err.status = response.status;
+      throw err;
+    }
+    return payload;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
-  return payload;
 }

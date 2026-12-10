@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createStorageMedia } from './mediaStorage.js';
+import { createStorageMedia, mediaUri, offloadMedia } from './mediaStorage.js';
 import { decodeDataUri, mediaPath } from './mediaRef.js';
 
 test('decodeDataUri matches Buffer for png/jpeg and rejects junk', () => {
@@ -59,4 +59,17 @@ test('put times out when auth or the upload never completes', async () => {
   assert.ok(Date.now() - t0 < 500);
   const hungPut = createStorageMedia({ auth: async () => ({ uid: 'U', token: 'T' }), fetchImpl: () => new Promise(() => {}), timeoutMs: 20 });
   await assert.rejects(hungPut.put('a-s', 'data:image/png;base64,AAAA'), (e) => e.status === 408);
+});
+
+test('offloadMedia is refs-only: uploads inline bytes and throws when put fails', async () => {
+  const puts = [];
+  const png = `data:image/png;base64,${Buffer.from('hi').toString('base64')}`;
+  const out = await offloadMedia({ clientId: 'c1', sticker: png, body: '' }, {
+    put: async (id, data) => { puts.push({ id, data }); return 'zen-media:media/U/c1-s.png'; },
+  });
+  assert.equal(out.sticker, 'zen-media:media/U/c1-s.png');
+  assert.deepEqual(puts.map((p) => p.id), ['c1-s']);
+  await assert.rejects(offloadMedia({ clientId: 'c2', photo: png }, { put: async () => { throw Object.assign(new Error('x'), { status: 412 }); } }), (e) => e.status === 412);
+  assert.equal(await mediaUri('zen-media:media/U/x.png', { url: async () => 'https://u' }), 'https://u');
+  assert.equal(await mediaUri('data:image/png;base64,AA'), 'data:image/png;base64,AA');
 });
