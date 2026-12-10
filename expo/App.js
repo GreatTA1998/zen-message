@@ -55,6 +55,7 @@ function Root() {
 
   // Auth expire keeps outbox (per ownerId); clears draft/pick so another account cannot see them.
   const expireSession = useCallback(() => {
+    writeGen.current += 1; // drop in-flight inbox GETs for the prior session
     tokenRef.current = null;
     setToken(null); setUser(null); setInbox(null); setInboxSettled(false);
     saveSession(null).catch(() => {});
@@ -65,9 +66,11 @@ function Root() {
 
   const deliverInbox = useCallback(async (current, next, { write = false } = {}) => {
     if (write) writeGen.current += 1;
+    if (tokenRef.current !== current) return null;
     setInbox(next);
     if (next?.effects?.length) {
       const { armedAt } = await runNotificationEffects(next.effects);
+      if (tokenRef.current !== current) return null;
       await api('/v1/effects/ack', { token: current, method: 'POST', body: { armedDigest: armedAt !== null, armedAt, effects: next.effects } });
     }
     return next;
@@ -78,7 +81,8 @@ function Root() {
     if (!current) return null;
     const gen = writeGen.current;
     const next = await api(inboxPath(), { token: current });
-    if (writeGen.current !== gen) return null;
+    // Session switched or a write invalidated this poll — never paint another account's inbox.
+    if (writeGen.current !== gen || tokenRef.current !== current) return null;
     return deliverInbox(current, next);
   }, [deliverInbox]);
 
@@ -89,9 +93,11 @@ function Root() {
   const applyInboxOnce = useCallback(async () => {
     try {
       await refresh();
+      if (!tokenRef.current) return;
       setInboxSettled(true);
     } catch (error) {
       if (isAuthFailure(error)) return;
+      if (!tokenRef.current) return;
       if (!inboxRef.current?.user?.id) { expireSession(); return; }
       setInboxSettled(true);
     }
@@ -100,6 +106,7 @@ function Root() {
   // Seed + settle immediately so Chat can mount; full inbox refresh continues in the background.
   // (Awaiting inbox here left the login screen frozen for the whole Firestore round-trip.)
   const bindSession = useCallback(async (session) => {
+    writeGen.current += 1; // invalidate any prior account's in-flight applyInboxOnce
     tokenRef.current = session.token;
     setToken(session.token);
     setUser(session.user);
