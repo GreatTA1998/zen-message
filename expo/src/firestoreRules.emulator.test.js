@@ -1,19 +1,63 @@
 // Runs only against the Firestore emulator, which enforces the repo's firestore.rules (never production):
 //   firebase emulators:exec --only auth,firestore,storage --project demo-zen 'cd expo && npm run test:emulator'
-// Requests without `Authorization: Bearer owner` are judged like an installed app using the public API key;
+// Requests without `Authorization` are judged like an installed app using the public API key;
 // `Bearer owner` stands in for the host's service account, which bypasses rules.
+// Authed clients use Auth-emulator ID tokens (uid = Zen ID).
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { createCloudApi, createFirestoreStorage } from './cloudApi.js';
 
-const FS = process.env.FIRESTORE_EMULATOR_HOST, project = process.env.ZEN_EMULATOR_PROJECT || 'demo-zen';
+const FS = process.env.FIRESTORE_EMULATOR_HOST, AU = process.env.FIREBASE_AUTH_EMULATOR_HOST;
+const project = process.env.ZEN_EMULATOR_PROJECT || 'demo-zen';
 const skip = !FS && 'Firestore emulator not set';
+const skipAuth = !(FS && AU) && 'Auth+Firestore emulators not set';
 const app = { host: `http://${FS}`, project };
 const docs = `http://${FS}/v1/projects/${project}/databases/(default)/documents`;
 const name = (path) => `projects/${project}/databases/(default)/documents/${path}`;
-const status = (path, { method = 'GET', body, auth } = {}) => fetch(`${docs}${path}`, { method, headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: auth } : {}) }, body: body && JSON.stringify(body) }).then((r) => r.status);
-const commit = (path, fields) => status(':commit', { method: 'POST', body: { writes: [{ update: { name: name(path), fields } }] } });
+const status = (path, { method = 'GET', body, auth } = {}) => fetch(`${docs}${path}`, {
+  method, headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: auth } : {}) }, body: body && JSON.stringify(body),
+}).then((r) => r.status);
+const write = (path, fields, transforms) => ({
+  update: { name: name(path), fields },
+  ...(transforms?.length ? { updateTransforms: transforms } : {}),
+});
+const commit = (path, fields, auth, transforms) => status(':commit', { method: 'POST', auth, body: { writes: [write(path, fields, transforms)] } });
+const batch = (writes, auth) => status(':commit', {
+  method: 'POST', auth,
+  body: { writes: writes.map((w) => (w.delete ? { delete: name(w.delete) } : write(w.path, w.fields, w.transforms))) },
+});
+const serverTime = (...fields) => fields.map((fieldPath) => ({ fieldPath, setToServerValue: 'REQUEST_TIME' }));
 const user = (id, contacts) => ({ id, provider: 'apple', subject: `s-${id}`, identities: [{ provider: 'apple', subject: `s-${id}` }], firstName: id, onboarded: true, mode: 'batched', dayHour: 19, dayMinute: 0, offsetMinutes: 0, contacts, messages: [], digest: null, pendingEffects: [] });
+
+function emuAuth() {
+  process.env.FIREBASE_AUTH_EMULATOR_HOST = AU;
+  if (!getApps().length) initializeApp({ projectId: project });
+  return getAuth();
+}
+
+/** Mint an ID token whose Firebase uid is the Zen ID (Auth emulator + Admin). */
+async function idToken(uid) {
+  const auth = emuAuth();
+  try { await auth.createUser({ uid }); } catch (e) { if (e.code !== 'auth/uid-already-exists') throw e; }
+  const custom = await auth.createCustomToken(uid);
+  const r = await fetch(`http://${AU}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=fake`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: custom, returnSecureToken: true }),
+  });
+  const body = await r.json();
+  if (!body.idToken) throw new Error(`auth_emu_${r.status}`);
+  return `Bearer ${body.idToken}`;
+}
+
+const s = (v) => ({ stringValue: v });
+const n = (v) => ({ integerValue: String(v) });
+const b = (v) => ({ booleanValue: v });
+const nul = { nullValue: null };
+const arr = (values) => ({ arrayValue: { values } });
+const settings = { mode: s('batched'), dayHour: n(19), dayMinute: n(0), offsetMinutes: n(0), onboarded: b(true) };
+const profile = (name) => ({ firstName: s(name), avatar: nul });
+const edge = (statusName, extra = {}) => ({ status: s(statusName), ...extra });
 
 test('installed apps keep working: seed, send, inbox and the cron gate on the shared doc', { skip }, async () => {
   const state = { users: { AAA: user('AAA', [{ id: 'BBB', status: 'active' }]), BBB: user('BBB', [{ id: 'AAA', status: 'active' }]) }, sessions: { tokA: 'AAA', tokB: 'BBB' } };
@@ -28,18 +72,52 @@ test('installed apps keep working: seed, send, inbox and the cron gate on the sh
   assert.equal(await status('/zenExpoState/media-rules-1-s'), 200);
 });
 
-test('everything else is closed to the public key', { skip }, async () => {
+test('blob extras and legacy collections stay closed to the public key', { skip }, async () => {
   const denied = {
     legacyUsers: await status('/users/legacy'),
     legacyChats: await status('/chats/legacy'),
-    newCollection: await status('/zenUsers/AAA', { method: 'PATCH', body: { fields: { json: { stringValue: '{}' } } } }),
     list: await status('/zenExpoState'),
     otherDoc: await status('/zenExpoState/other'),
     deleteLive: await status('/zenExpoState/live', { method: 'DELETE' }),
     extraLiveField: await commit('zenExpoState/live', { json: { stringValue: '{}' }, rev: { stringValue: 'r' }, admin: { booleanValue: true } }),
     nonStringJson: await commit('zenExpoState/live', { json: { integerValue: '1' } }),
     extraGateField: await commit('zenExpoState/live-schedule', { nextDueAt: { nullValue: null }, rev: { stringValue: 'r' }, doc: { stringValue: 'live' }, x: { stringValue: '' } }),
+    unauthProfile: await status('/zenProfiles/07'),
+    unauthNotify: await status('/zenNotify/07'),
   };
   assert.deepEqual(denied, Object.fromEntries(Object.keys(denied).map((k) => [k, 403])));
-  assert.equal(await status('/zenUsers/AAA', { method: 'PATCH', body: { fields: { json: { stringValue: '{}' } } }, auth: 'Bearer owner' }), 200);
+  assert.equal(await status('/zenUsers/AAA', { method: 'PATCH', body: { fields: { mode: s('relaxed') } }, auth: 'Bearer owner' }), 200);
+});
+
+test('authed friends can request, accept, send; server-only docs stay closed', { skip: skipAuth }, async () => {
+  const a = await idToken('07'), b = await idToken('42');
+  assert.equal(await commit('zenProfiles/07', profile('Ada'), 'Bearer owner'), 200);
+  assert.equal(await commit('zenProfiles/42', profile('Gus'), 'Bearer owner'), 200);
+  assert.equal(await commit('zenUsers/07', settings, 'Bearer owner'), 200);
+  assert.equal(await commit('zenUsers/42', settings, 'Bearer owner'), 200);
+
+  assert.equal(await status('/zenProfiles/42', { auth: a }), 200);
+  assert.equal(await status('/zenUsers/07', { auth: a }), 200);
+  assert.equal(await status('/zenUsers/42', { auth: a }), 403);
+
+  assert.equal(await batch([
+    { path: 'zenUsers/07/contacts/42', fields: edge('pending-out') },
+    { path: 'zenUsers/42/contacts/07', fields: edge('pending-in') },
+  ], a), 200);
+  assert.equal(await batch([
+    { path: 'zenUsers/42/contacts/07', fields: edge('active') },
+    { path: 'zenUsers/07/contacts/42', fields: edge('active') },
+  ], b), 200);
+
+  const msg = {
+    from: s('07'), to: s('42'), members: arr([s('07'), s('42')]), body: s('hi'), intent: s('realtime'),
+    receiveBy: nul, createdAt: n(1), routedAt: nul,
+  };
+  assert.equal(await commit('zenMessages/local-rules-1', msg, a, serverTime('sentAt')), 200);
+  assert.equal(await status('/zenMessages/local-rules-1', { auth: b }), 200);
+  assert.equal(await commit('zenMessages/local-rules-2', { ...msg, photo: s('data:image/png;base64,AA==') }, a, serverTime('sentAt')), 403);
+  assert.equal(await commit('zenNotify/07', { digest: nul }, a), 403);
+  assert.equal(await commit('zenIdentities/apple:x', { uid: s('07') }, a), 403);
+  assert.equal(await commit('zenMeta/cutover', { at: { timestampValue: new Date().toISOString() } }, a), 403);
+  assert.equal(await status('/zenNotify/07', { auth: a }), 403);
 });
