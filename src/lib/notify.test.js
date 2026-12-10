@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   CUTOVER, LOST_KICK_MS, META, NOTIFY, authorizedCron, cutoverExists, emptyNotify, handleNotifyCron,
   handleNotifyRoute, handleNotifySettle, notifyFields, referencedIds, routeMessage, runNotifyCron,
-  settleUid, settleView, toView,
+  settleUid, settleView, toView, waitingLostKick,
 } from './notify.js';
 
 const JST = -540;
@@ -131,20 +131,30 @@ test('settleUid: override ON reconciles held zen into a push', async () => {
   assert.ok(sent.length >= 1);
 });
 
-test('runNotifyCron: settles due + routes lost kicks (>30s only)', async () => {
+test('waitingLostKick: recent waits; future/invalid routes now (no unrouted clog)', () => {
+  const now = 1_000_000;
+  assert.equal(waitingLostKick(now - 1000, now), true);
+  assert.equal(waitingLostKick(now - LOST_KICK_MS - 1, now), false);
+  assert.equal(waitingLostKick(now + 86_400_000, now), false);
+  assert.equal(waitingLostKick(NaN, now), false);
+});
+
+test('runNotifyCron: settles due + routes lost kicks; future createdAt does not skip forever', async () => {
   const now = 1_000_000;
   const db = memoryDb({
     'zenUsers/PPX': settings(), 'zenUsers/PPX/contacts/07': { status: 'active' }, 'zenProfiles/07': { firstName: 'E' },
     'zenNotify/PPX': { notify: [], digest: { at: now - 10, messageIds: [], presented: false }, pushOutbox: [], applied: { settings: settings(), readAt: {} }, dueAt: now - 10 },
     'zenMessages/lost': { from: '07', to: 'PPX', body: 'late', intent: 'realtime', createdAt: now - LOST_KICK_MS - 1, receiveBy: null, routedAt: null },
     'zenMessages/fresh': { from: '07', to: 'PPX', body: 'new', intent: 'realtime', createdAt: now - 1000, receiveBy: null, routedAt: null },
+    'zenMessages/future': { from: '07', to: 'PPX', body: 'far', intent: 'realtime', createdAt: now + 86_400_000, receiveBy: null, routedAt: null },
     'zenPushTokens/ExponentPushToken[abcdefgh]': { uid: 'PPX' },
   });
   const r = await runNotifyCron({ db, now, send: sendOk });
   assert.ok(r.settled >= 1);
-  assert.equal(r.routed, 1);
+  assert.equal(r.routed, 2);
   assert.ok(db.docs.get('zenMessages/lost').routedAt != null);
   assert.equal(db.docs.get('zenMessages/fresh').routedAt, null);
+  assert.ok(db.docs.get('zenMessages/future').routedAt != null);
 });
 
 test('HTTP: bearer required; cron auth + injectable run; cutoverExists', async () => {

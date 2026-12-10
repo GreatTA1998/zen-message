@@ -15,6 +15,8 @@ export const NOTIFY = 'zenNotify', META = 'zenMeta', CUTOVER = 'cutover', LOST_K
 const json = (body, status) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const fail = (code, status) => Object.assign(new Error(code), { code, status });
 const ms = (v) => (v?.toMillis ? v.toMillis() : typeof v === 'number' ? v : null);
+/** True while a lost-kick wait is still owed. Future/invalid createdAt is due now (can't clog the unrouted query). */
+export const waitingLostKick = (createdAt, now) => Number.isFinite(createdAt) && createdAt <= now && createdAt > now - LOST_KICK_MS;
 export const authorizedCron = (request, secret) => !secret || request.headers.get('authorization') === `Bearer ${secret}`;
 export const emptyNotify = () => ({ notify: [], digest: null, pushOutbox: [], applied: null, dueAt: null });
 const settingsOf = (d) => ({ mode: d?.mode === 'relaxed' ? 'relaxed' : 'batched', dayHour: d?.dayHour ?? 19, dayMinute: d?.dayMinute ?? 0, offsetMinutes: d?.offsetMinutes ?? 0 });
@@ -197,7 +199,7 @@ export async function runNotifyCron({ db, now = Date.now(), send } = {}) {
   }
   for (const doc of (await db.collection(MESSAGE).where('routedAt', '==', null).get()).docs) {
     const msg = coerce(doc.data());
-    if ((msg.createdAt || 0) > now - LOST_KICK_MS) continue;
+    if (waitingLostKick(msg.createdAt, now)) continue;
     try { if ((await routeMessage({ db, messageId: doc.id, callerUid: msg.from, now, send })).routed) routed += 1; }
     catch (e) { console.error('[notify-cron] route', doc.id, e?.code || e?.message); }
   }
