@@ -17,11 +17,19 @@ test('messagesHost prefers https page origin, else zen-message.com', () => {
   assert.match(apiSrc, /localSend/);
 });
 
-test('hostUnavailable covers 404 and fetch TypeError only', () => {
+test('hostUnavailable covers missing host / hung probe, not auth or 500', () => {
   assert.equal(hostUnavailable({ status: 404 }), true);
   assert.equal(hostUnavailable({ name: 'TypeError' }), true);
+  assert.equal(hostUnavailable({ name: 'AbortError' }), true);
+  assert.equal(hostUnavailable({ code: 'host_unreachable' }), true);
   assert.equal(hostUnavailable({ status: 401, code: 'sign_in_required' }), false);
   assert.equal(hostUnavailable({ status: 500 }), false);
+  assert.equal(hostUnavailable({ code: 'send_timeout' }), false);
+});
+
+test('host probe uses a short timeout so outbox budget remains for local fallback', () => {
+  assert.match(apiSrc, /HOST_SEND_MS\s*=\s*8_000/);
+  assert.match(apiSrc, /host_unreachable/);
 });
 
 test('POST /v1/messages goes to the host when it is up', async () => {

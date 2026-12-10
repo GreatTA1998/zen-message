@@ -4,7 +4,7 @@ import { messagePhoto } from './delivery.js';
 import { isMediaRef, mediaIdFor } from './mediaRef.js';
 import { mediaAuth } from './mediaAuth.js';
 import { createStorageMedia } from './mediaStorage.js';
-import { SEND_TIMEOUT_MS, STORAGE_PUT_TIMEOUT_MS, withTimeout } from './timeout.js';
+import { STORAGE_PUT_TIMEOUT_MS, withTimeout } from './timeout.js';
 
 const cloudApi = () => createCloudApi('live', { media: createStorageMedia({ auth: mediaAuth }) });
 let cloud = null, authSignOut = null, chain = Promise.resolve();
@@ -20,7 +20,15 @@ export function messagesHost() {
 
 const isMessagesPost = (path, method) => method === 'POST' && new URL(path, 'http://device.local').pathname === '/v1/messages';
 /** Host route not on production yet (pre-merge) or unreachable — fall back to on-device cloudApi. */
-export const hostUnavailable = (error) => Boolean(error && (error.status === 404 || error.code === 'host_unreachable' || error.name === 'TypeError'));
+export const hostUnavailable = (error) => Boolean(error && (
+  error.status === 404
+  || error.code === 'host_unreachable'
+  || error.name === 'TypeError'
+  || error.name === 'AbortError'
+));
+
+/** Short probe so a missing/hung host does not consume the outbox's full send budget before local fallback. */
+export const HOST_SEND_MS = 8_000;
 
 /** Offload drawing/photo on the device before the host write (server has no Firebase user). */
 async function prepareMessageBody(body) {
@@ -58,8 +66,8 @@ async function hostSend(body, options) {
     }
     return payload;
   })();
-  const sendTimedOut = () => { const e = new Error('send_timeout'); e.code = 'send_timeout'; return e; };
-  try { return await withTimeout(work, SEND_TIMEOUT_MS, sendTimedOut()); }
+  const hostTimedOut = () => { const e = new Error('host_unreachable'); e.code = 'host_unreachable'; return e; };
+  try { return await withTimeout(work, HOST_SEND_MS, hostTimedOut()); }
   catch (error) { ac?.abort(); throw error; }
 }
 
