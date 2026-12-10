@@ -287,6 +287,8 @@ test('Expo ticket classification and transport failures never throw', async () =
   assert.deepEqual(http500.results.map((r) => r.status), ['retry']);
   const mixed = await sendExpoPushes([msg, msg], async () => ({ ok: true, status: 200, json: async () => ({ data: [{ status: 'ok' }, { status: 'error', details: { error: 'DeviceNotRegistered' } }] }) }), 'https://x');
   assert.deepEqual(mixed.results.map((r) => r.status), ['ok', 'unregistered']);
+  const hung = await sendExpoPushes([msg], () => new Promise(() => {}), 'https://x', 20);
+  assert.equal(hung.results[0].error, 'push_timeout');
 });
 
 test('nextDueAt: earliest unpresented digest or outbox retry; null when idle; ignores tokenless outbox', async () => {

@@ -26,7 +26,7 @@ export function PlusView({ code, onLookup, onAdd }) {
       Promise.resolve(onLookup(normalized)).then((result) => {
         if (!alive) return;
         setStatus(result?.found ? (result.name || normalized) : (result?.error || 'No one has that ID.'));
-      });
+      }, () => { if (alive) setStatus('Could not look up that ID.'); });
     }, 120);
     return () => { alive = false; clearTimeout(handle); };
   }, [normalized, onLookup, code]);
@@ -49,7 +49,12 @@ export function PlusView({ code, onLookup, onAdd }) {
           />
           <Text testID="person-lookup" numberOfLines={1} style={styles.lookup}>{status}</Text>
         </View>
-        <Pressable testID="add-code" accessibilityRole="button" accessibilityLabel="ADD" accessibilityState={{ disabled: !ready }} disabled={!ready} onPress={async () => { if (!ready) return; const err = await onAdd(normalized); if (err) setStatus(err); }} style={[styles.add, ready && styles.addReady]}>
+        <Pressable testID="add-code" accessibilityRole="button" accessibilityLabel="ADD" accessibilityState={{ disabled: !ready }} disabled={!ready} onPress={async () => {
+          if (!ready) return;
+          setStatus('…');
+          const err = await onAdd(normalized);
+          if (err) setStatus(err);
+        }} style={[styles.add, ready && styles.addReady]}>
           <Text style={[styles.addText, ready && styles.addTextReady]}>ADD</Text>
         </Pressable>
         <View style={styles.own}>
