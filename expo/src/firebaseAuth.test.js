@@ -22,6 +22,11 @@ test('hosted web origins use the site authDomain so /__/auth stays first-party',
   assert.match(source, /function restoreAuthSubject/);
 });
 
+test('authDomain tolerates window without location (RN/iOS)', () => {
+  assert.match(source, /window\.location\?\.hostname/);
+  assert.doesNotMatch(source, /window\.location\.hostname/);
+});
+
 test('an anonymous Firebase user (media access only) never becomes a Google app account', () => {
   assert.match(source, /user\.isAnonymous\) return null/);
 });

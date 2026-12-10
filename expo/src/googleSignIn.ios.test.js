@@ -30,6 +30,8 @@ test('iOS never maps SDK/Firebase failures to missing google_unavailable (shippe
   assert.match(source, /error: 'google_no_id_token'/);
   assert.match(source, /error: 'google_no_subject'/);
   assert.match(source, /googleErrorCode\(error\)/);
+  // firebaseAuth() must be inside try — RN window.location TypeError must not bypass googleErrorCode.
+  assert.match(source, /try \{\s*const auth = firebaseAuth\(\)/);
   assert.doesNotMatch(source, /missing: 'google_unavailable', reason/);
   assert.doesNotMatch(source, /if \(!idToken\) return \{ provider: 'google', missing: 'google_unavailable'/);
   assert.doesNotMatch(source, /if \(!subject\) return \{ provider: 'google', missing: 'google_unavailable'/);
