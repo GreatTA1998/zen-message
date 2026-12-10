@@ -19,7 +19,11 @@ npx expo lint               # lint
 npx tsc --noEmit            # typecheck
 npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
+./scripts/verify-signin-sim.sh   # iOS Simulator Google/Apple sign-in smoke (needs Maestro + Java)
+# SKIP_BUILD=1 ./scripts/verify-signin-sim.sh   # reuse an already-installed sim build
 ```
+
+Local iOS note: set `EXPO_USE_PRECOMPILED_MODULES=0` (the verify script does) if ExpoImageManipulator crashes at launch with a missing `ExpoModulesCore` symbol.
 
 Run lint and typecheck before declaring any task done.
 

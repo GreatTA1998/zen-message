@@ -19,7 +19,8 @@ export function resolveAuthDomain(hostname = '') {
 }
 
 export function authDomain() {
-  const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
+  // RN/iOS often has `window` without `location`; bare `.hostname` throws and surfaces as google_sign_in_failed.
+  const hostname = typeof window !== 'undefined' ? window.location?.hostname || '' : '';
   return resolveAuthDomain(hostname);
 }
 
