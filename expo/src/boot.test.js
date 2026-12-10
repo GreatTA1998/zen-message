@@ -63,13 +63,13 @@ test('ChatScreen mounts only in ready (not loading / signedOut / safe)', () => {
   assert.doesNotMatch(app, /phase === 'signedOut'[\s\S]{0,80}<ChatScreen/);
 });
 
-test('logout is optimistic: signOutUser without awaiting push revoke; keeps outbox', () => {
+test('logout clears chrome immediately; unregisters push before signOut; keeps outbox', () => {
   const logout = app.slice(app.indexOf('const onLogout'), app.indexOf('const onDeleteAccount'));
-  assert.match(logout, /signOutUser\(\)/);
   assert.match(logout, /unregisterPushToken/);
-  assert.doesNotMatch(logout, /await /);
+  assert.match(logout, /signOutUser\(\)/);
+  assert.ok(logout.indexOf('unregisterPushToken') < logout.indexOf('signOutUser'));
   assert.doesNotMatch(logout, /clearOutbox/);
-  assert.match(app.slice(app.indexOf('const onDeleteAccount'), app.indexOf('const onAdd')), /clearOutbox/);
+  assert.match(app.slice(app.indexOf('const onDeleteAccount'), app.indexOf('const retryBoot')), /clearOutbox/);
 });
 
 test('auth teardown clears unscoped draft and picked contact', () => {
@@ -78,4 +78,10 @@ test('auth teardown clears unscoped draft and picked contact', () => {
   assert.match(tear, /savePickedContact\(null\)/);
   assert.match(tear, /saveDraft\(''\)/);
   assert.doesNotMatch(tear, /clearOutbox/);
+});
+
+test('Session remounts per uid so useInbox never keeps the prior account', () => {
+  assert.match(app, /key=\{uid \|\| 'out'\}/);
+  assert.match(app, /function Session\(/);
+  assert.match(app, /useInbox\(uid\)/);
 });

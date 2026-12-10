@@ -46,35 +46,17 @@ function Root() {
   const [bootKey, setBootKey] = useState(0);
   const [notice, setNotice] = useState('');
   const [signingIn, setSigningIn] = useState(false);
-  const [holdOnboarding, setHoldOnboarding] = useState(false);
   const { uid, ready: authReady } = useAuthUser();
-  const { inbox, ready: inboxReady } = useInbox(uid);
-  const phase = resolveBootPhase({
-    booted: prepDone && authReady,
-    uid,
-    inboxReady: Boolean(uid) && inboxReady,
-  });
 
-  useEffect(() => {
-    setCrashUserId(uid || inbox?.user?.id || null);
-  }, [uid, inbox?.user?.id]);
-
-  // Keep the share-ID step after saveNickname flips onboarded via the listener.
-  // Any auth teardown (logout, expiry, failed exchange) must clear unscoped draft/pick
-  // so the next account on this device cannot restore them — outbox stays owner-scoped.
+  // Any auth teardown must clear unscoped draft/pick so the next account cannot restore them.
   const prevUid = useRef(undefined);
   useEffect(() => {
     if (prevUid.current && !uid) {
       savePickedContact(null).catch(() => {});
       saveDraft('').catch(() => {});
-      setHoldOnboarding(false);
-    } else if (!uid) {
-      setHoldOnboarding(false);
-    } else if (inbox?.user?.onboarded === false) {
-      setHoldOnboarding(true);
     }
     prevUid.current = uid;
-  }, [uid, inbox?.user?.onboarded]);
+  }, [uid]);
 
   useEffect(() => {
     let alive = true;
@@ -98,26 +80,6 @@ function Root() {
     })();
     return () => { alive = false; };
   }, [bootKey]);
-
-  useEffect(() => {
-    if (!uid) return undefined;
-    let alive = true, sent = null, device = null;
-    const register = (next) => {
-      if (!alive || !next || next === sent) return null;
-      sent = next;
-      return registerPushToken(next).catch((error) => { sent = null; throw error; });
-    };
-    (async () => {
-      try { await register(await readExpoPushToken()); } catch { /* simulator / web / permission denied */ }
-    })();
-    // Reading the Expo token can re-emit the same device token, so only a new device token triggers a re-read.
-    const rotated = addPushTokenListener((event) => {
-      if (event?.data === device) return;
-      device = event?.data;
-      readExpoPushToken().then(register).catch(() => {});
-    });
-    return () => { alive = false; rotated?.remove?.(); };
-  }, [uid]);
 
   const onSubject = async (result) => {
     const blocked = signInNotice(result);
@@ -148,22 +110,17 @@ function Root() {
     }
   };
 
-  const onLookup = useCallback(async (raw) => {
-    const code = normalizeCode(raw);
-    if (!isLookupCode(code) || code === uid) return { found: false };
-    try {
-      return await lookup(code);
-    } catch {
-      return { found: false, error: 'Could not look up that ID.' };
-    }
-  }, [uid]);
-
-  // Optimistic: clear local chrome and sign out; push revoke is best-effort and must not block.
+  // Clear chrome immediately; revoke push while still authenticated, then sign out.
   const onLogout = () => {
     savePickedContact(null).catch(() => {});
     saveDraft('').catch(() => {});
-    readExpoPushToken().then((t) => t && unregisterPushToken(t)).catch(() => {});
-    void signOutUser();
+    void (async () => {
+      try {
+        const t = await readExpoPushToken();
+        if (t) await unregisterPushToken(t);
+      } catch { /* simulator / web / permission denied */ }
+      await signOutUser();
+    })();
   };
 
   const onDeleteAccount = async () => {
@@ -174,6 +131,83 @@ function Root() {
     saveDraft('').catch(() => {});
     return '';
   };
+
+  const retryBoot = () => {
+    setPrepDone(false);
+    setBootKey((k) => k + 1);
+  };
+
+  // key={uid||'out'} remounts Session so useInbox never keeps the prior account's snapshots.
+  return (
+    <SafeAreaView style={styles.frame} edges={['top', 'bottom']}>
+      <ErrorBoundary key={bootKey} onRetry={retryBoot} onLogout={onLogout}>
+        <Session
+          key={uid || 'out'}
+          uid={uid}
+          prepDone={prepDone}
+          authReady={authReady}
+          signingIn={signingIn}
+          notice={notice}
+          onSubject={onSubject}
+          onLogout={onLogout}
+          onDeleteAccount={onDeleteAccount}
+        />
+      </ErrorBoundary>
+      <UpdateBanner />
+    </SafeAreaView>
+  );
+}
+
+function Session({
+  uid, prepDone, authReady, signingIn, notice, onSubject, onLogout, onDeleteAccount,
+}) {
+  const [holdOnboarding, setHoldOnboarding] = useState(false);
+  const { inbox, ready: inboxReady } = useInbox(uid);
+  const phase = resolveBootPhase({
+    booted: prepDone && authReady,
+    uid,
+    inboxReady: Boolean(uid) && inboxReady,
+  });
+
+  useEffect(() => {
+    setCrashUserId(uid || null);
+  }, [uid]);
+
+  // Keep the share-ID step after saveNickname flips onboarded via the listener.
+  useEffect(() => {
+    if (!uid) { setHoldOnboarding(false); return; }
+    if (inbox?.user?.onboarded === false) setHoldOnboarding(true);
+  }, [uid, inbox?.user?.onboarded]);
+
+  useEffect(() => {
+    if (!uid) return undefined;
+    let alive = true, sent = null, device = null;
+    const register = (next) => {
+      if (!alive || !next || next === sent) return null;
+      sent = next;
+      return registerPushToken(next).catch((error) => { sent = null; throw error; });
+    };
+    (async () => {
+      try { await register(await readExpoPushToken()); } catch { /* simulator / web / permission denied */ }
+    })();
+    // Reading the Expo token can re-emit the same device token, so only a new device token triggers a re-read.
+    const rotated = addPushTokenListener((event) => {
+      if (event?.data === device) return;
+      device = event?.data;
+      readExpoPushToken().then(register).catch(() => {});
+    });
+    return () => { alive = false; rotated?.remove?.(); };
+  }, [uid]);
+
+  const onLookup = useCallback(async (raw) => {
+    const code = normalizeCode(raw);
+    if (!isLookupCode(code) || code === uid) return { found: false };
+    try {
+      return await lookup(code);
+    } catch {
+      return { found: false, error: 'Could not look up that ID.' };
+    }
+  }, [uid]);
 
   const onAdd = async (raw) => {
     const code = normalizeCode(raw);
@@ -193,11 +227,6 @@ function Root() {
     await saveNickname(nickname);
   };
 
-  const retryBoot = () => {
-    setPrepDone(false);
-    setBootKey((k) => k + 1);
-  };
-
   const sessionUser = inbox?.user ?? null;
   let body = <View style={styles.boot} />;
   if (signingIn || phase === 'signedOut') body = <LoginView onSubject={onSubject} notice={notice} busy={signingIn} />;
@@ -206,15 +235,7 @@ function Root() {
       ? <OnboardingView userId={sessionUser.id} onSaveNickname={onSaveNickname} onContinue={() => setHoldOnboarding(false)} />
       : <ChatScreen inbox={inbox} onAdd={onAdd} onLookup={onLookup} onLogout={onLogout} onDeleteAccount={onDeleteAccount} />;
   }
-
-  return (
-    <SafeAreaView style={styles.frame} edges={['top', 'bottom']}>
-      <ErrorBoundary key={bootKey} onRetry={retryBoot} onLogout={onLogout}>
-        {body}
-      </ErrorBoundary>
-      <UpdateBanner />
-    </SafeAreaView>
-  );
+  return body;
 }
 
 const styles = StyleSheet.create({
