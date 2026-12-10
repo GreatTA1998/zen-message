@@ -1,4 +1,4 @@
-import { firebaseAuth as dataAuth } from './data/firebase.js';
+import { firebaseAuth as dataAuth } from './data/firebase';
 import { FIREBASE_AUTH_HOST, authDomain, authHandlerUrl, firebaseConfig, resolveAuthDomain } from './data/config.js';
 import { firstName } from './people.js';
 

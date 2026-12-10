@@ -32,8 +32,9 @@ test('an anonymous Firebase user (media access only) never becomes a Google app 
   assert.match(source, /user\.isAnonymous\) return null/);
 });
 
-test('firebaseAuth delegates to data/firebase.js', () => {
-  assert.match(source, /from '\.\/data\/firebase\.js'/);
+test('firebaseAuth delegates to data/firebase (extensionless for .native.js)', () => {
+  assert.match(source, /from '\.\/data\/firebase'/);
+  assert.doesNotMatch(source, /from '\.\/data\/firebase\.js'/);
   assert.match(source, /return dataAuth\(\)/);
 });
 

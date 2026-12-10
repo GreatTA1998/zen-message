@@ -1,5 +1,5 @@
 import { onAuthStateChanged, signInWithCustomToken, signOut } from 'firebase/auth';
-import { firebaseAuth } from './firebase.js';
+import { firebaseAuth } from './firebase';
 import { hostPost } from './host.js';
 import { isUid } from './schema.js';
 

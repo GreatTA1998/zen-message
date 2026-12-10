@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { exchangeFirebaseUser, onAuthStateChanged } from './auth.js';
-import { firebaseAuth } from './firebase.js';
+import { firebaseAuth } from './firebase';
 import { isUid } from './schema.js';
 
 /**
