@@ -220,7 +220,12 @@ export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTime
       if (!found || found.id === user.id) return { found: false };
       return { found: true, name: found.firstName || found.id };
     }
-    if (method === 'GET' && p === '/v1/inbox') return commitInbox(store, state, user, { force: linkIncomingContacts(state, user) || clockDirty });
+    // Read-only when quiet: never settle-write the shared doc on the 4s poll (send/cron/mutates settle instead).
+    if (method === 'GET' && p === '/v1/inbox') {
+      const linked = linkIncomingContacts(state, user);
+      if (linked || clockDirty) return commitInbox(store, state, user, { force: true });
+      return inbox(state, user);
+    }
     if (method === 'POST' && p === '/v1/profile') {
       const nickname = firstName(body?.nickname); if (!nickname) fail('nickname_missing');
       user.firstName = nickname; user.onboarded = true; await commit(store, state); return { user: publicUser(user) };
