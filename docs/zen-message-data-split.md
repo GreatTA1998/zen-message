@@ -7,7 +7,7 @@
 - Everything lives in one Firestore doc, `zenExpoState/live`: 770 KB of JSON (cap 1,048,487 B) holding 52 users, 135 messages and every session token.
 - Every open app polls it every 4 s, every send rewrites it (optimistic concurrency, 6 retries), and the cron reads it every minute. That doc is the global hot spot behind the stuck-sending and version-mismatch bugs.
 - Without messages a user is under 2.3 KB. A message is 226 B median, 191 KB worst case (old inline photos).
-- **Firestore rules are open.** An unauthenticated REST read with the public app key returns 200 or 404 for any path, never 403. Today anyone with the key can read every message and raw session token, and write the blob.
+- **Firestore rules allow only the blob.** Since 2026-12-10 (#124), the public app key can still get and write `zenExpoState/live`, `live-schedule` and `media-*` in the exact field shapes installed bundles use; everything else is denied. Until S5, anyone with the key can still read every message and raw session token, and write the blob, because every installed bundle does exactly that.
 - Installed JS bundles from before the host API talk to Firestore directly. `expo-updates` applies a new bundle only on the next cold launch (`ON_LOAD`), so old bundles keep running for days.
 
 ## 1. Entities
@@ -91,7 +91,8 @@ Derived fields are computed only by `expo/src/mailbox.js` (`projectUser`) from `
 ## 5. Ownership and security
 
 - Clients never touch app data in Firestore. From S1, the current bundle calls only the host. From S5, the rules enforce it.
-- The host (Vercel routes) authenticates as a Firebase service account, which bypasses the rules. It accepts `Authorization: Bearer <session token>` and looks the token up by its hash.
+- The host (Vercel routes) authenticates as the Firebase Admin service account (`FIREBASE_SERVICE_ACCOUNT`, `src/lib/serviceAccount.js`), which bypasses the rules. It accepts `Authorization: Bearer <session token>` and looks the token up by its hash.
+- Now: `firestore.rules` is the interim lock above, so `zenUsers` and `zenMessages` are host-only from the first shadow write. At S5 the blob rules go and the file becomes the target below.
 - Target rules (the owner-read line is needed only for S6 realtime):
 
 ```text
@@ -135,5 +136,4 @@ Code-size direction: deviceApi keeps its route handlers and pure rules. Storage 
 ## 9. Decisions for Elton
 
 1. Approve **B** (per-user mailbox) over A and C.
-2. Add a Firebase service-account JSON to Vercel (`FIREBASE_SERVICE_ACCOUNT`) before S2, so `zenUsers` is never public. Until S5, the open rules also expose the blob as they do today.
-3. Policy for old bundles after S5: a bundle that has not relaunched in 30 days can no longer write; relaunching applies the update.
+2. Policy for old bundles after S5: a bundle that has not relaunched in 30 days can no longer write; relaunching applies the update.
