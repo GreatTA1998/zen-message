@@ -222,7 +222,8 @@ function Root() {
     try {
       return await api(`/v1/person?code=${encodeURIComponent(code)}`, { token: tokenRef.current });
     } catch {
-      return { found: false };
+      // Do not pretend a timeout/OCC failure is "not found" — ADD stays enabled for valid IDs.
+      return { found: false, error: 'Could not look up that ID.' };
     }
   }, [user?.id]);
 
@@ -253,13 +254,13 @@ function Root() {
 
   const onAdd = async (raw) => {
     const code = normalizeCode(raw);
-    if (!isLookupCode(code)) return 'Enter a 2-digit ID.';
+    if (!isLookupCode(code)) return 'Enter a 2-digit or 3-letter ID.';
     if (code === user?.id) return 'That is your ID.';
     try {
       setInbox(await api('/v1/contacts', { token, method: 'POST', body: { code } }));
       return '';
     } catch (error) {
-      if (error.code === 'code_invalid') return 'Enter a 2-digit ID.';
+      if (error.code === 'code_invalid') return 'Enter a 2-digit or 3-letter ID.';
       if (error.code === 'person_not_found') return 'No one has that ID.';
       return 'Could not add that ID.';
     }

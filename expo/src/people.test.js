@@ -31,13 +31,16 @@ test('ids are two digits; legacy letter IDs still look up', () => {
   assert.equal(isCode('K7-'), false);
 });
 
-test('ADD uses number-pad and enables for a valid 2-digit ID without a successful lookup', () => {
-  assert.match(plus, /keyboardType="number-pad"/);
-  assert.match(plus, /ready = isCode\(normalized\) && normalized !== normalizeCode\(code\)/);
+test('ADD enables for 2-digit or legacy 3-letter IDs without a successful lookup', () => {
+  assert.match(plus, /isLookupCode\(normalized\) && normalized !== normalizeCode\(code\)/);
   assert.doesNotMatch(plus, /match\?\.found/);
+  assert.doesNotMatch(plus, /keyboardType="number-pad"/);
   assert.match(plus, /No one has that ID\./);
+  assert.match(plus, /result\?\.error/);
   assert.match(plus, /if \(err\) setStatus\(err\)/);
-  assert.equal(isCode('07'), true);
+  assert.equal(isLookupCode('07'), true);
+  assert.equal(isLookupCode('SZB'), true);
+  assert.equal(isLookupCode('PPX'), true);
 });
 
 test('an account keeps the same 2-digit ID; exhaustion returns null', () => {

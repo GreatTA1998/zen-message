@@ -310,8 +310,10 @@ test('batched anytime waits for one digest, and relaxed pushes every message (st
   assert.equal(readable.state.messages.some((message) => message.body === 'readable now' && message.visible), true);
 });
 
-test('two digits show a nickname or not found before add; legacy letter IDs still look up', async () => {
-  const api = createDeviceApi(memoryStorage(), (length) => new Uint8Array(length).fill(4));
+test('two digits show a nickname or not found before add; legacy letter IDs still look up and add', async () => {
+  const store = memoryStorage();
+  let n = 0;
+  const api = createDeviceApi(store, (length) => Uint8Array.from({ length }, () => (n++ % 256)));
   const ada = await api('/v1/session', {
     method: 'POST',
     body: { provider: 'apple', subject: 'apple-user-ada' },
@@ -327,8 +329,19 @@ test('two digits show a nickname or not found before add; legacy letter IDs stil
   assert.equal(JSON.stringify(found).includes('relax'), false);
   const missing = await api('/v1/person?code=99', { token: bea.token });
   assert.deepEqual(missing, { found: false });
-  // Legacy letter ID format remains accepted on lookup until migration rewrites rows.
-  assert.deepEqual(await api('/v1/person?code=SZB', { token: bea.token }), { found: false });
+  // Seed a pre-migration letter ID (prod still has these until migrate --apply).
+  const raw = JSON.parse(await store.getItem('zen-message.device'));
+  raw.users.SZB = {
+    id: 'SZB', provider: 'apple', subject: 'apple-legacy-szb',
+    identities: [{ provider: 'apple', subject: 'apple-legacy-szb' }],
+    contacts: [], messages: [], firstName: 'Sam', onboarded: true,
+  };
+  await store.setItem('zen-message.device', JSON.stringify(raw));
+  const legacy = await api('/v1/person?code=SZB', { token: bea.token });
+  assert.equal(legacy.found, true);
+  assert.equal(legacy.name, 'Sam');
+  const added = await api('/v1/contacts', { token: bea.token, method: 'POST', body: { code: 'SZB' } });
+  assert.equal(added.contacts.some((c) => c.id === 'SZB'), true);
   const self = await api(`/v1/person?code=${bea.user.id}`, { token: bea.token });
   assert.deepEqual(self, { found: false });
 });
