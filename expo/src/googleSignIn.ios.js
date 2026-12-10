@@ -1,6 +1,6 @@
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { GoogleAuthProvider, signInWithCredential } from 'firebase/auth';
-import { firebaseAuth, googleSubjectFromUser } from './firebaseAuth.js';
+import { firebaseAuth, googleSubjectFromUser, signedInSubject } from './firebaseAuth.js';
 import { GOOGLE_IOS_CLIENT_ID, GOOGLE_WEB_CLIENT_ID, googleErrorCode } from './googleOAuth.js';
 
 let configured = false;
@@ -26,7 +26,7 @@ export async function signInWithGoogle() {
     if (result?.type === 'cancelled') return { provider: 'google', cancelled: true };
     const idToken = result?.data?.idToken || result?.idToken;
     if (!idToken) return { provider: 'google', error: 'google_no_id_token' };
-    const subject = googleSubjectFromUser((await signInWithCredential(auth, GoogleAuthProvider.credential(idToken)))?.user);
+    const subject = await signedInSubject((await signInWithCredential(auth, GoogleAuthProvider.credential(idToken)))?.user, googleSubjectFromUser);
     if (!subject) return { provider: 'google', error: 'google_no_subject' };
     return subject;
   } catch (error) {
