@@ -114,6 +114,7 @@ try {
 } catch (e) {
   const out = { error: e.code || e.message };
   if (e.mismatches) out.mismatches = e.mismatches.map((m) => ({ uid: m.uid, expected: m.expected, actual: m.actual }));
+  if (e.drops) out.drops = e.drops; // { id, reason } — never silent
   console.error(JSON.stringify(out));
   process.exit(1);
 }
