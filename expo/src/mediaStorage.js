@@ -1,4 +1,5 @@
-import { decodeDataUri, isMediaRef, mediaPath, mediaPathOf, mediaRef } from './mediaRef.js';
+import { messagePhoto } from './delivery.js';
+import { decodeDataUri, isMediaRef, mediaIdFor, mediaPath, mediaPathOf, mediaRef } from './mediaRef.js';
 import { STORAGE_PUT_TIMEOUT_MS, withTimeout } from './timeout.js';
 export const STORAGE_BUCKET = 'project-z-e00fd.appspot.com';
 const HOST = 'https://firebasestorage.googleapis.com';
@@ -10,6 +11,27 @@ function requestBody(bytes, mime) {
     try { return new Blob([bytes], { type: mime }); } catch { /* fall through */ }
   }
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+}
+
+/**
+ * Move a message's drawing/photo to Storage before the state write, so the state doc only grows by a short ref.
+ * A hung or failed put (412, timeout, no auth) falls back to inline; save() rejects inline media that would push the
+ * doc over Firestore's 1 MiB field cap (message_invalid, permanent).
+ */
+export async function offloadMedia(body, put, timeoutMs = STORAGE_PUT_TIMEOUT_MS) {
+  if (typeof put !== 'function' || !body || typeof body !== 'object') return body;
+  let next = body, fallback = null;
+  for (const kind of ['sticker', 'photo']) {
+    if (kind === 'photo' && body.sticker) continue;
+    const data = typeof body[kind] === 'string' && !isMediaRef(body[kind]) ? messagePhoto(body[kind]) : null;
+    if (!data) continue;
+    fallback ??= `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    try {
+      const ref = await withTimeout(put(mediaIdFor(body.clientId, kind, fallback), data), timeoutMs, storageError(408, { error: { message: 'storage_timeout' } }));
+      if (isMediaRef(ref)) next = { ...next, [kind]: ref };
+    } catch { /* inline fallback */ }
+  }
+  return next;
 }
 
 /**

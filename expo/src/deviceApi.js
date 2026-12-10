@@ -1,12 +1,13 @@
-import { createState, deliverMessage, messagePhoto } from './delivery.js';
+import { createState, deliverMessage } from './delivery.js';
 import { accountCode, firstName, isLookupCode, normalizeCode } from './people.js';
 import { OVERRIDE_ALL, readOverride } from './notifications/policy.js';
 import { parseOffset } from './notifications/time.js';
 import { rezone, setMode, setSchedule, shown } from './notifications/schedule.js';
 import { settle } from './notifications/reconcile.js';
 import { ackEffects, outboxMessages, queueEffects, staleOutbox } from './notifications/outbox.js';
-import { isMediaRef, mediaIdFor } from './mediaRef.js';
-import { FIRESTORE_STRING_LIMIT, STORAGE_PUT_TIMEOUT_MS, utf8Bytes, withTimeout } from './timeout.js';
+import { isMediaRef } from './mediaRef.js';
+import { offloadMedia } from './mediaStorage.js';
+import { FIRESTORE_STRING_LIMIT, STORAGE_PUT_TIMEOUT_MS, utf8Bytes } from './timeout.js';
 const STORE_KEY = 'zen-message.device';
 const fail = (code) => { const e = new Error(code); e.code = code; e.expected = true; throw e; };
 async function defaultBytes(length) {
@@ -164,28 +165,7 @@ export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTime
   const commitOk = async (store, state) => { await commit(store, state); return { ok: true }; };
   const transaction = (work) => (typeof storage.transact === 'function' ? storage.transact(work) : work(storage));
   const run = (path, { token, method = 'GET', body } = {}) => transaction((store) => handle(store, path, { token, method, body }));
-  /**
-   * Move a message's drawing/photo to Firebase Storage before the state-doc transaction, so the shared doc only
-   * grows by a short ref. A hung or failed put (412, timeout, no auth) falls back to inline only if the state doc
-   * still fits under Firestore's 1 MiB field cap; otherwise save() rejects as message_invalid (permanent).
-   */
-  async function offloadMedia(body) {
-    if (typeof storage.putMedia !== 'function' || !body || typeof body !== 'object') return body;
-    let next = body, fallback = null;
-    const putTimedOut = () => { const e = new Error('storage_timeout'); e.code = 'storage_408'; e.status = 408; return e; };
-    for (const kind of ['sticker', 'photo']) {
-      if (kind === 'photo' && body.sticker) continue;
-      const data = typeof body[kind] === 'string' && !isMediaRef(body[kind]) ? messagePhoto(body[kind]) : null;
-      if (!data) continue;
-      fallback ??= await hex(8);
-      try {
-        const ref = await withTimeout(storage.putMedia(mediaIdFor(body.clientId, kind, fallback), data), mediaTimeoutMs, putTimedOut());
-        if (isMediaRef(ref)) next = { ...next, [kind]: ref };
-      } catch { /* inline fallback; oversized writes fail in save() */ }
-    }
-    return next;
-  }
-  const api = async (path, options = {}) => (options.method === 'POST' && new URL(path, 'http://device.local').pathname === '/v1/messages' ? run(path, { ...options, body: await offloadMedia(options.body) }) : run(path, options));
+  const api = async (path, options = {}) => (options.method === 'POST' && new URL(path, 'http://device.local').pathname === '/v1/messages' ? run(path, { ...options, body: await offloadMedia(options.body, storage.putMedia, mediaTimeoutMs) }) : run(path, options));
   /** Renderable URI for a message's media: a Storage download URL for `zen-media:` refs; inline data URIs pass through. */
   api.media = async (ref) => {
     if (!isMediaRef(ref)) return typeof ref === 'string' ? ref : null;
