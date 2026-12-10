@@ -1,19 +1,76 @@
 import { isAuthFailure } from './authFailure.js';
 import { createCloudApi } from './cloudApi.js';
+import { messagePhoto } from './delivery.js';
+import { isMediaRef, mediaIdFor } from './mediaRef.js';
 import { mediaAuth } from './mediaAuth.js';
 import { createStorageMedia } from './mediaStorage.js';
+import { SEND_TIMEOUT_MS, STORAGE_PUT_TIMEOUT_MS, withTimeout } from './timeout.js';
 
 const cloudApi = () => createCloudApi('live', { media: createStorageMedia({ auth: mediaAuth }) });
 let cloud = null, authSignOut = null, chain = Promise.resolve();
+const media = createStorageMedia({ auth: mediaAuth });
 export function setAuthSignOut(signOut) { authSignOut = typeof signOut === 'function' ? signOut : null; }
 export { isAuthFailure };
 
-/** One in-flight Firestore call per app: inbox polls write the live doc and must not race sends. */
+/** Prod host for sends (native has no same-origin). Web uses the page origin when https. */
+export function messagesHost() {
+  const origin = typeof location !== 'undefined' && location?.origin && /^https:\/\//.test(location.origin) ? location.origin : '';
+  return origin || 'https://zen-message.com';
+}
+
+const isMessagesPost = (path, method) => method === 'POST' && new URL(path, 'http://device.local').pathname === '/v1/messages';
+
+/** Offload drawing/photo on the device before the host write (server has no Firebase user). */
+async function prepareMessageBody(body) {
+  if (!body || typeof body !== 'object') return body;
+  let next = body, fallback = null;
+  const putTimedOut = () => { const e = new Error('storage_timeout'); e.code = 'storage_408'; e.status = 408; return e; };
+  for (const kind of ['sticker', 'photo']) {
+    if (kind === 'photo' && body.sticker) continue;
+    const data = typeof body[kind] === 'string' && !isMediaRef(body[kind]) ? messagePhoto(body[kind]) : null;
+    if (!data) continue;
+    fallback ??= `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    try {
+      const ref = await withTimeout(media.put(mediaIdFor(body.clientId, kind, fallback), data), STORAGE_PUT_TIMEOUT_MS, putTimedOut());
+      if (isMediaRef(ref)) next = { ...next, [kind]: ref };
+    } catch { /* inline fallback; host save() rejects if over Firestore cap */ }
+  }
+  return next;
+}
+
+async function hostSend(path, options) {
+  const body = await prepareMessageBody(options.body);
+  const ac = typeof AbortController === 'function' ? new AbortController() : null;
+  const work = (async () => {
+    const response = await fetch(`${messagesHost()}/api/v1/messages`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}) },
+      body: JSON.stringify(body || {}),
+      signal: ac?.signal,
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(payload.error || 'request_failed');
+      error.code = payload.error || 'request_failed';
+      error.status = response.status;
+      throw error;
+    }
+    return payload;
+  })();
+  const sendTimedOut = () => { const e = new Error('send_timeout'); e.code = 'send_timeout'; return e; };
+  try { return await withTimeout(work, SEND_TIMEOUT_MS, sendTimedOut()); }
+  catch (error) { ac?.abort(); throw error; }
+}
+
+/** Inbox/other routes stay on-device cloudApi; sends go to the host so phones never OCC-write live on send. */
 export async function api(path, options = {}) {
+  const method = options.method || 'GET';
   const run = async () => {
-    if (!cloud) cloud = cloudApi();
-    try { return await cloud(path, options); }
-    catch (error) { if (authSignOut && isAuthFailure(error)) authSignOut(); throw error; }
+    try {
+      if (isMessagesPost(path, method)) return await hostSend(path, options);
+      if (!cloud) cloud = cloudApi();
+      return await cloud(path, options);
+    } catch (error) { if (authSignOut && isAuthFailure(error)) authSignOut(); throw error; }
   };
   const next = chain.then(run, run);
   chain = next.catch(() => {});

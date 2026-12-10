@@ -292,8 +292,9 @@ test('batched anytime waits for one digest, and relaxed pushes every message (st
   });
   const opened = await web('/v1/inbox?offset=0', { token: google.token });
   assert.equal(JSON.stringify(opened).includes('relax'), false);
-  // Local DATE armed → release reveals without a second Expo digest push.
+  // Inbox poll is read-only; cron/tick settles due digests (no second Expo digest push).
   assert.equal(presents(storage.delivered, apple.user.id).length, 0);
+  await phone.tick(Date.now());
   const revealed = await phone('/v1/inbox?offset=0', { token: apple.token });
   assert.equal(revealed.state.messages.every((message) => message.visible), true);
   assert.equal(presents(storage.delivered, apple.user.id).length, 0);
@@ -550,6 +551,37 @@ test('inbox polls skip store writes when nothing changed', async () => {
   await api('/v1/inbox?offset=0', { token: session.token });
   await api('/v1/inbox?offset=0', { token: session.token });
   assert.equal(writes, afterSession);
+});
+
+test('inbox poll does not settle-write when a digest is already due', async () => {
+  const values = new Map();
+  let writes = 0;
+  const storage = {
+    async getItem(key) { return values.has(key) ? values.get(key) : null; },
+    async setItem(key, value) { writes += 1; values.set(key, value); },
+  };
+  const phone = createDeviceApi(storage, (length) => new Uint8Array(length).fill(2));
+  const web = createDeviceApi(storage, (length) => new Uint8Array(length).fill(5));
+  const ada = await phone('/v1/session', { method: 'POST', body: { provider: 'apple', subject: 'apple-due-digest-poll' } });
+  const gus = await web('/v1/session', { method: 'POST', body: { provider: 'google', subject: 'google-due-digest-poll' } });
+  await phone('/v1/profile', { token: ada.token, method: 'POST', body: { nickname: 'Ada' } });
+  await web('/v1/profile', { token: gus.token, method: 'POST', body: { nickname: 'Gus' } });
+  await web('/v1/contacts', { token: gus.token, method: 'POST', body: { code: ada.user.id } });
+  await phone('/v1/friend-request/accept', { token: ada.token, method: 'POST', body: { contactId: gus.user.id } });
+  await web('/v1/messages', { token: gus.token, method: 'POST', body: { contactId: ada.user.id, body: 'held', intent: 'anytime' } });
+  const raw = JSON.parse(values.get('zen-message.device'));
+  assert.ok(raw.users[ada.user.id].digest?.at);
+  raw.users[ada.user.id].digest.at = Date.now() - 1000;
+  values.set('zen-message.device', JSON.stringify(raw));
+  const afterDue = writes;
+  await phone('/v1/inbox?offset=0', { token: ada.token });
+  await phone('/v1/inbox?offset=0', { token: ada.token });
+  assert.equal(writes, afterDue, 'due digest must not rewrite live on poll');
+  const stillHeld = JSON.parse(values.get('zen-message.device')).users[ada.user.id].messages.every((m) => m.visible === false);
+  assert.equal(stillHeld, true);
+  await phone.tick(Date.now());
+  const afterTick = JSON.parse(values.get('zen-message.device')).users[ada.user.id].messages.every((m) => m.visible);
+  assert.equal(afterTick, true);
 });
 
 test('opening switches between contacts even when a poll still has the previous id', async () => {
