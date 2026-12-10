@@ -26,7 +26,7 @@ test('crashlytics native() requires RNFBAppModule and apps.length before crashly
 
 test('ErrorBoundary records non-fatal; App sets opaque user id; crash test is gated', () => {
   assert.match(boot, /componentDidCatch\(error\) \{ recordCrashError\(error\); \}/);
-  assert.match(app, /setCrashUserId\(uid \|\| inbox\?\.user\?\.id \|\| null\)/);
+  assert.match(app, /setCrashUserId\(uid \|\| null\)/);
   assert.match(settings, /EXPO_PUBLIC_CRASH_TEST === '1'/);
   assert.match(settings, /onLongPress=\{crashTestEnabled/);
 });
