@@ -44,6 +44,7 @@ function Root() {
   const [user, setUser] = useState(null);
   const [inbox, setInbox] = useState(null);
   const [notice, setNotice] = useState('');
+  const [signingIn, setSigningIn] = useState(false);
   const tokenRef = useRef(null);
   const writeGen = useRef(0);
   const phase = resolveBootPhase({ booted, token, inboxSettled });
@@ -96,6 +97,8 @@ function Root() {
     }
   }, [expireSession, refresh]);
 
+  // Seed + settle immediately so Chat can mount; full inbox refresh continues in the background.
+  // (Awaiting inbox here left the login screen frozen for the whole Firestore round-trip.)
   const bindSession = useCallback(async (session) => {
     tokenRef.current = session.token;
     setToken(session.token);
@@ -105,8 +108,8 @@ function Root() {
       inboxRef.current = seeded;
       setInbox(seeded);
     }
-    setInboxSettled(false);
-    await applyInboxOnce();
+    setInboxSettled(true);
+    applyInboxOnce();
   }, [applyInboxOnce]);
 
   const signInDeps = useCallback(() => ({ request: api, saveSession, loadSession, refresh: bindSession }), [bindSession]);
@@ -170,13 +173,21 @@ function Root() {
   const onSubject = async (result) => {
     const blocked = signInNotice(result);
     if (blocked) { setNotice(blocked); return; }
-    const outcome = await finishSignIn(result.provider, { user: result.subject, firstName: result.firstName || '', email: result.email || '' }, signInDeps());
-    setNotice(outcome.notice);
-    if (!outcome.token) {
-      tokenRef.current = null;
-      setToken(null);
-      setUser(null);
-      setInboxSettled(false);
+    if (!result?.subject) return;
+    setSigningIn(true);
+    setNotice('');
+    try {
+      const outcome = await finishSignIn(result.provider, { user: result.subject, firstName: result.firstName || '', email: result.email || '' }, signInDeps());
+      setNotice(outcome.notice);
+      if (!outcome.token) {
+        tokenRef.current = null;
+        setToken(null);
+        setUser(null);
+        setInbox(null);
+        setInboxSettled(false);
+      }
+    } finally {
+      setSigningIn(false);
     }
   };
 
@@ -244,7 +255,8 @@ function Root() {
 
   const sessionUser = user ?? inbox?.user ?? null;
   let body = <View style={styles.boot} />;
-  if (phase === 'signedOut') body = <LoginView onSubject={onSubject} notice={notice} />;
+  // Keep login mounted with busy UI through session create (avoids a blank boot flash).
+  if (signingIn || phase === 'signedOut') body = <LoginView onSubject={onSubject} notice={notice} busy={signingIn} />;
   else if (phase === 'ready') {
     body = sessionUser && sessionUser.onboarded === false
       ? <OnboardingView userId={sessionUser.id} onSaveNickname={saveNickname} onContinue={refresh} />

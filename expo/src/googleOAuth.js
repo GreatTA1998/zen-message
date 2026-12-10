@@ -14,3 +14,18 @@ export function assertGoogleIosClientId(iosClientId = GOOGLE_IOS_CLIENT_ID) {
   }
   return iosClientId;
 }
+
+/** Prefer SDK/Firebase `code`; coerce numbers; scrape message when code is missing (was swallowed as google_sign_in_failed). */
+export function googleErrorCode(error) {
+  const code = error?.code;
+  if (code === 'SIGN_IN_CANCELLED' || code === -5 || code === '-5') return 'cancelled';
+  if (typeof code === 'string' && code.trim()) return code.trim().slice(0, 47);
+  if (typeof code === 'number' && Number.isFinite(code)) return String(code);
+  const message = typeof error?.message === 'string' ? error.message : '';
+  const auth = message.match(/\bauth\/[a-z0-9-]+\b/i);
+  if (auth) return auth[0];
+  const native = message.match(/\bCode=(-?\d+)\b/);
+  if (native) return native[1];
+  const trimmed = message.trim();
+  return trimmed ? trimmed.slice(0, 47) : 'google_sign_in_failed';
+}

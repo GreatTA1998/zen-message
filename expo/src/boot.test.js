@@ -37,6 +37,11 @@ test('ready allows empty contacts — ChatScreen must not crash; blank inbox aft
   assert.match(app, /if \(!inboxRef\.current\?\.user\?\.id\) \{ expireSession\(\); return; \}/);
   assert.match(app, /setInboxSettled\(true\)/);
   assert.match(app, /applyInboxOnce/);
+  // Sign-in path settles on the seeded session user, then refreshes inbox without blocking login UI.
+  const bind = app.slice(app.indexOf('const bindSession'), app.indexOf('const signInDeps'));
+  assert.match(bind, /setInboxSettled\(true\)/);
+  assert.match(bind, /applyInboxOnce\(\);/);
+  assert.doesNotMatch(bind, /await applyInboxOnce/);
   assert.match(app, /isAuthFailure|expireSession|setAuthSignOut/);
   assert.match(chat, /contacts = inbox\?\.contacts \?\? \[\]/);
   assert.match(chat, /pendingNotify && pendingNotify\.id === contact\?\.id/);
