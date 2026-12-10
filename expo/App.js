@@ -103,8 +103,7 @@ function Root() {
     }
   }, [expireSession, refresh]);
 
-  // Seed + settle immediately so Chat can mount; full inbox refresh continues in the background.
-  // (Awaiting inbox here left the login screen frozen for the whole Firestore round-trip.)
+  // Keep login busy until the first inbox lands (signingIn). Do not settle on an empty seed.
   const bindSession = useCallback(async (session) => {
     writeGen.current += 1; // invalidate any prior account's in-flight applyInboxOnce
     tokenRef.current = session.token;
@@ -115,8 +114,8 @@ function Root() {
       inboxRef.current = seeded;
       setInbox(seeded);
     }
-    setInboxSettled(true);
-    applyInboxOnce();
+    setInboxSettled(false);
+    await applyInboxOnce();
   }, [applyInboxOnce]);
 
   const signInDeps = useCallback(() => ({ request: api, saveSession, loadSession, refresh: bindSession }), [bindSession]);
@@ -281,7 +280,7 @@ function Root() {
   else if (phase === 'ready') {
     body = sessionUser && sessionUser.onboarded === false
       ? <OnboardingView userId={sessionUser.id} onSaveNickname={saveNickname} onContinue={refresh} />
-      : <ChatScreen token={token} inbox={inbox} onInbox={(next) => deliverInbox(token, next, { write: true })} onAdd={onAdd} onLookup={onLookup} onLogout={onLogout} onDeleteAccount={onDeleteAccount} />;
+      : <ChatScreen token={token} inbox={inbox} onInbox={(next) => deliverInbox(tokenRef.current, next, { write: true })} onAdd={onAdd} onLookup={onLookup} onLogout={onLogout} onDeleteAccount={onDeleteAccount} />;
   }
 
   return (

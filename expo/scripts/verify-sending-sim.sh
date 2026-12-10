@@ -41,18 +41,35 @@ appId: com.greatta1998.zenmessage
     visible: ".*Sending…|.*Queued|.*Not sent.*"
     timeout: 10000
 - takeScreenshot: sending-after-send
-- waitForAnimationToEnd:
-    timeout: 12000
-- takeScreenshot: sending-after-wait
+# After a failed attempt, UI must show Not sent (not a permanent Sending… wall).
+- extendedWaitUntil:
+    visible: ".*Not sent.*"
+    timeout: 50000
+- takeScreenshot: sending-after-fail-truth
+- inputText: "verify-sending followup"
+- tapOn:
+    id: "send"
+# Newer send must not stay Queued behind a failed head forever.
+- extendedWaitUntil:
+    visible: ".*Not sent.*|.*Sending…|SimB"
+    timeout: 60000
+- takeScreenshot: sending-after-followup
 YAML
 maestro --device "$UDID" test "$FLOW"
 
 AS="$(xcrun simctl get_app_container booted "$BUNDLE" data)/Library/Application Support/${BUNDLE}/RCTAsyncLocalStorage_V1"
 echo "== outbox after send =="
 python3 - <<PY
-import json
+import json,sys
 m=json.load(open("${AS}/manifest.json"))
-print(m.get("zen-message.outbox"))
+raw=m.get("zen-message.outbox")
+print(raw)
+if raw:
+    data=json.loads(raw)
+    items=data.get("items") if isinstance(data, dict) else data
+    bad=[i for i in (items or []) if i.get("status")=="sending"]
+    if bad:
+        print("FAIL: disk still has status=sending", bad, file=sys.stderr); sys.exit(1)
 PY
 
 echo "== relaunch =="
@@ -65,11 +82,13 @@ cat > "$FLOW2" <<'YAML'
 appId: com.greatta1998.zenmessage
 ---
 - extendedWaitUntil:
-    visible: ".*Sending…|.*Queued|.*Not sent|.*SimB.*"
+    visible: ".*Not sent.*|.*SimB.*"
     timeout: 20000
 - takeScreenshot: sending-after-relaunch
+# Must not immediately flip failed rows back to Sending…
+- assertNotVisible: "Sending…"
 YAML
 maestro --device "$UDID" test "$FLOW2" || true
 
-echo "Done. Look for UI 'Sending…' while disk outbox status is failed/queued — that is the stuck state."
+echo "Done. Expect Not sent (disk failed) after a failed send; relaunch must not show Sending… for that row."
 echo "Cleanup throwaways: node scripts/seed-sim-friends.mjs --cleanup"

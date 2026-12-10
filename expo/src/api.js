@@ -4,14 +4,20 @@ import { mediaAuth } from './mediaAuth.js';
 import { createStorageMedia } from './mediaStorage.js';
 
 const cloudApi = () => createCloudApi('live', { media: createStorageMedia({ auth: mediaAuth }) });
-let cloud = null, authSignOut = null;
+let cloud = null, authSignOut = null, chain = Promise.resolve();
 export function setAuthSignOut(signOut) { authSignOut = typeof signOut === 'function' ? signOut : null; }
 export { isAuthFailure };
 
+/** One in-flight Firestore call per app: inbox polls write the live doc and must not race sends. */
 export async function api(path, options = {}) {
-  if (!cloud) cloud = cloudApi();
-  try { return await cloud(path, options); }
-  catch (error) { if (authSignOut && isAuthFailure(error)) authSignOut(); throw error; }
+  const run = async () => {
+    if (!cloud) cloud = cloudApi();
+    try { return await cloud(path, options); }
+    catch (error) { if (authSignOut && isAuthFailure(error)) authSignOut(); throw error; }
+  };
+  const next = chain.then(run, run);
+  chain = next.catch(() => {});
+  return next;
 }
 
 export function inboxPath() {

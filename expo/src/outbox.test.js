@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createOutbox, isPermanentSendError, mergeOutbox, slimOutboxItem } from './outbox.js';
+import { createOutbox, isPermanentSendError, mergeOutbox, sendBackoffMs, slimOutboxItem } from './outbox.js';
 
 const BIG = `data:image/jpeg;base64,${'A'.repeat(120000)}`;
 const item = (id, extra = {}) => ({
@@ -250,7 +250,7 @@ test('auth failures are not permanent; 5xx is transient with backoff; message_in
   const five = box.snapshot().find((r) => r.id === 'five');
   assert.equal(five.status, 'failed');
   assert.equal(five.rejected, false);
-  assert.ok(five.nextAt > clock);
+  assert.equal(five.nextAt, clock + sendBackoffMs(0));
   assert.equal(box.snapshot().find((r) => r.id === 'bad')?.rejected, true);
   fiveFails = false;
   clock = five.nextAt;
@@ -301,4 +301,130 @@ test('Firestore size-limit errors are permanent even when only the message text 
   assert.equal(isPermanentSendError(sized), true);
   const net = new Error('Network request failed');
   assert.equal(isPermanentSendError(net), false);
+});
+
+test('auth/session abort must not leave a sticky Sending… row (regression)', async () => {
+  const box = createOutbox({
+    load: async () => [],
+    save: async () => {},
+    media: memoryMedia(),
+    send: async () => { throw rejectWith('sign_in_required', 401); },
+  });
+  await box.enqueue(item('stuck'));
+  await tick();
+  const row = box.snapshot().find((r) => r.id === 'stuck');
+  assert.ok(row, 'row kept for same-account retry');
+  assert.notEqual(row.status, 'sending', 'must not stick on Sending…');
+  assert.equal(row.status, 'queued');
+  assert.equal(row.failed, false);
+  let sent = 0;
+  const ok = createOutbox({
+    load: async () => box.snapshot().map(slimOutboxItem),
+    save: async () => {},
+    media: memoryMedia(),
+    send: async () => { sent += 1; },
+  });
+  await ok.hydrate();
+  await tick();
+  assert.equal(sent, 1);
+  assert.equal(ok.snapshot().find((r) => r.id === 'stuck'), undefined);
+});
+
+test('failed send stays Not sent (failed) during backoff; disk matches memory (regression)', async () => {
+  let clock = 5_000;
+  let disk = [];
+  const armed = [];
+  const box = createOutbox({
+    load: async () => disk,
+    save: async (rows) => { disk = rows.map((r) => ({ ...r })); },
+    media: memoryMedia(),
+    now: () => clock,
+    setTimer: (fn, ms) => { armed.push(ms); return 1; },
+    clearTimer: () => {},
+    send: async () => { throw Object.assign(new Error('server'), { status: 503, code: 'request_failed' }); },
+  });
+  await box.enqueue(item('truth'));
+  await tick();
+  const mem = box.snapshot()[0];
+  assert.equal(mem.status, 'failed');
+  assert.equal(mem.failed, true);
+  assert.equal(disk[0].status, 'failed');
+  assert.equal(mem.nextAt, clock + sendBackoffMs(0));
+  assert.deepEqual(armed, [sendBackoffMs(0)]);
+  // Auto-drain while still in backoff must not flip UI back to Sending…
+  box.drain();
+  await tick();
+  assert.equal(box.snapshot()[0].status, 'failed');
+  assert.equal(disk[0].status, 'failed');
+});
+
+test('failed head must not starve a newer queued message (regression)', async () => {
+  let clock = 10_000;
+  const sent = [];
+  const box = createOutbox({
+    load: async () => [],
+    save: async () => {},
+    media: memoryMedia(),
+    now: () => clock,
+    setTimer: () => 1,
+    clearTimer: () => {},
+    send: async (row) => {
+      if (row.id === 'old') throw Object.assign(new Error('server'), { status: 503, code: 'request_failed' });
+      sent.push(row.id);
+    },
+  });
+  await box.enqueue(item('old'));
+  await tick();
+  assert.equal(box.snapshot()[0].status, 'failed');
+  // NextAt elapsed — without prefer-fresh, drain would retry `old` forever and block `new`.
+  clock = box.snapshot()[0].nextAt;
+  await box.enqueue(item('new'));
+  await tick();
+  assert.deepEqual(sent, ['new']);
+  assert.equal(box.snapshot().find((r) => r.id === 'old')?.status, 'failed');
+});
+
+test('hydrate keeps failed rows on Not sent instead of instantly Sending… (regression)', async () => {
+  let clock = 50_000;
+  const sent = [];
+  const disk = [{ ...slimOutboxItem(item('stale')), status: 'failed', failed: true, attempts: 1, nextAt: 1 }];
+  const box = createOutbox({
+    load: async () => disk,
+    save: async () => {},
+    media: memoryMedia(),
+    now: () => clock,
+    setTimer: () => 1,
+    clearTimer: () => {},
+    send: async (row) => { sent.push(row.id); },
+  });
+  await box.hydrate();
+  await tick();
+  assert.deepEqual(sent, []);
+  const row = box.snapshot()[0];
+  assert.equal(row.status, 'failed');
+  assert.ok(row.nextAt > clock);
+});
+
+test('drain recovers orphaned status:sending left by an aborted prior drain', async () => {
+  let clock = 1_000;
+  let sent = 0;
+  const box = createOutbox({
+    load: async () => [],
+    save: async () => {},
+    media: memoryMedia(),
+    now: () => clock,
+    setTimer: () => 1,
+    clearTimer: () => {},
+    send: async () => { sent += 1; },
+  });
+  await box.persist([{ ...item('orphan'), status: 'sending', failed: false, rejected: false, nextAt: 0, attempts: 0 }]);
+  box.drain();
+  await tick();
+  // Orphan `sending` becomes failed (Not sent); tap-retry delivers.
+  assert.equal(box.snapshot()[0]?.status, 'failed');
+  assert.equal(sent, 0);
+  box.retry('orphan');
+  await tick();
+  assert.equal(sent, 1);
+  assert.equal(box.snapshot().length, 0);
 });
