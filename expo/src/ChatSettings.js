@@ -1,9 +1,13 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
 import { DAY_HOURS, dayPhrase } from './delivery';
-import { ink, paper } from './chatTheme';
+import { ink } from './chatTheme';
+import { UPDATE_EXPLAIN, appBuildLine } from './appUpdate';
 
 const DELETE_ACCOUNT_CONSEQUENCE = 'Your account, contacts, and messages are permanently removed from Zen Message and sign-in is cleared. This cannot be undone.';
+const expo = Constants.expoConfig;
 
 const menuPress = (testID, label, onPress, style) => (
   <Pressable key={testID} testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={style}>
@@ -17,6 +21,10 @@ export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
   return (
     <View testID="account-menu" style={armingDelete ? styles.accountMenuWide : null}>
       <View style={styles.menuRow}><Text testID="account-id" style={styles.menuText}>ID {userId}</Text></View>
+      <View testID="app-build-row" style={styles.menuRowQuiet}>
+        <Text testID="app-build-line" style={styles.menuTextQuiet}>{appBuildLine(expo?.version ?? '—', expo?.ios?.buildNumber ?? String(expo?.android?.versionCode ?? '—'), Updates.updateId)}</Text>
+        <Text testID="app-build-explain" style={[styles.menuTextQuiet, { marginTop: 4, fontSize: 12 }]}>{UPDATE_EXPLAIN}</Text>
+      </View>
       {menuPress('logout-button', 'Log out', onLogout, styles.menuRow)}
       {armingDelete ? (
         <View testID="delete-account-confirm-step" style={styles.menuFooter}>

@@ -1,14 +1,14 @@
 import { useEffect, useRef } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ink, paper } from './chatTheme';
 import { useKeyboardInset } from './useKeyboardInset';
 import { UPDATE_NOTICE_MS, snackbarBottom, swipeDismisses } from './appUpdate';
 
-/** Bottom snackbar: close tap, swipe-down dismiss, 5s auto-hide, above keyboard/composer. */
-export function Snackbar({ testID = 'snackbar', text, onDismiss, durationMs = UPDATE_NOTICE_MS }) {
+/** Bottom snackbar: close tap, swipe-down dismiss, optional auto-hide, above keyboard/composer. */
+export function Snackbar({ testID = 'snackbar', text, onDismiss, durationMs = UPDATE_NOTICE_MS, showSpinner = false }) {
   const keyboard = useKeyboardInset(), startY = useRef(0);
   useEffect(() => {
-    if (!text || !onDismiss) return undefined;
+    if (!text || !onDismiss || durationMs == null) return undefined;
     const t = setTimeout(onDismiss, durationMs);
     return () => clearTimeout(t);
   }, [text, onDismiss, durationMs]);
@@ -16,6 +16,7 @@ export function Snackbar({ testID = 'snackbar', text, onDismiss, durationMs = UP
   return (
     <View testID={testID} style={[s.wrap, { bottom: snackbarBottom(keyboard) }]} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={(e) => { startY.current = e.nativeEvent.pageY; }} onResponderRelease={(e) => { if (swipeDismisses(e.nativeEvent.pageY - startY.current)) onDismiss?.(); }}>
       <View style={s.bar}>
+        {showSpinner ? <ActivityIndicator testID={`${testID}-spinner`} color={paper} /> : null}
         <Text style={s.text}>{text}</Text>
         <Pressable testID={`${testID}-close`} accessibilityRole="button" accessibilityLabel="Dismiss" onPress={onDismiss} hitSlop={10} style={s.close}><Text style={s.x}>×</Text></Pressable>
       </View>

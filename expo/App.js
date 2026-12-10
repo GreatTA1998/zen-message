@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import * as Updates from 'expo-updates';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { api, inboxPath, isAuthFailure, setAuthSignOut } from './src/api';
@@ -9,7 +7,6 @@ import { LoginView } from './src/LoginView';
 import { OnboardingView } from './src/OnboardingView';
 import { listenForDigest, prepareNotifications, runNotificationEffects } from './src/notify';
 import { paper } from './src/chatTheme';
-import { APPLIED_UPDATE_KEY, noticeForLaunch } from './src/appUpdate';
 import { ErrorBoundary, resolveBootPhase } from './src/boot';
 import { ChatScreen } from './src/ChatScreen';
 import { hasConfusingCharacter, isCode, normalizeCode } from './src/people';
@@ -18,7 +15,7 @@ import { deleteFirebaseUser } from './src/accountAuth';
 import { restoreAuthSubject } from './src/firebaseAuth';
 import { finishSignIn } from './src/signIn';
 import { addPushTokenListener, readExpoPushToken } from './src/push';
-import { Snackbar } from './src/Snackbar';
+import { UpdateBanner } from './src/UpdateBanner';
 
 const MISSING = {
   apple_capability: 'Apple sign-in needs the Apple capability on this device.',
@@ -43,26 +40,9 @@ function Root() {
   const [user, setUser] = useState(null);
   const [inbox, setInbox] = useState(null);
   const [notice, setNotice] = useState('');
-  const [updateNotice, setUpdateNotice] = useState('');
   const tokenRef = useRef(null);
   const writeGen = useRef(0);
   const phase = resolveBootPhase({ booted, token, inboxSettled });
-
-  const clearUpdateNotice = useCallback(() => setUpdateNotice(''), []);
-
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const last = await AsyncStorage.getItem(APPLIED_UPDATE_KEY);
-        const text = noticeForLaunch({ updateId: Updates.updateId, isEmbeddedLaunch: Updates.isEmbeddedLaunch, lastShownId: last });
-        if (!text || !alive) return;
-        setUpdateNotice(text);
-        await AsyncStorage.setItem(APPLIED_UPDATE_KEY, Updates.updateId);
-      } catch { /* Updates unavailable (web, tests) */ }
-    })();
-    return () => { alive = false; };
-  }, []);
 
   useEffect(() => {
     if (inbox?.user) setUser(inbox.user);
@@ -257,7 +237,7 @@ function Root() {
       <ErrorBoundary key={bootKey} onRetry={retryBoot} onLogout={onLogout}>
         {body}
       </ErrorBoundary>
-      <Snackbar testID="app-update-notice" text={updateNotice} onDismiss={clearUpdateNotice} />
+      <UpdateBanner />
     </SafeAreaView>
   );
 }
