@@ -29,10 +29,12 @@ test('throw in child → ErrorBoundary state maps to SafeMode (BootPhase safe)',
   assert.equal(resolveBootPhase({ booted: true, token: 't', inboxSettled: true, crashed: Boolean(next.error) }), 'safe');
 });
 
-test('ready allows inbox=null / failed API / empty contacts — ChatScreen must not crash; auth expire → signedOut', () => {
+test('ready allows empty contacts — ChatScreen must not crash; blank inbox after failure expires to login (no "?")', () => {
   assert.equal(resolveBootPhase({ booted: true, token: 'tok', inboxSettled: true }), 'ready');
   assert.equal(resolveBootPhase({ booted: true, token: null, inboxSettled: false }), 'signedOut');
-  assert.match(app, /setInbox\(null\)/);
+  assert.match(app, /inboxRef\.current = seeded/);
+  assert.match(app, /setInbox\(seeded\)/);
+  assert.match(app, /if \(!inboxRef\.current\?\.user\?\.id\) \{ expireSession\(\); return; \}/);
   assert.match(app, /setInboxSettled\(true\)/);
   assert.match(app, /applyInboxOnce/);
   assert.match(app, /isAuthFailure|expireSession|setAuthSignOut/);

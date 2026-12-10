@@ -20,13 +20,13 @@ export async function signInWithGoogle() {
     ensureConfigured();
     const result = await GoogleSignin.signIn();
     const idToken = result?.data?.idToken || result?.idToken;
-    if (!idToken) return { provider: 'google', missing: 'google_unavailable' };
+    if (!idToken) return { provider: 'google', error: 'google_no_id_token' };
     const subject = googleSubjectFromUser((await signInWithCredential(auth, GoogleAuthProvider.credential(idToken)))?.user);
-    if (!subject) return { provider: 'google', missing: 'google_unavailable' };
+    if (!subject) return { provider: 'google', error: 'google_no_subject' };
     return subject;
   } catch (error) {
     const code = error?.code;
     if (code === 'SIGN_IN_CANCELLED' || code === '-5') return { provider: 'google', cancelled: true };
-    return { provider: 'google', missing: 'google_unavailable', reason: typeof code === 'string' ? code : 'google_sign_in_failed' };
+    return { provider: 'google', error: typeof code === 'string' ? code : 'google_sign_in_failed' };
   }
 }

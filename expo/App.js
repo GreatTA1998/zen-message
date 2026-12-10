@@ -18,9 +18,13 @@ import { addPushTokenListener, readExpoPushToken } from './src/push';
 import { UpdateBanner } from './src/UpdateBanner';
 
 const MISSING = {
-  apple_capability: 'Apple sign-in needs the Apple capability on this device.',
   apple_unavailable: 'Apple sign-in is not available right now.',
   google_unavailable: 'Google sign-in is not available right now.',
+};
+const signInNotice = (result) => {
+  if (result?.error) return `Could not finish sign-in (${result.error}).`;
+  if (result?.missing) return MISSING[result.missing] || 'Sign-in is not available on this device.';
+  return '';
 };
 
 export default function App() {
@@ -77,15 +81,30 @@ function Root() {
     return deliverInbox(current, next);
   }, [deliverInbox]);
 
+  const inboxRef = useRef(null);
+  useEffect(() => { inboxRef.current = inbox; }, [inbox]);
+
+  // Never settle a blank "?" profile: seed from session user on sign-in; cold-start inbox failure → login.
   const applyInboxOnce = useCallback(async () => {
-    try { await refresh(); setInboxSettled(true); }
-    catch (error) { if (isAuthFailure(error)) return; setInbox(null); setInboxSettled(true); }
-  }, [refresh]);
+    try {
+      await refresh();
+      setInboxSettled(true);
+    } catch (error) {
+      if (isAuthFailure(error)) return;
+      if (!inboxRef.current?.user?.id) { expireSession(); return; }
+      setInboxSettled(true);
+    }
+  }, [expireSession, refresh]);
 
   const bindSession = useCallback(async (session) => {
     tokenRef.current = session.token;
     setToken(session.token);
     setUser(session.user);
+    if (session.user) {
+      const seeded = { user: session.user, contacts: [], state: { messages: [] } };
+      inboxRef.current = seeded;
+      setInbox(seeded);
+    }
     setInboxSettled(false);
     await applyInboxOnce();
   }, [applyInboxOnce]);
@@ -149,10 +168,8 @@ function Root() {
   }, [deliverInbox]);
 
   const onSubject = async (result) => {
-    if (result.missing) {
-      setNotice(MISSING[result.missing] || 'Sign-in is not available on this device.');
-      return;
-    }
+    const blocked = signInNotice(result);
+    if (blocked) { setNotice(blocked); return; }
     const outcome = await finishSignIn(result.provider, { user: result.subject, firstName: result.firstName || '', email: result.email || '' }, signInDeps());
     setNotice(outcome.notice);
     if (!outcome.token) {
@@ -173,10 +190,11 @@ function Root() {
     }
   }, [user?.id]);
 
-  const onLogout = async () => {
-    if (tokenRef.current) await api('/v1/push-token', { token: tokenRef.current, method: 'POST', body: { token: null } }).catch(() => {});
-    await clearOutbox();
+  // Optimistic: login UI immediately; push revoke is best-effort and must never block (~5s Firestore waits).
+  const onLogout = () => {
+    const previous = tokenRef.current;
     expireSession();
+    if (previous) api('/v1/push-token', { token: previous, method: 'POST', body: { token: null } }).catch(() => {});
   };
 
   const onDeleteAccount = async () => {
@@ -192,7 +210,8 @@ function Root() {
       if (authResult.code === 'recent_login') return 'Sign in again, then delete account.';
       return 'Account data was removed. Sign-in could not be cleared.';
     }
-    await onLogout();
+    await clearOutbox();
+    onLogout();
     return '';
   };
 

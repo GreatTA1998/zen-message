@@ -106,5 +106,6 @@ test('cold start expired token → login; skip Firebase restore; wire/outbox con
   assert.match(expire, /savePickedContact\(null\)/);
   assert.match(expire, /saveDraft\(''\)/);
   assert.doesNotMatch(expire, /clearOutbox/);
-  assert.match(app.slice(app.indexOf('const onLogout'), app.indexOf('const onDeleteAccount')), /clearOutbox/);
+  assert.doesNotMatch(app.slice(app.indexOf('const onLogout'), app.indexOf('const onDeleteAccount')), /clearOutbox/);
+  assert.match(app.slice(app.indexOf('const onDeleteAccount'), app.indexOf('const onAdd')), /clearOutbox/);
 });
