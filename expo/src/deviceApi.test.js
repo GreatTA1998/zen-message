@@ -327,6 +327,8 @@ test('three characters show a nickname or not found before add', async () => {
   assert.equal(JSON.stringify(found).includes('relax'), false);
   const missing = await api('/v1/person?code=ZZZ', { token: bea.token });
   assert.deepEqual(missing, { found: false });
+  // SZB is alphabet-valid; a miss must not imply the ID format is wrong.
+  assert.deepEqual(await api('/v1/person?code=SZB', { token: bea.token }), { found: false });
   const self = await api(`/v1/person?code=${bea.user.id}`, { token: bea.token });
   assert.deepEqual(self, { found: false });
 });
