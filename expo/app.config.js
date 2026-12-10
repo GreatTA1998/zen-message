@@ -1,9 +1,11 @@
 const app = require('./app.json');
-const { GOOGLE_IOS_CLIENT_ID, googleIosUrlScheme } = require('./src/googleOAuth.js');
+const { GOOGLE_IOS_CLIENT_ID, assertGoogleIosClientId, googleIosUrlScheme } = require('./src/googleOAuth.js');
+
+assertGoogleIosClientId(GOOGLE_IOS_CLIENT_ID);
 
 function withGoogleIosPlugin(plugins) {
   const scheme = googleIosUrlScheme(GOOGLE_IOS_CLIENT_ID);
-  if (!GOOGLE_IOS_CLIENT_ID || !scheme) return plugins;
+  if (!scheme) return plugins;
   return plugins.map((plugin) => {
     if (plugin === '@react-native-google-signin/google-signin') {
       return [plugin, { iosUrlScheme: scheme }];

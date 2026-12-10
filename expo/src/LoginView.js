@@ -13,8 +13,9 @@ const routeSubject = (onSubject, result) => {
 const press = (onSubject, provider, run) => async () => {
   try {
     routeSubject(onSubject, await run());
-  } catch {
-    onSubject({ provider, missing: provider === 'apple' ? 'apple_capability' : 'google_unavailable' });
+  } catch (error) {
+    const code = typeof error?.code === 'string' ? error.code : `${provider}_sign_in_failed`;
+    onSubject({ provider, error: code });
   }
 };
 
