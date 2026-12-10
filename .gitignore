@@ -11,3 +11,4 @@ node_modules
 
 functions/adminCredentials.json
 functions/twilioCredentials.json
+.migration-backups/
