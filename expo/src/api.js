@@ -19,6 +19,8 @@ export function messagesHost() {
 }
 
 const isMessagesPost = (path, method) => method === 'POST' && new URL(path, 'http://device.local').pathname === '/v1/messages';
+/** Host route not on production yet (pre-merge) or unreachable — fall back to on-device cloudApi. */
+export const hostUnavailable = (error) => Boolean(error && (error.status === 404 || error.code === 'host_unreachable' || error.name === 'TypeError'));
 
 /** Offload drawing/photo on the device before the host write (server has no Firebase user). */
 async function prepareMessageBody(body) {
@@ -38,8 +40,7 @@ async function prepareMessageBody(body) {
   return next;
 }
 
-async function hostSend(path, options) {
-  const body = await prepareMessageBody(options.body);
+async function hostSend(body, options) {
   const ac = typeof AbortController === 'function' ? new AbortController() : null;
   const work = (async () => {
     const response = await fetch(`${messagesHost()}/api/v1/messages`, {
@@ -62,12 +63,24 @@ async function hostSend(path, options) {
   catch (error) { ac?.abort(); throw error; }
 }
 
-/** Inbox/other routes stay on-device cloudApi; sends go to the host so phones never OCC-write live on send. */
+async function localSend(path, options, body) {
+  if (!cloud) cloud = cloudApi();
+  return cloud(path, { ...options, body });
+}
+
+/** Prefer hosted send (no phone OCC on live); if host is missing/unreachable, same-device cloudApi still works. Quiet inbox stays read-only either way. */
 export async function api(path, options = {}) {
   const method = options.method || 'GET';
   const run = async () => {
     try {
-      if (isMessagesPost(path, method)) return await hostSend(path, options);
+      if (isMessagesPost(path, method)) {
+        const body = await prepareMessageBody(options.body);
+        try { return await hostSend(body, options); }
+        catch (error) {
+          if (!hostUnavailable(error)) throw error;
+          return await localSend(path, options, body);
+        }
+      }
       if (!cloud) cloud = cloudApi();
       return await cloud(path, options);
     } catch (error) { if (authSignOut && isAuthFailure(error)) authSignOut(); throw error; }

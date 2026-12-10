@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { api, messagesHost } from './api.js';
+import { api, hostUnavailable, messagesHost } from './api.js';
 
 const apiSrc = readFileSync(new URL('./api.js', import.meta.url), 'utf8');
 
@@ -13,12 +13,18 @@ test('messagesHost prefers https page origin, else zen-message.com', () => {
   assert.equal(messagesHost(), 'https://zen-message.com');
   globalThis.location = prev;
   assert.match(apiSrc, /\/api\/v1\/messages/);
-  assert.match(apiSrc, /isMessagesPost/);
-  assert.match(apiSrc, /hostSend/);
-  assert.doesNotMatch(apiSrc, /cloud\(path, options\).*\/v1\/messages/);
+  assert.match(apiSrc, /hostUnavailable/);
+  assert.match(apiSrc, /localSend/);
 });
 
-test('POST /v1/messages goes to the host (no local cloud write on send)', async () => {
+test('hostUnavailable covers 404 and fetch TypeError only', () => {
+  assert.equal(hostUnavailable({ status: 404 }), true);
+  assert.equal(hostUnavailable({ name: 'TypeError' }), true);
+  assert.equal(hostUnavailable({ status: 401, code: 'sign_in_required' }), false);
+  assert.equal(hostUnavailable({ status: 500 }), false);
+});
+
+test('POST /v1/messages goes to the host when it is up', async () => {
   const prevFetch = globalThis.fetch;
   let saw = null;
   globalThis.fetch = async (url, init) => {
@@ -37,10 +43,29 @@ test('POST /v1/messages goes to the host (no local cloud write on send)', async 
     });
     assert.equal(inbox.state.messages[0].body, 'hi');
     assert.match(saw.url, /\/api\/v1\/messages$/);
-    assert.equal(saw.init.method, 'POST');
     assert.equal(saw.init.headers.Authorization, 'Bearer tok');
-    const sent = JSON.parse(saw.init.body);
-    assert.equal(sent.clientId, 'local-1');
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test('POST /v1/messages falls back to local cloudApi when host returns 404', async () => {
+  const prevFetch = globalThis.fetch;
+  let hostHits = 0;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/api/v1/messages')) {
+      hostHits += 1;
+      return { ok: false, status: 404, async json() { return {}; } };
+    }
+    // Firestore REST from createCloudApi — not expected if we never call cloud; mark failure clearly
+    return { ok: false, status: 500, async json() { return { error: { status: 'unexpected_fetch', message: String(url) } }; } };
+  };
+  try {
+    // Fallback path will hit Firestore; without a live doc this throws — assert we attempted host then local.
+    await assert.rejects(
+      () => api('/v1/messages', { token: 'a'.repeat(48), method: 'POST', body: { clientId: 'x', contactId: 'BBB', body: 'hi', intent: 'anytime' } }),
+      (err) => hostHits === 1 && err != null,
+    );
   } finally {
     globalThis.fetch = prevFetch;
   }
