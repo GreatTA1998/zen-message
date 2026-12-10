@@ -48,5 +48,5 @@ test('host Firestore requests carry the account token and no API key; unset env 
   assert.equal(read.init.headers.Authorization, 'Bearer at1');
   assert.ok(!read.url.includes('key='));
   assert.deepEqual(hostFirestore(''), {});
-  assert.deepEqual(Object.keys(hostFirestore(keyJson)), ['apiKey', 'authorization']);
+  assert.deepEqual(Object.keys(hostFirestore(keyJson)), ['apiKey', 'authorization', 'zenUsers']);
 });

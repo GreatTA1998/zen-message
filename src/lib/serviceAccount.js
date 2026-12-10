@@ -1,4 +1,4 @@
-import { createSign } from 'node:crypto';
+import { createHash, createSign } from 'node:crypto';
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const SCOPE = 'https://www.googleapis.com/auth/datastore';
@@ -23,5 +23,8 @@ export function serviceAccountAuth(keyJson, { fetch: fetchImpl = (...a) => fetch
   };
 }
 
-/** Firestore options for host routes: the FIREBASE_SERVICE_ACCOUNT identity when set, else the public-key path. */
-export const hostFirestore = (keyJson = process.env.FIREBASE_SERVICE_ACCOUNT) => (keyJson ? { apiKey: '', authorization: serviceAccountAuth(keyJson) } : {});
+export const hashToken = (token) => createHash('sha256').update(String(token)).digest('hex');
+
+/** Firestore options for host routes: the FIREBASE_SERVICE_ACCOUNT identity when set (which also keeps zenUsers in step
+ *  with the blob; only it may write there), else the public-key path. */
+export const hostFirestore = (keyJson = process.env.FIREBASE_SERVICE_ACCOUNT) => (keyJson ? { apiKey: '', authorization: serviceAccountAuth(keyJson), zenUsers: { hashToken } } : {});

@@ -52,3 +52,13 @@ test('only sign_in_required is a 401 (the app signs out on 401/403); expected er
   try { assert.equal(await status(Object.assign(new Error('x'), { code: 'PERMISSION_DENIED', status: 403 })), 500); }
   finally { console.error = consoleError; }
 });
+
+test('person lookups answer from zenUsers when they can; a null or failing fast path falls back to the blob', async () => {
+  const tok = 'a'.repeat(48), lookup = (person, call) => handleApi(request('/v1/person?code=07', { token: tok }), '/v1/person?code=07', { person, call }).then((r) => r.json());
+  assert.deepEqual(await lookup(async (t, code) => ({ found: true, name: `${t === tok}:${code}` }), async () => assert.fail('blob read')), { found: true, name: 'true:07' });
+  const blob = async (path) => ({ blob: path });
+  assert.deepEqual(await lookup(async () => null, blob), { blob: '/v1/person?code=07' });
+  const warn = console.warn; console.warn = () => {};
+  try { assert.deepEqual(await lookup(async () => { throw Object.assign(new Error('x'), { code: 'FAILED_PRECONDITION' }); }, blob), { blob: '/v1/person?code=07' }); }
+  finally { console.warn = warn; }
+});

@@ -14,16 +14,23 @@ const json = (body, status) => new Response(JSON.stringify(body), { status, head
 export const isSessionToken = (token) => typeof token === 'string' && /^[a-f0-9]{48}$/i.test(token);
 
 let cloud = null, verifier = null;
-const run = (path, options) => (cloud ??= createCloudApi('live', { pushEndpoint: EXPO_PUSH_URL, ...hostFirestore() }))(path, options);
+const cloudApi = () => (cloud ??= createCloudApi('live', { pushEndpoint: EXPO_PUSH_URL, ...hostFirestore() }));
+const run = (path, options) => cloudApi()(path, options);
+/** Lookup without the blob; any doubt or failure (null/throw) falls back to deviceApi over the blob. */
+const zenUsersPerson = (token, code) => cloudApi().person?.(token, code) ?? null;
 const verifyIdentity = (idToken) => (verifier ??= createTokenVerifier())(idToken);
 
-export async function handleApi(request, path, { call = run, verify = verifyIdentity } = {}) {
+export async function handleApi(request, path, { call = run, verify = verifyIdentity, person = zenUsersPerson } = {}) {
   const method = request.method, header = request.headers.get('authorization') || '';
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
   const body = method === 'POST' ? await request.json().catch(() => null) : undefined;
-  const signIn = method === 'POST' && new URL(path, 'http://host.local').pathname === '/v1/session';
+  const url = new URL(path, 'http://host.local'), signIn = method === 'POST' && url.pathname === '/v1/session';
   if (!signIn && !isSessionToken(token)) return json({ error: 'sign_in_required' }, 401);
   try {
+    if (method === 'GET' && url.pathname === '/v1/person') {
+      const hit = await Promise.resolve().then(() => person(token, url.searchParams.get('code'))).catch((error) => { console.warn('[api] person fast path', error?.code || error); return null; });
+      if (hit) return json(hit, 200);
+    }
     const input = signIn ? { ...body, ...(await verify(body?.idToken)) } : body;
     return json(await call(path, { token: token || undefined, method, body: input ?? undefined }), 200);
   } catch (error) {
