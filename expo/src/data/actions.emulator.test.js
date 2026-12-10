@@ -7,7 +7,7 @@ import { getAuth as adminAuth } from 'firebase-admin/auth';
 import { getFirestore as adminFirestore } from 'firebase-admin/firestore';
 import { connectAuthEmulator, signInWithCustomToken } from 'firebase/auth';
 import { connectFirestoreEmulator, doc, getDoc } from 'firebase/firestore';
-import { firebaseAuth, firestoreDb } from './firebase.js';
+import { firebaseAuth, firestoreDb } from './firebase';
 import {
   acceptRequest, addContact, blockContact, declineRequest, lookup, openThread, registerPushToken,
   reportContact, saveNickname, sendMessage, setMode, setNotifyAll, setSchedule, syncOffset, unregisterPushToken,
@@ -44,8 +44,23 @@ async function signIn(uid) {
   return uid;
 }
 
+async function wipeUser(db, auth, uid) {
+  const contacts = await db.collection(USER).doc(uid).collection('contacts').get();
+  const batch = db.batch();
+  for (const d of contacts.docs) batch.delete(d.ref);
+  batch.delete(db.doc(`${USER}/${uid}`));
+  batch.delete(db.doc(`${PROFILE}/${uid}`));
+  await batch.commit();
+  const msgs = await db.collection(MESSAGE).where('members', 'array-contains', uid).get();
+  const mb = db.batch();
+  for (const d of msgs.docs) mb.delete(d.ref);
+  if (!msgs.empty) await mb.commit();
+  try { await auth.deleteUser(uid); } catch (e) { if (e.code !== 'auth/user-not-found') throw e; }
+}
+
 async function seedPair() {
-  const { db } = admin();
+  const { db, auth } = admin();
+  for (const uid of ['07', '42']) await wipeUser(db, auth, uid);
   await db.doc(`${PROFILE}/07`).set({ firstName: 'Ada', avatar: null });
   await db.doc(`${PROFILE}/42`).set({ firstName: 'Gus', avatar: null });
   await db.doc(`${USER}/07`).set(settingsDoc({ onboarded: true }));

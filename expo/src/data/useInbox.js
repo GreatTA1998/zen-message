@@ -3,7 +3,7 @@ import {
   collection, doc, documentId, limitToLast, onSnapshot, orderBy, query, where,
 } from 'firebase/firestore';
 import { MESSAGE, PROFILE, USER } from './schema.js';
-import { firestoreDb } from './firebase.js';
+import { firestoreDb } from './firebase';
 import { useSnapshot } from './useSnapshot.js';
 
 const intOr = (v, fb) => (Number.isInteger(v) ? v : fb);

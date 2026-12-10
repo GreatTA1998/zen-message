@@ -3,7 +3,7 @@ import {
 } from 'firebase/firestore';
 import { mediaAuth } from '../mediaAuth.js';
 import { createStorageMedia, offloadMedia } from '../mediaStorage.js';
-import { firebaseAuth, firestoreDb } from './firebase.js';
+import { firebaseAuth, firestoreDb } from './firebase';
 import { hostPost } from './host.js';
 import {
   MESSAGE, PROFILE, PUSH, REPORT, USER, edgeDoc, isUid, messageDoc, normalizeId, profileDoc, pushDoc, reportDoc, settingsDoc,
