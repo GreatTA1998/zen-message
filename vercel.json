@@ -16,6 +16,10 @@
     {
       "path": "/api/cron/digest",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/cron/notify",
+      "schedule": "* * * * *"
     }
   ]
 }
