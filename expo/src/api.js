@@ -8,13 +8,15 @@ let cloud = null, authSignOut = null, chain = Promise.resolve();
 export function setAuthSignOut(signOut) { authSignOut = typeof signOut === 'function' ? signOut : null; }
 export { isAuthFailure };
 
-/** One in-flight Firestore call per app: inbox polls write the live doc and must not race sends. */
+/** One in-flight Firestore call per app: inbox polls write the live doc and must not race sends.
+ *  Person lookup is read-only — never queue it behind those writes or ADD stays on "…". */
 export async function api(path, options = {}) {
   const run = async () => {
     if (!cloud) cloud = cloudApi();
     try { return await cloud(path, options); }
     catch (error) { if (authSignOut && isAuthFailure(error)) authSignOut(); throw error; }
   };
+  if ((options.method || 'GET') === 'GET' && path.startsWith('/v1/person')) return run();
   const next = chain.then(run, run);
   chain = next.catch(() => {});
   return next;

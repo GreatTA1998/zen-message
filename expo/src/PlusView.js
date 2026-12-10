@@ -26,7 +26,7 @@ export function PlusView({ code, onLookup, onAdd }) {
       Promise.resolve(onLookup(normalized)).then((result) => {
         if (!alive) return;
         setStatus(result?.found ? (result.name || normalized) : (result?.error || 'No one has that ID.'));
-      });
+      }, () => { if (alive) setStatus('Could not look up that ID.'); });
     }, 120);
     return () => { alive = false; clearTimeout(handle); };
   }, [normalized, onLookup, code]);

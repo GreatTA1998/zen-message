@@ -37,6 +37,7 @@ test('ADD enables for 2-digit or legacy 3-letter IDs without a successful lookup
   assert.doesNotMatch(plus, /keyboardType="number-pad"/);
   assert.match(plus, /No one has that ID\./);
   assert.match(plus, /result\?\.error/);
+  assert.match(plus, /Could not look up that ID\./);
   assert.match(plus, /if \(err\) setStatus\(err\)/);
   assert.equal(isLookupCode('07'), true);
   assert.equal(isLookupCode('SZB'), true);
