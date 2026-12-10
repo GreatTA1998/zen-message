@@ -1,7 +1,7 @@
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { GoogleAuthProvider, signInWithCredential } from 'firebase/auth';
 import { firebaseAuth, googleSubjectFromUser } from './firebaseAuth.js';
-import { GOOGLE_IOS_CLIENT_ID, GOOGLE_WEB_CLIENT_ID } from './googleOAuth.js';
+import { GOOGLE_IOS_CLIENT_ID, GOOGLE_WEB_CLIENT_ID, googleErrorCode } from './googleOAuth.js';
 
 let configured = false;
 
@@ -22,14 +22,16 @@ export async function signInWithGoogle() {
   try {
     ensureConfigured();
     const result = await GoogleSignin.signIn();
+    // v17 resolves cancel as { type: 'cancelled' } instead of throwing.
+    if (result?.type === 'cancelled') return { provider: 'google', cancelled: true };
     const idToken = result?.data?.idToken || result?.idToken;
     if (!idToken) return { provider: 'google', error: 'google_no_id_token' };
     const subject = googleSubjectFromUser((await signInWithCredential(auth, GoogleAuthProvider.credential(idToken)))?.user);
     if (!subject) return { provider: 'google', error: 'google_no_subject' };
     return subject;
   } catch (error) {
-    const code = error?.code;
-    if (code === 'SIGN_IN_CANCELLED' || code === '-5') return { provider: 'google', cancelled: true };
-    return { provider: 'google', error: typeof code === 'string' && code ? code : 'google_sign_in_failed' };
+    const code = googleErrorCode(error);
+    if (code === 'cancelled') return { provider: 'google', cancelled: true };
+    return { provider: 'google', error: code };
   }
 }
