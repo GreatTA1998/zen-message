@@ -8,6 +8,7 @@ const D = 'zen-message.draft';
 const O = 'zen-message.opened-at';
 const X = 'zen-message.outbox';
 const M = 'zen-message.outbox-media.';
+const H = 'zen-message.harness';
 
 async function get(key, fallback = null) {
   try {
@@ -24,6 +25,15 @@ async function put(key, value) {
 
 export const loadSession = () => get(S);
 export const saveSession = (token) => put(S, token || null);
+/** Optional Simulator/harness stub: `{ id, firstName, friendId, friendName }`. Production never writes this. */
+export async function loadHarness() {
+  try {
+    const parsed = JSON.parse((await get(H, 'null')) || 'null');
+    return parsed && typeof parsed === 'object' && typeof parsed.id === 'string' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 export const loadPickedContact = async () => normalizeCode(await get(P, '')) || null;
 export const savePickedContact = (id) => put(P, normalizeCode(id) || null);
 export const loadDraft = async () => (await get(D, '')) || '';

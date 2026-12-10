@@ -77,3 +77,63 @@ test('a phone and a browser share the live hosted store', { skip: process.env.ZE
     await removeSubjects(subjects);
   }
 });
+
+// Fresh sign-in → inbox settle → outbox send → sign-in again → send (Elton "Sending…" after #112/#113).
+test('fresh sign-in settle send then signed-in-again send (outbox path)', { skip: process.env.ZEN_LIVE_TESTS !== '1' && 'live production store; set ZEN_LIVE_TESTS=1' }, async () => {
+  const { createOutbox } = await import('./outbox.js');
+  const stamp = `relogin-send-${Date.now()}`;
+  const appleSubject = `${stamp}-apple`;
+  const googleSubject = `${stamp}-google`;
+  const subjects = new Set([`apple:${appleSubject}`, `google:${googleSubject}`]);
+  const api = createCloudApi(DOC);
+  const media = () => { const m = new Map(); return { put: async (i, v) => m.set(i, v), get: async (i) => m.get(i) || null, remove: async (i) => m.delete(i) }; };
+  const tick = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+
+  async function settleAndSend(subject, peerId, body) {
+    const session = await api('/v1/session', { method: 'POST', body: { provider: 'apple', subject } });
+    // Mirror App bindSession: seed then await first inbox (login busy covers this).
+    let inbox = { user: session.user, contacts: [], state: { messages: [] } };
+    inbox = await api('/v1/inbox?offset=0', { token: session.token });
+    assert.ok(inbox.contacts.some((c) => c.id === peerId), 'inbox settled with peer');
+    const ownerId = inbox.user.id;
+    let disk = null;
+    const box = createOutbox({
+      load: async () => (disk ? JSON.parse(disk).items : []),
+      save: async (items) => { disk = items.length ? JSON.stringify({ ownerId, items }) : null; },
+      media: media(),
+      send: async (item) => api('/v1/messages', {
+        token: session.token,
+        method: 'POST',
+        body: { clientId: item.id, contactId: item.contactId, body: item.body, intent: item.intent || 'anytime' },
+      }),
+    });
+    const id = `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    await box.enqueue({
+      id, contactId: peerId, contactName: 'peer', body, photo: null, sticker: null,
+      intent: 'anytime', createdAt: Date.now(), visible: true, releaseAt: null, direction: 'out',
+    });
+    const t0 = Date.now();
+    while (Date.now() - t0 < 25_000) {
+      if (!box.snapshot().find((r) => r.id === id)) return { session, id, body };
+      await tick(80);
+    }
+    assert.fail(`outbox stuck: ${JSON.stringify(box.snapshot())}`);
+  }
+
+  try {
+    const apple = await api('/v1/session', { method: 'POST', body: { provider: 'apple', subject: appleSubject } });
+    const google = await api('/v1/session', { method: 'POST', body: { provider: 'google', subject: googleSubject } });
+    await api('/v1/profile', { token: apple.token, method: 'POST', body: { nickname: 'Ada' } });
+    await api('/v1/profile', { token: google.token, method: 'POST', body: { nickname: 'Gus' } });
+    await api('/v1/contacts', { token: apple.token, method: 'POST', body: { code: google.user.id } });
+    await api('/v1/friend-request/accept', { token: google.token, method: 'POST', body: { contactId: apple.user.id } });
+
+    const first = await settleAndSend(appleSubject, google.user.id, `first-${stamp}`);
+    const second = await settleAndSend(appleSubject, google.user.id, `second-${stamp}`);
+    const peerInbox = await api('/v1/inbox?offset=0', { token: google.token });
+    assert.equal(peerInbox.state.messages.some((m) => m.body === first.body), true);
+    assert.equal(peerInbox.state.messages.some((m) => m.body === second.body), true);
+  } finally {
+    await removeSubjects(subjects);
+  }
+});

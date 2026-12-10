@@ -10,7 +10,7 @@ import { paper } from './src/chatTheme';
 import { ErrorBoundary, resolveBootPhase } from './src/boot';
 import { ChatScreen } from './src/ChatScreen';
 import { hasConfusingCharacter, isCode, normalizeCode } from './src/people';
-import { clearOutbox, loadSession, saveDraft, savePickedContact, saveSession } from './src/session';
+import { clearOutbox, loadHarness, loadSession, saveDraft, savePickedContact, saveSession } from './src/session';
 import { deleteFirebaseUser } from './src/accountAuth';
 import { restoreAuthSubject } from './src/firebaseAuth';
 import { finishSignIn } from './src/signIn';
@@ -98,13 +98,12 @@ function Root() {
     } catch (error) {
       if (isAuthFailure(error)) return;
       if (!tokenRef.current) return;
-      if (!inboxRef.current?.user?.id) { expireSession(); return; }
+      // Cold start has no seeded user yet — keep the token and settle; do not wipe login on flaky inbox.
       setInboxSettled(true);
     }
   }, [expireSession, refresh]);
 
-  // Seed + settle immediately so Chat can mount; full inbox refresh continues in the background.
-  // (Awaiting inbox here left the login screen frozen for the whole Firestore round-trip.)
+  // Keep login busy until the first inbox lands (signingIn). Do not settle on an empty seed.
   const bindSession = useCallback(async (session) => {
     writeGen.current += 1; // invalidate any prior account's in-flight applyInboxOnce
     tokenRef.current = session.token;
@@ -115,8 +114,8 @@ function Root() {
       inboxRef.current = seeded;
       setInbox(seeded);
     }
-    setInboxSettled(true);
-    applyInboxOnce();
+    setInboxSettled(false);
+    await applyInboxOnce();
   }, [applyInboxOnce]);
 
   const signInDeps = useCallback(() => ({ request: api, saveSession, loadSession, refresh: bindSession }), [bindSession]);
@@ -131,7 +130,21 @@ function Root() {
         if (saved) {
           tokenRef.current = saved;
           setToken(saved);
-          await applyInboxOnce();
+          const harness = await loadHarness();
+          if (harness?.id) {
+            const seeded = {
+              user: { id: harness.id, firstName: harness.firstName || '', onboarded: true },
+              contacts: harness.friendId ? [{ id: harness.friendId, firstName: harness.friendName || harness.friendId, status: 'active' }] : [],
+              state: { messages: [] },
+            };
+            inboxRef.current = seeded;
+            setInbox(seeded);
+            setUser(seeded.user);
+            setInboxSettled(true);
+            applyInboxOnce();
+          } else {
+            await applyInboxOnce();
+          }
         } else {
           const restored = await restoreAuthSubject();
           if (restored?.subject && alive) {
@@ -267,6 +280,8 @@ function Root() {
   else if (phase === 'ready') {
     body = sessionUser && sessionUser.onboarded === false
       ? <OnboardingView userId={sessionUser.id} onSaveNickname={saveNickname} onContinue={refresh} />
+      // Pass the ChatScreen render's `token`, not tokenRef.current: deliverInbox drops when
+      // tokenRef !== that snapshot, so a late A write after B signs in cannot paint A's inbox.
       : <ChatScreen token={token} inbox={inbox} onInbox={(next) => deliverInbox(token, next, { write: true })} onAdd={onAdd} onLookup={onLookup} onLogout={onLogout} onDeleteAccount={onDeleteAccount} />;
   }
 

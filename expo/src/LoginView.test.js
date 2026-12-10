@@ -30,8 +30,7 @@ test('login busy state disables buttons and shows Signing you in until parent cl
   assert.match(app, /setSigningIn\(true\)/);
   assert.match(app, /busy=\{signingIn\}/);
   assert.match(app, /signingIn \|\| phase === 'signedOut'/);
-  // Seed settles immediately; inbox refresh is not awaited on the login path.
-  assert.match(app, /setInboxSettled\(true\)/);
-  assert.match(app, /applyInboxOnce\(\);/);
-  assert.doesNotMatch(app, /setInboxSettled\(false\);\s*await applyInboxOnce/);
+  // Busy login covers await applyInboxOnce so Chat never mounts on an empty seed.
+  assert.match(app, /setInboxSettled\(false\)/);
+  assert.match(app, /await applyInboxOnce\(\)/);
 });

@@ -21,6 +21,8 @@ npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 ./scripts/verify-signin-sim.sh   # iOS Simulator Google/Apple sign-in smoke (needs Maestro + Java)
 # SKIP_BUILD=1 ./scripts/verify-signin-sim.sh   # reuse an already-installed sim build
+./scripts/verify-sending-sim.sh  # throwaway A→B friends; real UI send / relaunch Sending… check
+# node scripts/seed-sim-friends.mjs --cleanup
 ```
 
 Local iOS note: set `EXPO_USE_PRECOMPILED_MODULES=0` (the verify script does) if ExpoImageManipulator crashes at launch with a missing `ExpoModulesCore` symbol.
