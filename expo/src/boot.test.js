@@ -71,3 +71,11 @@ test('logout is optimistic: signOutUser without awaiting push revoke; keeps outb
   assert.doesNotMatch(logout, /clearOutbox/);
   assert.match(app.slice(app.indexOf('const onDeleteAccount'), app.indexOf('const onAdd')), /clearOutbox/);
 });
+
+test('auth teardown clears unscoped draft and picked contact', () => {
+  const tear = app.slice(app.indexOf('prevUid'), app.indexOf('prepareNotifications'));
+  assert.match(tear, /prevUid\.current && !uid/);
+  assert.match(tear, /savePickedContact\(null\)/);
+  assert.match(tear, /saveDraft\(''\)/);
+  assert.doesNotMatch(tear, /clearOutbox/);
+});

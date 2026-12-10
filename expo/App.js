@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -60,9 +60,20 @@ function Root() {
   }, [uid, inbox?.user?.id]);
 
   // Keep the share-ID step after saveNickname flips onboarded via the listener.
+  // Any auth teardown (logout, expiry, failed exchange) must clear unscoped draft/pick
+  // so the next account on this device cannot restore them — outbox stays owner-scoped.
+  const prevUid = useRef(undefined);
   useEffect(() => {
-    if (!uid) { setHoldOnboarding(false); return; }
-    if (inbox?.user?.onboarded === false) setHoldOnboarding(true);
+    if (prevUid.current && !uid) {
+      savePickedContact(null).catch(() => {});
+      saveDraft('').catch(() => {});
+      setHoldOnboarding(false);
+    } else if (!uid) {
+      setHoldOnboarding(false);
+    } else if (inbox?.user?.onboarded === false) {
+      setHoldOnboarding(true);
+    }
+    prevUid.current = uid;
   }, [uid, inbox?.user?.onboarded]);
 
   useEffect(() => {
