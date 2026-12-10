@@ -8,11 +8,17 @@ import {
   profileDoc, settingsDoc, edgeDoc,
 } from '../../expo/src/data/schema.js';
 import { isMediaRef } from '../../expo/src/mediaRef.js';
+import { messageMedia } from '../../expo/src/delivery.js';
 import { EXPO_PUSH_URL, pushMessage, sendExpoPushes } from '../../expo/src/expoPush.js';
 
 const META = 'zenMeta', NOTIFY = 'zenNotify', IDENTITY = 'zenIdentities', REPORT = 'zenReports';
 const CUTOVER = `${META}/cutover`;
-const media = (v) => (isMediaRef(v) ? v : null);
+/** Prefer a Storage ref; otherwise keep a validated legacy data-URI (historical inline media). */
+const mediaOf = (...vals) => {
+  for (const v of vals) { const ref = isMediaRef(v) ? v : null; if (ref) return ref; }
+  for (const v of vals) { const inline = messageMedia(v); if (inline) return inline; }
+  return null;
+};
 const idKey = (i) => (i?.provider && i?.subject ? `${i.provider}:${i.subject}` : null);
 const identitiesOf = (u) => {
   const keys = new Set([idKey(u), ...(u.identities || []).map(idKey)].filter(Boolean));
@@ -20,7 +26,8 @@ const identitiesOf = (u) => {
   return [...keys];
 };
 
-/** Merge one message's mailbox copies into a single zenMessages doc (id = clientId). */
+/** Merge one message's mailbox copies into a single zenMessages doc (id = clientId).
+ *  → { doc } | { drop: { id, reason } }. Never silently omits contentful messages. */
 export function mergeMessage(id, copies) {
   const out = copies.find((c) => c.msg.direction === 'out');
   const inn = copies.find((c) => c.msg.direction === 'in');
@@ -29,22 +36,26 @@ export function mergeMessage(id, copies) {
   const from = normalizeId(out ? primary.owner : (inn ? inn.msg.contactId : primary.owner));
   const to = normalizeId(out ? out.msg.contactId : (inn ? inn.owner : m.contactId));
   // Historical peers may be deleted or predate current id rules; still migrate the doc.
-  if (!from || !to || from === to) return null;
+  if (!from || !to || from === to) return { drop: { id: String(id), reason: 'bad_ids' } };
   const intent = wireIntent(m.intent) || 'anytime';
   const createdAt = typeof m.createdAt === 'number' ? m.createdAt : Date.now();
   const receiveBy = [inn?.msg.releaseAt, out?.msg.releaseAt, m.releaseAt].find((v) => typeof v === 'number') ?? null;
-  const photo = media(out?.msg.photo) || media(inn?.msg.photo) || media(m.photo);
-  const sticker = media(out?.msg.sticker) || media(inn?.msg.sticker) || media(m.sticker);
+  const sticker = mediaOf(out?.msg.sticker, inn?.msg.sticker, m.sticker);
+  const photo = sticker ? null : mediaOf(out?.msg.photo, inn?.msg.photo, m.photo);
   const body = typeof m.body === 'string' ? m.body.trim().slice(0, 8000) : '';
-  if (!body && !photo && !sticker) return null;
+  if (!body && !photo && !sticker) return { drop: { id: String(id), reason: 'empty' } };
+  const inlineMedia = [photo, sticker].some((v) => typeof v === 'string' && v.startsWith('data:'));
   return {
-    id: String(id),
-    fields: {
-      from, to, members: [from, to], body, intent, receiveBy, createdAt,
-      sentAt: Timestamp.fromMillis(createdAt),
-      routedAt: Timestamp.fromMillis(createdAt), // already delivered under the blob; cron must not re-route
-      ...(photo ? { photo } : {}),
-      ...(sticker ? { sticker } : {}),
+    doc: {
+      id: String(id),
+      fields: {
+        from, to, members: [from, to], body, intent, receiveBy, createdAt,
+        sentAt: Timestamp.fromMillis(createdAt),
+        routedAt: Timestamp.fromMillis(createdAt), // already delivered under the blob; cron must not re-route
+        ...(photo ? { photo } : {}),
+        ...(sticker ? { sticker } : {}),
+      },
+      inlineMedia,
     },
   };
 }
@@ -93,19 +104,23 @@ export function planBlob(state) {
     }
   }
 
-  const messages = [];
+  const messages = [], drops = [];
+  let inlineMedia = 0;
   for (const [id, copies] of byId) {
-    const doc = mergeMessage(id, copies);
-    if (doc) messages.push(doc);
+    const result = mergeMessage(id, copies);
+    if (result.drop) { drops.push(result.drop); continue; }
+    if (result.doc.inlineMedia) inlineMedia += 1;
+    messages.push(result.doc);
   }
 
   const actual = Object.fromEntries(Object.keys(expected).map((uid) => [uid, 0]));
   for (const m of messages) for (const uid of m.fields.members) if (uid in actual) actual[uid] += 1;
   const mismatches = Object.keys(expected).filter((uid) => expected[uid] !== actual[uid]).map((uid) => ({ uid, expected: expected[uid], actual: actual[uid] }));
-  if (mismatches.length) {
-    const err = new Error(`message_count_mismatch:${mismatches.map((m) => m.uid).join(',')}`);
-    err.code = 'message_count_mismatch';
+  if (mismatches.length || drops.length) {
+    const err = new Error(drops.length ? `message_drops:${drops.map((d) => d.id).join(',')}` : `message_count_mismatch:${mismatches.map((m) => m.uid).join(',')}`);
+    err.code = drops.length ? 'message_drops' : 'message_count_mismatch';
     err.mismatches = mismatches;
+    err.drops = drops;
     throw err;
   }
 
@@ -127,6 +142,7 @@ export function planBlob(state) {
       users: settings.length, messages: messages.length, edges: edges.length,
       identities: identities.length, pushes: pushes.length, reports: reports.length,
       sessionsDropped: Object.keys(state?.sessions || {}).length,
+      inlineMedia,
     },
   };
 }

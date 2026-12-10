@@ -6,6 +6,8 @@ import { applyPlan, mergeMessage, notifyCutover, planBlob, writeCutover, CUTOVER
 
 const NOW = Date.UTC(2026, 11, 10, 12);
 const REF = 'zen-media:media/anon/m1-p.jpg';
+/** 1×1 PNG — live-blob shape for media-only messages that still use data: URIs. */
+const INLINE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 /** Sanitized blob fixture (mailbox.test.js shape + sessions that must be dropped). */
 const blob = () => ({
@@ -39,8 +41,42 @@ const blob = () => ({
   reports: [{ id: 'r1', reporterId: 'PPX', reportedId: '07', messageId: 'm1', at: 99 }],
 });
 
+/** Live cutover shape: media-only sticker/photo still stored as data: URIs (not zen-media refs). */
+const liveInlineShape = () => ({
+  users: {
+    PPX: {
+      id: 'PPX', provider: 'apple', subject: 'a', firstName: 'Elton', mode: 'batched', dayHour: 19, dayMinute: 0,
+      offsetMinutes: 0, onboarded: true, contacts: [{ id: 'GHV', status: 'active' }, { id: 'S36', status: 'active' }],
+      messages: [
+        { id: 'txt', contactId: 'GHV', body: 'hi', direction: 'out', intent: 'anytime', createdAt: 1 },
+        { id: 'sticker-pair', contactId: 'GHV', body: '', direction: 'out', intent: 'realtime', createdAt: 2, sticker: INLINE },
+        { id: 'photo-orphan', contactId: 'S36', body: '', direction: 'out', intent: 'anytime', createdAt: 3, photo: INLINE },
+      ],
+    },
+    GHV: {
+      id: 'GHV', provider: 'apple', subject: 'b', firstName: 'zjf', mode: 'batched', dayHour: 19, dayMinute: 0,
+      offsetMinutes: 0, onboarded: true, contacts: [{ id: 'PPX', status: 'active' }],
+      messages: [
+        { id: 'txt', contactId: 'PPX', body: 'hi', direction: 'in', intent: 'anytime', createdAt: 1 },
+        { id: 'sticker-pair', contactId: 'PPX', body: '', direction: 'in', intent: 'realtime', createdAt: 2, sticker: INLINE },
+      ],
+    },
+    '23Q': {
+      id: '23Q', provider: 'apple', subject: 'c', firstName: 'A', mode: 'batched', dayHour: 19, dayMinute: 0,
+      offsetMinutes: 0, onboarded: true, contacts: [{ id: 'HXP', status: 'active' }],
+      messages: [{ id: 'draw', contactId: 'HXP', body: '', direction: 'out', intent: 'anytime', createdAt: 4, sticker: INLINE }],
+    },
+    HXP: {
+      id: 'HXP', provider: 'apple', subject: 'd', firstName: 'B', mode: 'batched', dayHour: 19, dayMinute: 0,
+      offsetMinutes: 0, onboarded: true, contacts: [{ id: '23Q', status: 'active' }],
+      messages: [{ id: 'draw', contactId: '23Q', body: '', direction: 'in', intent: 'anytime', createdAt: 4, sticker: INLINE }],
+    },
+  },
+  sessions: {},
+});
+
 test('mergeMessage prefers out copy and keeps recipient releaseAt as receiveBy', () => {
-  const doc = mergeMessage('m1', [
+  const { doc } = mergeMessage('m1', [
     { owner: 'PPX', msg: { direction: 'out', contactId: '07', body: 'hi', intent: 'urgent', createdAt: 10, photo: REF } },
     { owner: '07', msg: { direction: 'in', contactId: 'PPX', body: 'hi', intent: 'anytime', releaseAt: 50, createdAt: 10 } },
   ]);
@@ -50,7 +86,27 @@ test('mergeMessage prefers out copy and keeps recipient releaseAt as receiveBy',
   assert.equal(doc.fields.intent, 'realtime');
   assert.equal(doc.fields.receiveBy, 50);
   assert.equal(doc.fields.photo, REF);
+  assert.equal(doc.inlineMedia, false);
   assert.ok(doc.fields.routedAt); // historical → not null
+});
+
+test('mergeMessage keeps media-only inline data URIs (live blob shape)', () => {
+  const { doc } = mergeMessage('draw', [
+    { owner: '23Q', msg: { direction: 'out', contactId: 'HXP', body: '', intent: 'anytime', createdAt: 4, sticker: INLINE } },
+    { owner: 'HXP', msg: { direction: 'in', contactId: '23Q', body: '', intent: 'anytime', createdAt: 4, sticker: INLINE } },
+  ]);
+  assert.equal(doc.fields.body, '');
+  assert.equal(doc.fields.sticker, INLINE);
+  assert.equal(doc.inlineMedia, true);
+  assert.equal(doc.fields.from, '23Q');
+  assert.equal(doc.fields.to, 'HXP');
+});
+
+test('mergeMessage enumerates empty drops instead of returning null', () => {
+  const { drop } = mergeMessage('x', [
+    { owner: 'PPX', msg: { direction: 'out', contactId: '07', body: '  ', intent: 'anytime', createdAt: 1 } },
+  ]);
+  assert.deepEqual(drop, { id: 'x', reason: 'empty' });
 });
 
 test('planBlob projects users/edges/identities/messages and drops sessions', () => {
@@ -60,6 +116,7 @@ test('planBlob projects users/edges/identities/messages and drops sessions', () 
   assert.equal(plan.summary.sessionsDropped, 4);
   assert.equal(plan.summary.pushes, 1);
   assert.equal(plan.summary.reports, 1);
+  assert.equal(plan.summary.inlineMedia, 0);
   assert.ok(plan.profiles.some((p) => p.path === 'zenProfiles/PPX' && p.fields.firstName === 'Elton'));
   assert.ok(plan.settings.some((s) => s.path === 'zenUsers/07' && s.fields.dayHour === 8));
   assert.ok(plan.edges.some((e) => e.path === 'zenUsers/PPX/contacts/07' && e.fields.notifyAll === true && e.fields.readAt === 11));
@@ -72,10 +129,25 @@ test('planBlob projects users/edges/identities/messages and drops sessions', () 
   assert.equal(plan.messages.find((m) => m.id === 'orphan').fields.to, 'GONE');
 });
 
+test('planBlob keeps live-shaped inline media-only messages (no count mismatch)', () => {
+  const plan = planBlob(liveInlineShape());
+  assert.equal(plan.summary.messages, 4); // txt, sticker-pair, photo-orphan, draw
+  assert.equal(plan.summary.inlineMedia, 3);
+  assert.equal(plan.messages.find((m) => m.id === 'sticker-pair').fields.sticker, INLINE);
+  assert.equal(plan.messages.find((m) => m.id === 'photo-orphan').fields.photo, INLINE);
+  assert.equal(plan.messages.find((m) => m.id === 'draw').fields.from, '23Q');
+});
+
 test('planBlob fails when a user message count would differ', () => {
   const state = blob();
   state.users.PPX.messages.push({ id: 'm1', contactId: '07', body: 'dup', direction: 'out', intent: 'anytime', createdAt: 11 });
   assert.throws(() => planBlob(state), (e) => e.code === 'message_count_mismatch');
+});
+
+test('planBlob enumerates empty drops', () => {
+  const state = blob();
+  state.users.PPX.messages.push({ id: 'blank', contactId: '07', body: '', direction: 'out', intent: 'anytime', createdAt: 99 });
+  assert.throws(() => planBlob(state), (e) => e.code === 'message_drops' && e.drops.some((d) => d.id === 'blank' && d.reason === 'empty'));
 });
 
 test('notifyCutover dry-run counts tokens without sending', async () => {
