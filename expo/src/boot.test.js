@@ -49,7 +49,9 @@ test('ready allows empty contacts — ChatScreen must not crash; blank inbox aft
   assert.match(refresh, /tokenRef\.current !== current/);
   const expire = app.slice(app.indexOf('const expireSession'), app.indexOf('useEffect(() => { setAuthSignOut'));
   assert.match(expire, /writeGen\.current \+= 1/);
-  assert.match(app, /deliverInbox\(tokenRef\.current/);
+  // Late ChatScreen writes must pass the render-time token so deliverInbox can drop after logout/switch.
+  assert.match(app, /deliverInbox\(token,/);
+  assert.doesNotMatch(app, /onInbox=\{\(next\) => deliverInbox\(tokenRef\.current/);
   assert.match(app, /isAuthFailure|expireSession|setAuthSignOut/);
   assert.match(chat, /contacts = inbox\?\.contacts \?\? \[\]/);
   assert.match(chat, /pendingNotify && pendingNotify\.id === contact\?\.id/);

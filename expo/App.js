@@ -280,7 +280,9 @@ function Root() {
   else if (phase === 'ready') {
     body = sessionUser && sessionUser.onboarded === false
       ? <OnboardingView userId={sessionUser.id} onSaveNickname={saveNickname} onContinue={refresh} />
-      : <ChatScreen token={token} inbox={inbox} onInbox={(next) => deliverInbox(tokenRef.current, next, { write: true })} onAdd={onAdd} onLookup={onLookup} onLogout={onLogout} onDeleteAccount={onDeleteAccount} />;
+      // Pass the ChatScreen render's `token`, not tokenRef.current: deliverInbox drops when
+      // tokenRef !== that snapshot, so a late A write after B signs in cannot paint A's inbox.
+      : <ChatScreen token={token} inbox={inbox} onInbox={(next) => deliverInbox(token, next, { write: true })} onAdd={onAdd} onLookup={onLookup} onLogout={onLogout} onDeleteAccount={onDeleteAccount} />;
   }
 
   return (
