@@ -10,7 +10,7 @@ import { paper } from './src/chatTheme';
 import { ErrorBoundary, resolveBootPhase } from './src/boot';
 import { ChatScreen } from './src/ChatScreen';
 import { setCrashUserId } from './src/crashlytics';
-import { hasConfusingCharacter, isCode, normalizeCode } from './src/people';
+import { isLookupCode, normalizeCode } from './src/people';
 import { clearOutbox, loadHarness, loadSession, saveDraft, savePickedContact, saveSession } from './src/session';
 import { deleteFirebaseUser } from './src/accountAuth';
 import { restoreAuthSubject } from './src/firebaseAuth';
@@ -218,7 +218,7 @@ function Root() {
 
   const onLookup = useCallback(async (raw) => {
     const code = normalizeCode(raw);
-    if (!isCode(code) || code === user?.id) return { found: false };
+    if (!isLookupCode(code) || code === user?.id) return { found: false };
     try {
       return await api(`/v1/person?code=${encodeURIComponent(code)}`, { token: tokenRef.current });
     } catch {
@@ -253,14 +253,13 @@ function Root() {
 
   const onAdd = async (raw) => {
     const code = normalizeCode(raw);
-    if (hasConfusingCharacter(code)) return '1, I, and L are not used.';
-    if (!isCode(code)) return 'Enter a 3-character ID.';
+    if (!isLookupCode(code)) return 'Enter a 2-digit ID.';
     if (code === user?.id) return 'That is your ID.';
     try {
       setInbox(await api('/v1/contacts', { token, method: 'POST', body: { code } }));
       return '';
     } catch (error) {
-      if (error.code === 'code_invalid') return '1, I, and L are not used.';
+      if (error.code === 'code_invalid') return 'Enter a 2-digit ID.';
       if (error.code === 'person_not_found') return 'No one has that ID.';
       return 'Could not add that ID.';
     }

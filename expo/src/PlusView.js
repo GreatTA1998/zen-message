@@ -3,18 +3,19 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { ink, paper } from './chatTheme';
-import { CODE_LENGTH, hasConfusingCharacter, isCode, normalizeCode } from './people';
+import { CODE_LENGTH, isCode, normalizeCode } from './people';
+
+const digitsOnly = (value) => String(value ?? '').replace(/\D/g, '').slice(0, CODE_LENGTH);
 
 export function PlusView({ code, onLookup, onAdd }) {
   const [value, setValue] = useState('');
   const [status, setStatus] = useState('');
-  const normalized = normalizeCode(value).slice(0, CODE_LENGTH);
+  const normalized = digitsOnly(value);
   const ready = isCode(normalized) && normalized !== normalizeCode(code);
 
   useEffect(() => {
     if (normalized.length < CODE_LENGTH) { setStatus(''); return undefined; }
-    if (hasConfusingCharacter(normalized)) { setStatus('1, I, and L are not used.'); return undefined; }
-    if (!isCode(normalized)) { setStatus('Enter a 3-character ID.'); return undefined; }
+    if (!isCode(normalized)) { setStatus('Enter a 2-digit ID.'); return undefined; }
     if (normalized === normalizeCode(code)) { setStatus('That is your ID.'); return undefined; }
     let alive = true;
     setStatus('…');
@@ -34,11 +35,12 @@ export function PlusView({ code, onLookup, onAdd }) {
           <TextInput
             testID="person-code"
             value={value}
-            autoCapitalize="characters"
+            keyboardType="number-pad"
+            inputMode="numeric"
             autoCorrect={false}
             maxLength={CODE_LENGTH}
-            onChangeText={(next) => setValue(normalizeCode(next).slice(0, CODE_LENGTH))}
-            placeholder="3-digit"
+            onChangeText={(next) => setValue(digitsOnly(next))}
+            placeholder="00"
             placeholderTextColor="#8a8a8a"
             style={styles.input}
           />

@@ -1,6 +1,8 @@
-export const CODE_LENGTH = 3;
-const CODE_ALPHABET = '023456789ABCDEFGHJKMNOPQRSTUVWXYZ';
-const CONFUSING = new Set(['1', 'I', 'L']);
+/** New user IDs: exactly two digits, leading zeros kept (`00`…`99`). */
+export const CODE_FORMAT = /^\d{2}$/;
+export const CODE_LENGTH = 2;
+/** Pre-migration letter IDs (Crockford-ish, no 1/I/L). Accepted on lookup until rewritten. */
+const LEGACY_CODE = /^[023456789ABCDEFGHJKMNOPQRSTUVWXYZ]{3}$/;
 const TONES = [
   ['#3d6b5a', '#e7f1ec'],
   ['#5a4f3d', '#f3eee6'],
@@ -27,13 +29,13 @@ export function normalizeCode(value) {
     .toUpperCase();
 }
 
-export function hasConfusingCharacter(value) {
-  return [...normalizeCode(value)].some((char) => CONFUSING.has(char));
+export function isCode(value) {
+  return CODE_FORMAT.test(normalizeCode(value));
 }
 
-export function isCode(value) {
+export function isLookupCode(value) {
   const code = normalizeCode(value);
-  return code.length === CODE_LENGTH && [...code].every((char) => CODE_ALPHABET.includes(char));
+  return CODE_FORMAT.test(code) || LEGACY_CODE.test(code);
 }
 
 export function firstName(value) {
@@ -53,17 +55,12 @@ export function avatarGlyph(name, id) {
   return nick ? nick.slice(0, 2).toUpperCase() : (normalizeCode(id) || String(id || '?')).slice(0, 2);
 }
 
+/** Deterministic free slot in `00`…`99`; null when all 100 are taken. */
 export function accountCode(provider, subject, taken = () => false) {
-  let value = fnv(`${provider}:${subject}`);
-  for (let attempt = 0; attempt < 64; attempt += 1) {
-    let code = '';
-    let mixed = value;
-    for (let index = 0; index < CODE_LENGTH; index += 1) {
-      code += CODE_ALPHABET[mixed % CODE_ALPHABET.length];
-      mixed = (Math.imul(mixed, 33) + attempt + index + 1) >>> 0;
-    }
-    if (isCode(code) && !taken(code)) return code;
-    value = Math.imul(value ^ 0x9e3779b9, 16777619) >>> 0;
+  const start = fnv(`${provider}:${subject}`) % 100;
+  for (let n = 0; n < 100; n += 1) {
+    const code = String((start + n) % 100).padStart(CODE_LENGTH, '0');
+    if (!taken(code)) return code;
   }
   return null;
 }
