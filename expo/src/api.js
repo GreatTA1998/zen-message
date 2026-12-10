@@ -3,7 +3,7 @@ import { mediaAuth } from './mediaAuth.js';
 import { createStorageMedia, offloadMedia } from './mediaStorage.js';
 import { HOST_TIMEOUT_MS, withTimeout } from './timeout.js';
 
-let authSignOut = null, chain = Promise.resolve();
+let authSignOut = null;
 const media = createStorageMedia({ auth: mediaAuth });
 export function setAuthSignOut(signOut) { authSignOut = typeof signOut === 'function' ? signOut : null; }
 export { isAuthFailure };
@@ -32,17 +32,13 @@ async function hostRequest(path, { token, method = 'GET', body }) {
   catch (error) { ac?.abort(); throw error; }
 }
 
-/** One request at a time per app, so a send and the 4 s inbox poll arrive in order. */
+/** Calls run concurrently: polls never write, so nothing waits behind them. Ordering lives where it matters — the
+ *  outbox sends one message at a time, and App/ChatScreen drop responses older than the latest write. */
 export async function api(path, options = {}) {
-  const run = async () => {
-    try {
-      const post = options.method === 'POST' && new URL(path, 'http://device.local').pathname === '/v1/messages';
-      return await hostRequest(path, post ? { ...options, body: await offloadMedia(options.body, media.put) } : options);
-    } catch (error) { if (authSignOut && isAuthFailure(error)) authSignOut(); throw error; }
-  };
-  const next = chain.then(run, run);
-  chain = next.catch(() => {});
-  return next;
+  try {
+    const post = options.method === 'POST' && new URL(path, 'http://device.local').pathname === '/v1/messages';
+    return await hostRequest(path, post ? { ...options, body: await offloadMedia(options.body, media.put) } : options);
+  } catch (error) { if (authSignOut && isAuthFailure(error)) authSignOut(); throw error; }
 }
 
 export function inboxPath() {

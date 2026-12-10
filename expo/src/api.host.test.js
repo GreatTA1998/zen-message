@@ -46,3 +46,16 @@ test('host errors keep their code; only an auth failure signs the app out', asyn
     });
   } finally { setAuthSignOut(null); }
 });
+
+test('a poll never waits behind a slow write', async () => {
+  let release;
+  const slow = new Promise((resolve) => { release = resolve; });
+  await withFetch((url) => (url.endsWith('/contacts') ? slow.then(() => ok({ added: true })) : ok({ polled: true })), async (calls) => {
+    const add = api('/v1/contacts', { token: 'tok', method: 'POST', body: { code: '07' } });
+    const queued = new Promise((_, reject) => setTimeout(() => reject(new Error('poll queued behind the write')), 500));
+    assert.deepEqual(await Promise.race([api('/v1/inbox?offset=0', { token: 'tok' }), queued]), { polled: true });
+    assert.equal(calls.length, 2);
+    release();
+    assert.deepEqual(await add, { added: true });
+  });
+});

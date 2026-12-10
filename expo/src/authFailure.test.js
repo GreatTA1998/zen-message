@@ -100,7 +100,7 @@ test('cold start expired token → login; skip Firebase restore; wire/outbox con
   assert.equal(resolveBootPhase({ booted: true, token, inboxSettled: false }), 'signedOut');
   assert.match(app, /expireSession|setAuthSignOut/);
   assert.match(apiSrc, /authSignOut && isAuthFailure/);
-  assert.match(apiSrc, /chain\.then\(run, run\)/, 'client serializes api calls');
+  assert.doesNotMatch(apiSrc, /chain/, 'no client-side request queue');
   assert.match(apiSrc, /hostRequest/, 'every call goes through the host, not local Firestore OCC');
   assert.doesNotMatch(app, /error\?\.code === 'sign_in_required'/);
   assert.match(app, /if \(saved\) \{[\s\S]*\} else \{[\s\S]*restoreAuthSubject/);

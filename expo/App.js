@@ -257,7 +257,7 @@ function Root() {
     if (!isLookupCode(code)) return 'Enter a 2-digit or 3-letter ID.';
     if (code === user?.id) return 'That is your ID.';
     try {
-      setInbox(await api('/v1/contacts', { token, method: 'POST', body: { code } }));
+      await deliverInbox(token, await api('/v1/contacts', { token, method: 'POST', body: { code } }), { write: true });
       return '';
     } catch (error) {
       if (error.code === 'code_invalid') return 'Enter a 2-digit or 3-letter ID.';
