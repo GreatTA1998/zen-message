@@ -3,31 +3,28 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { ink, paper } from './chatTheme';
-import { CODE_LENGTH, normalizeCode } from './people';
+import { CODE_LENGTH, hasConfusingCharacter, isCode, normalizeCode } from './people';
 
 export function PlusView({ code, onLookup, onAdd }) {
   const [value, setValue] = useState('');
-  const [match, setMatch] = useState(null);
+  const [status, setStatus] = useState('');
   const normalized = normalizeCode(value).slice(0, CODE_LENGTH);
-  const ready = Boolean(match?.found);
+  const ready = isCode(normalized) && normalized !== normalizeCode(code);
 
   useEffect(() => {
-    if (normalized.length < CODE_LENGTH) {
-      setMatch(null);
-      return undefined;
-    }
+    if (normalized.length < CODE_LENGTH) { setStatus(''); return undefined; }
+    if (hasConfusingCharacter(normalized)) { setStatus('1, I, and L are not used.'); return undefined; }
+    if (!isCode(normalized)) { setStatus('Enter a 3-character ID.'); return undefined; }
+    if (normalized === normalizeCode(code)) { setStatus('That is your ID.'); return undefined; }
     let alive = true;
-    setMatch(undefined);
+    setStatus('…');
     const handle = setTimeout(() => {
       Promise.resolve(onLookup(normalized)).then((result) => {
-        if (alive) setMatch(result?.found ? result : { found: false });
+        if (alive) setStatus(result?.found ? (result.name || normalized) : 'No one has that ID.');
       });
     }, 120);
     return () => { alive = false; clearTimeout(handle); };
-  }, [normalized, onLookup]);
-
-  const lookup =
-  normalized.length < CODE_LENGTH ? '' : match === undefined ? '…' : match?.found ? match.name : match ? 'not found' : '';
+  }, [normalized, onLookup, code]);
 
   return (
     <View style={styles.screen}>
@@ -45,9 +42,9 @@ export function PlusView({ code, onLookup, onAdd }) {
             placeholderTextColor="#8a8a8a"
             style={styles.input}
           />
-          <Text testID="person-lookup" numberOfLines={1} style={styles.lookup}>{lookup}</Text>
+          <Text testID="person-lookup" numberOfLines={1} style={styles.lookup}>{status}</Text>
         </View>
-        <Pressable testID="add-code" accessibilityRole="button" accessibilityLabel="ADD" accessibilityState={{ disabled: !ready }} disabled={!ready} onPress={async () => { if (ready) await onAdd(normalized); }} style={[styles.add, ready && styles.addReady]}>
+        <Pressable testID="add-code" accessibilityRole="button" accessibilityLabel="ADD" accessibilityState={{ disabled: !ready }} disabled={!ready} onPress={async () => { if (!ready) return; const err = await onAdd(normalized); if (err) setStatus(err); }} style={[styles.add, ready && styles.addReady]}>
           <Text style={[styles.addText, ready && styles.addTextReady]}>ADD</Text>
         </Pressable>
         <View style={styles.own}>
