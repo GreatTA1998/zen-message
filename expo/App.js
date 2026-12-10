@@ -111,11 +111,24 @@ function Root() {
   const onSubject = async (result) => {
     const blocked = signInNotice(result);
     if (blocked) { setNotice(blocked); return; }
-    if (!result?.idToken) return;
+    if (result?.cancelled) return;
     setSigningIn(true);
     setNotice('');
     try {
-      const outcome = await signInWithProvider(result);
+      // Providers should return idToken (P2); Google iOS may already be on Firebase without one — mint from currentUser.
+      let payload = result;
+      if (!payload?.idToken) {
+        const user = firebaseAuth()?.currentUser;
+        if (user && !user.isAnonymous) {
+          payload = {
+            ...payload,
+            idToken: await user.getIdToken(),
+            firstName: payload?.firstName || user.displayName?.split(/\s+/)[0] || '',
+          };
+        }
+      }
+      if (!payload?.idToken) return;
+      const outcome = await signInWithProvider(payload);
       if (outcome?.notice) setNotice(outcome.notice);
     } catch (error) {
       setNotice(signInNotice({ error: error?.code || 'sign_in_failed' }) || 'Could not finish sign-in.');
