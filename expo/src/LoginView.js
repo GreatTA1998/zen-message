@@ -10,6 +10,14 @@ const routeSubject = (onSubject, result) => {
   if (result?.missing || result?.subject || result?.provider) onSubject(result);
 };
 
+const press = (onSubject, provider, run) => async () => {
+  try {
+    routeSubject(onSubject, await run());
+  } catch {
+    onSubject({ provider, missing: provider === 'apple' ? 'apple_capability' : 'google_unavailable' });
+  }
+};
+
 export function LoginView({ onSubject, notice }) {
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
@@ -23,10 +31,10 @@ export function LoginView({ onSubject, notice }) {
       <Image source={LOGO} style={styles.mark} />
       <Text style={styles.title}>Zen Message</Text>
       <View style={styles.stack}>
-        <Pressable testID="google-login" accessibilityRole="button" accessibilityLabel="Sign in with Google" onPress={async () => routeSubject(onSubject, await signInWithGoogle())} style={[styles.provider, styles.google]}>
+        <Pressable testID="google-login" accessibilityRole="button" accessibilityLabel="Sign in with Google" onPress={press(onSubject, 'google', signInWithGoogle)} style={[styles.provider, styles.google]}>
           <Text style={styles.providerText}>Sign in with Google</Text>
         </Pressable>
-        <Pressable testID="apple-login" accessibilityRole="button" accessibilityLabel="Sign in with Apple" onPress={async () => routeSubject(onSubject, await signInWithApple())} style={[styles.provider, styles.apple]}>
+        <Pressable testID="apple-login" accessibilityRole="button" accessibilityLabel="Sign in with Apple" onPress={press(onSubject, 'apple', signInWithApple)} style={[styles.provider, styles.apple]}>
           <Text style={[styles.providerText, styles.appleText]}>Sign in with Apple</Text>
         </Pressable>
       </View>
