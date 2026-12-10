@@ -7,12 +7,13 @@ import { handleApi } from './hostApi.js';
 const request = (path, { method = 'GET', token, body } = {}) => new Request(`https://zen-message.com/api${path}`, {
   method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body && JSON.stringify(body),
 });
-const call = (handler) => async (path, options) => (await handleApi(request(path, options), path, { call: handler })).json();
+const verify = async (idToken) => { const [provider, subject] = String(idToken).split(':'); return { provider, subject, email: '' }; };
+const call = (handler) => async (path, options) => (await handleApi(request(path, options), path, { call: handler, verify })).json();
 
 test('the whole deviceApi works through the host: sign in, add, accept, send, inbox, lookup', async () => {
   const device = createDeviceApi(memoryStorage()), host = call(device);
-  const ada = await host('/v1/session', { method: 'POST', body: { provider: 'apple', subject: 'apple-ada' } });
-  const gus = await host('/v1/session', { method: 'POST', body: { provider: 'google', subject: 'google-gus' } });
+  const ada = await host('/v1/session', { method: 'POST', body: { provider: 'apple', idToken: 'apple:apple-ada' } });
+  const gus = await host('/v1/session', { method: 'POST', body: { provider: 'google', idToken: 'google:google-gus' } });
   await host('/v1/profile', { method: 'POST', token: ada.token, body: { nickname: 'Ada' } });
   await host('/v1/profile', { method: 'POST', token: gus.token, body: { nickname: 'Gus' } });
   assert.deepEqual(await host(`/v1/person?code=${gus.user.id}`, { token: ada.token }), { found: true, name: 'Gus' });
@@ -29,8 +30,17 @@ test('requests without a session token never reach Firestore, except sign-in', a
     const res = await handleApi(request('/v1/inbox', { token }), '/v1/inbox', { call: never });
     assert.equal(res.status, 401);
   }
-  const res = await handleApi(request('/v1/session', { method: 'POST', body: { provider: 'apple', subject: 'apple-new' } }), '/v1/session', { call: async (path, o) => ({ path, method: o.method, token: o.token ?? null }) });
+  const res = await handleApi(request('/v1/session', { method: 'POST', body: { idToken: 'apple:apple-new' } }), '/v1/session', { call: async (path, o) => ({ path, method: o.method, token: o.token ?? null }), verify });
   assert.deepEqual(await res.json(), { path: '/v1/session', method: 'POST', token: null });
+});
+
+test('sign-in identity comes only from the verified token; an unverified one never reaches Firestore', async () => {
+  const forged = { provider: 'google', subject: 'victim', email: 'victim@example.com', firstName: 'Ada', idToken: 'apple:apple-ada' };
+  const res = await handleApi(request('/v1/session', { method: 'POST', body: forged }), '/v1/session', { call: async (_p, o) => o.body, verify });
+  assert.deepEqual(await res.json(), { ...forged, provider: 'apple', subject: 'apple-ada', email: '' });
+  const reject = async () => { throw Object.assign(new Error('sign_in_unverified'), { code: 'sign_in_unverified', expected: true }); };
+  const denied = await handleApi(request('/v1/session', { method: 'POST', body: forged }), '/v1/session', { call: async () => assert.fail('must not run'), verify: reject });
+  assert.deepEqual([denied.status, await denied.json()], [400, { error: 'sign_in_unverified' }]);
 });
 
 test('only sign_in_required is a 401 (the app signs out on 401/403); expected errors are 400, faults 500', async () => {

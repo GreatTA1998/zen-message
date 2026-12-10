@@ -14,7 +14,7 @@ export const acceptAppleCredential = (credential, deps) => finishSignIn('apple',
 export async function finishSignIn(provider, credential, { request, saveSession, loadSession, refresh }) {
   if (!credential?.user) return signInFail('Sign-in could not be completed on this device.');
   if (!SESSION_PROVIDERS.has(provider)) return signInFail();
-  const body = { provider, subject: credential.user, firstName: credential.firstName || '', email: credential.email || '' };
+  const body = { provider, subject: credential.user, idToken: credential.idToken || '', firstName: credential.firstName || '', email: credential.email || '' };
   try {
     let session;
     try { session = await request('/v1/session', { method: 'POST', body }); }

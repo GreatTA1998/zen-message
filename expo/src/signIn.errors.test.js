@@ -23,17 +23,20 @@ test('finishSignIn surfaces firestore_timeout instead of a silent generic notice
   assert.equal(outcome.token, null);
 });
 
-test('finishSignIn retries once after firestore_timeout then succeeds', async () => {
+test('finishSignIn retries once after firestore_timeout then succeeds, sending the identity token each time', async () => {
   let calls = 0;
+  const idTokens = [];
   const d = deps({
-    request: async () => {
+    request: async (_path, { body }) => {
       calls += 1;
+      idTokens.push(body.idToken);
       if (calls === 1) throw Object.assign(new Error('firestore_timeout'), { code: 'firestore_timeout' });
       return { token: 'session-token', user: { id: 'ABC', onboarded: true } };
     },
   });
-  const outcome = await finishSignIn('apple', { user: '001234.apple.user' }, d);
+  const outcome = await finishSignIn('apple', { user: '001234.apple.user', idToken: 'apple-jwt' }, d);
   assert.equal(calls, 2);
+  assert.deepEqual(idTokens, ['apple-jwt', 'apple-jwt']);
   assert.equal(outcome.screen, 'main');
   assert.equal(outcome.token, 'session-token');
   assert.equal(d.saved, 'session-token');
