@@ -101,7 +101,7 @@ test('cold start expired token → login; skip Firebase restore; wire/outbox con
   assert.match(app, /expireSession|setAuthSignOut/);
   assert.match(apiSrc, /authSignOut && isAuthFailure/);
   assert.match(apiSrc, /chain\.then\(run, run\)/, 'client serializes api calls');
-  assert.match(apiSrc, /hostSend|\/api\/v1\/messages/, 'sends go through the host, not local Firestore OCC');
+  assert.match(apiSrc, /hostRequest/, 'every call goes through the host, not local Firestore OCC');
   assert.doesNotMatch(app, /error\?\.code === 'sign_in_required'/);
   assert.match(app, /if \(saved\) \{[\s\S]*\} else \{[\s\S]*restoreAuthSubject/);
   const expire = app.slice(app.indexOf('const expireSession'), app.indexOf('useEffect(() => { setAuthSignOut'));

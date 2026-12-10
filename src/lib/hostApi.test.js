@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createDeviceApi } from '../../expo/src/deviceApi.js';
+import { memoryStorage } from '../../expo/src/testing/memoryStorage.js';
+import { handleApi } from './hostApi.js';
+
+const request = (path, { method = 'GET', token, body } = {}) => new Request(`https://zen-message.com/api${path}`, {
+  method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body && JSON.stringify(body),
+});
+const call = (handler) => async (path, options) => (await handleApi(request(path, options), path, { call: handler })).json();
+
+test('the whole deviceApi works through the host: sign in, add, accept, send, inbox, lookup', async () => {
+  const device = createDeviceApi(memoryStorage()), host = call(device);
+  const ada = await host('/v1/session', { method: 'POST', body: { provider: 'apple', subject: 'apple-ada' } });
+  const gus = await host('/v1/session', { method: 'POST', body: { provider: 'google', subject: 'google-gus' } });
+  await host('/v1/profile', { method: 'POST', token: ada.token, body: { nickname: 'Ada' } });
+  await host('/v1/profile', { method: 'POST', token: gus.token, body: { nickname: 'Gus' } });
+  assert.deepEqual(await host(`/v1/person?code=${gus.user.id}`, { token: ada.token }), { found: true, name: 'Gus' });
+  await host('/v1/contacts', { method: 'POST', token: ada.token, body: { code: gus.user.id } });
+  await host('/v1/friend-request/accept', { method: 'POST', token: gus.token, body: { contactId: ada.user.id } });
+  await host('/v1/messages', { method: 'POST', token: ada.token, body: { clientId: 'c1', contactId: gus.user.id, body: 'hi', intent: 'realtime' } });
+  const inbox = await host('/v1/inbox?offset=-480', { token: gus.token });
+  assert.ok(inbox.state.messages.some((m) => m.id === 'c1' && m.body === 'hi'));
+});
+
+test('requests without a session token never reach Firestore, except sign-in', async () => {
+  const never = async () => assert.fail('must not run');
+  for (const token of [undefined, 'short', 'x'.repeat(48)]) {
+    const res = await handleApi(request('/v1/inbox', { token }), '/v1/inbox', { call: never });
+    assert.equal(res.status, 401);
+  }
+  const res = await handleApi(request('/v1/session', { method: 'POST', body: { provider: 'apple', subject: 'apple-new' } }), '/v1/session', { call: async (path, o) => ({ path, method: o.method, token: o.token ?? null }) });
+  assert.deepEqual(await res.json(), { path: '/v1/session', method: 'POST', token: null });
+});
+
+test('only sign_in_required is a 401 (the app signs out on 401/403); expected errors are 400, faults 500', async () => {
+  const tok = 'a'.repeat(48), fail = (error) => async () => { throw error; };
+  const status = async (error) => (await handleApi(request('/v1/inbox', { token: tok }), '/v1/inbox', { call: fail(error) })).status;
+  assert.equal(await status(Object.assign(new Error('x'), { code: 'sign_in_required', expected: true })), 401);
+  assert.equal(await status(Object.assign(new Error('x'), { code: 'person_not_found', expected: true })), 400);
+  const consoleError = console.error; console.error = () => {};
+  try { assert.equal(await status(Object.assign(new Error('x'), { code: 'PERMISSION_DENIED', status: 403 })), 500); }
+  finally { console.error = consoleError; }
+});

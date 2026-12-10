@@ -11,6 +11,8 @@ export const STORAGE_PUT_TIMEOUT_MS = 8000;
 export const FIRESTORE_TIMEOUT_MS = 15_000;
 /** Storage put (8s) + a few full-doc commit attempts under inbox-poll conflicts. */
 export const SEND_TIMEOUT_MS = 45_000;
+/** One app → host request: the host's own Firestore read, commit retries and pushes. Leaves send budget for a put. */
+export const HOST_TIMEOUT_MS = 30_000;
 
 export const utf8Bytes = (s) => (typeof Buffer !== 'undefined' ? Buffer.byteLength(s) : new TextEncoder().encode(s).length);
 
