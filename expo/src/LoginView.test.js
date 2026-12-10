@@ -9,6 +9,7 @@ test('login shows Google and Apple only', () => {
   assert.match(source, /signInWithApple/);
   assert.match(source, /google-login/);
   assert.match(source, /apple-login/);
+  assert.match(source, /press\(onSubject,/);
   assert.doesNotMatch(source, /phone-login/);
   assert.doesNotMatch(source, /phoneSignIn/);
   assert.doesNotMatch(source, /Platform\.OS === 'web' \? <GoogleButton/);

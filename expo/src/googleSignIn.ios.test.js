@@ -10,8 +10,9 @@ test('iPhone Google sign-in uses the native Google SDK and Firebase credentials'
   assert.match(source, /signInWithCredential/);
   assert.match(source, /GOOGLE_WEB_CLIENT_ID/);
   assert.match(source, /GOOGLE_IOS_CLIENT_ID/);
-  assert.match(source, /googleIosClientId/);
-  assert.match(source, /expo-constants/);
+  assert.match(source, /data\?\.idToken \|\| result\?\.idToken/);
+  assert.match(source, /ensureConfigured\(\)/);
+  assert.doesNotMatch(source, /expo-constants/);
   assert.doesNotMatch(source, /signInWithPopup/);
   assert.doesNotMatch(source, /WebBrowser\.open/);
 });

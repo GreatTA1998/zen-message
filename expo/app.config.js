@@ -1,7 +1,5 @@
 const app = require('./app.json');
-const { googleIosUrlScheme } = require('./src/googleOAuth.js');
-
-const GOOGLE_IOS_CLIENT_ID = process.env.GOOGLE_IOS_CLIENT_ID || '';
+const { GOOGLE_IOS_CLIENT_ID, googleIosUrlScheme } = require('./src/googleOAuth.js');
 
 function withGoogleIosPlugin(plugins) {
   const scheme = googleIosUrlScheme(GOOGLE_IOS_CLIENT_ID);
