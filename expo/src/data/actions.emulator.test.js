@@ -1,5 +1,5 @@
 // Every client write path, as two users, against the repo rules (never production):
-//   firebase emulators:exec --only auth,firestore --project demo-zen 'cd expo && npm run test:emulator'
+//   firebase emulators:exec --only auth,firestore --project project-z-e00fd 'cd expo && npm run test:emulator'
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { deleteApp, getApps, initializeApp } from 'firebase-admin/app';
@@ -55,7 +55,8 @@ async function seedPair() {
 test('actions: lookup, add/accept/decline, send, settings, block, report, push', { skip }, async () => {
   connectClient();
   await seedPair();
-  assert.equal((await admin().db.doc(`${PROFILE}/42`).get()).exists, true);
+  const adm = admin().db;
+  assert.equal((await adm.doc(`${PROFILE}/42`).get()).exists, true);
 
   await signIn('07');
   assert.deepEqual(await lookup('42'), { found: true, name: 'Gus' });
@@ -64,17 +65,19 @@ test('actions: lookup, add/accept/decline, send, settings, block, report, push',
 
   await addContact('42');
   assert.equal((await getDoc(doc(firestoreDb(), USER, '07', 'contacts', '42'))).data().status, 'pending-out');
-  assert.equal((await getDoc(doc(firestoreDb(), USER, '42', 'contacts', '07'))).data().status, 'pending-in');
+  // Peer contact edges are not client-readable (rules: uid == owner); assert via admin.
+  assert.equal((await adm.doc(`${USER}/42/contacts/07`).get()).data().status, 'pending-in');
 
   await signIn('42');
   await declineRequest('07');
-  assert.equal((await getDoc(doc(firestoreDb(), USER, '07', 'contacts', '42'))).exists(), false);
+  assert.equal((await adm.doc(`${USER}/07/contacts/42`).get()).exists, false);
 
   await signIn('07');
   await addContact('42');
   await signIn('42');
   await acceptRequest('07');
   assert.equal((await getDoc(doc(firestoreDb(), USER, '42', 'contacts', '07'))).data().status, 'active');
+  assert.equal((await adm.doc(`${USER}/07/contacts/42`).get()).data().status, 'active');
 
   await signIn('07');
   await sendMessage({ id: 'local-emu-1', contactId: '42', body: 'hi', intent: 'realtime', createdAt: Date.now() });
@@ -96,7 +99,7 @@ test('actions: lookup, add/accept/decline, send, settings, block, report, push',
 
   await blockContact('42');
   assert.equal((await getDoc(doc(firestoreDb(), USER, '07', 'contacts', '42'))).data().status, 'blocked');
-  assert.equal((await getDoc(doc(firestoreDb(), USER, '42', 'contacts', '07'))).exists(), false);
+  assert.equal((await adm.doc(`${USER}/42/contacts/07`).get()).exists, false);
   assert.equal((await getDoc(doc(firestoreDb(), MESSAGE, 'local-emu-1'))).exists(), false);
 
   for (const app of getApps()) await deleteApp(app);
