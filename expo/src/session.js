@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { normalizeCode } from './people.js';
+import { parseOutbox, serializeOutbox } from './outbox.js';
 
 const S = 'zen-message.session';
 const P = 'zen-message.picked-contact';
@@ -27,22 +28,9 @@ export const loadPickedContact = async () => normalizeCode(await get(P, '')) || 
 export const savePickedContact = (id) => put(P, normalizeCode(id) || null);
 export const loadDraft = async () => (await get(D, '')) || '';
 export const saveDraft = (text) => put(D, text || null);
-export const saveOutbox = (items) => put(X, items?.length ? JSON.stringify(items) : null);
-
-const outboxOk = (item) =>
-  item &&
-  typeof item.id === 'string' &&
-  typeof item.contactId === 'string' &&
-  typeof item.createdAt === 'number' &&
-  typeof item.body === 'string';
-
-export async function loadOutbox() {
-  try {
-    const parsed = JSON.parse((await get(X, '[]')) || '[]');
-    return Array.isArray(parsed) ? parsed.filter(outboxOk) : [];
-  } catch {
-    return [];
-  }
+export const saveOutbox = (items, ownerId) => put(X, serializeOutbox(items, ownerId));
+export async function loadOutbox(ownerId) {
+  return parseOutbox(await get(X, null), ownerId);
 }
 
 export const outboxMedia = {

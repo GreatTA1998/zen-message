@@ -1,15 +1,17 @@
+import { isAuthFailure } from './authFailure.js';
 import { createCloudApi } from './cloudApi.js';
 import { mediaAuth } from './mediaAuth.js';
 import { createStorageMedia } from './mediaStorage.js';
 
 const cloudApi = () => createCloudApi('live', { media: createStorageMedia({ auth: mediaAuth }) });
-
-/** Shipped builds always use in-process Firestore cloudApi (no HTTP twin / 8s abort). */
-let cloud = null;
+let cloud = null, authSignOut = null;
+export function setAuthSignOut(signOut) { authSignOut = typeof signOut === 'function' ? signOut : null; }
+export { isAuthFailure };
 
 export async function api(path, options = {}) {
   if (!cloud) cloud = cloudApi();
-  return cloud(path, options);
+  try { return await cloud(path, options); }
+  catch (error) { if (authSignOut && isAuthFailure(error)) authSignOut(); throw error; }
 }
 
 export function inboxPath() {
@@ -17,7 +19,6 @@ export function inboxPath() {
 }
 
 const mediaCache = new Map();
-/** Renderable URI for a message's media: inline data URIs as-is, `zen-media:` refs → Storage download URL (cached). */
 export function mediaUri(ref) {
   if (typeof ref !== 'string' || !ref.startsWith('zen-media:')) return Promise.resolve(ref || null);
   if (!cloud) cloud = cloudApi();
