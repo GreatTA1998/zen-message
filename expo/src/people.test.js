@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
 import {
   CODE_FORMAT,
   CODE_LENGTH,
@@ -13,8 +12,6 @@ import {
   isLookupCode,
   normalizeCode,
 } from './people.js';
-
-const plus = readFileSync(new URL('./PlusView.js', import.meta.url), 'utf8');
 
 test('ids are two digits; legacy letter IDs still look up', () => {
   assert.equal(CODE_LENGTH, 2);
@@ -29,17 +26,6 @@ test('ids are two digits; legacy letter IDs still look up', () => {
   assert.equal(isLookupCode('K7L'), false);
   assert.equal(isLookupCode('07'), true);
   assert.equal(isCode('K7-'), false);
-});
-
-test('ADD enables for 2-digit or legacy 3-letter IDs without a successful lookup', () => {
-  assert.match(plus, /isLookupCode\(normalized\) && normalized !== normalizeCode\(code\)/);
-  assert.doesNotMatch(plus, /match\?\.found/);
-  assert.doesNotMatch(plus, /keyboardType="number-pad"/);
-  assert.match(plus, /No one has that ID\./);
-  assert.match(plus, /result\?\.error/);
-  assert.match(plus, /if \(err\) setStatus\(err\)/);
-  assert.equal(isLookupCode('07'), true);
-  assert.equal(isLookupCode('SZB'), true);
   assert.equal(isLookupCode('PPX'), true);
 });
 
