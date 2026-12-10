@@ -171,15 +171,20 @@ function Root() {
 
   useEffect(() => {
     if (!token) return undefined;
-    let alive = true;
+    let alive = true, sent = null, device = null;
+    const register = (next) => {
+      if (!alive || !next || next === sent) return null;
+      sent = next;
+      return api('/v1/push-token', { token, method: 'POST', body: { token: next } }).catch((error) => { sent = null; throw error; });
+    };
     (async () => {
-      try {
-        const pushToken = await readExpoPushToken();
-        if (alive && pushToken) await api('/v1/push-token', { token, method: 'POST', body: { token: pushToken } });
-      } catch { /* simulator / web / permission denied: in-app effects still run on open */ }
+      try { await register(await readExpoPushToken()); } catch { /* simulator / web / permission denied: in-app effects still run on open */ }
     })();
-    const rotated = addPushTokenListener(() => {
-      readExpoPushToken().then((next) => next && alive && api('/v1/push-token', { token, method: 'POST', body: { token: next } })).catch(() => {});
+    // Reading the Expo token can re-emit the same device token, so only a new device token triggers a re-read.
+    const rotated = addPushTokenListener((event) => {
+      if (event?.data === device) return;
+      device = event?.data;
+      readExpoPushToken().then(register).catch(() => {});
     });
     return () => { alive = false; rotated?.remove?.(); };
   }, [token]);

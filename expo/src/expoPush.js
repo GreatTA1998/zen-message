@@ -1,4 +1,8 @@
+import { withTimeout } from './timeout.js';
+
 export const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
+/** Hung Expo fetch must not wedge the single-flight api() chain (inbox → lookup/ADD). */
+export const PUSH_TIMEOUT_MS = 8_000;
 
 export function expoPushEndpoint() {
   const origin = typeof location !== 'undefined' ? location.origin : '';
@@ -37,12 +41,16 @@ export function ticketStatus(ticket) {
 
 /** Send to Expo → { ok, sent, results: [{ index, status: 'ok' | 'unregistered' | 'retry', error }] }.
  *  Never throws: a network / HTTP failure marks every message 'retry' so the outbox keeps it. */
-export async function sendExpoPushes(messages, fetchImpl = fetch, endpoint = expoPushEndpoint()) {
+export async function sendExpoPushes(messages, fetchImpl = fetch, endpoint = expoPushEndpoint(), timeoutMs = PUSH_TIMEOUT_MS) {
   if (!messages.length) return { ok: true, sent: 0, results: [] };
   const allRetry = (error) => ({ ok: false, sent: 0, results: messages.map((_, index) => ({ index, status: 'retry', error })) });
   let response, payload;
   try {
-    response = await fetchImpl(endpoint, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(messages) });
+    response = await withTimeout(
+      fetchImpl(endpoint, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(messages) }),
+      timeoutMs,
+      new Error('push_timeout'),
+    );
     payload = await response.json().catch(() => null);
   } catch (error) {
     return allRetry(String(error?.message || error));

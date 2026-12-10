@@ -55,3 +55,9 @@ test('App logout is optimistic: expireSession before push-token; keeps per-accou
   const expire = app.slice(app.indexOf('const expireSession'), app.indexOf('useEffect(() => { setAuthSignOut'));
   assert.doesNotMatch(expire, /clearOutbox/);
 });
+
+test('push-token registration posts each Expo token once and re-reads only on a new device token', () => {
+  const effect = app.slice(app.indexOf('const register = (next)'), app.indexOf('rotated?.remove?.()'));
+  assert.match(effect, /next === sent\) return null/);
+  assert.match(effect, /event\?\.data === device\) return/);
+});

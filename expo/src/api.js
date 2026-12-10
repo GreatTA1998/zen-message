@@ -8,13 +8,18 @@ let cloud = null, authSignOut = null, chain = Promise.resolve();
 export function setAuthSignOut(signOut) { authSignOut = typeof signOut === 'function' ? signOut : null; }
 export { isAuthFailure };
 
-/** One in-flight Firestore call per app: inbox polls write the live doc and must not race sends. */
+/** One in-flight Firestore call per app: inbox polls write the live doc and must not race sends.
+ *  Person lookup + contact add are user-facing and must not wait behind that queue — OCC retries
+ *  cover concurrent writes. Without this, ADD stays on "…" / looks like a noop. */
 export async function api(path, options = {}) {
   const run = async () => {
     if (!cloud) cloud = cloudApi();
     try { return await cloud(path, options); }
     catch (error) { if (authSignOut && isAuthFailure(error)) authSignOut(); throw error; }
   };
+  const method = options.method || 'GET';
+  const pathOnly = path.split('?')[0];
+  if ((method === 'GET' && pathOnly === '/v1/person') || (method === 'POST' && pathOnly === '/v1/contacts')) return run();
   const next = chain.then(run, run);
   chain = next.catch(() => {});
   return next;
