@@ -10,7 +10,7 @@ const config = readFileSync(new URL('./data/config.js', import.meta.url), 'utf8'
 test('web Google sign-in uses a popup on the hosted auth handler', () => {
   assert.match(popup, /signInWithPopup/);
   assert.match(popup, /firebaseAuth/);
-  assert.match(popup, /sessionSubjectFromUser/);
+  assert.match(popup, /signedInSubject/);
   assert.doesNotMatch(source, /select_account/);
   assert.doesNotMatch(source, /signInWithRedirect/);
   assert.doesNotMatch(source, /window\.open/);

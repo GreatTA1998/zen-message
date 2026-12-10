@@ -1,0 +1,60 @@
+import { onAuthStateChanged, signInWithCustomToken, signOut } from 'firebase/auth';
+import { firebaseAuth } from './firebase.js';
+import { hostPost } from './host.js';
+import { isUid } from './schema.js';
+
+const noticeFor = (error) => {
+  const code = error?.code || error?.error || error?.missing;
+  if (code === 'sign_in_unverified') return 'Sign-in could not be verified. Try again.';
+  if (code === 'not_migrated') return 'Zen Message is updating. Try again in a few minutes.';
+  if (code === 'code_exhausted') return 'Could not create an account right now.';
+  if (typeof code === 'string' && code.length > 0 && code.length < 48) return `Could not finish sign-in (${code}).`;
+  return 'Could not finish sign-in.';
+};
+
+/** Exchange a provider result `{idToken, firstName?}` for a Firebase custom-token session (uid = Zen ID). */
+export async function signInWithProvider(result, { hostPostImpl = hostPost, auth = firebaseAuth() } = {}) {
+  if (result?.cancelled) return { notice: '' };
+  if (!result?.idToken) return { notice: noticeFor(result) };
+  try {
+    const { customToken } = await hostPostImpl('/api/auth/token', { idToken: result.idToken, firstName: result.firstName || '' });
+    if (!auth) return { notice: 'Could not finish sign-in.' };
+    await signInWithCustomToken(auth, customToken);
+    return { notice: '' };
+  } catch (error) {
+    return { notice: noticeFor(error) };
+  }
+}
+
+export async function signOutUser({ auth = firebaseAuth() } = {}) {
+  if (auth?.currentUser) await signOut(auth);
+}
+
+/** Host deletes Firestore + Auth; returns '' on success or a short message. */
+export async function deleteAccount({ hostPostImpl = hostPost, auth = firebaseAuth() } = {}) {
+  const user = auth?.currentUser;
+  if (!user) return '';
+  try {
+    const idToken = await user.getIdToken();
+    await hostPostImpl('/api/account/delete', {}, idToken);
+    await signOut(auth);
+    return '';
+  } catch (error) {
+    const code = error?.code || error?.message;
+    return typeof code === 'string' && code.length < 64 ? `Could not delete account (${code}).` : 'Could not delete account.';
+  }
+}
+
+/** Silently swap a leftover Google/Apple Firebase user (uid ≠ Zen ID) for a custom-token session. */
+export async function exchangeFirebaseUser(user, { hostPostImpl = hostPost, auth = firebaseAuth() } = {}) {
+  if (!user || user.isAnonymous || isUid(user.uid) || !auth) return user;
+  const idToken = await user.getIdToken();
+  const { customToken } = await hostPostImpl('/api/auth/token', {
+    idToken,
+    firstName: user.displayName?.split(/\s+/)[0] || '',
+  });
+  await signInWithCustomToken(auth, customToken);
+  return auth.currentUser;
+}
+
+export { onAuthStateChanged, noticeFor };

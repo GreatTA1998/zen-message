@@ -9,6 +9,6 @@ test('web Apple sign-in uses a Firebase popup and keeps the Apple subject', () =
   assert.match(popup, /signInWithPopup/);
   assert.match(source, /OAuthProvider/);
   assert.match(source, /apple\.com/);
-  assert.match(popup, /sessionSubjectFromUser/);
+  assert.match(popup, /signedInSubject/);
   assert.doesNotMatch(source, /signInWithRedirect/);
 });
