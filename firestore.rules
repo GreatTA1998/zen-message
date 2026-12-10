@@ -1,16 +1,120 @@
 rules_version = '2';
 
-// Interim lock (docs/zen-message-data-split.md, §5). Installed app bundles still read and write the shared state
-// doc directly with the public API key, so exactly those docs and field shapes stay open (media-* only for bundles
-// from before Firebase Storage). Everything else — every other collection, list, delete — is closed. The host uses
-// a service account, which bypasses these rules. Stage S5 replaces this file with deny-all.
+// Blob rules (#124) stay until cutover (P7). New collections are the Firestore-direct contract
+// (docs/realtime-delivery-architecture.md §5). Host/service account bypasses these rules.
 service cloud.firestore {
   match /databases/{database}/documents {
+    function uid() { return request.auth.uid; }
+    function signedIn() { return request.auth != null; }
+    // Numeric Zen IDs are any length ≥ 2 digits (width widens when exhausted); legacy 3-letter codes until migrated.
+    function zenId(v) {
+      return v is string && (v.matches('^[0-9]{2,}$') || v.matches('^[023456789ABCDEFGHJKMNOPQRSTUVWXYZ]{3}$'));
+    }
+    function edge(o, p) { return /databases/$(database)/documents/zenUsers/$(o)/contacts/$(p); }
+    function st(path) { return exists(path) ? get(path).data.status : null; }
+    function stAfter(path) { return existsAfter(path) ? getAfter(path).data.status : null; }
+    function newSt() { return request.resource.data.status; }
+    function oldSt() { return resource.data.status; }
+    function mediaRef(v) {
+      return v is string && v.matches('^zen-media:media/[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_-]{1,120}\\.(png|jpg|webp)$');
+    }
+    function validProfile() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['firstName', 'avatar'])
+        && d.firstName is string && d.firstName.size() <= 18
+        && (d.avatar == null || (d.avatar is string && d.avatar.size() <= 2048));
+    }
+    function validSettings() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['mode', 'dayHour', 'dayMinute', 'offsetMinutes', 'onboarded'])
+        && d.mode in ['batched', 'relaxed']
+        && d.dayHour is int && d.dayHour >= 0 && d.dayHour <= 23
+        && d.dayMinute is int && d.dayMinute >= 0 && d.dayMinute <= 59
+        && d.offsetMinutes is int && d.offsetMinutes >= -840 && d.offsetMinutes <= 840
+        && d.onboarded is bool;
+    }
+    function validEdge() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['status', 'notifyAll', 'readAt'])
+        && d.status in ['pending-out', 'pending-in', 'active', 'blocked']
+        && (!('notifyAll' in d) || d.notifyAll is bool)
+        && (!('readAt' in d) || d.readAt == null || d.readAt is number);
+    }
+    function validMessage() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['from', 'to', 'members', 'body', 'photo', 'sticker', 'intent', 'receiveBy', 'createdAt', 'sentAt', 'routedAt'])
+        && zenId(d.from) && zenId(d.to) && d.from != d.to
+        && d.members is list && d.members.size() == 2
+        && d.body is string && d.body.size() <= 8000
+        && d.intent in ['anytime', 'realtime', 'scheduled']
+        && d.createdAt is number
+        && (d.receiveBy == null || d.receiveBy is number)
+        && (!('photo' in d) || d.photo == null || mediaRef(d.photo))
+        && (!('sticker' in d) || d.sticker == null || mediaRef(d.sticker))
+        && !(('photo' in d) && d.photo is string && ('sticker' in d) && d.sticker is string);
+    }
+
     match /zenExpoState/{doc} {
       allow get: if doc in ['live', 'live-schedule'] || doc.matches('media-.+');
       allow create, update: if (doc == 'live' && request.resource.data.keys().hasOnly(['json', 'rev']) && request.resource.data.json is string)
         || (doc == 'live-schedule' && request.resource.data.keys().hasOnly(['nextDueAt', 'rev', 'doc']))
         || (doc.matches('media-.+') && request.resource.data.keys().hasOnly(['data']) && request.resource.data.data is string);
     }
+
+    match /zenProfiles/{id} {
+      allow get: if signedIn() && zenId(id);
+      allow update: if signedIn() && zenId(id) && uid() == id && validProfile();
+    }
+
+    match /zenUsers/{id} {
+      allow get: if signedIn() && zenId(id) && uid() == id;
+      allow update: if signedIn() && zenId(id) && uid() == id && validSettings();
+
+      match /contacts/{p} {
+        allow read: if signedIn() && uid() == id;
+        allow create: if signedIn() && zenId(id) && zenId(p) && id != p && validEdge() && (
+          (uid() == id && newSt() == 'pending-out' && stAfter(edge(p, id)) == 'pending-in') ||
+          (uid() == p && newSt() == 'pending-in' && stAfter(edge(p, id)) == 'pending-out') ||
+          (uid() == id && newSt() == 'blocked')
+        );
+        allow update: if signedIn() && validEdge() && (
+          (uid() == id && (newSt() == oldSt() || newSt() == 'blocked' ||
+            (oldSt() == 'pending-in' && newSt() == 'active' && stAfter(edge(p, id)) == 'active'))) ||
+          (uid() == p && oldSt() == 'pending-out' && newSt() == 'active' && stAfter(edge(p, id)) == 'active')
+        );
+        allow delete: if signedIn() && (uid() == id || (uid() == p && oldSt() != 'blocked'));
+      }
+    }
+
+    match /zenMessages/{m} {
+      allow get: if signedIn() && (resource == null || uid() in resource.data.members);
+      allow list, delete: if signedIn() && uid() in resource.data.members;
+      allow create: if signedIn()
+        && request.resource.data.from == uid()
+        && request.resource.data.members == [uid(), request.resource.data.to]
+        && request.resource.data.sentAt == request.time
+        && request.resource.data.routedAt == null
+        && validMessage()
+        && st(edge(uid(), request.resource.data.to)) == 'active'
+        && st(edge(request.resource.data.to, uid())) == 'active';
+    }
+
+    match /zenPushTokens/{t} {
+      allow create, update: if signedIn() && request.resource.data.keys().hasOnly(['uid', 'updatedAt'])
+        && request.resource.data.uid == uid()
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if signedIn() && resource.data.uid == uid();
+    }
+
+    match /zenReports/{r} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['reporterId', 'reportedId', 'messageId', 'at'])
+        && request.resource.data.reporterId == uid()
+        && zenId(request.resource.data.reportedId)
+        && request.resource.data.messageId is string
+        && request.resource.data.at == request.time;
+    }
+
+    // zenNotify, zenIdentities, zenMeta: host only (no client match → deny).
   }
 }
