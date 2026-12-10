@@ -222,9 +222,10 @@ test('hung network times out; later messages still send', async () => {
   assert.deepEqual(box.snapshot().map((r) => [r.id, r.status, Boolean(r.failed)]), [['hang', 'failed', true]]);
 });
 
-test('401 / sign_in_required is permanent; 5xx is transient with backoff', async () => {
-  assert.equal(isPermanentSendError(rejectWith('sign_in_required')), true);
-  assert.equal(isPermanentSendError(Object.assign(new Error('unauthorized'), { status: 401 })), true);
+test('auth failures are not permanent; 5xx is transient with backoff; message_invalid rejects', async () => {
+  assert.equal(isPermanentSendError(rejectWith('sign_in_required')), false);
+  assert.equal(isPermanentSendError(Object.assign(new Error('unauthorized'), { status: 401 })), false);
+  assert.equal(isPermanentSendError(rejectWith('message_invalid')), true);
   assert.equal(isPermanentSendError(Object.assign(new Error('server'), { status: 503, code: 'request_failed' })), false);
 
   const sent = [];
@@ -236,12 +237,12 @@ test('401 / sign_in_required is permanent; 5xx is transient with backoff', async
     media: memoryMedia(),
     now: () => clock,
     send: async (row) => {
-      if (row.id === 'auth') throw rejectWith('sign_in_required');
+      if (row.id === 'bad') throw rejectWith('message_invalid');
       if (row.id === 'five' && fiveFails) throw Object.assign(new Error('server'), { status: 503, code: 'request_failed' });
       sent.push(row.id);
     },
   });
-  await box.enqueue(item('auth'));
+  await box.enqueue(item('bad'));
   await box.enqueue(item('five'));
   await box.enqueue(item('ok'));
   await tick();
@@ -250,7 +251,7 @@ test('401 / sign_in_required is permanent; 5xx is transient with backoff', async
   assert.equal(five.status, 'failed');
   assert.equal(five.rejected, false);
   assert.ok(five.nextAt > clock);
-  assert.equal(box.snapshot().find((r) => r.id === 'auth')?.rejected, true);
+  assert.equal(box.snapshot().find((r) => r.id === 'bad')?.rejected, true);
   fiveFails = false;
   clock = five.nextAt;
   box.drain();

@@ -4,7 +4,7 @@ import * as Updates from 'expo-updates';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { api, inboxPath } from './src/api';
+import { api, inboxPath, isAuthFailure, setAuthSignOut } from './src/api';
 import { LoginView } from './src/LoginView';
 import { OnboardingView } from './src/OnboardingView';
 import { listenForDigest, prepareNotifications, runNotificationEffects } from './src/notify';
@@ -68,6 +68,13 @@ function Root() {
     if (inbox?.user) setUser(inbox.user);
   }, [inbox?.user]);
 
+  const expireSession = useCallback(() => {
+    tokenRef.current = null;
+    setToken(null); setUser(null); setInbox(null); setInboxSettled(false);
+    saveSession(null).catch(() => {});
+  }, []);
+  useEffect(() => { setAuthSignOut(expireSession); return () => setAuthSignOut(null); }, [expireSession]);
+
   const deliverInbox = useCallback(async (current, next, { write = false } = {}) => {
     if (write) writeGen.current += 1;
     setInbox(next);
@@ -87,10 +94,9 @@ function Root() {
     return deliverInbox(current, next);
   }, [deliverInbox]);
 
-  // Mark inbox applied once (payload, empty, or null on failure) before BootPhase ready.
   const applyInboxOnce = useCallback(async () => {
     try { await refresh(); setInboxSettled(true); }
-    catch (error) { if (error?.code === 'sign_in_required') throw error; setInbox(null); setInboxSettled(true); }
+    catch (error) { if (isAuthFailure(error)) return; setInbox(null); setInboxSettled(true); }
   }, [refresh]);
 
   const bindSession = useCallback(async (session) => {
@@ -108,24 +114,13 @@ function Root() {
     (async () => {
       try {
         await Promise.race([prepareNotifications(), new Promise((resolve) => setTimeout(resolve, 4000))]);
-        let saved = await loadSession();
+        const saved = await loadSession();
         if (!alive) return;
         if (saved) {
           tokenRef.current = saved;
           setToken(saved);
-          try {
-            await applyInboxOnce();
-          } catch (error) {
-            if (error?.code === 'sign_in_required') {
-              tokenRef.current = null;
-              setToken(null);
-              setInboxSettled(false);
-              await saveSession(null);
-              saved = null;
-            }
-          }
-        }
-        if (!saved && alive) {
+          await applyInboxOnce();
+        } else {
           const restored = await restoreAuthSubject();
           if (restored?.subject && alive) {
             await finishSignIn(restored.provider, { user: restored.subject, firstName: restored.firstName || '', email: restored.email || '' }, signInDeps());
@@ -197,15 +192,10 @@ function Root() {
 
   const onLogout = async () => {
     if (tokenRef.current) await api('/v1/push-token', { token: tokenRef.current, method: 'POST', body: { token: null } }).catch(() => {});
-    await saveSession(null);
     await savePickedContact(null);
     await saveDraft('');
     await clearOutbox();
-    tokenRef.current = null;
-    setToken(null);
-    setUser(null);
-    setInbox(null);
-    setInboxSettled(false);
+    expireSession();
   };
 
   const onDeleteAccount = async () => {

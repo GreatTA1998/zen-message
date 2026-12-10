@@ -1,3 +1,4 @@
+import { isAuthFailure } from './authFailure.js';
 import { SEND_TIMEOUT_MS, withTimeout } from './timeout.js';
 /** queued → sending → acked|failed. Media side-stored by id. */
 export function mergeOutbox(disk, memory) {
@@ -7,9 +8,9 @@ export function mergeOutbox(disk, memory) {
   return [...map.values()];
 }
 export const slimOutboxItem = ({ photo, sticker, hasPhoto, hasSticker, ...rest }) => ({ ...rest, photo: null, sticker: null });
-const PERMANENT = new Set(['message_invalid', 'person_not_found', 'INVALID_ARGUMENT', 'sign_in_required']);
+const PERMANENT = new Set(['message_invalid', 'person_not_found', 'INVALID_ARGUMENT']);
 const SIZE_RE = /longer than 1048487|exceeds the maximum size allowed|invalid document/i;
-export const isPermanentSendError = (error) => PERMANENT.has(error?.code) || error?.status === 401 || SIZE_RE.test(String(error?.message || ''));
+export const isPermanentSendError = (error) => !isAuthFailure(error) && (PERMANENT.has(error?.code) || SIZE_RE.test(String(error?.message || '')));
 const sendTimeout = () => { const e = new Error('send_timeout'); e.code = 'send_timeout'; return e; };
 const hasContent = (row) => Boolean(row && ((typeof row.body === 'string' && row.body.trim()) || row.photo || row.sticker));
 const isData = (v) => typeof v === 'string' && v.startsWith('data:image/');
@@ -46,6 +47,7 @@ export function createOutbox({ load, save, send, media, onChange = () => {}, tim
           await withTimeout(send(item), timeoutMs, sendTimeout());
           await media.remove(item.id); await persist(items.filter((row) => row.id !== item.id));
         } catch (error) {
+          if (isAuthFailure(error)) break;
           const rejected = isPermanentSendError(error);
           await persist(items.map((row) => (row.id === item.id ? { ...row, status: 'failed', failed: true, rejected, nextAt: rejected ? Number.MAX_SAFE_INTEGER : t + 2e3 } : row)));
         }

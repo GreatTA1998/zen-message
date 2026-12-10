@@ -1,0 +1,1 @@
+export const isAuthFailure = (e) => Boolean(e && (e.code === 'sign_in_required' || e.status === 401 || e.status === 403 || e.code === 'auth/user-token-expired' || e.code === 'auth/user-disabled' || e.code === 'auth/invalid-user-token' || e.code === 'auth/id-token-expired'));
