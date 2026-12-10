@@ -8,7 +8,7 @@ import { APPLIED_UPDATE_KEY, bannerFromNative, runningLabel } from './appUpdate'
 /** Read-only useUpdates observer for native ON_LOAD. Persists applied id only on dismiss. */
 export function UpdateBanner() {
   const u = Updates.useUpdates(), cr = u.currentlyRunning, id = cr?.updateId ?? Updates.updateId;
-  const label = runningLabel(Constants.expoConfig, cr?.createdAt ?? Updates.createdAt, id);
+  const label = runningLabel(Constants.expoConfig, cr?.createdAt ?? Updates.createdAt, id, Constants.nativeBuildVersion);
   const [seen, setSeen] = useState(undefined), [hide, setHide] = useState(false);
   const banner = seen === undefined ? null : bannerFromNative({
     updateId: id, isEmbeddedLaunch: cr?.isEmbeddedLaunch ?? Updates.isEmbeddedLaunch,

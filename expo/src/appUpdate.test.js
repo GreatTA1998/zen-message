@@ -18,6 +18,7 @@ test('runningLabel matches banner/menu id', () => {
   assert.equal(label, '1.0.0 (13) · Dec 10 16:54 · ffffffff');
   assert.equal(runningLabel(expo, null, null), '1.0.0 (13) · embedded');
   assert.equal(runningLabel({ version: '1.0.0', android: { versionCode: 7 } }, createdAt, '40191bf8-x'), '1.0.0 (7) · Dec 10 16:54 · 40191bf8');
+  assert.equal(runningLabel(expo, createdAt, 'ffffffff-x', '13'), '1.0.0 (13) · Dec 10 16:54 · ffffffff');
 });
 
 test('idle → null', () => assert.equal(bannerFromNative(base), null));

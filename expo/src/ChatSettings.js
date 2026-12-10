@@ -22,7 +22,7 @@ export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
     <View testID="account-menu" style={armingDelete ? styles.accountMenuWide : null}>
       <View style={styles.menuRow}><Text testID="account-id" style={styles.menuText}>ID {userId}</Text></View>
       <View testID="app-build-row" style={styles.menuRowQuiet}>
-        <Text testID="app-build-line" style={styles.menuTextQuiet}>{runningLabel(expo, Updates.createdAt, Updates.updateId)}</Text>
+        <Text testID="app-build-line" style={styles.menuTextQuiet}>{runningLabel(expo, Updates.createdAt, Updates.updateId, Constants.nativeBuildVersion)}</Text>
         <Text testID="app-build-explain" style={[styles.menuTextQuiet, { marginTop: 4, fontSize: 12 }]}>{UPDATE_EXPLAIN}</Text>
       </View>
       {menuPress('logout-button', 'Log out', onLogout, styles.menuRow)}
