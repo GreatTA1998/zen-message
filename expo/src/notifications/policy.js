@@ -6,6 +6,7 @@ import { normalizeCode } from '../people.js';
 export const OVERRIDE_ALL = 'all';
 export const OVERRIDE_DEFAULT = 'default';
 export const isUrgent = (intent) => intent === 'realtime' || intent === 'urgent';
+export const isReceiveByIntent = (intent) => intent === 'receiveBy' || intent === 'scheduled';
 const isFocused = (mode) => mode !== 'relaxed';
 
 /** Migration-safe read of one contact entry's override, whatever shape older builds wrote. */
@@ -27,7 +28,7 @@ export function effectiveDelivery({ override = OVERRIDE_DEFAULT, mode, intent })
   if (override === OVERRIDE_ALL) return { path: 'immediate', loud: true, rule: 'override' };
   if (!isFocused(mode)) return { path: 'immediate', loud: false, rule: 'focus-off' };
   if (isUrgent(intent)) return { path: 'immediate', loud: false, rule: 'urgent' };
-  return { path: 'digest', loud: false, rule: intent === 'scheduled' ? 'scheduled' : 'summary' };
+  return { path: 'digest', loud: false, rule: isReceiveByIntent(intent) ? 'receiveBy' : 'summary' };
 }
 
 /** Avatar star: red = override, gold = Focus OFF ("open"), none otherwise or while a request is pending. */

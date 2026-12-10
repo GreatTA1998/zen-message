@@ -7,7 +7,7 @@ export function messageBubbleParts(message) {
 }
 
 export function bubbleTone(intent) {
-  return intent === 'scheduled' ? 'scheduled' : intent === 'anytime' || intent === 'timely' ? 'zen' : 'normal';
+  return intent === 'scheduled' || intent === 'receiveBy' ? 'scheduled' : intent === 'anytime' || intent === 'timely' ? 'zen' : 'normal';
 }
 
 export const ZEN_FILL = '#d8eee2';

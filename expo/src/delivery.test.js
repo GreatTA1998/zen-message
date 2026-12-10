@@ -113,7 +113,7 @@ test('batched does not hide a message that was already visible', () => {
   assert.equal(batched.effects.length, 0);
 });
 
-test('scheduled waits for the chosen time and does not notify early', () => {
+test('receive-by is visible now and does not notify early', () => {
   const noon = at(12, 0).getTime();
   const held = send(createState(), { id: 'a', body: 'Hello world', intent: 'anytime' }, at(10, 15));
   const result = reduce(held.state, {
@@ -127,7 +127,7 @@ test('scheduled waits for the chosen time and does not notify early', () => {
     now: at(10, 20).getTime(),
   });
   const scheduled = result.state.messages.find((item) => item.id === 'c');
-  assert.equal(scheduled.visible, false);
+  assert.equal(scheduled.visible, true);
   assert.equal(scheduled.releaseAt, noon);
   assert.equal(result.state.messages.find((item) => item.id === 'a').releaseAt, at(19, 0).getTime());
   assert.deepEqual(result.state.digest.messageIds, ['c']);
@@ -135,11 +135,12 @@ test('scheduled waits for the chosen time and does not notify early', () => {
   assert.equal(result.effects[0].type, 'schedule-digest');
   assert.equal(JSON.stringify(result.effects).includes('relax'), false);
   const early = reduce(result.state, { type: 'release', now: at(11, 0).getTime() });
-  assert.equal(early.state.messages.find((item) => item.id === 'c').visible, false);
+  assert.equal(early.state.notify.find((i) => i.messageId === 'c').status, 'pending');
   assert.equal(early.effects.length, 0);
   const due = reduce(result.state, { type: 'release', now: noon });
   assert.equal(due.state.messages.find((item) => item.id === 'c').visible, true);
   assert.equal(due.state.messages.find((item) => item.id === 'a').visible, false);
+  assert.equal(due.state.notify.find((i) => i.messageId === 'c').status, 'notified');
   assert.equal(due.effects.length, 1);
   assert.equal(due.effects[0].type, 'present');
   assert.deepEqual(due.effects[0].plan.data.messageIds, ['c']);
@@ -295,7 +296,7 @@ test('a photo uses the same delivery as text and is not a video', () => {
     releaseAt: at(12, 0).getTime(),
     now: at(10, 15).getTime(),
   });
-  assert.equal(scheduled.state.messages[0].visible, false);
+  assert.equal(scheduled.state.messages[0].visible, true);
   assert.equal(scheduled.state.messages[0].photo, photo);
   assert.equal(scheduled.effects[0].type, 'schedule-digest');
   assert.equal(scheduled.effects[0].plan.body, 'Wren: Look');
@@ -351,16 +352,18 @@ test('receipt phrase names the chosen time and ignores focus', () => {
 });
 
 test('composer placeholder uses nickname and delivery mode', () => {
-  assert.deepEqual(INTENTS.map((item) => item.label), ['zen', 'scheduled', 'timely']);
+  assert.deepEqual(INTENTS.map((item) => item.label), ['zen', 'receive by', 'timely']);
   assert.deepEqual(INTENTS.map((item) => item.id), ['anytime', 'scheduled', 'realtime'], 'stored/sent ids unchanged for old builds');
   assert.equal(composerPlaceholder('nathan', 'realtime'), 'Message nathan');
   assert.equal(composerPlaceholder('nathan', 'urgent'), 'Message nathan');
   assert.equal(composerPlaceholder('nathan', 'anytime'), 'Message nathan without a notification');
-  assert.equal(composerPlaceholder('nathan', 'scheduled', at(19, 0)), 'Message nathan at 7 pm');
+  assert.equal(composerPlaceholder('nathan', 'scheduled', at(19, 0)), 'Message nathan, receive by 7 pm');
   assert.equal(composerPlaceholder('', 'realtime'), 'Message');
   const urgent = send(createState(), { id: 'u', body: 'Now', intent: 'urgent' }, at(10, 15));
   assert.equal(urgent.state.messages[0].intent, 'realtime');
   assert.equal(urgent.effects[0].plan.data.kind, 'realtime');
+  const alias = send(createState(), { id: 'rb', body: 'By five', intent: 'receiveBy' }, at(10, 15));
+  assert.equal(alias.state.messages[0].intent, 'scheduled');
 });
 
 test('thread lists Focus-held GHV rows; pick is independent of poll contactId', () => {
