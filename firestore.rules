@@ -1,0 +1,16 @@
+rules_version = '2';
+
+// Interim lock (docs/zen-message-data-split.md, §5). Installed app bundles still read and write the shared state
+// doc directly with the public API key, so exactly those docs and field shapes stay open (media-* only for bundles
+// from before Firebase Storage). Everything else — every other collection, list, delete — is closed. The host uses
+// a service account, which bypasses these rules. Stage S5 replaces this file with deny-all.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /zenExpoState/{doc} {
+      allow get: if doc in ['live', 'live-schedule'] || doc.matches('media-.+');
+      allow create, update: if (doc == 'live' && request.resource.data.keys().hasOnly(['json', 'rev']) && request.resource.data.json is string)
+        || (doc == 'live-schedule' && request.resource.data.keys().hasOnly(['nextDueAt', 'rev', 'doc']))
+        || (doc.matches('media-.+') && request.resource.data.keys().hasOnly(['data']) && request.resource.data.data is string);
+    }
+  }
+}

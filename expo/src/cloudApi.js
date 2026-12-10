@@ -11,7 +11,8 @@ const conflict = (error) => error?.code === 'FAILED_PRECONDITION' || error?.code
  * Firestore adapter. The whole app state is one JSON doc, written with an updateTime precondition
  * (optimistic transaction, 6 attempts) together with the scheduler gate doc (see notifications/gate.js),
  * both stamped with the same random `rev`. Pushes are sent only AFTER the commit, then their Expo outcome
- * is written back. `options` (host or root/project/apiKey/fetch/pushEndpoint/authorization) exist for the emulator;
+ * is written back. `options` (host or root/project/apiKey/fetch/pushEndpoint) exist for the emulator; `authorization`
+ * is a header value or an async provider of one (the host's service account, src/lib/serviceAccount.js);
  * `options.media` (createStorageMedia(...)) sends drawings/photos to Firebase Storage, absent → inline as before.
  */
 export function createFirestoreStorage(docId = 'live', options = {}) {
@@ -34,7 +35,8 @@ export function createFirestoreStorage(docId = 'live', options = {}) {
     const sep = path.includes('?') ? '&' : '?';
     const ac = typeof AbortController === 'function' ? new AbortController() : null;
     const work = (async () => {
-      const response = await fetchImpl(`${base}${path}${apiKey ? `${sep}key=${apiKey}` : ''}`, { method, headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(options.authorization ? { Authorization: options.authorization } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: ac?.signal });
+      const authorization = typeof options.authorization === 'function' ? await options.authorization() : options.authorization;
+      const response = await fetchImpl(`${base}${path}${apiKey ? `${sep}key=${apiKey}` : ''}`, { method, headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(authorization ? { Authorization: authorization } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: ac?.signal });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) { const error = new Error(payload.error?.message || payload.error?.status || 'request_failed'); error.code = payload.error?.status || 'request_failed'; error.status = response.status; throw error; }
       return payload;

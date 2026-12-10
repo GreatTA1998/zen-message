@@ -12,7 +12,7 @@ const { FIRESTORE_EMULATOR_HOST: FS, FIREBASE_STORAGE_EMULATOR_HOST: ST, FIREBAS
 const project = process.env.ZEN_EMULATOR_PROJECT || 'demo-zen';
 const skip = !(FS && ST && AU) && 'Firebase emulator hosts not set';
 const DOC_LIMIT = 1048487; // max bytes of a Firestore string field / ~1 MiB document
-const fsOpts = { host: `http://${FS}`, project };
+const fsOpts = { host: `http://${FS}`, project, authorization: 'Bearer owner' }; // emu-* docs are outside firestore.rules
 const anon = async () => { const r = await (await fetch(`http://${AU}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ returnSecureToken: true }) })).json(); return { uid: r.localId, token: r.idToken }; };
 const media = (auth) => createStorageMedia({ bucket: `${project}.appspot.com`, host: `http://${ST}`, auth });
 const png = (bytes, seed) => { const b = Buffer.alloc(bytes); let x = seed; for (let i = 0; i < bytes; i += 1) { x = (x * 1103515245 + 12345) & 0x7fffffff; b[i] = x & 0xff; } return `data:image/png;base64,${b.toString('base64')}`; };
