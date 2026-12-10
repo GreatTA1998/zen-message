@@ -1,50 +1,44 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import * as Updates from 'expo-updates';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Snackbar } from './Snackbar';
-import { APPLIED_UPDATE_KEY, UPDATE_NOTICE_MS, bannerFromNative } from './appUpdate';
+import { APPLIED_UPDATE_KEY, bannerFromNative } from './appUpdate';
 
-const idle = { kind: 'idle', text: null, persistent: false, showSpinner: false };
-
-/** Read-only useUpdates observer for native ON_LOAD progress. */
+/** Read-only useUpdates observer for native ON_LOAD. Persists applied id only on dismiss. */
 export function UpdateBanner() {
-  const { isChecking, isDownloading, isUpdatePending, currentlyRunning } = Updates.useUpdates();
+  const u = Updates.useUpdates();
+  const updateId = u.currentlyRunning?.updateId ?? Updates.updateId;
   const [lastSeenId, setLastSeenId] = useState(undefined);
-  const [stickyApplied, setStickyApplied] = useState(null);
-  const [hiddenKind, setHiddenKind] = useState(null);
-  const updateId = currentlyRunning?.updateId ?? Updates.updateId;
-  const isEmbeddedLaunch = currentlyRunning?.isEmbeddedLaunch ?? Updates.isEmbeddedLaunch;
-  const live = lastSeenId === undefined
-    ? idle
-    : bannerFromNative({ updateId, isEmbeddedLaunch, lastSeenId, isChecking, isDownloading, isUpdatePending });
+  const [hide, setHide] = useState(false);
+  const banner = lastSeenId === undefined ? null : bannerFromNative({
+    updateId,
+    isEmbeddedLaunch: u.currentlyRunning?.isEmbeddedLaunch ?? Updates.isEmbeddedLaunch,
+    lastSeenId,
+    isChecking: u.isChecking,
+    isDownloading: u.isDownloading,
+    isUpdatePending: u.isUpdatePending,
+  });
 
   useEffect(() => {
     let alive = true;
-    AsyncStorage.getItem(APPLIED_UPDATE_KEY)
-      .then((id) => { if (alive) setLastSeenId(id); })
-      .catch(() => { if (alive) setLastSeenId(null); });
+    AsyncStorage.getItem(APPLIED_UPDATE_KEY).then((id) => alive && setLastSeenId(id)).catch(() => alive && setLastSeenId(null));
     return () => { alive = false; };
   }, []);
+  useEffect(() => { setHide(false); }, [banner?.kind]);
 
-  useEffect(() => {
-    if (live.kind !== 'applied' || stickyApplied || !updateId) return;
-    setStickyApplied({ kind: 'applied', text: live.text, persistent: false, showSpinner: false });
-    AsyncStorage.setItem(APPLIED_UPDATE_KEY, updateId).then(() => setLastSeenId(updateId)).catch(() => {});
-  }, [live.kind, live.text, stickyApplied, updateId]);
-
-  useEffect(() => { setHiddenKind(null); }, [live.kind]);
-
-  const banner = stickyApplied ?? live;
-  const text = banner.text && hiddenKind !== banner.kind ? banner.text : null;
-  const onDismiss = useCallback(() => setHiddenKind(banner.kind), [banner.kind]);
-
+  if (!banner || hide) return null;
   return (
     <Snackbar
       testID="app-update-notice"
-      text={text}
-      onDismiss={onDismiss}
-      durationMs={banner.persistent ? null : UPDATE_NOTICE_MS}
-      showSpinner={Boolean(text && banner.showSpinner)}
+      text={banner.text}
+      durationMs={banner.ms}
+      showSpinner={banner.spin}
+      onDismiss={() => {
+        if (banner.kind === 'applied' && updateId) {
+          AsyncStorage.setItem(APPLIED_UPDATE_KEY, updateId).then(() => setLastSeenId(updateId)).catch(() => {});
+        }
+        setHide(true);
+      }}
     />
   );
 }

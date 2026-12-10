@@ -3,10 +3,11 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import { DAY_HOURS, dayPhrase } from './delivery';
-import { ink, paper } from './chatTheme';
-import { appIdentity } from './appUpdate';
+import { ink } from './chatTheme';
+import { UPDATE_EXPLAIN, appBuildLine } from './appUpdate';
 
 const DELETE_ACCOUNT_CONSEQUENCE = 'Your account, contacts, and messages are permanently removed from Zen Message and sign-in is cleared. This cannot be undone.';
+const expo = Constants.expoConfig;
 
 const menuPress = (testID, label, onPress, style) => (
   <Pressable key={testID} testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={style}>
@@ -16,18 +17,13 @@ const menuPress = (testID, label, onPress, style) => (
 
 export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
   const [armingDelete, setArmingDelete] = useState(false);
-  const identity = appIdentity({
-    version: Constants.expoConfig?.version ?? '—',
-    buildNumber: Constants.expoConfig?.ios?.buildNumber ?? String(Constants.expoConfig?.android?.versionCode ?? '—'),
-    updateId: Updates.updateId,
-  });
 
   return (
     <View testID="account-menu" style={armingDelete ? styles.accountMenuWide : null}>
       <View style={styles.menuRow}><Text testID="account-id" style={styles.menuText}>ID {userId}</Text></View>
       <View testID="app-build-row" style={styles.menuRowQuiet}>
-        <Text testID="app-build-line" style={styles.menuTextQuiet}>{identity.line}</Text>
-        <Text testID="app-build-explain" style={styles.menuExplain}>{identity.explain}</Text>
+        <Text testID="app-build-line" style={styles.menuTextQuiet}>{appBuildLine(expo?.version ?? '—', expo?.ios?.buildNumber ?? String(expo?.android?.versionCode ?? '—'), Updates.updateId)}</Text>
+        <Text testID="app-build-explain" style={[styles.menuTextQuiet, { marginTop: 4, fontSize: 12 }]}>{UPDATE_EXPLAIN}</Text>
       </View>
       {menuPress('logout-button', 'Log out', onLogout, styles.menuRow)}
       {armingDelete ? (
@@ -77,7 +73,6 @@ const styles = StyleSheet.create({
   menuFooter: { borderTopWidth: 1, borderTopColor: '#e6e3dc' },
   menuRowQuiet: { paddingVertical: 10, paddingHorizontal: 18 },
   menuTextQuiet: { color: '#6a6a6a', fontSize: 13, lineHeight: 17 },
-  menuExplain: { color: '#6a6a6a', fontSize: 12, lineHeight: 16, marginTop: 4 },
   menuConsequence: { color: ink, fontSize: 13, lineHeight: 18, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 6 },
   menuTextAlert: { color: '#b3261e' },
   menuRow: { paddingVertical: 13, paddingHorizontal: 18, borderTopWidth: 1, borderTopColor: ink },
