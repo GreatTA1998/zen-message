@@ -1,6 +1,5 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApps, initializeApp } from 'firebase/app';
-import { getAuth, getReactNativePersistence, initializeAuth } from 'firebase/auth';
+import { getAuth } from 'firebase/auth';
 import { getFirestore, initializeFirestore } from 'firebase/firestore';
 import { authDomain, firebaseConfig } from './config.js';
 
@@ -13,14 +12,10 @@ export function firebaseApp() {
   return app.options.authDomain === domain ? app : null;
 }
 
+/** Default/Node: memory auth. Native overrides via `firebase.native.js`; web via `firebase.web.js`. */
 export function firebaseAuth() {
   const app = firebaseApp();
-  if (!app) return null;
-  try {
-    return initializeAuth(app, { persistence: getReactNativePersistence(AsyncStorage) });
-  } catch {
-    return getAuth(app);
-  }
+  return app ? getAuth(app) : null;
 }
 
 export function firestoreDb() {
