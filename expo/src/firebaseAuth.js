@@ -31,12 +31,18 @@ export function sessionSubjectFromUser(user) {
   return appleSubjectFromUser(user) || googleSubjectFromUser(user);
 }
 
+/** Host takes identity only from this Firebase ID token (src/lib/signInToken.js), never from the subject. */
+export async function signedInSubject(user, subjectOf = sessionSubjectFromUser) {
+  const subject = subjectOf(user);
+  return subject ? { ...subject, idToken: await user.getIdToken() } : null;
+}
+
 export async function restoreAuthSubject() {
   const auth = firebaseAuth();
   if (!auth?.authStateReady) return null;
   try {
     await auth.authStateReady();
-    return sessionSubjectFromUser(auth.currentUser);
+    return await signedInSubject(auth.currentUser);
   } catch {
     return null;
   }

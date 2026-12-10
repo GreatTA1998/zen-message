@@ -36,3 +36,9 @@ test('firebaseAuth delegates to data/firebase.js', () => {
   assert.match(source, /from '\.\/data\/firebase\.js'/);
   assert.match(source, /return dataAuth\(\)/);
 });
+
+test('signedInSubject attaches a Firebase ID token for the host', () => {
+  assert.match(source, /export async function signedInSubject/);
+  assert.match(source, /idToken: await user\.getIdToken\(\)/);
+  assert.match(source, /return await signedInSubject\(auth\.currentUser\)/);
+});
