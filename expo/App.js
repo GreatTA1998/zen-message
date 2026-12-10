@@ -10,7 +10,7 @@ import { paper } from './src/chatTheme';
 import { ErrorBoundary, resolveBootPhase } from './src/boot';
 import { ChatScreen } from './src/ChatScreen';
 import { hasConfusingCharacter, isCode, normalizeCode } from './src/people';
-import { clearOutbox, loadSession, saveDraft, savePickedContact, saveSession } from './src/session';
+import { clearOutbox, loadHarness, loadSession, saveDraft, savePickedContact, saveSession } from './src/session';
 import { deleteFirebaseUser } from './src/accountAuth';
 import { restoreAuthSubject } from './src/firebaseAuth';
 import { finishSignIn } from './src/signIn';
@@ -98,7 +98,7 @@ function Root() {
     } catch (error) {
       if (isAuthFailure(error)) return;
       if (!tokenRef.current) return;
-      if (!inboxRef.current?.user?.id) { expireSession(); return; }
+      // Cold start has no seeded user yet — keep the token and settle; do not wipe login on flaky inbox.
       setInboxSettled(true);
     }
   }, [expireSession, refresh]);
@@ -131,7 +131,21 @@ function Root() {
         if (saved) {
           tokenRef.current = saved;
           setToken(saved);
-          await applyInboxOnce();
+          const harness = await loadHarness();
+          if (harness?.id) {
+            const seeded = {
+              user: { id: harness.id, firstName: harness.firstName || '', onboarded: true },
+              contacts: harness.friendId ? [{ id: harness.friendId, firstName: harness.friendName || harness.friendId, status: 'active' }] : [],
+              state: { messages: [] },
+            };
+            inboxRef.current = seeded;
+            setInbox(seeded);
+            setUser(seeded.user);
+            setInboxSettled(true);
+            applyInboxOnce();
+          } else {
+            await applyInboxOnce();
+          }
         } else {
           const restored = await restoreAuthSubject();
           if (restored?.subject && alive) {

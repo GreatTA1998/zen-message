@@ -34,7 +34,8 @@ test('ready allows empty contacts — ChatScreen must not crash; blank inbox aft
   assert.equal(resolveBootPhase({ booted: true, token: null, inboxSettled: false }), 'signedOut');
   assert.match(app, /inboxRef\.current = seeded/);
   assert.match(app, /setInbox\(seeded\)/);
-  assert.match(app, /if \(!inboxRef\.current\?\.user\?\.id\) \{ expireSession\(\); return; \}/);
+  assert.doesNotMatch(app, /if \(!inboxRef\.current\?\.user\?\.id\) \{ expireSession\(\); return; \}/);
+  assert.match(app, /loadHarness/);
   assert.match(app, /setInboxSettled\(true\)/);
   assert.match(app, /applyInboxOnce/);
   // Sign-in path settles on the seeded session user, then refreshes inbox without blocking login UI.
