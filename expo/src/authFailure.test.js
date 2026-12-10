@@ -101,7 +101,10 @@ test('cold start expired token → login; skip Firebase restore; wire/outbox con
   assert.match(app, /expireSession|setAuthSignOut/);
   assert.match(apiSrc, /authSignOut && isAuthFailure/);
   assert.doesNotMatch(app, /error\?\.code === 'sign_in_required'/);
-  // Firebase restore only when there was no stored token (expired token → login, not silent re-mint).
   assert.match(app, /if \(saved\) \{[\s\S]*\} else \{[\s\S]*restoreAuthSubject/);
+  const expire = app.slice(app.indexOf('const expireSession'), app.indexOf('useEffect(() => { setAuthSignOut'));
+  assert.match(expire, /savePickedContact\(null\)/);
+  assert.match(expire, /saveDraft\(''\)/);
+  assert.doesNotMatch(expire, /clearOutbox/);
   assert.match(app.slice(app.indexOf('const onLogout'), app.indexOf('const onDeleteAccount')), /clearOutbox/);
 });

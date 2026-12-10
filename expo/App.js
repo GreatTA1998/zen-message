@@ -68,10 +68,13 @@ function Root() {
     if (inbox?.user) setUser(inbox.user);
   }, [inbox?.user]);
 
+  // Auth expire keeps outbox (per ownerId); clears draft/pick so another account cannot see them.
   const expireSession = useCallback(() => {
     tokenRef.current = null;
     setToken(null); setUser(null); setInbox(null); setInboxSettled(false);
     saveSession(null).catch(() => {});
+    savePickedContact(null).catch(() => {});
+    saveDraft('').catch(() => {});
   }, []);
   useEffect(() => { setAuthSignOut(expireSession); return () => setAuthSignOut(null); }, [expireSession]);
 
@@ -192,8 +195,6 @@ function Root() {
 
   const onLogout = async () => {
     if (tokenRef.current) await api('/v1/push-token', { token: tokenRef.current, method: 'POST', body: { token: null } }).catch(() => {});
-    await savePickedContact(null);
-    await saveDraft('');
     await clearOutbox();
     expireSession();
   };
