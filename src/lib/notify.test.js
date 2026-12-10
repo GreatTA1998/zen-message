@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  CUTOVER, LOST_KICK_MS, META, NOTIFY, authorizedCron, cutoverExists, emptyNotify, handleNotifyCron,
-  handleNotifyRoute, handleNotifySettle, notifyFields, referencedIds, routeMessage, runNotifyCron,
-  settleUid, settleView, toView, waitingLostKick,
+  CUTOVER, LOST_KICK_MS, META, NOTIFY, PENDING_CAP, PUSH_BATCH, TOKEN_CAP, authorizedCron, cutoverExists,
+  emptyNotify, handleNotifyCron, handleNotifyRoute, handleNotifySettle, notifyFields, pendingMessageIds,
+  referencedIds, routeMessage, runNotifyCron, settleUid, settleView, toView, trimNotify, waitingLostKick,
 } from './notify.js';
 
 const JST = -540;
@@ -137,6 +137,13 @@ test('waitingLostKick: recent waits; future/invalid routes now (no unrouted clog
   assert.equal(waitingLostKick(now - LOST_KICK_MS - 1, now), false);
   assert.equal(waitingLostKick(now + 86_400_000, now), false);
   assert.equal(waitingLostKick(NaN, now), false);
+});
+
+test('pendingMessageIds/trimNotify/token caps bound txn and Expo fanout', () => {
+  const many = Array.from({ length: PENDING_CAP + 10 }, (_, i) => ({ messageId: `m${i}`, status: 'pending', dueAt: i, intent: 'anytime', contactId: '07' }));
+  assert.equal(pendingMessageIds({ notify: many }).length, PENDING_CAP);
+  assert.equal(trimNotify([...many, { messageId: 'old', status: 'notified' }]).filter((i) => i.status === 'pending').length, PENDING_CAP);
+  assert.ok(TOKEN_CAP >= 1 && PUSH_BATCH >= 1 && PUSH_BATCH <= 20);
 });
 
 test('runNotifyCron: settles due + routes lost kicks; future createdAt does not skip forever', async () => {

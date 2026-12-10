@@ -12,6 +12,9 @@ import { receive, rezone, seenContact, setMode, setSchedule } from '../../expo/s
 import { adminAuth, adminDb } from './admin.js';
 
 export const NOTIFY = 'zenNotify', META = 'zenMeta', CUTOVER = 'cutover', LOST_KICK_MS = 30_000;
+/** Caps so a hostile/noisy client can't blow the Admin txn (500 docs) or the shared cron/Expo budget. */
+export const PENDING_CAP = 40, TOKEN_CAP = 5, PUSH_BATCH = 20, CRON_ROUTE_CAP = 25;
+const TOKEN_RE = /^ExponentPushToken\[[A-Za-z0-9_-]{8,160}\]$/;
 const json = (body, status) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const fail = (code, status) => Object.assign(new Error(code), { code, status });
 const ms = (v) => (v?.toMillis ? v.toMillis() : typeof v === 'number' ? v : null);
@@ -22,6 +25,17 @@ export const emptyNotify = () => ({ notify: [], digest: null, pushOutbox: [], ap
 const settingsOf = (d) => ({ mode: d?.mode === 'relaxed' ? 'relaxed' : 'batched', dayHour: d?.dayHour ?? 19, dayMinute: d?.dayMinute ?? 0, offsetMinutes: d?.offsetMinutes ?? 0 });
 const readAtMap = (edges) => Object.fromEntries(edges.filter((e) => typeof e.readAt === 'number').map((e) => [e.id, e.readAt]));
 const queuePresents = (user, effects, now) => enqueuePushes(user, (effects || []).filter((e) => e?.type === 'present'), now);
+/** Newest pending message ids only (keeps route txn well under Firestore's 500-doc limit). */
+export function pendingMessageIds(notifyDoc, excludeId, cap = PENDING_CAP) {
+  return (notifyDoc?.notify || []).filter((i) => i?.status === 'pending' && i.messageId && String(i.messageId) !== excludeId)
+    .map((i) => String(i.messageId)).slice(-cap);
+}
+export function trimNotify(notify) {
+  const list = Array.isArray(notify) ? notify : [];
+  const pending = list.filter((i) => i?.status === 'pending').slice(-PENDING_CAP);
+  const done = list.filter((i) => i && i.status !== 'pending').slice(-20);
+  return [...done, ...pending];
+}
 
 /** True once P5 wrote zenMeta/cutover (stops the blob digest cron). Missing admin → false. */
 export async function cutoverExists(db) {
@@ -56,8 +70,8 @@ export function toView({ uid, settings, edges = [], notifyDoc = emptyNotify(), m
 }
 
 export function notifyFields(user, applied, now = Date.now()) {
-  const next = { ...user, pendingEffects: [], ruleSince: Number.isFinite(user.ruleSince) ? user.ruleSince : now };
-  return { notify: next.notify || [], digest: next.digest || null, pushOutbox: next.pushOutbox || [], applied: applied || null, dueAt: nextDueAt({ users: { [next.id]: next } }, now) };
+  const next = { ...user, pendingEffects: [], ruleSince: Number.isFinite(user.ruleSince) ? user.ruleSince : now, notify: trimNotify(user.notify) };
+  return { notify: next.notify, digest: next.digest || null, pushOutbox: (next.pushOutbox || []).slice(-50), applied: applied || null, dueAt: nextDueAt({ users: { [next.id]: next } }, now) };
 }
 
 /** Settings/readAt diffs → reconcile + release. */
@@ -99,14 +113,15 @@ async function loadNames(db, uids) {
   return names;
 }
 export async function listPushTokens(db, uid) {
-  return (await db.collection(PUSH).where('uid', '==', normalizeId(uid)).get()).docs.map((d) => d.id);
+  return (await db.collection(PUSH).where('uid', '==', normalizeId(uid)).get()).docs.map((d) => d.id)
+    .filter((t) => TOKEN_RE.test(t)).slice(0, TOKEN_CAP);
 }
 
-/** Push owed entries to every token; applyPushOutcome; drop dead token docs. */
+/** Push owed entries to every valid token (capped); applyPushOutcome; drop dead token docs. */
 export async function flushPushes({ db, uid, user, entries, send = sendExpoPushes, endpoint = EXPO_PUSH_URL, now = Date.now() }) {
   const tokens = await listPushTokens(db, uid);
   if (!tokens.length || !entries?.length) return { results: [], user };
-  const wires = entries.flatMap((entry) => tokens.map((token) => ({ outboxId: entry.id, token, message: pushMessage(token, entry.plan) })));
+  const wires = entries.flatMap((entry) => tokens.map((token) => ({ outboxId: entry.id, token, message: pushMessage(token, entry.plan) }))).slice(0, PUSH_BATCH);
   const sent = await send(wires.map((w) => w.message), fetch, endpoint);
   const dead = new Set(), byId = new Map();
   for (let i = 0; i < wires.length; i += 1) {
@@ -150,7 +165,7 @@ export async function routeMessage({ db, messageId, callerUid, now = Date.now(),
     const notifyDoc = notifySnap.exists ? coerce(notifySnap.data()) : emptyNotify();
     const edge = edgeSnap.exists ? { id: normalizeId(msg.from), ...coerce(edgeSnap.data()) } : { id: normalizeId(msg.from), status: 'active', notifyAll: false };
     const refMsgs = [];
-    for (const rid of referencedIds(notifyDoc).filter((x) => x !== id)) {
+    for (const rid of pendingMessageIds(notifyDoc, id)) {
       const s = await tx.get(db.doc(`${MESSAGE}/${rid}`));
       if (s.exists) refMsgs.push({ id: s.id, ...coerce(s.data()) });
     }
@@ -177,7 +192,7 @@ export async function settleUid({ db, uid, now = Date.now(), send } = {}) {
   const [userSnap, notifySnap, edges] = await Promise.all([db.doc(`${USER}/${id}`).get(), db.doc(`${NOTIFY}/${id}`).get(), loadEdges(db, id)]);
   if (!userSnap.exists) throw fail('not_found', 404);
   const settings = settingsOf(userSnap.data()), notifyDoc = notifySnap.exists ? coerce(notifySnap.data()) : emptyNotify();
-  const msgs = await loadMessages(db, referencedIds(notifyDoc)), names = await loadNames(db, msgs.map((m) => m.from));
+  const msgs = await loadMessages(db, pendingMessageIds(notifyDoc)), names = await loadNames(db, msgs.map((m) => m.from));
   const view = toView({ uid: id, settings: notifyDoc.applied?.settings || settings, edges, notifyDoc, messages: msgs, names });
   const { user, effects, applied } = settleView(view, { settings, edges, applied: notifyDoc.applied }, now);
   const queued = queuePresents(user, effects, now), fields = notifyFields(queued.user, applied, now);
@@ -197,9 +212,12 @@ export async function runNotifyCron({ db, now = Date.now(), send } = {}) {
     try { const r = await settleUid({ db, uid: doc.id, now, send }); settled += 1; retried += r.retried || 0; }
     catch (e) { console.error('[notify-cron] settle', doc.id, e?.code || e?.message); }
   }
+  let routeBudget = CRON_ROUTE_CAP;
   for (const doc of (await db.collection(MESSAGE).where('routedAt', '==', null).get()).docs) {
+    if (routeBudget <= 0) break;
     const msg = coerce(doc.data());
     if (waitingLostKick(msg.createdAt, now)) continue;
+    routeBudget -= 1;
     try { if ((await routeMessage({ db, messageId: doc.id, callerUid: msg.from, now, send })).routed) routed += 1; }
     catch (e) { console.error('[notify-cron] route', doc.id, e?.code || e?.message); }
   }
