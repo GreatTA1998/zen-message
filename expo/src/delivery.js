@@ -7,8 +7,9 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 // Labels are what people see; ids are what gets stored and sent. 'realtime' (shown as "timely", formerly
 // "urgent") stays the stored id so every installed build keeps parsing it; 'urgent' is still accepted as input.
 // Note: the stored id 'timely' is a different, legacy intent (quiet push), so the label must not leak into ids.
-export const INTENTS = ['anytime', 'scheduled', 'realtime'].map((id) => ({ id, label: id === 'anytime' ? 'zen' : id === 'realtime' ? 'timely' : id }));
-const INTENT_IDS = new Set([...INTENTS.map((i) => i.id), 'timely', 'urgent']);
+// Wire id stays `scheduled` so old builds keep parsing; UI label is "receive by". `receiveBy` is accepted as an alias.
+export const INTENTS = ['anytime', 'scheduled', 'realtime'].map((id) => ({ id, label: id === 'anytime' ? 'zen' : id === 'realtime' ? 'timely' : 'receive by' }));
+const INTENT_IDS = new Set([...INTENTS.map((i) => i.id), 'timely', 'urgent', 'receiveBy']);
 const toDate = (t) => (t instanceof Date ? t : new Date(t));
 const partsInZone = (date, off) => {
   if (off == null) return { year: date.getFullYear(), month: date.getMonth(), day: date.getDate(), hour: date.getHours(), minute: date.getMinutes(), weekday: date.getDay() };
@@ -31,8 +32,8 @@ export function choiceLabel(at, now) { const day = receiptPhrase(at, now).split(
 export function composerPlaceholder(name, intent, at) {
   const who = String(name || '').trim(); if (!who) return 'Message';
   if (intent === 'realtime' || intent === 'urgent') return `Message ${who}`;
-  if (intent !== 'scheduled' || !at) return `Message ${who} without a notification`;
-  return `Message ${who} at ${dayPhrase(at.getHours(), at.getMinutes())}`;
+  if ((intent !== 'scheduled' && intent !== 'receiveBy') || !at) return `Message ${who} without a notification`;
+  return `Message ${who}, receive by ${dayPhrase(at.getHours(), at.getMinutes())}`;
 }
 export function threadMessages(messages, contactId) { const id = normalizeCode(contactId); return id ? (messages || []).filter((i) => normalizeCode(i.contactId) === id) : []; }
 function latestInboundAt(messages, contactId) {
@@ -74,7 +75,7 @@ export const messageMedia = (v) => (isMediaRef(v) ? v : messagePhoto(v));
 export function buildMessage(action, now, patch) {
   const body = trimBody(action.body), photo = action.sticker ? null : messageMedia(action.photo), sticker = messageMedia(action.sticker);
   if ((!body && !photo && !sticker) || !INTENT_IDS.has(action.intent)) return null;
-  const intent = action.intent === 'urgent' ? 'realtime' : action.intent;
+  const intent = action.intent === 'urgent' ? 'realtime' : action.intent === 'receiveBy' ? 'scheduled' : action.intent;
   return { id: action.id, contactId: action.contactId, contactName: action.contactName, body, photo, sticker, intent, createdAt: now, releaseAt: null, ...patch };
 }
 

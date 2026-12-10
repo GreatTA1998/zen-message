@@ -2,7 +2,7 @@ import { createState, deliverMessage } from './delivery.js';
 import { accountCode, firstName, isLookupCode, normalizeCode } from './people.js';
 import { OVERRIDE_ALL, readOverride } from './notifications/policy.js';
 import { parseOffset } from './notifications/time.js';
-import { rezone, setMode, setSchedule, shown } from './notifications/schedule.js';
+import { rezone, seenContact, setMode, setSchedule, shown } from './notifications/schedule.js';
 import { settle } from './notifications/reconcile.js';
 import { ackEffects, outboxMessages, queueEffects, staleOutbox } from './notifications/outbox.js';
 import { isMediaRef } from './mediaRef.js';
@@ -229,7 +229,10 @@ export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTime
         const canonical = normalizeCode(match.id), touch = normalizeCode(user.contactId) !== canonical || match.id !== canonical;
         if (normalizeCode(user.contactId) !== canonical) user.contactId = canonical;
         if (match.id !== canonical) match.id = canonical;
-        if (touch) await commit(store, state);
+        const seen = seenContact(user, canonical);
+        if (seen.state !== user) apply(user, seen);
+        else if (!touch) return inbox(state, user);
+        return commitInbox(store, state, user);
       }
       return inbox(state, user);
     }

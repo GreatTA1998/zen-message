@@ -19,7 +19,7 @@ const EXPECT = {
   'off|all|scheduled': ['immediate', true, 'override'],
   'on|default|realtime': ['immediate', false, 'urgent'],
   'on|default|anytime': ['digest', false, 'summary'],
-  'on|default|scheduled': ['digest', false, 'scheduled'],
+  'on|default|scheduled': ['digest', false, 'receiveBy'],
   'off|default|realtime': ['immediate', false, 'focus-off'],
   'off|default|anytime': ['immediate', false, 'focus-off'],
   'off|default|scheduled': ['immediate', false, 'focus-off'],

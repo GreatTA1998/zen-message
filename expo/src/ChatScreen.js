@@ -83,7 +83,7 @@ export function ChatScreen({ token, inbox, onInbox, onAdd, onLookup, onLogout, o
   useEffect(() => { if (!accountId) return undefined; let alive = true; outbox.hydrate().catch(() => {}); const sub = AppState.addEventListener('change', (s) => { if (s === 'active' && alive) outbox.drain(); }); return () => { alive = false; sub.remove(); }; }, [token, outbox, accountId]);
   const send = async (text = draft) => {
     const body = text.trim(); if ((!body && !photo && !sticker) || !contact) return;
-    const item = { id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, contactId: contact.id, contactName: contact.firstName || contact.id, body, photo: sticker ? null : photo, sticker, intent, createdAt: Date.now(), visible: true, releaseAt: intent === 'scheduled' ? selectedAt?.getTime() : null, direction: 'out' };
+    const item = { id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, contactId: contact.id, contactName: contact.firstName || contact.id, body, photo: sticker ? null : photo, sticker, intent, createdAt: Date.now(), visible: true, releaseAt: intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() : null, direction: 'out' };
     try { await outbox.enqueue(item); } catch { flashNotice('Could not save message. Try again.'); return; }
     setDraft(''); saveDraft('').catch(() => {}); setPhoto(null); setSticker(null); setInputHeight(44);
   };

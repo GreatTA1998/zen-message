@@ -72,7 +72,7 @@ test('scheduled waits for the chosen time and realtime is one normal push', () =
     intent: 'realtime',
     now: now + 1000,
   });
-  assert.equal(timely.recipient.messages[0].visible, false);
+  assert.equal(timely.recipient.messages[0].visible, true); // receive-by: readable now, notify waits
   assert.equal(timely.recipientEffects[0].type, 'schedule-digest');
   assert.deepEqual(timely.pushes, []);
   assert.equal(first.pushes.length, 1);

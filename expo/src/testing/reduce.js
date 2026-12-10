@@ -3,7 +3,7 @@
 import { buildMessage } from '../delivery.js';
 import { OVERRIDE_ALL, OVERRIDE_DEFAULT } from '../notifications/policy.js';
 import { reconcile } from '../notifications/reconcile.js';
-import { receive, release, rezone, setMode, setSchedule, shown } from '../notifications/schedule.js';
+import { receive, release, rezone, seenContact, setMode, setSchedule, shown } from '../notifications/schedule.js';
 
 export function reduce(state, action) {
   const now = action.now ?? Date.now();
@@ -22,6 +22,7 @@ export function reduce(state, action) {
     case 'set-schedule': return setSchedule(state, action.dayHour, action.dayMinute, now, action.offsetMinutes);
     case 'release': return release(state, now);
     case 'shown': return shown(state);
+    case 'seen': return seenContact(state, action.contactId);
     case 'rezone': return rezone(state, action.offsetMinutes);
     case 'reconcile': return reconcile(state, action.overrides, now);
     default: return none;
