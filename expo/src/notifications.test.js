@@ -107,9 +107,81 @@ test('Focus off: zen and scheduled both push immediately, never create a digest'
   }
 });
 
-test('Focus scheduled → digest at the sender-chosen time, independent of the summary time', () => {
+test('Focus receive-by → digest at the sender-chosen deadline T, independent of the summary time', () => {
   const r = sendTo(elton(), { intent: 'scheduled', now: wall(2026, 11, 29, 10, 0), releaseAt: wall(2026, 11, 29, 18, 0) });
   assert.equal(iso(r.state.digest.at), iso(wall(2026, 11, 29, 18, 0)));
+  assert.equal(r.state.messages[0].visible, true);
+  assert.equal(r.state.notify[0].status, 'pending');
+});
+
+// ---------------------------------------------------------------- receive-by partitions (P1–P4 + social/override/focus)
+test('P1: T before summary → notify at T, not at summary', () => {
+  const T = wall(2026, 11, 29, 18, 0); // before 23:05 summary
+  const held = sendTo(elton(), { intent: 'scheduled', now: wall(2026, 11, 29, 10, 0), releaseAt: T }).state;
+  assert.equal(iso(held.digest.at), iso(T));
+  const early = reduce(held, { type: 'release', now: wall(2026, 11, 29, 17, 59) });
+  assert.deepEqual(early.effects, []);
+  const atT = reduce(held, { type: 'release', now: T });
+  assert.deepEqual(atT.effects.map((e) => e.type), ['present']);
+  assert.equal(atT.state.notify[0].status, 'notified');
+  assert.equal(atT.state.digest.presented, true);
+});
+
+test('P2: summary before T → summary mentions message, no ping at T', () => {
+  const summary = wall(2026, 11, 29, 23, 5);
+  const T = wall(2026, 11, 30, 12, 0); // after summary
+  const zen = sendTo(elton(), { id: 'z', intent: 'anytime', now: wall(2026, 11, 29, 10, 0) }).state;
+  const both = sendTo(zen, { id: 'rb', intent: 'scheduled', now: wall(2026, 11, 29, 11, 0), releaseAt: T }).state;
+  assert.equal(iso(both.digest.at), iso(summary)); // earliest pending is zen
+  const wave = reduce(both, { type: 'release', now: summary });
+  assert.deepEqual(wave.effects.map((e) => e.type), ['present']);
+  assert.ok(wave.effects[0].plan.data.messageIds.includes('rb'));
+  assert.equal(wave.state.notify.find((i) => i.messageId === 'rb').status, 'satisfied');
+  assert.equal(wave.state.notify.find((i) => i.messageId === 'rb').reason, 'summary');
+  assert.equal(wave.state.notify.find((i) => i.messageId === 'z').status, 'notified');
+  const later = reduce(wave.state, { type: 'release', now: T });
+  assert.deepEqual(later.effects, []);
+});
+
+test('P3: open thread before T → notification cancelled', () => {
+  const T = wall(2026, 11, 29, 18, 0);
+  const held = sendTo(elton(), { intent: 'scheduled', now: wall(2026, 11, 29, 10, 0), releaseAt: T }).state;
+  const seen = reduce(held, { type: 'seen', contactId: 'GHV' });
+  assert.equal(seen.state.notify[0].status, 'satisfied');
+  assert.equal(seen.state.notify[0].reason, 'seen');
+  assert.equal(seen.state.digest, null);
+  const atT = reduce(seen.state, { type: 'release', now: T });
+  assert.deepEqual(atT.effects, []);
+});
+
+test('P4: composer copy / alias — receiveBy normalizes to scheduled wire id', () => {
+  const r = sendTo(elton(), { intent: 'receiveBy', now: wall(2026, 11, 29, 10, 0), releaseAt: wall(2026, 11, 29, 18, 0) });
+  assert.equal(r.state.messages[0].intent, 'scheduled');
+  assert.equal(r.state.messages[0].visible, true);
+});
+
+test('receive-by + social mode: Focus OFF pushes now, no pending notify', () => {
+  const r = sendTo(elton({ mode: 'relaxed' }), { intent: 'scheduled', now: wall(2026, 11, 29, 10, 0), releaseAt: wall(2026, 11, 29, 18, 0) });
+  assert.deepEqual(r.effects.map((e) => e.type), ['present']);
+  assert.equal(r.state.digest, null);
+  assert.ok(!(r.state.notify || []).some((i) => i.status === 'pending'));
+});
+
+test('receive-by + notifyAll: loud immediate, no digest', () => {
+  const r = sendTo(elton(), { intent: 'scheduled', notifyAll: true, now: wall(2026, 11, 29, 10, 0), releaseAt: wall(2026, 11, 29, 18, 0) });
+  assert.deepEqual(r.effects.map((e) => e.type), ['present']);
+  assert.equal(r.effects[0].plan.quiet, false);
+  assert.equal(r.state.messages[0].visible, true);
+  assert.equal(r.state.digest, null);
+});
+
+test('receive-by + Focus ON flip to OFF cancels pending', () => {
+  const held = sendTo(elton(), { intent: 'scheduled', now: wall(2026, 11, 29, 10, 0), releaseAt: wall(2026, 11, 29, 18, 0) }).state;
+  const social = reduce(held, { type: 'set-mode', mode: 'relaxed' });
+  assert.equal(social.state.notify[0].status, 'satisfied');
+  assert.equal(social.state.notify[0].reason, 'social');
+  assert.equal(social.state.digest, null);
+  assert.deepEqual(social.effects, [{ type: 'cancel-digest' }]);
 });
 
 test('release is a no-op before 23:05 JST and fires exactly once at/after it', () => {

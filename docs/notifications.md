@@ -1,6 +1,6 @@
 # Zen Message notifications: how they work
 
-**One rule decides everything:** `effectiveDelivery({ override, mode, intent })` in `expo/src/notifications/policy.js`. It checks, in order: **your per-person override** for that sender, then **your global Focus setting**, then the default (Focus ON, no override). Every incoming message goes exactly one of two ways: **push now** or **wait for a digest**. A **digest** is a delivery at a set moment: your daily summary time for zen messages, or the time the sender picked for scheduled ones.
+**One rule decides everything:** `effectiveDelivery({ override, mode, intent })` in `expo/src/notifications/policy.js`. It checks, in order: **your per-person override** for that sender, then **your global Focus setting**, then the default (Focus ON, no override). Every incoming message goes exactly one of two ways: **push now** or **wait for a digest**. A **digest** is the next wave projected from the per-message `notify` queue: your daily summary for zen, or the receive-by deadline T (worst case).
 
 ## 1. Pipeline
 
@@ -39,15 +39,15 @@ sequenceDiagram
 
 Read top to bottom; the first row that matches wins.
 
-| # | You set… | zen | scheduled (time T) | timely |
+| # | You set… | zen | receive by T (wire: `scheduled`) | timely |
 |---|---|---|---|---|
 | 1 | **Get all notifications** ON for this friend (Focus ON *or* OFF, doesn't matter) | **push now, loud** | **push now, loud** | **push now, loud** |
 | 2 | Override off, **Focus OFF** ("notified by any message") | **push now** | **push now** | **push now** |
-| 3 | Override off, **Focus ON** ("receiving summary at 11:05 pm") | held → **one summary push at 23:05 your time** | held → **push at T** | **push now** |
+| 3 | Override off, **Focus ON** ("receiving summary at 11:05 pm") | held → **one summary push at your daily time** | **visible now**; notify by T unless a earlier summary / open / social / override satisfies it | **push now** |
 
 The override is stored on **your** contact entry for that friend (`contacts[i].notifyAll`, read through `readOverride`, which also accepts older shapes). Only the "Get all notifications" switch writes it; the Focus toggle writes only `mode`.
 
-Messages due at the same moment go out together as one push ("2 messages · zjf"). If the phone already set its own local 23:05 notice, the server shows the messages without a second push.
+Receive-by obligations live in `notify[]` (`pending` → `satisfied`/`notified`). Opening the thread (`POST /v1/open`) marks them `satisfied: seen`. A daily summary that fires before T includes those messages and marks them `satisfied: summary` (no second ping at T). Messages due at the same moment go out together as one push ("2 messages · zjf"). If the phone already set its own local notice, the server shows the messages without a second push.
 
 ## 3. Correctness arguments
 
