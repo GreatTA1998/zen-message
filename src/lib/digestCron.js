@@ -1,5 +1,6 @@
 import { createCloudApi } from '../../expo/src/cloudApi.js';
 import { EXPO_PUSH_URL } from '../../expo/src/expoPush.js';
+import { hostFirestore } from './serviceAccount.js';
 
 /**
  * Vercel Cron adapter (every minute): one gated scheduler tick (expo/src/notifications/gate.js decides
@@ -7,7 +8,8 @@ import { EXPO_PUSH_URL } from '../../expo/src/expoPush.js';
  */
 export const authorized = (request, secret) => !secret || request.headers.get('authorization') === `Bearer ${secret}`;
 const json = (body, status) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-const runDigestTick = () => createCloudApi('live', { pushEndpoint: EXPO_PUSH_URL }).gatedTick(Date.now());
+const firestore = hostFirestore();
+const runDigestTick = () => createCloudApi('live', { pushEndpoint: EXPO_PUSH_URL, ...firestore }).gatedTick(Date.now());
 
 export async function handleDigestCron(request, { secret = process.env.CRON_SECRET, run = runDigestTick } = {}) {
   if (!authorized(request, secret)) return json({ error: 'unauthorized' }, 401);
