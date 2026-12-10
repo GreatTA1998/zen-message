@@ -21,8 +21,8 @@
 | Contact edge or friend request (`pending-in`, `pending-out`, `active`, `notifyAll`, `readAt`) | each side | `json.contacts[]`; both sides are written in one transaction |
 | Peer card (name, avatar, summary clock) | peer | `zenUsers/{id}.cards[peer]`, a denormalized copy so an inbox never reads another user |
 | Block | blocker | `json.blocked[]` |
-| Conversation (1:1) | none | implicit: `messages where contactId == peer` |
-| Message plus idempotency key | each mailbox | `zenUsers/{id}/messages/{messageId}`: one copy for the sender and one for the recipient. `messageId` is the client's `clientId`, so a retry is a no-op |
+| Conversation (1:1) | none | implicit: `zenMessages where ownerId == me and peerId == peer` |
+| Message plus idempotency key | each mailbox | `zenMessages/{ownerId}_{messageId}`: one copy for the sender and one for the recipient, owned by the explicit `ownerId` field. `messageId` is the client's `clientId`, so a retry is a no-op |
 | Notify queue (summary, receive-by, held) | recipient | `json.digest` today; `json.notify[]` when receive-by ships. `zenUsers/{id}.dueAt` is the earliest pending moment |
 | Push outbox and device effects | recipient | `json.pushOutbox[]` and `json.pendingEffects[]`; retries feed `dueAt` |
 | Report | reporter | `zenReports/{id}` (host only) |
@@ -32,31 +32,43 @@
 
 | Path | Frequency | Target |
 | --- | --- | --- |
-| Poll inbox | every 4 s per open app | 1 read: the session key finds the user's own doc. If `rev` is unchanged, return `unchanged`; otherwise also query `messages where updatedAt > since` |
-| Send | per message | One transaction. Read sender, recipient and `sender/messages/{clientId}`. Write 2 message docs and 2 user docs. Contention is limited to that pair of users |
+| Poll inbox | every 4 s per open app | 1 read: the session key finds the user's own doc. If `rev` is unchanged, return `unchanged`; otherwise also query `zenMessages where ownerId == me and updatedAt > since` |
+| Send | per message | One transaction. Read sender, recipient and `zenMessages/{me}_{clientId}`. Write 2 message docs and 2 user docs. Contention is limited to that pair of users |
 | Lookup by ID | add flow | 1 get of `zenUsers/{code}` |
-| Add, accept, decline, block | rare | One transaction over 2 user docs. Block also deletes both threads with a `contactId` query |
+| Add, accept, decline, block | rare | One transaction over 2 user docs. Block also deletes both threads with one `peerId == me` query and one `ownerId == me and peerId == them` query |
 | Mark read or open a thread | per open | 1 write to the user's own `contacts[peer].readAt`. This also satisfies receive-by's "seen" |
 | Daily summary, receive-by, push retry | cron, once a minute | 1 query, `zenUsers where dueAt <= now`, then a 1-doc transaction per due user plus the messages it reveals |
 | Sign in | rare | Query `identityKeys array-contains`, falling back to `email ==` |
 | Register push token | per launch | Write the user's own doc. Query `pushToken ==` to clear the previous owner |
 | Change profile or summary time | rare | Write the user's own doc, then fan out `cards[me]` to each contact |
-| Delete account | rare | Delete the user's subtree. For each contact, remove the edge and the `contactId == me` messages |
+| Delete account | rare | Delete `zenUsers/{me}` and `zenMessages where ownerId == me`. For each contact, remove the edge; `peerId == me` finds their copies |
 
-**Invariant:** a user's inbox is a function of that user's documents only (`zenUsers/{me}` and its `messages`). No hot path touches a doc that other users' polls touch.
+**Invariant:** a user's inbox is a function of that user's documents only (`zenUsers/{me}` and `zenMessages where ownerId == me`). No hot path touches a doc that other users' polls touch.
 
 ## 3. Alternatives
 
 | | A. Per-user aggregate | **B. Per-user mailbox (recommended)** | C. Per-conversation thread |
 | --- | --- | --- | --- |
-| Layout | `zenUsers/{id}` holds everything, messages included | Small `zenUsers/{id}` plus `zenUsers/{id}/messages/{msg}` (fan-out copies) | `zenThreads/{a_b}` plus `zenThreads/{a_b}/messages/{msg}` (single copy) plus `zenUsers/{id}` for notification state |
+| Layout | `zenUsers/{id}` holds everything, messages included | Small `zenUsers/{id}` plus flat `zenMessages/{ownerId}_{msg}` (a copy per mailbox) | `zenThreads/{a_b}` plus `zenThreads/{a_b}/messages/{msg}` (single copy) plus `zenUsers/{id}` for notification state |
 | Poll | 1 read, but the whole history comes down on every change | 1 read when idle; on change, a delta query | User doc plus `members array-contains` plus a collection-group query (composite indexes) |
 | Send | 2-doc transaction | 4 writes in one transaction | 3 writes, but recipient-only state sits on a shared doc |
 | Growth | Unbounded per doc (PPX's slice is already 526 KB) | Bounded user doc; history scales by doc count | Bounded |
-| Fit with today's code | Highest | High: `users[id]` maps to the user doc and `users[id].messages[]` to the subcollection, so the rule and notification code stays | Low: notification and visibility state is per recipient, across threads |
-| Security | Path = owner | Path = owner | Membership check per thread |
+| Fit with today's code | Highest | High: `users[id]` maps to the user doc and `users[id].messages[]` to `ownerId == id`, so the rule and notification code stays | Low: notification and visibility state is per recipient, across threads |
+| Security | Path = owner | `ownerId` field = owner | Membership check per thread |
 
-**Recommendation: B.** It maps 1:1 onto today's per-user state, so the pure rule and notification code moves unchanged. Every hot path is one doc or one query. Ownership is a path prefix, which keeps the rules (and realtime later) trivial. The only cost is a second ~226 B copy of each message. A runs into the same size wall it is meant to remove. C pays query and index costs for group chat, which Zen Message does not do.
+**Recommendation: B.** It maps 1:1 onto today's per-user state, so the pure rule and notification code moves unchanged. Every hot path is one doc or one query. The only cost is a second ~226 B copy of each message. A runs into the same size wall it is meant to remove. C pays query and index costs for group chat, which Zen Message does not do.
+
+**Flat collections vs subcollections for B.** Both keep one copy per mailbox, because every per-recipient field (`visible`, `releaseAt`, `rule`, read state, block and delete) differs between the sender's and recipient's copy. One shared message doc would need per-recipient maps plus a `participants array-contains` composite index, and would force a pairing migration. Flat wins on the rest or ties:
+
+| | `zenUsers/{id}/messages/{msg}` | **`zenMessages/{ownerId}_{msg}` (chosen)** |
+| --- | --- | --- |
+| Delta poll `updatedAt > since` | automatic single-field index | 1 composite index `(ownerId, updatedAt)` |
+| "Copies about me" (block, delete account) | collection-group index on `contactId` | plain `peerId == me` query |
+| Deleting a user | the subcollection survives unless deleted separately | `ownerId == me` query, nothing hidden |
+| Rules | path match | `resource.data.ownerId == request.auth.uid`, an explicit field |
+| Cost, migration | same reads, writes and projection | same; the doc id carries the owner because both copies share the `clientId` (Zen IDs never contain `_`) |
+
+The `zen` prefix stays because this Firebase project still holds the 2023 web app's `users` (7 docs) and `chats` (8 docs) collections.
 
 ## 4. Target layout (B)
 
@@ -67,10 +79,11 @@ zenUsers/{userId}
   rev           changes whenever this user's inbox changes (poll short-circuit)
   dueAt         earliest scheduler work for this user; null when idle (cron query)
   pushToken, email, identityKeys[], sessionKeys[], cards{}      derived lookup fields
-zenUsers/{userId}/messages/{messageId}
+zenMessages/{ownerId}_{messageId}
   json          the message as today (direction, contactId, body, zen-media refs, intent, createdAt, visible, releaseAt, rule)
-  contactId, visible, updatedAt                                  derived (thread, held set, incremental poll)
+  ownerId, peerId, visible, updatedAt                            derived (mailbox, thread, held set, incremental poll)
 zenReports/{reportId}
+index: zenMessages (ownerId ASC, updatedAt ASC); every other query is equality-only on single-field indexes
 ```
 
 Derived fields are computed only by `expo/src/mailbox.js` (`projectUser`) from `json`. Nothing else edits them.
@@ -83,7 +96,8 @@ Derived fields are computed only by `expo/src/mailbox.js` (`projectUser`) from `
 
 ```text
 match /databases/{db}/documents {
-  match /zenUsers/{uid}/{rest=**} { allow read: if request.auth.uid == uid; allow write: if false; }
+  match /zenUsers/{uid} { allow get: if request.auth.uid == uid; }
+  match /zenMessages/{id} { allow read: if request.auth.uid == resource.data.ownerId; }
   match /{path=**} { allow read, write: if false; }
 }
 ```
@@ -93,7 +107,7 @@ match /databases/{db}/documents {
 ## 6. Realtime vs polling
 
 - **Now:** polling goes through the host, and an idle poll costs 1 read (the `rev` check) instead of 770 KB. That is about 900 reads per hour per open app.
-- **S6, optional:** the host mints a Firebase custom token (uid = Zen ID), and the app listens with `onSnapshot` on `zenUsers/{me}` and its messages. Polling backs off to 60 s as a fallback. Writes stay on the host.
+- **S6, optional:** the host mints a Firebase custom token (uid = Zen ID), and the app listens with `onSnapshot` on `zenUsers/{me}` and `zenMessages where ownerId == me`. Polling backs off to 60 s as a fallback. Writes stay on the host.
 
 ## 7. Staged migration
 
@@ -104,7 +118,7 @@ Each stage is one small PR. Before automerge on green, each stage is verified on
 | Stage | Change | Old bundles | Dual-write / backfill | Rollback | Deleted |
 | --- | --- | --- | --- | --- | --- |
 | **S1 Host is the only writer** (OTA, builds on #117) | Every `/v1/*` route is served at `/api/v1/*`. The app calls only the host, and polls are read-only. The blob stays the source of truth, and the host stamps the marker | Unaffected | none | Republish the previous OTA | Firestore and deviceApi drop out of the app bundle; #117's local fallback goes after 7 days |
-| **S2 Shadow mailbox** | Each host blob commit also writes, in the same atomic commit, every `zenUsers` doc whose projection changed. Backfill runs the same projection over the whole blob. If the marker is missing, the cron re-projects to heal and checks per-user hashes | Unaffected | Atomic dual-write, idempotent backfill | `ZEN_DATA_PHASE=blob`: stop shadowing; the docs sit unused | #122 leftovers |
+| **S2 Shadow mailbox** | Each host blob commit also writes, in the same atomic commit, every `zenUsers` and `zenMessages` doc whose projection changed. Backfill runs the same projection over the whole blob. If the marker is missing, the cron re-projects to heal and checks per-user hashes | Unaffected | Atomic dual-write, idempotent backfill | `ZEN_DATA_PHASE=blob`: stop shadowing; the docs sit unused | #122 leftovers |
 | **S3 Read flip** | Inbox, person and lookups read `zenUsers` (with the `rev` short-circuit). Writes are unchanged | Unaffected: their writes are healed within 1 minute | Still dual | Set the phase back to `shadow` | Blob reads on poll |
 | **S4 Write flip** | `zenUsers` becomes the source of truth, with optimistic concurrency per doc. The cron becomes the `dueAt` query. The blob is backed up and frozen. Grace period: the cron copies old-bundle blob writes (new messages and edges) into `zenUsers`. Gate: no old-bundle write for 7 days | Their sends are still delivered; they see replies after a relaunch | Final backfill; `assembleBlob` can rebuild the blob | Rebuild the blob from docs and flip the phase back. Sessions created after the freeze must sign in again | Blob `transactRaw`, `gate.js` and `live-schedule`, the global `settleAll` / `staleOutbox` / identity scans, the reconcile branch for old senders |
 | **S5 Lock** | Rules deny all client access. Export the blob, then delete it after 30 days | Old bundles must relaunch (the OTA applies) | none | Revert the rules | Grace ingest, blob docs, API-key REST path, split tooling |
@@ -114,9 +128,9 @@ Code-size direction: deviceApi keeps its route handlers and pure rules. Storage 
 
 ## 8. First slice (this PR): read-only tooling for layout B
 
-- `expo/src/mailbox.js`: `projectBlob` / `projectUser` (blob → user and message docs, with sessions hashed and peer cards and `dueAt` derived) and `assembleBlob` (the inverse, used for rollback). It replaces #122's `splitState.js`, which targeted the old layout.
+- `expo/src/mailbox.js`: `projectBlob` / `projectUser` (blob → `zenUsers` and `zenMessages` docs, with sessions hashed and peer cards, `dueAt`, `ownerId` and `peerId` derived) and `assembleBlob` (the inverse, used for rollback). It replaces #122's `splitState.js`, which targeted the old layout.
 - `expo/scripts/mailbox-plan.mjs`: backs up the blob, prints doc counts, the largest docs and any ID problems, and checks the round trip. It never writes Firestore and replaces #122's two scripts.
-- Live result: 52 user docs (largest 2.3 KB), 135 message docs (largest 191 KB), 0 invalid or duplicate IDs, 0 orphan sessions, and the projection assembles back to identical users.
+- Live result: 52 `zenUsers` docs (largest 2.3 KB), 135 `zenMessages` docs (largest 191 KB), 0 invalid or duplicate IDs, 0 orphan sessions, and the projection assembles back to identical users.
 
 ## 9. Decisions for Elton
 

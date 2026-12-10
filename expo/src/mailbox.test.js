@@ -39,18 +39,18 @@ test('dueAt is the per-user scheduler moment (held digest), null when idle', () 
   assert.equal(users.find((u) => u.id === 'PPX').fields.dueAt, null);
 });
 
-test('each mailbox keeps its own copy with index fields', () => {
-  const { users } = projectBlob(blob(), { hashToken, now: NOW });
-  const [held] = users.find((u) => u.id === '07').messages;
-  assert.equal(held.id, 'm1');
-  assert.deepEqual({ ...held.fields, json: undefined }, { json: undefined, contactId: 'PPX', visible: false, updatedAt: 10 });
+test('each mailbox keeps its own flat copy, keyed and owned explicitly', () => {
+  const { messages } = projectBlob(blob(), { hashToken, now: NOW });
+  assert.deepEqual(messages.map((m) => m.id), ['PPX_m1', '07_m1']);
+  assert.deepEqual({ ...messages[1].fields, json: undefined }, { ownerId: '07', peerId: 'PPX', json: undefined, visible: false, updatedAt: 10 });
 });
 
 test('issues: orphan sessions, invalid ids, duplicate message ids', () => {
   const state = blob();
   state.users.PPX.messages.push({ id: 'm1', contactId: '07' }, { id: 'a/b', contactId: '07' });
+  state.users.A_B = { id: 'A_B', contacts: [], messages: [] };
   const { issues } = projectBlob(state, { hashToken, now: NOW });
-  assert.deepEqual(issues, { orphanSessions: 1, invalidIds: ['PPX/a/b'], duplicateMessageIds: ['PPX/m1'] });
+  assert.deepEqual(issues, { orphanSessions: 1, invalidIds: ['PPX_a/b', 'A_B'], duplicateMessageIds: ['PPX_m1'] });
 });
 
 test('assembleBlob restores users and reports; sessions do not come back', () => {

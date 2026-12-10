@@ -29,14 +29,13 @@ const state = JSON.parse(raw), now = Date.now();
 const plan = projectBlob(state, { hashToken: (t) => createHash('sha256').update(t).digest('hex'), now });
 const bytes = (fields) => Buffer.byteLength(JSON.stringify(fields));
 const largest = (rows) => rows.sort((a, b) => b.bytes - a.bytes).slice(0, 3);
-const messages = plan.users.flatMap((u) => u.messages.map((m) => ({ path: `zenUsers/${u.id}/messages/${m.id}`, bytes: bytes(m.fields) })));
 const same = isDeepStrictEqual(assembleBlob(plan).users, state.users);
 console.log(JSON.stringify({
   source: from || `zenExpoState/${docId}`, backup, blobBytes: Buffer.byteLength(raw),
-  docs: { users: plan.users.length, messages: messages.length, reports: plan.reports.length },
+  docs: { users: plan.users.length, messages: plan.messages.length, reports: plan.reports.length },
   dueNow: plan.users.filter((u) => u.fields.dueAt !== null && u.fields.dueAt <= now).length,
   largestUserDocs: largest(plan.users.map((u) => ({ path: `zenUsers/${u.id}`, bytes: bytes(u.fields) }))),
-  largestMessageDocs: largest(messages),
+  largestMessageDocs: largest(plan.messages.map((m) => ({ path: `zenMessages/${m.id}`, bytes: bytes(m.fields) }))),
   issues: plan.issues, roundTrip: same,
 }, null, 2));
 if (!same || plan.issues.invalidIds.length || plan.issues.duplicateMessageIds.length) process.exit(2);
