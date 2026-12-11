@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   HOURS12, MERIDIEMS, MINUTES5, WHEEL_ROW, WHEEL_ROWS,
-  fromParts, initialIndex, initialOffsets, snapMinute, toParts, wheelY,
+  committedWheelValue, fromParts, initialIndex, initialOffsets, shouldSettleOnDragEnd,
+  snapMinute, toParts, wheelY,
 } from './schedulePicker.js';
 
 test('R21: picker math centers saved 8:00 AM — never index of hour 1', () => {
@@ -29,4 +30,22 @@ test('R21: unset/invalid clock falls back to 8:00 AM centered', () => {
   assert.deepEqual(fromParts(7, 5, 'PM'), { hour: 19, minute: 5 });
   assert.deepEqual(fromParts(12, 0, 'AM'), { hour: 0, minute: 0 });
   assert.deepEqual(fromParts(12, 0, 'PM'), { hour: 12, minute: 0 });
+});
+
+test('R35: every wheel item (first+last) maps from offset; zero-velocity drag settles', () => {
+  for (const values of [HOURS12, MINUTES5, MERIDIEMS]) {
+    for (let i = 0; i < values.length; i += 1) {
+      assert.equal(committedWheelValue(wheelY(i), values), values[i]);
+      assert.equal(committedWheelValue(wheelY(i) + WHEEL_ROW * 0.4, values), values[i]);
+    }
+    assert.equal(committedWheelValue(-WHEEL_ROW, values), values[0]);
+    assert.equal(committedWheelValue(wheelY(values.length + 2), values), values[values.length - 1]);
+  }
+  assert.equal(committedWheelValue(0, MERIDIEMS), 'AM');
+  assert.equal(committedWheelValue(WHEEL_ROW, MERIDIEMS), 'PM');
+  assert.equal(shouldSettleOnDragEnd(0), true);
+  assert.equal(shouldSettleOnDragEnd(undefined), true);
+  assert.equal(shouldSettleOnDragEnd(0.01), true);
+  assert.equal(shouldSettleOnDragEnd(0.2), false);
+  assert.equal(shouldSettleOnDragEnd(-0.2), false);
 });
