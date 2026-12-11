@@ -8,7 +8,7 @@ import { UPDATE_EXPLAIN, runningLabel } from './appUpdate';
 import { crashTest, diagnosticsText } from './telemetry';
 import {
   HOURS12, MERIDIEMS, MINUTES5, WHEEL_ROW, WHEEL_ROWS,
-  committedWheelValue, fromParts, initialIndex, shouldSettleOnDragEnd, toParts, wheelPad, wheelY,
+  fromParts, initialIndex, toParts, wheelIndex, wheelPad, wheelY,
 } from './schedulePicker';
 
 const DELETE_ACCOUNT_CONSEQUENCE = 'Your account, contacts, and messages are permanently removed from Zen Message and sign-in is cleared. This cannot be undone.';
@@ -59,12 +59,11 @@ function Wheel({ testID, values, value, fallback, labelOf, onChange }) {
   const ref = useRef(null), primed = useRef(false);
   const startY = wheelY(initialIndex(values, value, fallback));
   const prime = () => { if (primed.current) return; primed.current = true; ref.current?.scrollToOffset({ offset: startY, animated: false }); };
-  const settle = (e) => { const next = committedWheelValue(e.nativeEvent.contentOffset.y, values); if (next !== value) onChange(next); };
-  const endDrag = (e) => { if (shouldSettleOnDragEnd(e.nativeEvent.velocity?.y)) settle(e); };
+  const settle = (e) => { const next = values[wheelIndex(e.nativeEvent.contentOffset.y, values.length)]; if (next !== value) onChange(next); };
   return (
     <View style={[styles.wheelCol, { height: WHEEL_ROWS * WHEEL_ROW }]}>
       <View pointerEvents="none" style={[styles.wheelBand, { top: pad, height: WHEEL_ROW }]} />
-      <FlatList ref={ref} testID={testID} data={values} keyExtractor={(v) => String(v)} renderItem={({ item: v }) => <View testID={`${testID}-${v}`} style={styles.wheelRow}><Text style={[styles.wheelText, v === value && styles.wheelTextOn]}>{labelOf ? labelOf(v) : v}</Text></View>} getItemLayout={(_, i) => ({ length: WHEEL_ROW, offset: WHEEL_ROW * i, index: i })} showsVerticalScrollIndicator={false} bounces={false} alwaysBounceVertical={false} overScrollMode="never" snapToInterval={WHEEL_ROW} decelerationRate="fast" disableIntervalMomentum contentOffset={{ x: 0, y: startY }} contentContainerStyle={{ paddingVertical: pad }} onContentSizeChange={prime} onScrollEndDrag={endDrag} onMomentumScrollEnd={settle} />
+      <FlatList ref={ref} testID={testID} data={values} keyExtractor={(v) => String(v)} renderItem={({ item: v }) => <View testID={`${testID}-${v}`} style={styles.wheelRow}><Text style={[styles.wheelText, v === value && styles.wheelTextOn]}>{labelOf ? labelOf(v) : v}</Text></View>} getItemLayout={(_, i) => ({ length: WHEEL_ROW, offset: WHEEL_ROW * i, index: i })} showsVerticalScrollIndicator={false} bounces={false} alwaysBounceVertical={false} overScrollMode="never" snapToInterval={WHEEL_ROW} decelerationRate="fast" disableIntervalMomentum contentOffset={{ x: 0, y: startY }} contentContainerStyle={{ paddingVertical: pad }} onContentSizeChange={prime} onMomentumScrollEnd={settle} />
     </View>
   );
 }
@@ -77,7 +76,9 @@ export function ScheduleSettings({ hour: selectedHour, minute: selectedMinute, o
     <View testID="schedule-menu" style={styles.choiceColumns}>
       <Wheel testID="schedule-hour" values={HOURS12} value={hour12} fallback={8} onChange={(h) => commit(h, minute, meridiem)} />
       <Wheel testID="schedule-minute" values={MINUTES5} value={minute} fallback={0} labelOf={(m) => String(m).padStart(2, '0')} onChange={(m) => commit(hour12, m, meridiem)} />
-      <Wheel testID="schedule-meridiem" values={MERIDIEMS} value={meridiem} fallback="AM" onChange={(mer) => commit(hour12, minute, mer)} />
+      <View testID="schedule-meridiem" style={[styles.wheelCol, { height: WHEEL_ROWS * WHEEL_ROW, justifyContent: 'center' }]}>
+        {MERIDIEMS.map((mer) => <Pressable key={mer} testID={`schedule-meridiem-${mer}`} accessibilityRole="button" onPress={() => commit(hour12, minute, mer)} style={styles.wheelRow}><Text style={[styles.wheelText, mer === meridiem && styles.wheelTextOn]}>{mer}</Text></Pressable>)}
+      </View>
     </View>
   );
 }
