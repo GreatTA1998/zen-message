@@ -17,7 +17,9 @@ test('crashlytics.js removed; telemetry is the single module (R25)', () => {
   assert.match(read('./boot.js'), /from '\.\/telemetry'/);
   assert.match(read('./ChatSettings.js'), /copy-diagnostics/);
   assert.match(appJson, /@react-native-firebase\/crashlytics/);
-  assert.match(appJson, /"policy": "appVersion"/);
+  assert.match(appJson, /"policy": "fingerprint"/);
+  assert.match(read('../.fingerprintignore'), /^src\/googleOAuth\.js$/m);
+  assert.match(read('../fingerprint.config.js'), /packageJson:scripts/);
 });
 
 test('thrown error reaches Crashlytics reporter (R25)', async () => {
