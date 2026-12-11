@@ -14,7 +14,7 @@ import { LoginView } from './src/LoginView';
 import { OnboardingView } from './src/OnboardingView';
 import { cancelArmedDigest, prepareNotifications } from './src/notify';
 import { paper } from './src/chatTheme';
-import { ErrorBoundary, resolveBootPhase } from './src/boot';
+import { ErrorBoundary, SafeMode, resolveBootPhase } from './src/boot';
 import { ChatScreen } from './src/ChatScreen';
 import { setCrashUserId } from './src/crashlytics';
 import { isLookupCode, normalizeCode } from './src/people';
@@ -151,6 +151,7 @@ function Root() {
           onSubject={onSubject}
           onLogout={onLogout}
           onDeleteAccount={onDeleteAccount}
+          onRetryBoot={retryBoot}
         />
       </ErrorBoundary>
       <UpdateBanner />
@@ -159,14 +160,16 @@ function Root() {
 }
 
 function Session({
-  uid, prepDone, authReady, signingIn, notice, onSubject, onLogout, onDeleteAccount,
+  uid, prepDone, authReady, signingIn, notice, onSubject, onLogout, onDeleteAccount, onRetryBoot,
 }) {
   const [holdOnboarding, setHoldOnboarding] = useState(false);
-  const { inbox, ready: inboxReady } = useInbox(uid);
+  const { inbox, ready: inboxReady, error: inboxError } = useInbox(uid);
+  // Inbox listener errors must not leave BootPhase loading (blank paper View) — R19.
   const phase = resolveBootPhase({
     booted: prepDone && authReady,
     uid,
     inboxReady: Boolean(uid) && inboxReady,
+    crashed: Boolean(inboxError),
   });
 
   useEffect(() => {
@@ -229,7 +232,8 @@ function Session({
 
   const sessionUser = inbox?.user ?? null;
   let body = <View style={styles.boot} />;
-  if (signingIn || phase === 'signedOut') body = <LoginView onSubject={onSubject} notice={notice} busy={signingIn} />;
+  if (phase === 'safe') body = <SafeMode onRetry={onRetryBoot} onLogout={onLogout} />;
+  else if (signingIn || phase === 'signedOut') body = <LoginView onSubject={onSubject} notice={notice} busy={signingIn} />;
   else if (phase === 'ready') {
     body = holdOnboarding && sessionUser
       ? <OnboardingView userId={sessionUser.id} onSaveNickname={onSaveNickname} onContinue={() => setHoldOnboarding(false)} />

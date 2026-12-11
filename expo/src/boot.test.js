@@ -63,6 +63,15 @@ test('ChatScreen mounts only in ready (not loading / signedOut / safe)', () => {
   assert.doesNotMatch(app, /phase === 'signedOut'[\s\S]{0,80}<ChatScreen/);
 });
 
+test('R19: inbox listener error maps to SafeMode, not blank BootPhase loading', () => {
+  assert.match(app, /crashed: Boolean\(inboxError\)/);
+  assert.match(app, /phase === 'safe'/);
+  assert.match(app, /<SafeMode /);
+  const safeIdx = app.indexOf("phase === 'safe'");
+  const loginIdx = app.indexOf("phase === 'signedOut'");
+  assert.ok(safeIdx > 0 && safeIdx < loginIdx, 'safe branch must precede signedOut/login');
+});
+
 test('logout clears chrome immediately; unregisters push before signOut; keeps outbox', () => {
   const logout = app.slice(app.indexOf('const onLogout'), app.indexOf('const onDeleteAccount'));
   assert.match(logout, /unregisterPushToken/);
