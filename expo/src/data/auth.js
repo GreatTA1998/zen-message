@@ -9,19 +9,28 @@ const noticeFor = (error) => {
   if (code === 'not_migrated') return 'Zen Message is updating. Try again in a few minutes.';
   if (code === 'code_exhausted') return 'Could not create an account right now.';
   if (code === 'host_timeout' || code === 'host_unreachable') {
-    return 'Could not reach Zen Message. Check your connection and try again.';
+    return `Could not reach Zen Message (${code}). Check your connection and try again.`;
   }
   if (typeof code === 'string' && code.length > 0 && code.length < 48) return `Could not finish sign-in (${code}).`;
-  return 'Could not finish sign-in.';
+  return 'Could not finish sign-in (unknown).';
 };
+
+/** Auth mint can cold-start past the default 4s hostPost budget (R24). */
+export const AUTH_TOKEN_TIMEOUT_MS = 12_000;
 
 /** Exchange a provider result `{idToken, firstName?}` for a Firebase custom-token session (uid = Zen ID). */
 export async function signInWithProvider(result, { hostPostImpl = hostPost, auth = firebaseAuth() } = {}) {
   if (result?.cancelled) return { notice: '' };
-  if (!result?.idToken) return { notice: noticeFor(result) };
+  if (!result?.idToken) return { notice: noticeFor(result?.error ? result : { code: 'provider_no_token' }) };
   try {
-    const { customToken } = await hostPostImpl('/api/auth/token', { idToken: result.idToken, firstName: result.firstName || '' });
-    if (!auth) return { notice: 'Could not finish sign-in.' };
+    const { customToken } = await hostPostImpl(
+      '/api/auth/token',
+      { idToken: result.idToken, firstName: result.firstName || '' },
+      undefined,
+      { timeoutMs: AUTH_TOKEN_TIMEOUT_MS },
+    );
+    if (!auth) return { notice: noticeFor({ code: 'auth_unavailable' }) };
+    if (!customToken) return { notice: noticeFor({ code: 'custom_token_missing' }) };
     await signInWithCustomToken(auth, customToken);
     return { notice: '' };
   } catch (error) {
