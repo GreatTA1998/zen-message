@@ -1,20 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
-import { DAY_HOURS, dayPhrase } from './delivery';
 import { ink } from './chatTheme';
 import { UPDATE_EXPLAIN, runningLabel } from './appUpdate';
 import { crashTest } from './crashlytics';
+import {
+  HOURS12, MERIDIEMS, MINUTES5, WHEEL_ROW, WHEEL_ROWS,
+  fromParts, hasNativeDateTimePicker, initialIndex, toParts, wheelIndex, wheelPad, wheelY,
+} from './schedulePicker';
 
 const DELETE_ACCOUNT_CONSEQUENCE = 'Your account, contacts, and messages are permanently removed from Zen Message and sign-in is cleared. This cannot be undone.';
 const expo = Constants.expoConfig;
 const crashTestEnabled = __DEV__ || process.env.EXPO_PUBLIC_CRASH_TEST === '1';
-const MINUTES = Array.from({ length: 60 }, (_, m) => m);
-export const WHEEL_ROW = 40;
-export const WHEEL_ROWS = 7;
-const wheelIndex = (y, n) => Math.max(0, Math.min(n - 1, Math.round(y / WHEEL_ROW)));
-const wheelY = (i) => i * WHEEL_ROW;
+const pad = wheelPad();
+// TF17 has no RNDateTimePicker; keep JS wheel for OTA. A future native binary can flip this.
+const nativePicker = hasNativeDateTimePicker();
 const menuPress = (testID, label, onPress, style) => (
   <Pressable key={testID} testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={style}>
     <Text style={styles.menuText}>{label}</Text>
@@ -54,12 +55,10 @@ export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
   );
 }
 
-function Wheel({ testID, values, value, labelOf, onChange }) {
-  const ref = useRef(null), pad = Math.floor(WHEEL_ROWS / 2) * WHEEL_ROW;
-  useEffect(() => {
-    const raw = values.indexOf(value), fallback = values.indexOf(8);
-    requestAnimationFrame(() => ref.current?.scrollTo({ y: wheelY(raw >= 0 ? raw : fallback >= 0 ? fallback : 0), animated: false }));
-  }, []);
+function Wheel({ testID, values, value, fallback, labelOf, onChange }) {
+  const ref = useRef(null), primed = useRef(false);
+  const startY = wheelY(initialIndex(values, value, fallback));
+  const prime = () => { if (primed.current) return; primed.current = true; ref.current?.scrollTo({ y: startY, animated: false }); };
   const settle = (e) => {
     const i = wheelIndex(e.nativeEvent.contentOffset.y, values.length), next = values[i], y = wheelY(i);
     if (next !== value) onChange(next);
@@ -68,20 +67,23 @@ function Wheel({ testID, values, value, labelOf, onChange }) {
   return (
     <View style={[styles.wheelCol, { height: WHEEL_ROWS * WHEEL_ROW }]}>
       <View pointerEvents="none" style={[styles.wheelBand, { top: pad, height: WHEEL_ROW }]} />
-      <ScrollView ref={ref} testID={testID} showsVerticalScrollIndicator={false} snapToInterval={WHEEL_ROW} decelerationRate="fast" disableIntervalMomentum keyboardShouldPersistTaps="handled" onMomentumScrollEnd={settle} onScrollEndDrag={settle} contentContainerStyle={{ paddingVertical: pad }}>
-        {values.map((v) => <View key={v} testID={`${testID}-${v}`} style={styles.wheelRow}><Text style={[styles.wheelText, v === value && styles.menuTextSelected]}>{labelOf(v)}</Text></View>)}
+      <ScrollView ref={ref} testID={testID} showsVerticalScrollIndicator={false} snapToInterval={WHEEL_ROW} decelerationRate="fast" disableIntervalMomentum nestedScrollEnabled keyboardShouldPersistTaps="handled" contentOffset={{ x: 0, y: startY }} contentContainerStyle={{ paddingVertical: pad }} onContentSizeChange={prime} onMomentumScrollEnd={settle} onScrollEndDrag={settle}>
+        {values.map((v) => <View key={String(v)} testID={`${testID}-${v}`} style={styles.wheelRow}><Text style={[styles.wheelText, v === value && styles.wheelTextOn]}>{labelOf ? labelOf(v) : v}</Text></View>)}
       </ScrollView>
     </View>
   );
 }
 
 export function ScheduleSettings({ hour: selectedHour, minute: selectedMinute, onChoose }) {
-  const [hour, setHour] = useState(selectedHour), [minute, setMinute] = useState(selectedMinute);
-  const commit = (h, m) => { setHour(h); setMinute(m); onChoose(h, m); };
+  const start = toParts(selectedHour, selectedMinute);
+  const [hour12, setHour12] = useState(start.hour12), [minute, setMinute] = useState(start.minute), [meridiem, setMeridiem] = useState(start.meridiem);
+  const commit = (h12, m, mer) => { setHour12(h12); setMinute(m); setMeridiem(mer); const n = fromParts(h12, m, mer); onChoose(n.hour, n.minute); };
+  // nativePicker reserved for a linked DateTimePicker binary; JS wheel ships OTA today.
   return (
-    <View testID="schedule-menu" style={styles.choiceColumns}>
-      <Wheel testID="schedule-hour" values={DAY_HOURS} value={hour} labelOf={dayPhrase} onChange={(h) => commit(h, minute)} />
-      <Wheel testID="schedule-minute" values={MINUTES} value={minute} labelOf={(m) => String(m).padStart(2, '0')} onChange={(m) => commit(hour, m)} />
+    <View testID="schedule-menu" style={styles.choiceColumns} accessibilityHint={nativePicker ? 'native' : 'js-wheel'}>
+      <Wheel testID="schedule-hour" values={HOURS12} value={hour12} fallback={8} onChange={(h) => commit(h, minute, meridiem)} />
+      <Wheel testID="schedule-minute" values={MINUTES5} value={minute} fallback={0} labelOf={(m) => String(m).padStart(2, '0')} onChange={(m) => commit(hour12, m, meridiem)} />
+      <Wheel testID="schedule-meridiem" values={MERIDIEMS} value={meridiem} fallback="AM" onChange={(mer) => commit(hour12, minute, mer)} />
     </View>
   );
 }
@@ -95,10 +97,10 @@ const styles = StyleSheet.create({
   menuTextAlert: { color: '#b3261e' },
   menuRow: { paddingVertical: 13, paddingHorizontal: 18, borderTopWidth: 1, borderTopColor: ink },
   menuText: { color: ink, fontSize: 16, lineHeight: 21 },
-  menuTextSelected: { fontWeight: '700' },
   choiceColumns: { flexDirection: 'row' },
   wheelCol: { flex: 1, overflow: 'hidden' },
-  wheelBand: { position: 'absolute', left: 0, right: 0, backgroundColor: '#f6f3ee', zIndex: 1 },
-  wheelRow: { height: WHEEL_ROW, justifyContent: 'center', paddingHorizontal: 10 },
-  wheelText: { color: ink, fontSize: 16, lineHeight: 21, textAlign: 'center' },
+  wheelBand: { position: 'absolute', left: 4, right: 4, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.06)' },
+  wheelRow: { height: WHEEL_ROW, justifyContent: 'center', paddingHorizontal: 6 },
+  wheelText: { color: '#8a8a8a', fontSize: 20, lineHeight: 24, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  wheelTextOn: { color: ink, fontWeight: '600' },
 });
