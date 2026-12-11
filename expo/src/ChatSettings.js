@@ -23,20 +23,13 @@ const menuPress = (testID, label, onPress, style) => (
   </Pressable>
 );
 
-export function AccountMenu({ userId, onLinkProvider, linkBusy = false, linkNotice = '', onLogout, onDeleteAccount }) {
+export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
   const [armingDelete, setArmingDelete] = useState(false);
   return (
     <View testID="account-menu" style={armingDelete ? styles.accountMenuWide : null}>
       <Pressable testID="account-id" accessibilityRole="text" accessibilityLabel={`ID ${userId}`} onLongPress={crashTestEnabled ? () => { try { crashTest(); } catch { /* no native SDK */ } } : undefined} delayLongPress={1200} style={styles.menuRow}>
         <Text style={styles.menuText}>ID {userId}</Text>
       </Pressable>
-      {onLinkProvider ? (
-        <View testID="linked-accounts-row">
-          {menuPress('link-google', linkBusy ? 'Linking…' : 'Link Google', () => { if (!linkBusy) onLinkProvider('google'); }, styles.menuRow)}
-          {menuPress('link-apple', linkBusy ? 'Linking…' : 'Link Apple', () => { if (!linkBusy) onLinkProvider('apple'); }, styles.menuRow)}
-          {linkNotice ? <Text testID="link-provider-notice" style={[styles.menuTextQuiet, styles.menuRowQuiet]}>{linkNotice}</Text> : null}
-        </View>
-      ) : null}
       <View testID="app-build-row" style={styles.menuRowQuiet}>
         <Text testID="app-build-line" style={styles.menuTextQuiet}>{runningLabel(expo, Updates.createdAt, Updates.updateId, Constants.nativeBuildVersion)}</Text>
         <Text testID="app-build-explain" style={[styles.menuTextQuiet, { marginTop: 4, fontSize: 12 }]}>{UPDATE_EXPLAIN}</Text>

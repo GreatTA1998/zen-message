@@ -25,12 +25,11 @@ import { DrawModal } from './DrawModal';
 import { useKeyboardInset } from './useKeyboardInset';
 import { Snackbar } from './Snackbar';
 
-export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount, onLinkProvider }) {
+export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }) {
   const [draft, setDraft] = useState(''), [photo, setPhoto] = useState(null), [sticker, setSticker] = useState(null), [drawOpen, setDrawOpen] = useState(false);
   const [inputHeight, setInputHeight] = useState(44), [intent, setIntent] = useState('anytime'), [choiceAt, setChoiceAt] = useState(null), [panel, setPanel] = useState('chat');
   const [requestBusy, setRequestBusy] = useState(false), [pendingMode, setPendingMode] = useState(null), [pendingNotify, setPendingNotify] = useState(null), [pendingClock, setPendingClock] = useState(null);
   const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [notice, setNotice] = useState(''), [contactMenuId, setContactMenuId] = useState(null);
-  const [linkBusy, setLinkBusy] = useState(false), [linkNotice, setLinkNotice] = useState('');
   const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [openedAt, setOpenedAt] = useState(null);
   const focusRequest = useRef(0), attachBusy = useRef(false), outboxRef = useRef(null), threadRef = useRef(null), ownerRef = useRef('');
   const keyboardInset = useKeyboardInset(), hideChrome = Platform.OS !== 'web' && keyboardInset > 0 && panel === 'chat', insets = useSafeAreaInsets();
@@ -153,14 +152,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount, 
     } finally { attachBusy.current = false; }
   };
   const onInputSize = (e) => setInputHeight(Math.max(44, Math.min(Math.ceil(e.nativeEvent.contentSize.height), 176)));
-  const toggleSchedule = () => { setAccountOpen(false); setScheduleOpen((v) => !v); };
-  const toggleAccount = () => { setScheduleOpen(false); setLinkNotice(''); setAccountOpen((v) => !v); };
-  const linkProvider = async (provider) => {
-    if (!onLinkProvider || linkBusy) return;
-    setLinkBusy(true); setLinkNotice('');
-    try { setLinkNotice((await onLinkProvider(provider)) || 'Linked.'); }
-    finally { setLinkBusy(false); }
-  };
+  const toggleSchedule = () => { setAccountOpen(false); setScheduleOpen((v) => !v); }, toggleAccount = () => { setScheduleOpen(false); setAccountOpen((v) => !v); };
   const openPhoto = (uri) => { Keyboard.dismiss(); closeMenus(); setPhotoViewerUri(uri); };
   const notifyOn = pendingNotify && pendingNotify.id === contact?.id ? pendingNotify.on : contact?.notifyAll === true;
   const onNotifyAll = (on) => {
@@ -193,7 +185,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount, 
             <Pressable testID="account-settings-button" accessibilityRole="button" accessibilityLabel="Account settings" accessibilityState={{ expanded: accountOpen }} hitSlop={6} onPress={toggleAccount}>
               <PersonAvatar id={accountId} name={inbox?.user?.firstName} uri={inbox?.user?.avatar} size={32} />
             </Pressable>
-            {accountOpen ? <View testID="account-popover" style={styles.popover}><AccountMenu userId={accountId} linkBusy={linkBusy} linkNotice={linkNotice} onLinkProvider={onLinkProvider ? linkProvider : undefined} onLogout={() => { setAccountOpen(false); onLogout(); }} onDeleteAccount={async () => { setAccountOpen(false); const message = await onDeleteAccount(); if (message) flashNotice(message); }} /></View> : null}
+            {accountOpen ? <View testID="account-popover" style={styles.popover}><AccountMenu userId={accountId} onLogout={() => { setAccountOpen(false); onLogout(); }} onDeleteAccount={async () => { setAccountOpen(false); const message = await onDeleteAccount(); if (message) flashNotice(message); }} /></View> : null}
           </View>
         </View>
         <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} pendingNotify={pendingNotify} openedAt={openedAt} messages={state?.messages} hideChrome={hideChrome} onPick={pickContact} onLongPress={(id) => { closeMenus(); setContactMenuId(id); }} onToggleAdd={() => setPanel((c) => (c === 'add' ? 'chat' : 'add'))} />

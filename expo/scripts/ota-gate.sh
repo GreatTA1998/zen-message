@@ -33,10 +33,7 @@ has "mintToken reuses existing letter-uid identity" ../src/lib/accounts.test.js 
   || fail "R23 letter-uid mint regression missing"
 has "mintToken backfills provider key when email already maps" ../src/lib/accounts.test.js \
   || fail "R32 mint alias backfill regression missing"
-has "linkIdentity attaches a second provider" ../src/lib/accounts.test.js \
-  || fail "R33 linkIdentity regression missing"
 has "last-provider-hint" src/LoginView.js || fail "R31 last-provider hint missing"
-has "/api/auth/link" src/data/auth.js || fail "R33 auth link client missing"
 has "withDiag" src/telemetry.js || fail "R24/R25 withDiag missing"
 has "AUTH_TOKEN_TIMEOUT_MS" src/data/auth.js || fail "R24 auth token timeout missing"
 has "apple_no_identity_token" src/appleSignIn.js || fail "R24 apple empty identityToken code missing"

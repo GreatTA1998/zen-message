@@ -42,10 +42,10 @@ export async function clearHarnessToken() {
 export const loadPickedContact = async () => normalizeCode(await get(P, '')) || null;
 export const savePickedContact = (id) => put(P, normalizeCode(id) || null);
 export async function loadLastProvider() {
-  const value = await get(LP, null);
-  return value === 'apple' || value === 'google' ? value : null;
+  const v = await get(LP, null);
+  return v === 'apple' || v === 'google' ? v : null;
 }
-export const saveLastProvider = (provider) => put(LP, provider === 'apple' || provider === 'google' ? provider : null);
+export const saveLastProvider = (p) => put(LP, p === 'apple' || p === 'google' ? p : null);
 export const loadDraft = async () => (await get(D, '')) || '';
 export const saveDraft = (text) => put(D, text || null);
 export const saveOutbox = (items, ownerId) => put(X, serializeOutbox(items, ownerId));

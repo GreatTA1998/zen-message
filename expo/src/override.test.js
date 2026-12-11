@@ -103,27 +103,6 @@ test('gate: a user with something to reconcile is due now (cron never skips it)'
   assert.equal(nextDueAt({ users: { E: noOverride }, sessions: {} }, NOW), NOW + 3600000);
 });
 
-test('account merge (Google duplicate absorbed into Apple) keeps overrides on both sides', async () => {
-  const api = createDeviceApi(memoryStorage());
-  const s = (provider, subject) => api('/v1/session', { method: 'POST', body: { provider, subject } });
-  const post = (token, path, body) => api(path, { token, method: 'POST', body });
-  const apple = await s('apple', 'apple-elton'); await post(apple.token, '/v1/profile', { nickname: 'Elton' });
-  const google = await s('google', 'google-elton'); await post(google.token, '/v1/profile', { nickname: 'Elton' });
-  const friend = await s('apple', 'apple-zjf'); await post(friend.token, '/v1/profile', { nickname: 'zjf' });
-  await post(apple.token, '/v1/contacts', { code: friend.user.id });
-  await post(friend.token, '/v1/friend-request/accept', { contactId: apple.user.id });
-  await post(apple.token, '/v1/notify-all', { contactId: friend.user.id, on: true });
-  await post(friend.token, '/v1/notify-all', { contactId: apple.user.id, on: true });
-  await post(apple.token, '/v1/contacts', { code: google.user.id });
-  await post(google.token, '/v1/friend-request/accept', { contactId: apple.user.id });
-  const again = await s('google', 'google-elton');
-  assert.equal(again.user.id, apple.user.id, 'merged into the Apple id');
-  const mine = await api('/v1/inbox?offset=0', { token: again.token });
-  assert.equal(mine.contacts.find((c) => c.id === friend.user.id)?.notifyAll, true, "Elton's override on zjf survives");
-  const theirs = await api('/v1/inbox?offset=0', { token: friend.token });
-  assert.equal(theirs.contacts.find((c) => c.id === apple.user.id)?.notifyAll, true, "zjf's override on Elton survives");
-});
-
 test('notify-all accepts a differently-cased id and writes only that contact', async () => {
   const api = createDeviceApi(memoryStorage());
   const s = (subject) => api('/v1/session', { method: 'POST', body: { provider: 'apple', subject } });
