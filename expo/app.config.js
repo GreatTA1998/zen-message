@@ -18,8 +18,7 @@ function withGoogleIosPlugin(plugins) {
 }
 
 module.exports = () => {
-  const expo = { ...app.expo, experiments: { ...(app.expo.experiments || {}) } };
-  if (process.env.EXPO_WEB_BASE) expo.experiments.baseUrl = process.env.EXPO_WEB_BASE;
+  const expo = { ...app.expo };
   const plugins = withGoogleIosPlugin(expo.plugins || []);
   const hasBuildProps = plugins.some((p) => p === 'expo-build-properties' || (Array.isArray(p) && p[0] === 'expo-build-properties'));
   if (!hasBuildProps) {
