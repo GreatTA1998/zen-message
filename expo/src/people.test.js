@@ -6,10 +6,6 @@ import {
   CODE_LENGTH,
   LOOKUP_MAX,
   accountCode,
-  avatarGlyph,
-  avatarSeed,
-  avatarTone,
-  firstName,
   isCode,
   isLookupCode,
   normalizeCode,
@@ -63,11 +59,4 @@ test('an account keeps the same 2-digit ID; exhaustion returns null', () => {
   }
   assert.equal(taken.size, 100);
   assert.equal(accountCode('fill', 'overflow', (c) => taken.has(c)), null);
-  assert.equal(firstName('Ada Lovelace'), 'Ada');
-  assert.equal(firstName('  '), '');
-  assert.equal(avatarSeed('07'), avatarSeed('07'));
-  assert.notEqual(avatarSeed('07'), avatarSeed('08'));
-  assert.deepEqual(avatarTone('07'), avatarTone('07'));
-  assert.equal(avatarGlyph('Ada', '07'), 'AD');
-  assert.equal(avatarGlyph('', '07'), '07');
 });

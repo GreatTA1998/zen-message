@@ -74,7 +74,7 @@ Receive-by obligations live in `notify[]` (`pending` → `satisfied`/`notified`)
 
 **The gate never delays a due notification**
 - The gate doc holds `nextDueAt` = min(unpresented `digest.at`, outbox retry times) over all users. That is exactly the work `tick` can do, since releasing and retrying are its only time-driven jobs.
-- It is written **in the same atomic commit** as every write of the state doc made by current app code. Both docs carry the same new random `rev`, so a matching `rev` means the gate was computed from exactly the current state. A writer that hands over only the JSON (e.g. `expo/scripts/offload-inline-media.mjs`) gets the gate computed from that JSON; if it can't be parsed the gate says "due now".
+- It is written **in the same atomic commit** as every write of the state doc made by current app code. Both docs carry the same new random `rev`, so a matching `rev` means the gate was computed from exactly the current state. A writer that hands over only the JSON (legacy blob tooling / emulator seeds) gets the gate computed from that JSON; if it can't be parsed the gate says "due now".
 - The cron skips only if `gate.rev == state.rev` **and** `now < nextDueAt` (or nothing is pending). Any other case (gate missing, `rev` mismatch because an old app build or a manual edit wrote the state alone, or something due) does a full read, runs the normal tick, and rewrites the gate in the same commit. So a skip happens only when no work is due; at worst the gate is early, never late.
 - Concurrency is unchanged: the gate check is read-only, and the release commit is still guarded by the state doc's `updateTime` precondition.
 
