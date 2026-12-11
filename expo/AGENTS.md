@@ -25,7 +25,7 @@ npx expo install --fix      # fix incompatible package versions
 # node scripts/seed-sim-friends.mjs --cleanup
 ```
 
-Local iOS note: set `EXPO_USE_PRECOMPILED_MODULES=0` (the verify script does) if ExpoImageManipulator crashes at launch with a missing `ExpoModulesCore` symbol.
+**Native ABI (TF17):** precompiled `ExpoImageManipulator` linked a Swift symbol absent from shipped `ExpoModulesCore` → dyld abort at launch. `expo-image-manipulator` is **removed**; EAS production sets `EXPO_USE_PRECOMPILED_MODULES=0`. Before TestFlight submit: `npm run check:native-abi -- path/to/ZenMessage.app` (Mac) and on-device Release launch (`r26:gate`). CI: `npm run check:expo-deps` (`expo install --check`).
 
 Run lint and typecheck before declaring any task done.
 

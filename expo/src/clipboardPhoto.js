@@ -172,38 +172,10 @@ export async function compressWithCanvas(dataUrl, { quality = 0.4, maxEdge = 160
   }
 }
 
-async function compressWithManipulator(uri, { quality = 0.4, maxEdge = 1600 } = {}) {
-  if (!uri) return null;
-  try {
-    const ImageManipulator = await import('expo-image-manipulator');
-    if (typeof ImageManipulator.manipulateAsync !== 'function') return null;
-    let width = maxEdge;
-    let q = quality;
-    const format = ImageManipulator.SaveFormat?.JPEG || 'jpeg';
-    for (let i = 0; i < 8; i++) {
-      const result = await ImageManipulator.manipulateAsync(uri, [{ resize: { width } }], {
-        compress: q,
-        format,
-        base64: true,
-      });
-      if (!result?.base64) return null;
-      const next = messagePhoto(`data:image/jpeg;base64,${result.base64}`);
-      if (next) return next;
-      width = Math.max(320, Math.round(width * 0.7));
-      q = Math.max(0.15, q * 0.75);
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
+/** Web: canvas resize. Native: picker already uses quality 0.4 — no native manipulator (TF17 dyld ABI). */
 export async function defaultCompress(dataUrl, options = {}) {
-  if (typeof document !== 'undefined') {
-    const fromCanvas = await compressWithCanvas(dataUrl, options);
-    if (fromCanvas) return fromCanvas;
-  }
-  return compressWithManipulator(options.sourceUri || dataUrl, options);
+  if (typeof document === 'undefined') return null;
+  return compressWithCanvas(dataUrl, options);
 }
 
 /** Accept a data URL if it already fits, otherwise compress/transcode down to the payload limit. */
