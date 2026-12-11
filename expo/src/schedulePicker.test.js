@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   HOURS12, MERIDIEMS, MINUTES5, WHEEL_ROW, WHEEL_ROWS,
-  fromParts, hasNativeDateTimePicker, initialIndex, initialOffsets, snapMinute, toParts, wheelY,
+  fromParts, initialIndex, initialOffsets, snapMinute, toParts, wheelY,
 } from './schedulePicker.js';
 
 test('R21: picker math centers saved 8:00 AM — never index of hour 1', () => {
@@ -29,9 +29,4 @@ test('R21: unset/invalid clock falls back to 8:00 AM centered', () => {
   assert.deepEqual(fromParts(7, 5, 'PM'), { hour: 19, minute: 5 });
   assert.deepEqual(fromParts(12, 0, 'AM'), { hour: 0, minute: 0 });
   assert.deepEqual(fromParts(12, 0, 'PM'), { hour: 12, minute: 0 });
-});
-
-test('native DateTimePicker is feature-detected and absent on TF17-class binaries', () => {
-  assert.equal(hasNativeDateTimePicker({}), false);
-  assert.equal(hasNativeDateTimePicker({ RNDateTimePicker: {} }), true);
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { TextInputWrapper } from 'expo-paste-input';
@@ -9,8 +9,9 @@ import { captionTextFromClipboard, imageFilesFromClipboardData, plainTextFromCli
 export function ComposerFooter({
   testID, intent, onIntent, choiceAt, onChoice, columns, now, photo, onClearPhoto, sticker, onClearSticker, onDraw,
   draft, onChangeDraft, onInputSize, inputHeight, contactName, selectedAt, canSend, onSend, onAttach, onAttachCamera, onPastePhoto,
+  timesOpen = false, onTimesOpenChange,
 }) {
-  const [timesOpen, setTimesOpen] = useState(false);
+  const setTimesOpen = (v) => onTimesOpenChange?.(v);
   const composerRef = useRef(null);
   const composerArmed = useRef(false);
 
