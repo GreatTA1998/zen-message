@@ -67,6 +67,19 @@ async function seedPair() {
   await db.doc(`${USER}/42`).set(settingsDoc({ onboarded: true }));
 }
 
+async function seedLetterAlias() {
+  const { db, auth } = admin();
+  for (const uid of ['07', 'SZB', '80']) await wipeUser(db, auth, uid);
+  try { await db.doc('zenCodes/62').delete(); } catch { /* ok */ }
+  await db.doc(`${PROFILE}/07`).set({ firstName: 'Ada', avatar: null, friendCode: '07' });
+  await db.doc(`${PROFILE}/SZB`).set({ firstName: 'Dennis', avatar: null, friendCode: '62' });
+  await db.doc(`${PROFILE}/80`).set({ firstName: 'Dennis', avatar: null });
+  await db.doc(`${USER}/07`).set(settingsDoc({ onboarded: true }));
+  await db.doc(`${USER}/SZB`).set(settingsDoc({ onboarded: true }));
+  await db.doc(`${USER}/80`).set(settingsDoc({ onboarded: true }));
+  await db.doc('zenCodes/62').set({ uid: 'SZB' });
+}
+
 test('actions: lookup, add/accept/decline, send, settings, block, report, push', { skip }, async () => {
   connectClient();
   await seedPair();
@@ -117,5 +130,32 @@ test('actions: lookup, add/accept/decline, send, settings, block, report, push',
   assert.equal((await adm.doc(`${USER}/42/contacts/07`).get()).exists, false);
   assert.equal((await getDoc(doc(firestoreDb(), MESSAGE, 'local-emu-1'))).exists(), false);
 
+  for (const app of getApps()) await deleteApp(app);
+});
+
+test('R27: short numeric friend-code resolves via zenCodes (not zenProfiles/{code})', { skip }, async () => {
+  connectClient();
+  await seedLetterAlias();
+  await signIn('07');
+  assert.deepEqual(await lookup('62'), { found: true, name: 'Dennis' });
+  assert.deepEqual(await lookup('SZB'), { found: true, name: 'Dennis' });
+  await addContact('62');
+  const adm = admin().db;
+  assert.equal((await adm.doc(`${USER}/07/contacts/SZB`).get()).data().status, 'pending-out');
+  assert.equal((await adm.doc(`${USER}/SZB/contacts/07`).get()).data().status, 'pending-in');
+  assert.equal((await adm.doc(`${USER}/07/contacts/62`).get()).exists, false);
+  for (const app of getApps()) await deleteApp(app);
+});
+
+test('R29: addContact is no-op when same firstName already on strip (dual Auth)', { skip }, async () => {
+  connectClient();
+  await seedLetterAlias();
+  const adm = admin().db;
+  await adm.doc(`${USER}/07/contacts/80`).set({ status: 'active' });
+  await adm.doc(`${USER}/80/contacts/07`).set({ status: 'active' });
+  await signIn('07');
+  await addContact('62');
+  assert.equal((await adm.doc(`${USER}/07/contacts/SZB`).get()).exists, false);
+  assert.equal((await adm.doc(`${USER}/07/contacts/80`).get()).data().status, 'active');
   for (const app of getApps()) await deleteApp(app);
 });

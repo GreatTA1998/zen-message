@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { toInbox, toMessage } from './useInbox.js';
+
+test('R28: usePeerProfiles must not setReady(false) when edge ids grow', () => {
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'useInbox.js'), 'utf8');
+  const body = src.slice(src.indexOf('function usePeerProfiles'), src.indexOf('export function useInbox'));
+  assert.doesNotMatch(body, /setReady\(false\)/);
+  assert.match(body, /setReady\(true\)/);
+});
 
 test('toInbox maps profiles, edges and shared messages into the ChatScreen shape', () => {
   const inbox = toInbox({
