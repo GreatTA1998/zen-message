@@ -7,8 +7,8 @@ import { ink } from './chatTheme';
 import { UPDATE_EXPLAIN, runningLabel } from './appUpdate';
 import { crashTest, diagnosticsText } from './telemetry';
 import {
-  HOURS12, MERIDIEMS, MINUTES5, WHEEL_ROW, WHEEL_ROWS,
-  fromParts, initialIndex, toParts, wheelIndex, wheelPad, wheelY,
+  HOURS24, MINUTES5, WHEEL_IDLE_MS, WHEEL_ROW, WHEEL_ROWS,
+  clampHour24, initialIndex, snapMinute, valueAtOffset, wheelPad, wheelY,
 } from './schedulePicker';
 
 const DELETE_ACCOUNT_CONSEQUENCE = 'Your account, contacts, and messages are permanently removed from Zen Message and sign-in is cleared. This cannot be undone.';
@@ -56,29 +56,31 @@ export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
 }
 
 function Wheel({ testID, values, value, fallback, labelOf, onChange }) {
-  const ref = useRef(null), primed = useRef(false);
+  const list = useRef(null), primed = useRef(false), live = useRef({ value, onChange }), y = useRef(0), idle = useRef(null);
+  live.current = { value, onChange };
   const startY = wheelY(initialIndex(values, value, fallback));
-  const prime = () => { if (primed.current) return; primed.current = true; ref.current?.scrollToOffset({ offset: startY, animated: false }); };
-  const settle = (e) => { const next = values[wheelIndex(e.nativeEvent.contentOffset.y, values.length)]; if (next !== value) onChange(next); };
+  const prime = () => { if (primed.current) return; primed.current = true; list.current?.scrollToOffset({ offset: startY, animated: false }); };
+  const onScroll = (e) => {
+    y.current = e.nativeEvent.contentOffset.y;
+    clearTimeout(idle.current);
+    idle.current = setTimeout(() => { const next = valueAtOffset(y.current, values); if (next !== live.current.value) live.current.onChange(next); }, WHEEL_IDLE_MS);
+  };
   return (
     <View style={[styles.wheelCol, { height: WHEEL_ROWS * WHEEL_ROW }]}>
       <View pointerEvents="none" style={[styles.wheelBand, { top: pad, height: WHEEL_ROW }]} />
-      <FlatList ref={ref} testID={testID} data={values} keyExtractor={(v) => String(v)} renderItem={({ item: v }) => <View testID={`${testID}-${v}`} style={styles.wheelRow}><Text style={[styles.wheelText, v === value && styles.wheelTextOn]}>{labelOf ? labelOf(v) : v}</Text></View>} getItemLayout={(_, i) => ({ length: WHEEL_ROW, offset: WHEEL_ROW * i, index: i })} showsVerticalScrollIndicator={false} bounces={false} alwaysBounceVertical={false} overScrollMode="never" snapToInterval={WHEEL_ROW} decelerationRate="fast" disableIntervalMomentum contentOffset={{ x: 0, y: startY }} contentContainerStyle={{ paddingVertical: pad }} onContentSizeChange={prime} onMomentumScrollEnd={settle} />
+      <FlatList ref={list} testID={testID} data={values} keyExtractor={(v) => String(v)} renderItem={({ item: v }) => <View testID={`${testID}-${v}`} style={styles.wheelRow}><Text style={[styles.wheelText, v === value && styles.wheelTextOn]}>{labelOf ? labelOf(v) : v}</Text></View>} getItemLayout={(_, i) => ({ length: WHEEL_ROW, offset: WHEEL_ROW * i, index: i })} showsVerticalScrollIndicator={false} bounces={false} alwaysBounceVertical={false} overScrollMode="never" snapToInterval={WHEEL_ROW} decelerationRate="fast" disableIntervalMomentum contentOffset={{ x: 0, y: startY }} contentContainerStyle={{ paddingVertical: pad }} onContentSizeChange={prime} onScroll={onScroll} scrollEventThrottle={16} />
     </View>
   );
 }
 
 export function ScheduleSettings({ hour: selectedHour, minute: selectedMinute, onChoose }) {
-  const start = toParts(selectedHour, selectedMinute);
-  const [hour12, setHour12] = useState(start.hour12), [minute, setMinute] = useState(start.minute), [meridiem, setMeridiem] = useState(start.meridiem);
-  const commit = (h12, m, mer) => { setHour12(h12); setMinute(m); setMeridiem(mer); const n = fromParts(h12, m, mer); onChoose(n.hour, n.minute); };
+  const [hour, setHour] = useState(clampHour24(selectedHour)), [minute, setMinute] = useState(snapMinute(selectedMinute));
+  const commit = (h, m) => { setHour(h); setMinute(m); onChoose(h, m); };
+  const label = (n) => String(n).padStart(2, '0');
   return (
     <View testID="schedule-menu" style={styles.choiceColumns}>
-      <Wheel testID="schedule-hour" values={HOURS12} value={hour12} fallback={8} onChange={(h) => commit(h, minute, meridiem)} />
-      <Wheel testID="schedule-minute" values={MINUTES5} value={minute} fallback={0} labelOf={(m) => String(m).padStart(2, '0')} onChange={(m) => commit(hour12, m, meridiem)} />
-      <View testID="schedule-meridiem" style={[styles.wheelCol, { height: WHEEL_ROWS * WHEEL_ROW, justifyContent: 'center' }]}>
-        {MERIDIEMS.map((mer) => <Pressable key={mer} testID={`schedule-meridiem-${mer}`} accessibilityRole="button" onPress={() => commit(hour12, minute, mer)} style={styles.wheelRow}><Text style={[styles.wheelText, mer === meridiem && styles.wheelTextOn]}>{mer}</Text></Pressable>)}
-      </View>
+      <Wheel testID="schedule-hour" values={HOURS24} value={hour} fallback={19} labelOf={label} onChange={(h) => commit(h, minute)} />
+      <Wheel testID="schedule-minute" values={MINUTES5} value={minute} fallback={0} labelOf={label} onChange={(m) => commit(hour, m)} />
     </View>
   );
 }

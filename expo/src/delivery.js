@@ -22,9 +22,9 @@ export function dayPhrase(hour, minute = 0, pad) {
   const suffix = hour >= 12 ? 'pm' : 'am'; const shown = hour % 12 || 12;
   return !minute && !pad ? `${shown} ${suffix}` : `${shown}:${String(minute).padStart(2, '0')} ${suffix}`;
 }
-/** Device-locale wall clock for Focus summary chrome (stored dayHour/dayMinute unchanged). */
+/** 24h label for Focus summary chrome (stored dayHour/dayMinute unchanged). */
 export function clockLabel(hour, minute = 0) {
-  return new Date(2000, 0, 1, hour, minute).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 export const summaryAt = (hour, minute = 0) => `Summary at ${clockLabel(hour, minute)}`;
 export function receiptPhrase(at, now = new Date(), offsetMinutes) {

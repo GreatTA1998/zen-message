@@ -111,10 +111,11 @@ export async function setNotifyAll(id, on) {
   await settle();
 }
 
+/** Merge-only writes — avoids read/modify/write races (e.g. syncOffset clobbering setSchedule). */
 async function patchSettings(patch) {
   const me = requireUid(), ref = doc(db(), USER, me);
-  const cur = (await getDoc(ref)).data() || {};
-  await setDoc(ref, settingsDoc({ ...cur, ...patch }));
+  const safe = settingsDoc({ mode: 'batched', dayHour: 19, dayMinute: 0, offsetMinutes: 0, onboarded: false, ...patch });
+  await setDoc(ref, Object.fromEntries(Object.keys(patch).map((k) => [k, safe[k]])), { merge: true });
   await settle();
 }
 
