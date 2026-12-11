@@ -8,6 +8,9 @@ const noticeFor = (error) => {
   if (code === 'sign_in_unverified') return 'Sign-in could not be verified. Try again.';
   if (code === 'not_migrated') return 'Zen Message is updating. Try again in a few minutes.';
   if (code === 'code_exhausted') return 'Could not create an account right now.';
+  if (code === 'host_timeout' || code === 'host_unreachable') {
+    return 'Could not reach Zen Message. Check your connection and try again.';
+  }
   if (typeof code === 'string' && code.length > 0 && code.length < 48) return `Could not finish sign-in (${code}).`;
   return 'Could not finish sign-in.';
 };

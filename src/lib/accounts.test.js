@@ -94,6 +94,22 @@ test('mintToken reuses an existing identity mapping', async () => {
   assert.equal(db.writes.length, 0);
 });
 
+/** R23: migrated letter Auth UIDs (SZB/PPX/…) must mint for the same uid — not allocate a new numeric. */
+test('mintToken reuses existing letter-uid identity (Apple returning user)', async () => {
+  const verify = async () => ({ provider: 'apple', subject: 'apple-sub-szb', email: '' });
+  const auth = { createCustomToken: async (uid) => `tok:${uid}` };
+  const db = fakeDb({
+    cutover: true,
+    profiles: new Map([['SZB', { firstName: 'Dennis' }]]),
+    idents: new Map([['apple:apple-sub-szb', { uid: 'SZB' }]]),
+  });
+  assert.deepEqual(
+    await createAccounts({ db, auth, verify }).mintToken({ idToken: 'x' }),
+    { customToken: 'tok:SZB', uid: 'SZB' },
+  );
+  assert.equal(db.writes.length, 0);
+});
+
 test('mintToken skips numeric slots reserved by zenCodes aliases', async () => {
   const verify = async () => ({ provider: 'apple', subject: 'alias-block', email: '' });
   const auth = { createCustomToken: async (uid) => `tok:${uid}` };

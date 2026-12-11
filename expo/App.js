@@ -100,7 +100,10 @@ function Root() {
           };
         }
       }
-      if (!payload?.idToken) return;
+      if (!payload?.idToken) {
+        setNotice(signInNotice({ error: `${result?.provider || 'sign_in'}_no_token` }) || 'Could not finish sign-in.');
+        return;
+      }
       const outcome = await signInWithProvider(payload);
       if (outcome?.notice) setNotice(outcome.notice);
     } catch (error) {

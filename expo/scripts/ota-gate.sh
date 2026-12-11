@@ -20,6 +20,9 @@ if grep -E -R -n "EXPO_PUBLIC_FIREBASE_EMULATOR[[:space:]]*=[[:space:]]*['\"]1['
 fi
 has "PROD_API_HOST[[:space:]]*=[[:space:]]*'https://zen-messenger\\.vercel\\.app'" src/data/host.js \
   || fail "PROD_API_HOST must be https://zen-messenger.vercel.app"
+has "host_timeout" src/data/host.js || fail "hostPost must map abort to host_timeout (R23)"
+has "mintToken reuses existing letter-uid identity" ../src/lib/accounts.test.js \
+  || fail "R23 letter-uid mint regression missing"
 has "ready: true, error" src/data/useSnapshot.js || fail "useSnapshot must set ready:true on error (R19)"
 has "crashed: Boolean\\(inboxError\\)" App.js || fail "Session must map inboxError → safe"
 has "phase === 'safe'" App.js || fail "Session must render SafeMode for BootPhase safe"
