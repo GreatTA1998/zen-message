@@ -73,13 +73,16 @@ function usePeerProfiles(ids) {
   const [peers, setPeers] = useState({});
   const [ready, setReady] = useState(!ids.length);
   useEffect(() => {
+    // Keep ready true across edge-id growth (R28). Flipping false blanks BootPhase and
+    // unmounts ChatScreen so pending-in never appears until relaunch.
     if (!db || !ids.length) { setPeers({}); setReady(true); return undefined; }
-    setReady(false);
+    const want = new Set(ids);
     const unsubs = chunk(ids).map((part) => onSnapshot(
       query(collection(db, PROFILE), where(documentId(), 'in', part)),
       (snap) => {
         setPeers((prev) => {
-          const next = { ...prev };
+          const next = {};
+          for (const id of want) if (prev[id]) next[id] = prev[id];
           for (const d of snap.docs) next[d.id] = d.data();
           return next;
         });

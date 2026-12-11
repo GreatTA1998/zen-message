@@ -39,6 +39,9 @@ has "getApps\(\)" src/telemetry.js || fail "telemetry must use getApps() (RNFB v
 has "R26_MODE" scripts/r26-gate.sh || fail "R26 gate script missing"
 has "sign_in.token_mint" src/data/auth.js || fail "R25 sign-in stage events missing"
 has "ready: true, error" src/data/useSnapshot.js || fail "useSnapshot must set ready:true on error (R19)"
+# R28: peer reload must not blank BootPhase when a new contact edge arrives.
+! grep -E -q 'setReady\(false\)' src/data/useInbox.js || fail "usePeerProfiles must not setReady(false) (R28)"
+has "resolveUid" src/data/actions.js || fail "lookup/addContact must resolveUid (R27 friend-code)"
 has "crashed: Boolean\\(inboxError\\)" App.js || fail "Session must map inboxError → safe"
 has "phase === 'safe'" App.js || fail "Session must render SafeMode for BootPhase safe"
 has "safe-detail|safeDetail" App.js || fail "SafeMode must show inbox error detail"

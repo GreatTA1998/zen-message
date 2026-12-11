@@ -49,6 +49,18 @@ export async function addContact(code) {
   const mine = await getDoc(doc(d, USER, me, 'contacts', them));
   if (mine.exists() && mine.data().status === 'pending-in') return acceptRequest(them);
   if (mine.exists() && (mine.data().status === 'active' || mine.data().status === 'pending-out')) return;
+  // Same display name already on strip (e.g. Google numeric + Apple letter dual accounts) → no second edge.
+  const name = String((await getDoc(doc(d, PROFILE, them))).data()?.firstName || '').trim().toLowerCase();
+  if (name) {
+    const edges = await getDocs(collection(d, USER, me, 'contacts'));
+    for (const e of edges.docs) {
+      if (e.id === them) continue;
+      const st = e.data()?.status;
+      if (st !== 'active' && st !== 'pending-out' && st !== 'pending-in') continue;
+      const peer = String((await getDoc(doc(d, PROFILE, e.id))).data()?.firstName || '').trim().toLowerCase();
+      if (peer === name) return;
+    }
+  }
   const batch = writeBatch(d);
   batch.set(doc(d, USER, me, 'contacts', them), edgeDoc({ status: 'pending-out' }));
   batch.set(doc(d, USER, them, 'contacts', me), edgeDoc({ status: 'pending-in' }));
