@@ -29,6 +29,15 @@ test('hostPost sends Bearer token and surfaces host error codes', async () => {
   await assert.rejects(hostPost('/api/x', {}, 't', { fetchImpl: fail, host: 'https://h' }), (e) => e.code === 'not_migrated' && e.status === 503);
 });
 
+test('hostPost maps AbortError/network failure to string codes (not bare notice)', async () => {
+  const abort = Object.assign(new Error('Aborted'), { name: 'AbortError' });
+  await assert.rejects(hostPost('/api/x', {}, null, { fetchImpl: async () => { throw abort; }, host: 'https://h' }), (e) => e.code === 'host_timeout');
+  await assert.rejects(
+    hostPost('/api/x', {}, null, { fetchImpl: async () => { throw new TypeError('Network request failed'); }, host: 'https://h' }),
+    (e) => e.code === 'host_unreachable',
+  );
+});
+
 test('R18: production apiHost /api/auth/token is reachable for Apple+Google mint path', async () => {
   if (process.env.ZEN_SKIP_LIVE === '1') return;
   const ac = new AbortController();

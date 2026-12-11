@@ -20,12 +20,20 @@ export async function hostPost(path, body, idToken, { fetchImpl = (...a) => fetc
   const ac = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = ac && timeoutMs > 0 ? setTimeout(() => ac.abort(), timeoutMs) : null;
   try {
-    const response = await fetchImpl(`${host}${path.startsWith('/') ? path : `/${path}`}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}) },
-      body: JSON.stringify(body ?? {}),
-      signal: ac?.signal,
-    });
+    let response;
+    try {
+      response = await fetchImpl(`${host}${path.startsWith('/') ? path : `/${path}`}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}) },
+        body: JSON.stringify(body ?? {}),
+        signal: ac?.signal,
+      });
+    } catch (error) {
+      const aborted = error?.name === 'AbortError' || error?.code === 20;
+      throw Object.assign(new Error(aborted ? 'host_timeout' : 'host_unreachable'), {
+        code: aborted ? 'host_timeout' : 'host_unreachable',
+      });
+    }
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
       const err = new Error(payload.error || payload.code || `host_${response.status}`);
