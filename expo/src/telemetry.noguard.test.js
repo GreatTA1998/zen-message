@@ -14,7 +14,7 @@ test('without RNFBAppModule, setCrashUserId does not load RNFB', async () => {
   await mock.module('@react-native-firebase/crashlytics', {
     defaultExport: () => { rnfbLoaded = true; throw new Error('should not load'); },
   });
-  const { setCrashUserId, recordCrashError } = await import(`./crashlytics.js?noguard=${Date.now()}`);
+  const { setCrashUserId, recordCrashError } = await import(`./telemetry.js?noguard=${Date.now()}`);
   assert.doesNotThrow(() => setCrashUserId('SZB'));
   assert.doesNotThrow(() => recordCrashError(new Error('x')));
   assert.equal(rnfbLoaded, false);

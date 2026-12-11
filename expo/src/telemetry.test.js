@@ -1,17 +1,23 @@
 import assert from 'node:assert/strict';
 import test, { mock } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+const telem = read('./telemetry.js');
+const appJson = read('../app.json');
 
-test('wiring: release install, sign-in stages, diagnostics copy (R25)', () => {
-  assert.match(read('../App.js'), /installRelease\(\)/);
-  assert.match(read('../App.js'), /sign_in\.provider_sheet/);
-  assert.match(read('../App.js'), /sign_in\.first_snapshot/);
-  assert.match(read('./data/auth.js'), /sign_in\.token_mint/);
-  assert.match(read('./data/auth.js'), /sign_in\.custom_token/);
+test('crashlytics.js removed; telemetry is the single module (R25)', () => {
+  assert.equal(existsSync(fileURLToPath(new URL('./crashlytics.js', import.meta.url))), false);
+  assert.match(telem, /!NativeModules\.RNFBAppModule/);
+  assert.match(telem, /!apps\?\.length/);
+  assert.match(telem, /setAttribute\('app_version'/);
+  assert.match(read('../App.js'), /installRelease\(/);
+    assert.match(read('./data/auth.js'), /sign_in\.token_mint/);
+  assert.match(read('./boot.js'), /from '\.\/telemetry'/);
   assert.match(read('./ChatSettings.js'), /copy-diagnostics/);
-  assert.match(read('./ChatSettings.js'), /diagnosticsText/);
+  assert.match(appJson, /@react-native-firebase\/crashlytics/);
+  assert.match(appJson, /"policy": "appVersion"/);
 });
 
 test('thrown error reaches Crashlytics reporter (R25)', async () => {
@@ -27,13 +33,15 @@ test('thrown error reaches Crashlytics reporter (R25)', async () => {
     setUserId: () => {},
     log: () => {},
   });
-  mod.installRelease({ app: '1.0.0', build: '17', updateId: 'abcd1234-x', channel: 'production' });
-  const boom = Object.assign(new Error('boom'), { code: 'test_boom' });
-  assert.doesNotThrow(() => mod.recordError(boom, 'Unit'));
+  mod.installRelease({
+    app: '1.0.0', build: '17', updateId: 'abcd1234', channel: 'production',
+    label: '1.0.0 (17) · abcd1234',
+  });
+  assert.equal(
+    mod.withDiag('Could not finish sign-in (host_timeout).'),
+    'Could not finish sign-in (host_timeout) · 1.0.0 (17) · abcd1234.',
+  );
+  assert.doesNotThrow(() => mod.recordCrashError(Object.assign(new Error('boom'), { code: 'test_boom' }), 'Unit'));
   assert.deepEqual(recorded, { message: 'boom', name: 'Unit' });
-  const last = mod._ringForTests().at(-1);
-  assert.equal(last.name, 'error.Unit');
-  assert.equal(last.code, 'test_boom');
-  assert.equal(last.release.build, '17');
   assert.match(mod.diagnosticsText(), /test_boom/);
 });

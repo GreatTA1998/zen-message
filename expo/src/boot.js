@@ -3,7 +3,7 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ink, paper } from './chatTheme';
 import { LOGO } from './contacts';
 import { boundaryStateFromError, safeDetail } from './bootPhase';
-import { recordCrashError } from './crashlytics';
+import { recordCrashError } from './telemetry';
 
 export { resolveBootPhase, safeDetail } from './bootPhase';
 

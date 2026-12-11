@@ -45,8 +45,7 @@ export async function signInWithProvider(result, { hostPostImpl = hostPost, auth
     track('sign_in.custom_token', { ok: true, ms: Date.now() - t1 });
     return { notice: '' };
   } catch (error) {
-    const code = error?.code || 'sign_in_failed';
-    track('sign_in.token_mint', { ok: false, code, ms: Date.now() - t0 });
+    track('sign_in.token_mint', { ok: false, code: error?.code || 'sign_in_failed', ms: Date.now() - t0 });
     return { notice: noticeFor(error) };
   }
 }

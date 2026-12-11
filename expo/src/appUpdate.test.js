@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { UPDATE_EXPLAIN, UPDATE_NOTICE_MS, bannerFromNative, runningLabel, snackbarBottom, swipeDismisses, withSignInDiag } from './appUpdate.js';
+import { UPDATE_EXPLAIN, UPDATE_NOTICE_MS, bannerFromNative, runningLabel, snackbarBottom, swipeDismisses } from './appUpdate.js';
 
 const expo = { version: '1.0.0', ios: { buildNumber: '13' } };
 const createdAt = new Date('2026-12-10T08:54:00.000Z'); // Asia/Taipei 16:54
@@ -19,12 +19,7 @@ test('runningLabel matches banner/menu id', () => {
   assert.equal(runningLabel(expo, null, null), '1.0.0 (13) · embedded');
   assert.equal(runningLabel({ version: '1.0.0', android: { versionCode: 7 } }, createdAt, '40191bf8-x'), '1.0.0 (7) · Dec 10 16:54 · 40191bf8');
   assert.equal(runningLabel(expo, createdAt, 'ffffffff-x', '13'), '1.0.0 (13) · Dec 10 16:54 · ffffffff');
-});
-
-test('withSignInDiag appends running label for off-device readback (R24)', () => {
-  assert.equal(withSignInDiag('', label), '');
-  assert.equal(withSignInDiag('Could not finish sign-in (host_timeout).', label), `Could not finish sign-in (host_timeout) · ${label}.`);
-  assert.match(read('../App.js'), /withSignInDiag|showSignInNotice/);
+  assert.match(read('../App.js'), /withDiag\(/);
   assert.match(read('../App.js'), /runningLabel\(/);
 });
 
