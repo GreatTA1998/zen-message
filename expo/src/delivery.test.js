@@ -39,10 +39,10 @@ test('the daily summary is 7:00 pm and is strictly after now', () => {
   assert.equal(nextDaily(at(20, 0), 8, 0).getTime(), at(8, 0, 18).getTime());
 });
 
-test('summary chrome uses locale clock labels without changing stored dayHour/dayMinute', () => {
-  const expected = new Date(2000, 0, 1, 8, 0).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  assert.equal(clockLabel(8, 0), expected);
-  assert.equal(summaryAt(8, 0), `Summary at ${expected}`);
+test('summary chrome uses 24h labels without changing stored dayHour/dayMinute', () => {
+  assert.equal(clockLabel(8, 0), '08:00');
+  assert.equal(clockLabel(19, 30), '19:30');
+  assert.equal(summaryAt(8, 0), 'Summary at 08:00');
   assert.equal(dailyClock(createState()).hour, 19);
 });
 

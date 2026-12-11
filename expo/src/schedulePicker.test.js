@@ -1,41 +1,54 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import {
-  HOURS12, MERIDIEMS, MINUTES5, WHEEL_ROW, WHEEL_ROWS,
-  fromParts, initialIndex, initialOffsets, snapMinute, toParts, wheelY,
+  HOURS24, MINUTES5, WHEEL_IDLE_MS, WHEEL_ROW, WHEEL_ROWS,
+  clampHour24, initialIndex, initialOffsets, snapMinute, valueAtOffset, wheelY,
 } from './schedulePicker.js';
 
-test('R21: picker math centers saved 8:00 AM — never index of hour 1', () => {
-  const off = initialOffsets(8, 0);
-  assert.equal(off.parts.hour12, 8);
-  assert.equal(off.parts.meridiem, 'AM');
-  assert.equal(off.parts.minute, 0);
-  assert.equal(initialIndex(HOURS12, 8, 8), 7);
-  assert.equal(off.hour, wheelY(7));
-  assert.notEqual(off.hour, wheelY(0)); // y=0 would center hour "1" (the 1 AM/PM bug)
-  assert.equal(HOURS12[0], 1);
+test('R21: picker centers saved 08:00 / 19:00 in 24h wheel', () => {
+  assert.equal(initialOffsets(8, 0).hour, wheelY(8));
+  assert.equal(initialOffsets(19, 0).hour, wheelY(19));
+  assert.equal(initialIndex(HOURS24, 8, 19), 8);
+  assert.notEqual(initialOffsets(8, 0).hour, wheelY(0));
+  assert.equal(HOURS24[0], 0);
+  assert.equal(HOURS24[23], 23);
   assert.equal(WHEEL_ROWS >= 7, true);
   assert.equal(WHEEL_ROW, 36);
   assert.deepEqual(MINUTES5, [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55]);
-  assert.deepEqual(MERIDIEMS, ['AM', 'PM']);
 });
 
-test('R21: unset/invalid clock falls back to 8:00 AM centered', () => {
-  assert.deepEqual(toParts(undefined, undefined), { hour12: 8, minute: 0, meridiem: 'AM' });
-  assert.equal(initialOffsets(null, null).hour, wheelY(7));
+test('R21: unset/invalid clock falls back to 19:00 centered', () => {
+  assert.equal(clampHour24(undefined), 19);
+  assert.equal(initialOffsets(null, null).hour, wheelY(19));
   assert.equal(snapMinute(19), 20);
   assert.equal(snapMinute(7), 5);
-  assert.deepEqual(fromParts(8, 0, 'AM'), { hour: 8, minute: 0 });
-  assert.deepEqual(fromParts(7, 5, 'PM'), { hour: 19, minute: 5 });
-  assert.deepEqual(fromParts(12, 0, 'AM'), { hour: 0, minute: 0 });
-  assert.deepEqual(fromParts(12, 0, 'PM'), { hour: 12, minute: 0 });
+  assert.deepEqual(initialOffsets(21, 45).parts, { hour: 21, minute: 45 });
 });
 
-test('R35: AM and PM both selectable via fromParts; hour/minute indices intact', () => {
-  assert.deepEqual(fromParts(8, 0, 'AM'), { hour: 8, minute: 0 });
-  assert.deepEqual(fromParts(8, 0, 'PM'), { hour: 20, minute: 0 });
-  assert.equal(initialIndex(HOURS12, 1, 8), 0);
-  assert.equal(initialIndex(HOURS12, 12, 8), 11);
-  assert.equal(initialIndex(MINUTES5, 0, 0), 0);
-  assert.equal(initialIndex(MINUTES5, 55, 0), 11);
+test('R36: idle-debounce commits every hour/minute; saved 24h values round-trip', async () => {
+  const idleCommit = (values, from, offsetY, ms = 20) => new Promise((resolve) => {
+    let cur = from, t = null;
+    const move = (y) => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        const next = valueAtOffset(y, values);
+        if (next !== cur) cur = next;
+        resolve(cur);
+      }, ms);
+    };
+    move(offsetY + 4);
+    move(offsetY);
+  });
+  for (const values of [HOURS24, MINUTES5]) {
+    for (let i = 0; i < values.length; i += 1) {
+      assert.equal(valueAtOffset(wheelY(i), values), values[i]);
+      const from = values[(i + 1) % values.length];
+      assert.equal(await idleCommit(values, from, wheelY(i)), values[i]);
+    }
+  }
+  // Existing stored dayHour/dayMinute display at the same indices
+  assert.equal(initialOffsets(9, 30).parts.hour, 9);
+  assert.equal(initialOffsets(9, 30).parts.minute, 30);
+  assert.equal(WHEEL_IDLE_MS, 80);
 });

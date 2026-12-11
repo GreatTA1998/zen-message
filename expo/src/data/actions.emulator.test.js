@@ -116,10 +116,17 @@ test('actions: lookup, add/accept/decline, send, settings, block, report, push',
   await setNotifyAll('42', true);
   await setMode('relaxed');
   await setSchedule(9, 30);
-  await syncOffset();
+  await syncOffset(); // must not clobber dayHour/dayMinute (R36 merge-only patch)
   await saveNickname('Ada');
+  const settings = (await getDoc(doc(firestoreDb(), USER, '07'))).data();
   assert.equal((await getDoc(doc(firestoreDb(), PROFILE, '07'))).data().firstName, 'Ada');
-  assert.equal((await getDoc(doc(firestoreDb(), USER, '07'))).data().mode, 'relaxed');
+  assert.equal(settings.mode, 'relaxed');
+  assert.equal(settings.dayHour, 9);
+  assert.equal(settings.dayMinute, 30);
+  await setSchedule(21, 45);
+  const again = (await getDoc(doc(firestoreDb(), USER, '07'))).data();
+  assert.equal(again.dayHour, 21);
+  assert.equal(again.dayMinute, 45);
 
   await registerPushToken('ExponentPushToken[abcdefgh]');
   await unregisterPushToken('ExponentPushToken[abcdefgh]');
