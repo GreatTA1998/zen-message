@@ -1,5 +1,6 @@
-/** Host base URL for kicks that rules can't express (auth token, notify route/settle, delete). */
-const PROD = 'https://zen-message.com';
+/** Host base URL for kicks that rules can't express (auth token, notify route/settle, delete).
+ * Use the Vercel app host — custom domain zen-message.com DNS can go NXDOMAIN (R18). */
+export const PROD_API_HOST = 'https://zen-messenger.vercel.app';
 
 export function apiHost(env = typeof process !== 'undefined' ? process.env : {}, locationHref) {
   const fromEnv = typeof env?.EXPO_PUBLIC_API_HOST === 'string' ? env.EXPO_PUBLIC_API_HOST.trim().replace(/\/$/, '') : '';
@@ -11,7 +12,7 @@ export function apiHost(env = typeof process !== 'undefined' ? process.env : {},
       if (u.protocol === 'https:' || u.hostname === 'localhost' || u.hostname === '127.0.0.1') return u.origin;
     }
   } catch { /* non-browser */ }
-  return PROD;
+  return PROD_API_HOST;
 }
 
 /** POST JSON to the host with a Firebase ID token. Returns parsed JSON or throws `{ code, status }`. */
