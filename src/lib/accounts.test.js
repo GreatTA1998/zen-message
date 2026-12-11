@@ -152,3 +152,27 @@ test('mintToken refuses when provider and email map to different uids', async ()
     { code: 'identity_collision' },
   );
 });
+
+/** R33: signed-in link attaches a second provider; refuses stealing another uid's provider. */
+test('linkIdentity attaches a second provider; refuses foreign provider', async () => {
+  const auth = { createCustomToken: async (uid) => `tok:${uid}` };
+  const db = fakeDb({
+    cutover: true,
+    profiles: new Map([['SZB', { firstName: 'Dennis' }]]),
+    idents: new Map([['apple:a1', { uid: 'SZB' }]]),
+  });
+  assert.deepEqual(
+    await createAccounts({
+      db, auth, verify: async () => ({ provider: 'google', subject: 'g1', email: 'd@x.co' }),
+    }).linkIdentity({ uid: 'SZB', idToken: 'x' }),
+    { ok: true, provider: 'google' },
+  );
+  assert.equal(db.store['zenIdentities/google:g1']?.uid, 'SZB');
+  assert.equal(db.store['zenIdentities/email:d@x.co']?.uid, 'SZB');
+  await assert.rejects(
+    () => createAccounts({
+      db, auth, verify: async () => ({ provider: 'google', subject: 'g1', email: '' }),
+    }).linkIdentity({ uid: '80', idToken: 'x' }),
+    { code: 'provider_in_use' },
+  );
+});

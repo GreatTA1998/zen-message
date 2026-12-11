@@ -38,13 +38,13 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
     return null;
   }
 
-  /** Write missing identity keys; refuse if a key already points at another uid (R32). */
+  /** Write missing identity keys; refuse if a key already points at another uid (R32/R33). */
   async function attachKeys(uid, keys) {
     await db.runTransaction(async (tx) => {
       for (const key of keys) {
         const snap = await tx.get(idents.doc(key));
         if (snap.exists) {
-          if (snap.data().uid !== uid) throw expected('identity_collision');
+          if (snap.data().uid !== uid) throw expected(key.startsWith('email:') ? 'identity_collision' : 'provider_in_use');
         } else tx.set(idents.doc(key), { uid });
       }
     });
@@ -78,6 +78,15 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
       const uid = (await uidFor(keys)) || (await createUid(provider, subject, email, firstName));
       await attachKeys(uid, keys);
       return { customToken: await auth.createCustomToken(uid), uid };
+    },
+
+    /** Attach a verified Apple/Google token to the signed-in Zen uid (R33). */
+    async linkIdentity({ uid, idToken } = {}) {
+      await requireCutover();
+      if (!uid) throw expected('sign_in_required');
+      const { provider, subject, email } = await verify(idToken);
+      await attachKeys(uid, keysFor(provider, subject, email));
+      return { ok: true, provider };
     },
 
     async deleteAccount(uid) {
