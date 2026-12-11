@@ -20,26 +20,27 @@ test('schedule picker is FlatList snap wheel with bounce off (R30)', () => {
   assert.match(settings, /contentOffset=\{\{ x: 0, y: startY \}\}/);
   assert.match(settings, /testID="schedule-hour"/);
   assert.match(settings, /testID="schedule-minute"/);
-  assert.match(settings, /testID="schedule-meridiem"/);
   assert.match(settings, /HOURS12/);
   assert.match(settings, /MINUTES5/);
-  assert.match(settings, /MERIDIEMS/);
   assert.match(settings, /fallback=\{8\}/);
   assert.match(picker, /MINUTE_STEP = 5/);
   assert.match(picker, /WHEEL_ROWS = 7/);
   assert.doesNotMatch(pkg, /@react-native-community\/datetimepicker/);
   assert.doesNotMatch(settings, /import \{[^}]*ScrollView/);
+  assert.doesNotMatch(settings, /onScrollEndDrag|shouldSettleOnDragEnd|committedWheelValue/);
   assert.doesNotMatch(settings, /DAY_HOURS|requestAnimationFrame/);
   assert.doesNotMatch(settings, /scrollTo\(\{\s*y,/);
 });
 
-test('R35: every wheel item commits — drag-end when no momentum + momentum-end', () => {
-  assert.match(settings, /onScrollEndDrag=\{endDrag\}/);
-  assert.match(settings, /onMomentumScrollEnd=\{settle\}/);
-  assert.match(settings, /shouldSettleOnDragEnd\(e\.nativeEvent\.velocity\?\.y\)/);
-  assert.match(settings, /committedWheelValue\(/);
-  assert.match(picker, /export const committedWheelValue/);
-  assert.match(picker, /export const shouldSettleOnDragEnd/);
+test('R35: AM/PM tap selects both; hours/minutes stay momentum wheels', () => {
+  assert.match(settings, /testID="schedule-meridiem"/);
+  assert.match(settings, /schedule-meridiem-\$\{mer\}/);
+  assert.match(settings, /MERIDIEMS\.map/);
+  assert.match(settings, /onPress=\{\(\) => commit\(hour12, minute, mer\)\}/);
+  assert.match(settings, /<Wheel testID="schedule-hour"/);
+  assert.match(settings, /<Wheel testID="schedule-minute"/);
+  assert.doesNotMatch(settings, /values=\{MERIDIEMS\}|<Wheel testID="schedule-meridiem"/);
+  assert.doesNotMatch(picker, /committedWheelValue|shouldSettleOnDragEnd/);
 });
 
 test('R34: outside tap / Escape closes menus; receive-by shares screen backdrop', () => {
