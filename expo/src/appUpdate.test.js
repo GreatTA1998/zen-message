@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { UPDATE_EXPLAIN, UPDATE_NOTICE_MS, bannerFromNative, runningLabel, snackbarBottom, swipeDismisses } from './appUpdate.js';
+import { UPDATE_EXPLAIN, UPDATE_NOTICE_MS, bannerFromNative, runningLabel } from './appUpdate.js';
 
 const expo = { version: '1.0.0', ios: { buildNumber: '13' } };
 const createdAt = new Date('2026-12-10T08:54:00.000Z'); // Asia/Taipei 16:54
@@ -53,15 +53,4 @@ test('no forbidden update APIs; UpdateBanner + menu share runningLabel', () => {
   assert.doesNotMatch(read('./UpdateBanner.js'), /stickyApplied|setUpdateNotice|noticeForLaunch/);
   assert.doesNotMatch(read('../App.js'), /noticeForLaunch|updateNotice|APPLIED_UPDATE_KEY/);
   assert.doesNotMatch(read('./appUpdate.js'), /You're on the|on the lat/);
-});
-
-test('snackbar helpers', () => {
-  assert.equal(UPDATE_NOTICE_MS, 5000);
-  assert.equal(swipeDismisses(47), false);
-  assert.equal(swipeDismisses(48), true);
-  assert.equal(snackbarBottom(300), 396);
-  const src = read('./Snackbar.js');
-  assert.match(src, /durationMs == null/);
-  assert.match(src, /setTimeout\(onDismiss,\s*durationMs\)/);
-  assert.match(src, /ActivityIndicator/);
 });

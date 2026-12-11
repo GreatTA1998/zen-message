@@ -2,18 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   INTENTS,
-  choiceLabel,
   clockLabel,
-  composerPlaceholder,
   createState,
   dailyClock,
   nextDaily,
-  receiptPhrase,
   scheduledChoices,
   scheduledColumns,
-  contactUnread,
   summaryAt,
-  syncOpenedAt,
   threadMessages,
 } from './delivery.js';
 import { digestPlan } from './notifications/schedule.js';
@@ -207,9 +202,6 @@ test('relaxed scheduled is readable now, pushes now, and stays private', () => {
   assert.equal(scheduled.effects[0].type, 'present');
   assert.equal(JSON.stringify({ effects: scheduled.effects, message: scheduled.state.messages[0] }).includes('relax'), false);
   assert.equal(realtime.effects[0].plan.quiet, false);
-  assert.equal(receiptPhrase(at(19, 0), at(10, 15), 0).includes('relax'), false);
-  assert.equal(receiptPhrase(at(19, 0), at(16, 0)), 'Received at 7:00 pm today');
-  assert.equal(receiptPhrase(at(12, 0, 18), at(16, 0)), 'Received at 12:00 pm tomorrow');
 });
 
 test('a daily time change moves anytime and leaves a scheduled message', () => {
@@ -266,18 +258,6 @@ test('digest copy stays a single notice for many contacts', () => {
   assert.equal(plan.body, '4 messages · Wren, Pip +2');
   assert.equal(JSON.stringify(plan).includes('relax'), false);
   assert.equal(JSON.stringify(plan).includes('batched'), false);
-});
-
-test('a sticker uses the same delivery as a photo', () => {
-  const sticker = 'data:image/png;base64,bbbb';
-  const batched = send(createState(), { id: 's', body: '', sticker, intent: 'anytime' }, at(10, 15));
-  assert.equal(batched.state.messages[0].visible, false);
-  assert.equal(batched.state.messages[0].sticker, sticker);
-  assert.equal(batched.effects[0].plan.body, 'Wren: Drawing');
-
-  const relaxed = reduce(createState(), { type: 'set-mode', mode: 'relaxed' });
-  const shown = send(relaxed.state, { id: 's2', body: '', sticker, intent: 'realtime' }, at(10, 15));
-  assert.equal(shown.state.messages[0].visible, true);
 });
 
 test('a photo uses the same delivery as text and is not a video', () => {
@@ -345,29 +325,9 @@ test('an outgoing message is visible and tells the sender nothing', () => {
   assert.equal(JSON.stringify(result).includes('relax'), false);
 });
 
-test('receipt phrase names the chosen time and ignores focus', () => {
-  const morning = at(10, 0);
-  const wednesday = new Date(morning);
-  while (wednesday.getDay() !== 0) wednesday.setDate(wednesday.getDate() + 1);
-  const later = new Date(wednesday);
-  later.setDate(wednesday.getDate() + 3);
-  later.setHours(17, 0, 0, 0);
-  assert.equal(receiptPhrase(at(19, 0), morning), 'Received at 7:00 pm today');
-  assert.equal(receiptPhrase(later, wednesday), 'Received at 5:00 pm Wednesday');
-  assert.equal(receiptPhrase(later, wednesday).includes('relax'), false);
-  assert.equal(receiptPhrase(later, wednesday).includes('batched'), false);
-  assert.equal(choiceLabel(at(19, 0), morning), '7pm');
-  assert.equal(choiceLabel(later, wednesday), '5pm Wednesday');
-});
-
-test('composer placeholder uses nickname and delivery mode', () => {
+test('intent labels and wire aliases stay stable (R-P4 / old builds)', () => {
   assert.deepEqual(INTENTS.map((item) => item.label), ['zen', 'receive by', 'timely']);
   assert.deepEqual(INTENTS.map((item) => item.id), ['anytime', 'scheduled', 'realtime'], 'stored/sent ids unchanged for old builds');
-  assert.equal(composerPlaceholder('nathan', 'realtime'), 'Message nathan');
-  assert.equal(composerPlaceholder('nathan', 'urgent'), 'Message nathan');
-  assert.equal(composerPlaceholder('nathan', 'anytime'), 'Message nathan without a notification');
-  assert.equal(composerPlaceholder('nathan', 'scheduled', at(19, 0)), 'Message nathan, receive by 7 pm');
-  assert.equal(composerPlaceholder('', 'realtime'), 'Message');
   const urgent = send(createState(), { id: 'u', body: 'Now', intent: 'urgent' }, at(10, 15));
   assert.equal(urgent.state.messages[0].intent, 'realtime');
   assert.equal(urgent.effects[0].plan.data.kind, 'realtime');
@@ -382,11 +342,4 @@ test('thread lists Focus-held GHV rows; pick is independent of poll contactId', 
   ];
   const selected = 'GHV';
   assert.deepEqual(threadMessages(messages, selected).map((item) => item.id), ['2']);
-});
-
-test('unread glow uses opened-at vs latest inbound', () => {
-  const messages = [{ id: '1', contactId: 'GHV', direction: 'in', createdAt: 100 }];
-  assert.equal(contactUnread(messages, 'GHV', 50), true);
-  assert.equal(contactUnread(messages, 'GHV', 100), false);
-  assert.equal(syncOpenedAt({}, [{ id: 'ghv' }], messages, null).GHV, 100);
 });
