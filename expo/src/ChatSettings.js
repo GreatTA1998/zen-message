@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Constants from 'expo-constants';
+import * as Clipboard from 'expo-clipboard';
 import * as Updates from 'expo-updates';
 import { ink } from './chatTheme';
 import { UPDATE_EXPLAIN, runningLabel } from './appUpdate';
-import { crashTest } from './crashlytics';
+import { crashTest, diagnosticsText } from './telemetry';
 import {
   HOURS12, MERIDIEMS, MINUTES5, WHEEL_ROW, WHEEL_ROWS,
   fromParts, hasNativeDateTimePicker, initialIndex, toParts, wheelIndex, wheelPad, wheelY,
@@ -24,6 +25,14 @@ const menuPress = (testID, label, onPress, style) => (
 
 export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
   const [armingDelete, setArmingDelete] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copyDiagnostics = async () => {
+    try {
+      await Clipboard.setStringAsync(diagnosticsText());
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch { /* clipboard unavailable */ }
+  };
   return (
     <View testID="account-menu" style={armingDelete ? styles.accountMenuWide : null}>
       <Pressable testID="account-id" accessibilityRole="text" accessibilityLabel={`ID ${userId}`} onLongPress={crashTestEnabled ? () => { try { crashTest(); } catch { /* no native SDK */ } } : undefined} delayLongPress={1200} style={styles.menuRow}>
@@ -33,6 +42,7 @@ export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
         <Text testID="app-build-line" style={styles.menuTextQuiet}>{runningLabel(expo, Updates.createdAt, Updates.updateId, Constants.nativeBuildVersion)}</Text>
         <Text testID="app-build-explain" style={[styles.menuTextQuiet, { marginTop: 4, fontSize: 12 }]}>{UPDATE_EXPLAIN}</Text>
       </View>
+      {menuPress('copy-diagnostics', copied ? 'Copied diagnostics' : 'Copy diagnostics', copyDiagnostics, styles.menuRow)}
       {menuPress('logout-button', 'Log out', onLogout, styles.menuRow)}
       {armingDelete ? (
         <View testID="delete-account-confirm-step" style={styles.menuFooter}>

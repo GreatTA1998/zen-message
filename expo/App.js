@@ -18,7 +18,7 @@ import { cancelArmedDigest, prepareNotifications } from './src/notify';
 import { paper } from './src/chatTheme';
 import { ErrorBoundary, SafeMode, resolveBootPhase, safeDetail } from './src/boot';
 import { ChatScreen } from './src/ChatScreen';
-import { recordCrashError, setCrashUserId } from './src/crashlytics';
+import { event, installRelease, recordCrashError, setCrashUserId } from './src/telemetry';
 import { isLookupCode, normalizeCode } from './src/people';
 import { clearHarnessToken, clearOutbox, loadHarness, saveDraft, savePickedContact } from './src/session';
 import { addPushTokenListener, readExpoPushToken } from './src/push';
@@ -58,6 +58,8 @@ function Root() {
   const [signingIn, setSigningIn] = useState(false);
   const { uid, ready: authReady } = useAuthUser();
 
+  useEffect(() => { installRelease(); }, []);
+
   // Any auth teardown must clear unscoped draft/pick so the next account cannot restore them.
   const prevUid = useRef(undefined);
   useEffect(() => {
@@ -93,8 +95,16 @@ function Root() {
 
   const onSubject = async (result) => {
     const blocked = signInNotice(result);
-    if (blocked) { setNotice(showSignInNotice(blocked)); return; }
-    if (result?.cancelled) return;
+    if (blocked) {
+      event('sign_in.provider_sheet', { ok: false, code: result?.error || result?.missing || 'blocked' });
+      setNotice(showSignInNotice(blocked));
+      return;
+    }
+    if (result?.cancelled) {
+      event('sign_in.provider_sheet', { ok: false, code: 'cancelled' });
+      return;
+    }
+    event('sign_in.provider_sheet', { ok: true, code: result?.provider || '' });
     setSigningIn(true);
     setNotice('');
     try {
@@ -195,6 +205,11 @@ function Session({
   useEffect(() => {
     setCrashUserId(uid || null);
   }, [uid]);
+
+  useEffect(() => {
+    if (!uid || !inboxReady) return;
+    event('sign_in.first_snapshot', { ok: !inboxError, code: inboxError?.code || '' });
+  }, [uid, inboxReady]); // once per Session remount (key=uid)
 
   // Keep the share-ID step after saveNickname flips onboarded via the listener.
   useEffect(() => {

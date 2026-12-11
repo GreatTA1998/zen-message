@@ -24,6 +24,11 @@ test('schedule picker is 12h+AM/PM+5min JS wheel with contentOffset priming', ()
   assert.doesNotMatch(settings, /DAY_HOURS|requestAnimationFrame/);
 });
 
+test('account menu offers Copy diagnostics (R25)', () => {
+  assert.match(settings, /copy-diagnostics/);
+  assert.match(settings, /diagnosticsText/);
+});
+
 test('Focus summary chrome is Summary at <locale time> without overflow', () => {
   const expected = new Date(2000, 0, 1, 8, 0).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   assert.equal(clockLabel(8, 0), expected);

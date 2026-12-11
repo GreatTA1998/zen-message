@@ -2,6 +2,7 @@ import { onAuthStateChanged, signInWithCustomToken, signOut } from 'firebase/aut
 import { firebaseAuth } from './firebase';
 import { hostPost } from './host.js';
 import { isUid } from './schema.js';
+import { event } from '../telemetry.js';
 
 const noticeFor = (error) => {
   const code = error?.code || error?.error || error?.missing;
@@ -19,9 +20,10 @@ const noticeFor = (error) => {
 export const AUTH_TOKEN_TIMEOUT_MS = 12_000;
 
 /** Exchange a provider result `{idToken, firstName?}` for a Firebase custom-token session (uid = Zen ID). */
-export async function signInWithProvider(result, { hostPostImpl = hostPost, auth = firebaseAuth() } = {}) {
+export async function signInWithProvider(result, { hostPostImpl = hostPost, auth = firebaseAuth(), track = event } = {}) {
   if (result?.cancelled) return { notice: '' };
   if (!result?.idToken) return { notice: noticeFor(result?.error ? result : { code: 'provider_no_token' }) };
+  const t0 = Date.now();
   try {
     const { customToken } = await hostPostImpl(
       '/api/auth/token',
@@ -29,11 +31,22 @@ export async function signInWithProvider(result, { hostPostImpl = hostPost, auth
       undefined,
       { timeoutMs: AUTH_TOKEN_TIMEOUT_MS },
     );
-    if (!auth) return { notice: noticeFor({ code: 'auth_unavailable' }) };
-    if (!customToken) return { notice: noticeFor({ code: 'custom_token_missing' }) };
+    track('sign_in.token_mint', { ok: true, ms: Date.now() - t0 });
+    if (!auth) {
+      track('sign_in.custom_token', { ok: false, code: 'auth_unavailable' });
+      return { notice: noticeFor({ code: 'auth_unavailable' }) };
+    }
+    if (!customToken) {
+      track('sign_in.custom_token', { ok: false, code: 'custom_token_missing' });
+      return { notice: noticeFor({ code: 'custom_token_missing' }) };
+    }
+    const t1 = Date.now();
     await signInWithCustomToken(auth, customToken);
+    track('sign_in.custom_token', { ok: true, ms: Date.now() - t1 });
     return { notice: '' };
   } catch (error) {
+    const code = error?.code || 'sign_in_failed';
+    track('sign_in.token_mint', { ok: false, code, ms: Date.now() - t0 });
     return { notice: noticeFor(error) };
   }
 }
