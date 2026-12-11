@@ -8,9 +8,15 @@ const chat = readFileSync(new URL('./ChatScreen.js', import.meta.url), 'utf8');
 const picker = readFileSync(new URL('./schedulePicker.js', import.meta.url), 'utf8');
 const pkg = readFileSync(new URL('../package.json', import.meta.url), 'utf8');
 
-test('schedule picker is 12h+AM/PM+5min JS wheel with contentOffset priming', () => {
+test('schedule picker is 12h+AM/PM+5min FlatList snap wheel (R30)', () => {
+  assert.match(settings, /FlatList/);
+  assert.match(settings, /snapToInterval=\{WHEEL_ROW\}/);
+  assert.match(settings, /getItemLayout/);
   assert.match(settings, /contentOffset=\{\{ x: 0, y: startY \}\}/);
   assert.match(settings, /onContentSizeChange/);
+  assert.match(settings, /onMomentumScrollEnd=\{settle\}/);
+  assert.match(settings, /onScrollEndDrag=\{endDrag\}/);
+  assert.match(settings, /shouldSettleOnDragEnd/);
   assert.match(settings, /testID="schedule-hour"/);
   assert.match(settings, /testID="schedule-minute"/);
   assert.match(settings, /testID="schedule-meridiem"/);
@@ -21,7 +27,10 @@ test('schedule picker is 12h+AM/PM+5min JS wheel with contentOffset priming', ()
   assert.match(picker, /MINUTE_STEP = 5/);
   assert.match(picker, /WHEEL_ROWS = 7/);
   assert.doesNotMatch(pkg, /@react-native-community\/datetimepicker/);
+  assert.doesNotMatch(settings, /import \{[^}]*ScrollView/);
   assert.doesNotMatch(settings, /DAY_HOURS|requestAnimationFrame/);
+  // JS scrollTo on every drag-end cancelled flings; native snap owns alignment.
+  assert.doesNotMatch(settings, /scrollTo\(\{\s*y,/);
 });
 
 test('Focus summary chrome is Summary at <locale time> without overflow', () => {
