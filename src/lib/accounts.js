@@ -7,6 +7,8 @@ export { accountCodeCandidates, nextAccountCode };
 
 const IDENTS = 'zenIdentities';
 const expected = (code) => Object.assign(new Error(code), { code, expected: true });
+/** IdP aliases only — ignore `email:` and any non-provider keys (ops tombstones live in `zenMeta/`, not here). */
+export const idpKeys = (ids) => ids.filter((id) => id.startsWith('apple:') || id.startsWith('google:'));
 
 async function deleteQuery(db, query) {
   for (;;) {
@@ -87,6 +89,13 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
       const { provider, subject, email } = await verify(idToken);
       await attachKeys(uid, keysFor(provider, subject, email));
       return { ok: true, provider };
+    },
+
+    /** Linked IdPs for a Zen uid — `apple:` / `google:` only (never `email:` or ops meta). */
+    async listProviders(uid) {
+      if (!uid) return [];
+      const snap = await idents.where('uid', '==', uid).get();
+      return idpKeys(snap.docs.map((d) => d.id)).map((id) => id.slice(0, id.indexOf(':')));
     },
 
     async deleteAccount(uid) {

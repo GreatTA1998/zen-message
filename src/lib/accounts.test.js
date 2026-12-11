@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAccounts, nextAccountCode } from './accounts.js';
+import { createAccounts, idpKeys, nextAccountCode } from './accounts.js';
 
 test('nextAccountCode mints at width 2, then auto-widens when a width is exhausted', () => {
   assert.equal(nextAccountCode('apple', 'a', () => false).length, 2);
@@ -175,4 +175,5 @@ test('linkIdentity attaches a second provider; refuses foreign provider', async 
     }).linkIdentity({ uid: '80', idToken: 'x' }),
     { code: 'provider_in_use' },
   );
+  assert.deepEqual(idpKeys(['apple:a', 'email:x@y.z', 'google:g', 'retired_SZB']), ['apple:a', 'google:g']);
 });
