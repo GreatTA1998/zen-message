@@ -27,6 +27,7 @@ has "withDiag" src/telemetry.js || fail "R24/R25 withDiag missing"
 has "AUTH_TOKEN_TIMEOUT_MS" src/data/auth.js || fail "R24 auth token timeout missing"
 has "apple_no_identity_token" src/appleSignIn.js || fail "R24 apple empty identityToken code missing"
 has "installRelease|diagnosticsText" src/telemetry.js || fail "R25 telemetry release/diagnostics missing"
+has "R26_MODE" scripts/r26-gate.sh || fail "R26 gate script missing (released binary + candidate OTA)"
 has "sign_in.token_mint" src/data/auth.js || fail "R25 sign-in stage events missing"
 has "ready: true, error" src/data/useSnapshot.js || fail "useSnapshot must set ready:true on error (R19)"
 has "crashed: Boolean\\(inboxError\\)" App.js || fail "Session must map inboxError → safe"
@@ -66,5 +67,16 @@ fi
 
 [[ "$MODE" == "full" ]] || fail "unknown mode $MODE (use full|ci)"
 [[ -f "$GATE_DIR/$SHA.sim" ]] || fail "missing $GATE_DIR/$SHA.sim — run npm run sim:gate on Mac for this SHA"
+# R26: released native + candidate OTA (see scripts/r26-gate.sh). Dev Client sim:gate is not enough.
+R26="$GATE_DIR/$SHA.r26"
+[[ -f "$R26" ]] || fail "missing $R26 — run npm run r26:gate on Mac/device (TF build + candidate OTA)"
+grep -q '^ok ' "$R26" || fail "r26 stamp missing ok line: $R26"
+grep -q "^sha=$SHA\$" "$R26" || fail "r26 stamp sha mismatch (need exact HEAD)"
+grep -q '^updateId=' "$R26" || fail "r26 stamp missing updateId="
+grep -q '^nativeBuild=' "$R26" || fail "r26 stamp missing nativeBuild="
+# Device IPA cannot run on Simulator; production ships require device stamp unless explicitly waived.
+if [[ "${R26_REQUIRE_DEVICE:-1}" == "1" ]]; then
+  grep -q '^mode=device$' "$R26" || fail "r26 stamp mode must be device (sim-only false-greened TF17+f5639826). Set R26_REQUIRE_DEVICE=0 only for explicit waiver"
+fi
 printf 'ok %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$GATE_DIR/$SHA.ok"
-echo "ota:gate PASS sha=$SHA (wrote .ota-gate/$SHA.ok)"
+echo "ota:gate PASS sha=$SHA (wrote .ota-gate/$SHA.ok; r26=$(grep '^mode=' "$R26"))"
