@@ -2,7 +2,6 @@
 // Pure functions only — no network, no production data.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { effectiveDelivery } from './notifications/policy.js';
 import { nextDaily, parseOffset } from './notifications/time.js';
 import { applyPushOutcome, enqueuePushes, mergeEffects, OUTBOX_RETRY_AFTER_MS, staleOutbox } from './notifications/outbox.js';
 import { nextDueAt } from './notifications/gate.js';
@@ -16,76 +15,27 @@ const PST = 480;
 const wall = (y, mo, d, h, mi, off = JST, s = 0) => Date.UTC(y, mo - 1, d, h, mi, s) + off * 60000;
 const iso = (ms) => new Date(ms).toISOString();
 
-// ---------------------------------------------------------------- decision table (policy)
-const TABLE = [
-  // mode,      intent,      notifyAll → path,        push,  loud
-  ['batched', 'anytime', false, 'digest', false, false],
-  ['batched', 'scheduled', false, 'digest', false, false],
-  ['batched', 'realtime', false, 'immediate', true, false],
-  ['batched', 'anytime', true, 'immediate', true, true],
-  ['batched', 'scheduled', true, 'immediate', true, true],
-  ['batched', 'realtime', true, 'immediate', true, true],
-  ['relaxed', 'anytime', false, 'immediate', true, false],
-  ['relaxed', 'scheduled', false, 'immediate', true, false],
-  ['relaxed', 'realtime', false, 'immediate', true, false],
-  ['relaxed', 'anytime', true, 'immediate', true, true],
-  ['relaxed', 'scheduled', true, 'immediate', true, true],
-  ['relaxed', 'realtime', true, 'immediate', true, true],
-];
-for (const [mode, intent, notifyAll, path, push, loud] of TABLE) {
-  test(`policy: mode=${mode} intent=${intent} notifyAll=${notifyAll} → ${path}`, () => {
-    const p = effectiveDelivery({ mode, intent, override: notifyAll ? 'all' : 'default' });
-    assert.equal(p.path, path);
-    assert.equal(p.path === 'immediate', push);
-    assert.equal(p.loud, loud);
-  });
-}
-
-test('every (mode × intent × notifyAll) combination notifies exactly one way: push now XOR digest', () => {
-  for (const mode of ['batched', 'relaxed']) for (const intent of ['anytime', 'scheduled', 'realtime', 'urgent', 'timely']) for (const notifyAll of [false, true]) {
-    const p = effectiveDelivery({ mode, intent, override: notifyAll ? 'all' : 'default' });
-    assert.ok(p.path === 'immediate' || p.path === 'digest', `${mode}/${intent}/${notifyAll}`);
-  }
-});
-
+// Policy Focus×override×intent matrix lives in override.test.js (audit densify).
 // ---------------------------------------------------------------- reducer: one message → effects
 const sendTo = (state, { id = 'm', intent = 'anytime', notifyAll = false, now, offsetMinutes = JST, releaseAt } = {}) =>
   reduce(state, { type: 'send', id, contactId: 'GHV', contactName: 'zjf', body: 'hi', intent, now, offsetMinutes, notifyAll, releaseAt });
 const elton = (patch = {}) => ({ ...createState(), dayHour: 23, dayMinute: 5, ...patch });
 
-test('Focus zen at 22:59 JST → held, digest armed for 23:05 JST the same day', () => {
-  const r = sendTo(elton(), { now: wall(2026, 11, 29, 22, 59) });
-  assert.equal(r.state.messages[0].visible, false);
-  assert.equal(iso(r.state.digest.at), iso(wall(2026, 11, 29, 23, 5)));
-  assert.deepEqual(r.effects.map((e) => e.type), ['schedule-digest']);
+test('Focus zen digest anchors to next 23:05 JST (same day / after / midnight UTC edge)', () => {
+  const held = sendTo(elton(), { now: wall(2026, 11, 29, 22, 59) });
+  assert.equal(held.state.messages[0].visible, false);
+  assert.equal(iso(held.state.digest.at), iso(wall(2026, 11, 29, 23, 5)));
+  assert.deepEqual(held.effects.map((e) => e.type), ['schedule-digest']);
+  assert.equal(iso(sendTo(elton(), { now: wall(2026, 11, 29, 23, 5) }).state.digest.at), iso(wall(2026, 11, 30, 23, 5)));
+  assert.equal(iso(sendTo(elton(), { now: wall(2026, 11, 29, 23, 6) }).state.digest.at), iso(wall(2026, 11, 30, 23, 5)));
+  const midnight = wall(2026, 11, 30, 0, 30);
+  assert.equal(new Date(midnight).getUTCDate(), 29);
+  assert.equal(iso(sendTo(elton(), { now: midnight }).state.digest.at), '2026-11-30T14:05:00.000Z');
 });
 
-test('Focus zen at exactly 23:05:00 JST → next day (summary strictly after arrival, never in the past)', () => {
-  const r = sendTo(elton(), { now: wall(2026, 11, 29, 23, 5) });
-  assert.equal(iso(r.state.digest.at), iso(wall(2026, 11, 30, 23, 5)));
-});
-
-test('Focus zen at 23:06 JST → tomorrow 23:05 JST', () => {
-  const r = sendTo(elton(), { now: wall(2026, 11, 29, 23, 6) });
-  assert.equal(iso(r.state.digest.at), iso(wall(2026, 11, 30, 23, 5)));
-});
-
-test('Focus zen at 00:30 JST (still the previous UTC day) → 23:05 JST of the *JST* day', () => {
-  const now = wall(2026, 11, 30, 0, 30); // = 2026-11-29T15:30Z
-  assert.equal(new Date(now).getUTCDate(), 29);
-  const r = sendTo(elton(), { now });
-  assert.equal(iso(r.state.digest.at), iso(wall(2026, 11, 30, 23, 5))); // 2026-11-30T14:05Z
-  assert.equal(iso(r.state.digest.at), '2026-11-30T14:05:00.000Z');
-});
-
-test('23:05 JST is 14:05 UTC: a UTC-zoned computation would be 9 hours off', () => {
-  const at = nextDaily(new Date(wall(2026, 11, 29, 12, 0)), 23, 5, JST).getTime();
-  assert.equal(iso(at), '2026-11-29T14:05:00.000Z');
-  const wrong = nextDaily(new Date(wall(2026, 11, 29, 12, 0)), 23, 5, 0).getTime();
-  assert.equal(iso(wrong), '2026-11-29T23:05:00.000Z'); // = 08:05 JST next morning
-});
-
-test('month and year boundaries in JST', () => {
+test('nextDaily uses zone offset (23:05 JST = 14:05 UTC) and month/year boundaries', () => {
+  assert.equal(iso(nextDaily(new Date(wall(2026, 11, 29, 12, 0)), 23, 5, JST).getTime()), '2026-11-29T14:05:00.000Z');
+  assert.equal(iso(nextDaily(new Date(wall(2026, 11, 29, 12, 0)), 23, 5, 0).getTime()), '2026-11-29T23:05:00.000Z');
   assert.equal(iso(nextDaily(new Date(wall(2026, 11, 30, 23, 30)), 23, 5, JST).getTime()), iso(wall(2026, 12, 1, 23, 5)));
   assert.equal(iso(nextDaily(new Date(wall(2026, 12, 31, 23, 30)), 23, 5, JST).getTime()), iso(wall(2027, 1, 1, 23, 5)));
 });

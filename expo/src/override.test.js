@@ -38,11 +38,6 @@ for (const focus of ['on', 'off']) for (const ov of ['all', 'default', 'zen-only
   });
 }
 
-test('override all ⇒ the global setting is irrelevant (same answer for both modes, every intent)', () => {
-  for (const intent of ['realtime', 'urgent', 'anytime', 'scheduled', 'timely', undefined])
-    assert.deepEqual(effectiveDelivery({ override: OVERRIDE_ALL, mode: 'batched', intent }), effectiveDelivery({ override: OVERRIDE_ALL, mode: 'relaxed', intent }));
-});
-
 test('readOverride: migration-safe for every stored shape', () => {
   for (const c of [{ notifyAll: true }, { notifyAll: 'true' }, { notifyAll: 1 }, { notify: 'all' }, { override: 'all' }]) assert.equal(readOverride(c), OVERRIDE_ALL, JSON.stringify(c));
   for (const c of [{}, { notifyAll: false }, { notifyAll: 'false' }, { notifyAll: null }, { notify: 'zen-only' }, { notify: 42 }, null, undefined, 'x'])

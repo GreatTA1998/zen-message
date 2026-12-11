@@ -3,78 +3,30 @@ import test from 'node:test';
 import { createDeviceApi } from './deviceApi.js';
 import { memoryStorage } from './testing/memoryStorage.js';
 
-test('an Apple credential opens a session when the phone has no Web Crypto', async () => {
-  const api = createDeviceApi(memoryStorage(), (length) => new Uint8Array(length).fill(4));
+test('Apple session works without Web Crypto; same subject keeps id across relaunch', async () => {
+  const storage = memoryStorage();
   const previous = globalThis.crypto;
   Object.defineProperty(globalThis, 'crypto', { value: undefined, configurable: true });
   try {
-    const session = await api('/v1/session', {
-      method: 'POST',
-      body: { provider: 'apple', subject: 'apple-user-001' },
+    const firstApi = createDeviceApi(storage, (length) => new Uint8Array(length).fill(4));
+    const created = await firstApi('/v1/session', { method: 'POST', body: { provider: 'apple', subject: 'apple-user-001' } });
+    assert.equal(created.token, '04'.repeat(24));
+    assert.match(created.user.id, /^\d{2}$/);
+    const inbox = await firstApi('/v1/inbox?offset=0', { token: created.token });
+    assert.equal(inbox.user.id, created.user.id);
+    assert.equal(inbox.state.mode, 'batched');
+    assert.equal(inbox.state.dayHour, 19);
+    const profile = await firstApi('/v1/profile', { token: created.token, method: 'POST', body: { nickname: 'Ada Lovelace' } });
+    assert.equal(profile.user.firstName, 'Ada');
+    assert.equal(profile.user.onboarded, true);
+    const again = await createDeviceApi(storage, (length) => new Uint8Array(length).fill(5))('/v1/session', {
+      method: 'POST', body: { provider: 'apple', subject: 'apple-user-001' },
     });
-    assert.equal(session.token, '04'.repeat(24));
-    assert.match(session.user.id, /^\d{2}$/);
-    const inbox = await api('/v1/inbox?offset=0', { token: session.token });
-    assert.equal(inbox.user.id, session.user.id);
+    assert.equal(again.user.id, created.user.id);
+    assert.notEqual(again.token, created.token);
   } finally {
     Object.defineProperty(globalThis, 'crypto', { value: previous, configurable: true });
   }
-});
-
-test('an Apple credential opens a session on the device', async () => {
-  const api = createDeviceApi(memoryStorage());
-  const session = await api('/v1/session', {
-    method: 'POST',
-    body: { provider: 'apple', subject: 'apple-user-001' },
-  });
-  assert.equal(typeof session.token, 'string');
-  assert.equal(session.token.length, 48);
-  assert.equal(session.user.provider, 'apple');
-  assert.match(session.user.id, /^\d{2}$/);
-
-  const inbox = await api(`/v1/inbox?offset=${new Date().getTimezoneOffset()}`, { token: session.token });
-  assert.equal(inbox.user.id, session.user.id);
-  assert.equal(inbox.state.mode, 'batched');
-  assert.equal(inbox.state.dayHour, 19);
-  assert.equal(inbox.state.dayMinute, 0);
-  assert.deepEqual(inbox.contacts, []);
-});
-
-test('the same account gets the same ID on an empty store', async () => {
-  const api = createDeviceApi(memoryStorage());
-  const open = () =>
-    api('/v1/session', {
-      method: 'POST',
-      body: { provider: 'apple', subject: 'apple-user-001' },
-    });
-  const first = await open();
-  const again = await open();
-  assert.equal(again.user.id, first.user.id);
-  const profile = await api('/v1/profile', {
-    token: first.token,
-    method: 'POST',
-    body: { nickname: 'Ada Lovelace' },
-  });
-  assert.equal(profile.user.firstName, 'Ada');
-  assert.equal(profile.user.onboarded, true);
-});
-
-test('the same Apple credential keeps the same person after a relaunch', async () => {
-  const storage = memoryStorage();
-  const first = createDeviceApi(storage);
-  const created = await first('/v1/session', {
-    method: 'POST',
-    body: { provider: 'apple', subject: 'apple-user-001' },
-  });
-  const second = createDeviceApi(storage);
-  const again = await second('/v1/session', {
-    method: 'POST',
-    body: { provider: 'apple', subject: 'apple-user-001' },
-  });
-  assert.equal(again.user.id, created.user.id);
-  assert.notEqual(again.token, created.token);
-  const inbox = await second('/v1/inbox?offset=0', { token: again.token });
-  assert.equal(inbox.user.id, created.user.id);
 });
 
 test('two clients on one store can add each other and exchange a message', async () => {

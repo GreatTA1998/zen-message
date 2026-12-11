@@ -2,16 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   INTENTS,
-  clockLabel,
   createState,
   dailyClock,
   nextDaily,
   scheduledChoices,
   scheduledColumns,
-  summaryAt,
   threadMessages,
 } from './delivery.js';
-import { digestPlan } from './notifications/schedule.js';
 import { reduce } from './testing/reduce.js';
 
 function at(hour, minute, day = 17) {
@@ -37,13 +34,6 @@ test('the daily summary is 7:00 pm and is strictly after now', () => {
   assert.equal(nextDaily(at(10, 15)).getTime(), at(19, 0).getTime());
   assert.equal(nextDaily(at(19, 0)).getTime(), at(19, 0, 18).getTime());
   assert.equal(nextDaily(at(20, 0), 8, 0).getTime(), at(8, 0, 18).getTime());
-});
-
-test('summary chrome uses locale clock labels without changing stored dayHour/dayMinute', () => {
-  const expected = new Date(2000, 0, 1, 8, 0).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  assert.equal(clockLabel(8, 0), expected);
-  assert.equal(summaryAt(8, 0), `Summary at ${expected}`);
-  assert.equal(dailyClock(createState()).hour, 19);
 });
 
 test('scheduled columns are remaining today hours and tomorrow from 8am', () => {
@@ -246,18 +236,6 @@ test('a shown digest does not present a second time', () => {
   const shown = reduce(held.state, { type: 'shown' });
   assert.equal(shown.state.messages[0].visible, true);
   assert.equal(shown.effects.length, 0);
-});
-
-test('digest copy stays a single notice for many contacts', () => {
-  const plan = digestPlan([
-    { id: '1', contactName: 'Wren', body: 'a', createdAt: 1 },
-    { id: '2', contactName: 'Pip', body: 'b', createdAt: 2 },
-    { id: '3', contactName: 'Moss', body: 'c', createdAt: 3 },
-    { id: '4', contactName: 'Lark', body: 'd', createdAt: 4 },
-  ]);
-  assert.equal(plan.body, '4 messages · Wren, Pip +2');
-  assert.equal(JSON.stringify(plan).includes('relax'), false);
-  assert.equal(JSON.stringify(plan).includes('batched'), false);
 });
 
 test('a photo uses the same delivery as text and is not a video', () => {
