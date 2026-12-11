@@ -2,6 +2,7 @@ import { onAuthStateChanged, signInWithCustomToken, signOut } from 'firebase/aut
 import { firebaseAuth } from './firebase';
 import { hostPost } from './host.js';
 import { isUid } from './schema.js';
+import { saveLastProvider } from '../session.js';
 import { event } from '../telemetry.js';
 
 const noticeFor = (error) => {
@@ -9,6 +10,10 @@ const noticeFor = (error) => {
   if (code === 'sign_in_unverified') return 'Sign-in could not be verified. Try again.';
   if (code === 'not_migrated') return 'Zen Message is updating. Try again in a few minutes.';
   if (code === 'code_exhausted') return 'Could not create an account right now.';
+  if (code === 'identity_collision') {
+    return 'This sign-in matches two existing Zen accounts. Sign in with your usual provider, then link the other in Account settings.';
+  }
+  if (code === 'provider_in_use') return 'That sign-in is already linked to a different Zen account.';
   if (code === 'host_timeout' || code === 'host_unreachable') {
     return `Could not reach Zen Message (${code}). Check your connection and try again.`;
   }
@@ -43,10 +48,39 @@ export async function signInWithProvider(result, { hostPostImpl = hostPost, auth
     const t1 = Date.now();
     await signInWithCustomToken(auth, customToken);
     track('sign_in.custom_token', { ok: true, ms: Date.now() - t1 });
+    if (result?.provider === 'apple' || result?.provider === 'google') await saveLastProvider(result.provider);
     return { notice: '' };
   } catch (error) {
     track('sign_in.token_mint', { ok: false, code: error?.code || 'sign_in_failed', ms: Date.now() - t0 });
     return { notice: noticeFor(error) };
+  }
+}
+
+/** Attach another IdP while signed in. `runProvider` may swap Auth; on failure we sign out rather than mint a new uid. */
+export async function linkProvider(runProvider, { hostPostImpl = hostPost, auth = firebaseAuth() } = {}) {
+  const user = auth?.currentUser;
+  if (!user || !isUid(user.uid)) return 'Sign in first.';
+  const zenUid = user.uid;
+  let zenToken;
+  try { zenToken = await user.getIdToken(); } catch { return 'Sign in first.'; }
+  const dropIfSwapped = async () => { if (auth.currentUser?.uid !== zenUid) try { await signOut(auth); } catch { /* signed out */ } };
+  let result;
+  try { result = await runProvider(); } catch (error) { await dropIfSwapped(); return noticeFor(error); }
+  if (result?.cancelled || !result?.idToken) {
+    await dropIfSwapped();
+    return result?.cancelled ? '' : noticeFor(result?.error ? result : { code: 'provider_no_token' });
+  }
+  try {
+    await hostPostImpl('/api/auth/link', { idToken: result.idToken }, zenToken, { timeoutMs: AUTH_TOKEN_TIMEOUT_MS });
+    if (auth.currentUser?.uid !== zenUid) {
+      const outcome = await signInWithProvider(result, { hostPostImpl, auth });
+      if (outcome?.notice) { await dropIfSwapped(); return outcome.notice; }
+    }
+    if (result.provider === 'apple' || result.provider === 'google') await saveLastProvider(result.provider);
+    return '';
+  } catch (error) {
+    await dropIfSwapped();
+    return noticeFor(error);
   }
 }
 

@@ -39,6 +39,10 @@ export async function POST({ request }) {
       done(503, 'code_exhausted');
       return json({ code: 'code_exhausted' }, 503);
     }
+    if (error?.code === 'identity_collision' || error?.code === 'provider_in_use') {
+      done(409, error.code);
+      return json({ code: error.code }, 409);
+    }
     console.error('[auth/token]', error?.code || error?.message || error);
     done(500, 'auth_token_failed');
     return json({ code: 'auth_token_failed' }, 500);

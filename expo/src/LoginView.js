@@ -4,15 +4,35 @@ import { ink, paper } from './chatTheme';
 import { LOGO } from './contacts';
 import { completeGoogleRedirect, signInWithGoogle } from './googleSignIn';
 import { signInWithApple } from './appleSignIn';
+import { loadLastProvider } from './session';
 
 const routeSubject = async (onSubject, result) => {
   if (result?.cancelled) return;
   if (result?.missing || result?.subject || result?.provider) await onSubject(result);
 };
 
+const PROVIDERS = [
+  { id: 'google', run: signInWithGoogle, label: 'Sign in with Google', textStyle: null, btnStyle: 'google' },
+  { id: 'apple', run: signInWithApple, label: 'Sign in with Apple', textStyle: 'appleText', btnStyle: 'apple' },
+];
+
 export function LoginView({ onSubject, notice, busy: parentBusy = false }) {
   const [pending, setPending] = useState(false);
+  const [lastProvider, setLastProvider] = useState(null);
   const busy = parentBusy || pending;
+
+  useEffect(() => {
+    let alive = true;
+    loadLastProvider().then((value) => { if (alive) setLastProvider(value); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') return undefined;
+    let alive = true;
+    completeGoogleRedirect().then((result) => { if (alive && result?.subject) onSubject(result); }).catch(() => {});
+    return () => { alive = false; };
+  }, [onSubject]);
 
   const press = (provider, run) => async () => {
     if (busy) return;
@@ -31,24 +51,19 @@ export function LoginView({ onSubject, notice, busy: parentBusy = false }) {
     }
   };
 
-  useEffect(() => {
-    if (Platform.OS !== 'web') return undefined;
-    let alive = true;
-    completeGoogleRedirect().then((result) => { if (alive && result?.subject) onSubject(result); }).catch(() => {});
-    return () => { alive = false; };
-  }, [onSubject]);
+  const ordered = lastProvider === 'apple' ? [PROVIDERS[1], PROVIDERS[0]] : PROVIDERS;
 
   return (
     <View style={styles.screen}>
       <Image source={LOGO} style={styles.mark} />
       <Text style={styles.title}>Zen Message</Text>
+      {lastProvider ? <Text testID="last-provider-hint" style={styles.hint}>Last signed in with {lastProvider === 'apple' ? 'Apple' : 'Google'}</Text> : null}
       <View style={styles.stack}>
-        <Pressable testID="google-login" accessibilityRole="button" accessibilityLabel="Sign in with Google" accessibilityState={{ disabled: busy }} disabled={busy} onPress={press('google', signInWithGoogle)} style={[styles.provider, styles.google, busy && styles.dim]}>
-          <Text style={styles.providerText}>Sign in with Google</Text>
-        </Pressable>
-        <Pressable testID="apple-login" accessibilityRole="button" accessibilityLabel="Sign in with Apple" accessibilityState={{ disabled: busy }} disabled={busy} onPress={press('apple', signInWithApple)} style={[styles.provider, styles.apple, busy && styles.dim]}>
-          <Text style={[styles.providerText, styles.appleText]}>Sign in with Apple</Text>
-        </Pressable>
+        {ordered.map((p) => (
+          <Pressable key={p.id} testID={`${p.id}-login`} accessibilityRole="button" accessibilityLabel={p.label} accessibilityState={{ disabled: busy }} disabled={busy} onPress={press(p.id, p.run)} style={[styles.provider, styles[p.btnStyle], busy && styles.dim]}>
+            <Text style={[styles.providerText, p.textStyle && styles[p.textStyle]]}>{p.label}</Text>
+          </Pressable>
+        ))}
       </View>
       {busy ? (
         <View testID="login-busy" style={styles.busy}>
@@ -66,6 +81,7 @@ const styles = StyleSheet.create({
   stack: { width: '100%', gap: 12 },
   mark: { width: 72, height: 72, borderRadius: 36, borderWidth: 1, borderColor: ink },
   title: { color: ink, fontSize: 28, lineHeight: 34, marginBottom: 8 },
+  hint: { color: '#6a6a6a', fontSize: 15, lineHeight: 20, marginTop: -4 },
   provider: { width: '100%', minHeight: 52, borderRadius: 8, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   google: { backgroundColor: paper, borderColor: ink },
   apple: { backgroundColor: ink, borderColor: ink },

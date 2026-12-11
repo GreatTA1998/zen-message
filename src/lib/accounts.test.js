@@ -46,6 +46,7 @@ function fakeDb({ cutover = true, profiles = new Map(), idents = new Map(), code
     }),
   });
   return {
+    store,
     writes,
     doc: (path) => ({
       path,
@@ -117,4 +118,60 @@ test('mintToken skips numeric slots reserved by zenCodes aliases', async () => {
   const db = fakeDb({ cutover: true, codes: new Map([[preferred, { uid: 'PPX' }]]) });
   const { uid } = await createAccounts({ db, auth, verify }).mintToken({ idToken: 'x' });
   assert.notEqual(uid, preferred);
+});
+
+/** R32: email hit must persist the new provider:subject so a later email-less sign-in still maps. */
+test('mintToken backfills provider key when email already maps to a uid', async () => {
+  const verify = async () => ({ provider: 'google', subject: 'g-new', email: 'shared@x.co' });
+  const auth = { createCustomToken: async (uid) => `tok:${uid}` };
+  const db = fakeDb({
+    cutover: true,
+    profiles: new Map([['SZB', { firstName: 'Dennis' }]]),
+    idents: new Map([
+      ['apple:a-old', { uid: 'SZB' }],
+      ['email:shared@x.co', { uid: 'SZB' }],
+    ]),
+  });
+  const { uid } = await createAccounts({ db, auth, verify }).mintToken({ idToken: 'x' });
+  assert.equal(uid, 'SZB');
+  assert.equal(db.store['zenIdentities/google:g-new']?.uid, 'SZB');
+});
+
+test('mintToken refuses when provider and email map to different uids', async () => {
+  const verify = async () => ({ provider: 'google', subject: 'g-80', email: 'shared@x.co' });
+  const auth = { createCustomToken: async (uid) => `tok:${uid}` };
+  const db = fakeDb({
+    cutover: true,
+    idents: new Map([
+      ['google:g-80', { uid: '80' }],
+      ['email:shared@x.co', { uid: 'SZB' }],
+    ]),
+  });
+  await assert.rejects(
+    () => createAccounts({ db, auth, verify }).mintToken({ idToken: 'x' }),
+    { code: 'identity_collision' },
+  );
+});
+
+test('linkIdentity attaches a second provider; refuses foreign provider', async () => {
+  const auth = { createCustomToken: async (uid) => `tok:${uid}` };
+  const db = fakeDb({
+    cutover: true,
+    profiles: new Map([['SZB', { firstName: 'Dennis' }]]),
+    idents: new Map([['apple:a1', { uid: 'SZB' }]]),
+  });
+  const accounts = createAccounts({
+    db,
+    auth,
+    verify: async () => ({ provider: 'google', subject: 'g1', email: 'd@x.co' }),
+  });
+  assert.deepEqual(await accounts.linkIdentity({ uid: 'SZB', idToken: 'x' }), { ok: true, provider: 'google' });
+  assert.equal(db.store['zenIdentities/google:g1']?.uid, 'SZB');
+  assert.equal(db.store['zenIdentities/email:d@x.co']?.uid, 'SZB');
+  await assert.rejects(
+    () => createAccounts({
+      db, auth, verify: async () => ({ provider: 'google', subject: 'g1', email: '' }),
+    }).linkIdentity({ uid: '80', idToken: 'x' }),
+    { code: 'provider_in_use' },
+  );
 });
