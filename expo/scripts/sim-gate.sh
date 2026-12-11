@@ -14,7 +14,6 @@ ARTIFACTS="${SIM_GATE_ARTIFACTS:-/tmp/zen-sim-gate}"
 DEBUG_APP="${SIM_GATE_DEBUG_APP:-$HOME/Library/Developer/Xcode/DerivedData/ZenMessage-dpbcimuzhysiybcvaqeykzmvtrcu/Build/Products/Debug-iphonesimulator/ZenMessage.app}"
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17}"
 export PATH="$JAVA_HOME/bin:${HOME}/.maestro/bin:$PATH"
-export EXPO_USE_PRECOMPILED_MODULES="${EXPO_USE_PRECOMPILED_MODULES:-0}"
 
 fail() { echo "sim:gate FAIL: $*" >&2; exit 1; }
 log() { echo "sim:gate: $*"; }

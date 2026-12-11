@@ -18,8 +18,8 @@ function withGoogleIosPlugin(plugins) {
 }
 
 module.exports = () => {
-  const expo = { ...app.expo, experiments: { ...(app.expo.experiments || {}) } };
-  if (process.env.EXPO_WEB_BASE) expo.experiments.baseUrl = process.env.EXPO_WEB_BASE;
+  // Fingerprint runtime (#161): do not bake EXPO_WEB_BASE into config (JS-only).
+  const expo = { ...app.expo };
   const plugins = withGoogleIosPlugin(expo.plugins || []);
   const hasBuildProps = plugins.some((p) => p === 'expo-build-properties' || (Array.isArray(p) && p[0] === 'expo-build-properties'));
   if (!hasBuildProps) {
@@ -28,6 +28,8 @@ module.exports = () => {
       {
         ios: {
           deploymentTarget: '16.4',
+          // TF15–17: precompiled ExpoImageManipulator ABI ≠ ExpoModulesCore. Source-build for all profiles.
+          usePrecompiledModules: false,
           // Keep static + modular_headers: Google Sign-In already depends on this.
           // RNFirebase pinned to 23.x (CocoaPods) so we avoid SPM/dynamic which breaks that path.
           useFrameworks: 'static',

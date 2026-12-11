@@ -18,7 +18,5 @@ jobs:
           cache: npm
           cache-dependency-path: expo/package-lock.json
       - run: npm ci
-      - name: Expo SDK deps (install --check + no image-manipulator)
-        run: npm run check:expo-deps
-      - name: R19 ota:gate:ci (deps + unit + production export smoke)
+      - name: R19 ota:gate:ci (expo install --check + unit + export)
         run: npm run ota:gate:ci

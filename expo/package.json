@@ -43,7 +43,6 @@
     "test:emulator:media": "node --import ./scripts/register-firebase-resolve.mjs --experimental-detect-module --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/cloudMedia.emulator.test.js",
     "sim:gate": "./scripts/sim-gate.sh",
     "r26:gate": "./scripts/r26-gate.sh",
-    "check:expo-deps": "./scripts/check-expo-deps.sh",
     "check:native-abi": "./scripts/check-native-abi.sh",
     "ota:gate": "./scripts/ota-gate.sh",
     "ota:gate:ci": "./scripts/ota-gate.sh ci",

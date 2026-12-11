@@ -10,14 +10,19 @@ const appJson = read('../app.json');
 test('crashlytics.js removed; telemetry is the single module (R25)', () => {
   assert.equal(existsSync(fileURLToPath(new URL('./crashlytics.js', import.meta.url))), false);
   assert.match(telem, /!NativeModules\.RNFBAppModule/);
-  assert.match(telem, /!apps\?\.length/);
+  assert.match(telem, /!getApps\(\)\?\.length/);
   assert.match(telem, /setAttribute\('app_version'/);
   assert.match(read('../App.js'), /installRelease\(/);
     assert.match(read('./data/auth.js'), /sign_in\.token_mint/);
   assert.match(read('./boot.js'), /from '\.\/telemetry'/);
   assert.match(read('./ChatSettings.js'), /copy-diagnostics/);
   assert.match(appJson, /@react-native-firebase\/crashlytics/);
-  assert.match(appJson, /"policy": "appVersion"/);
+  assert.match(appJson, /"policy": "fingerprint"/);
+  assert.match(read('../.fingerprintignore'), /^src\/googleOAuth\.js$/m);
+  assert.match(read('../fingerprint.config.js'), /packageJson:scripts/);
+  assert.match(telem, /getApps\(\)/);
+  assert.match(read('../app.config.js'), /usePrecompiledModules:\s*false/);
+  assert.match(read('../firebase.json'), /crashlytics_auto_collection_enabled":\s*true/);
 });
 
 test('thrown error reaches Crashlytics reporter (R25)', async () => {

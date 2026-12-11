@@ -8,7 +8,7 @@ test('without RNFBAppModule, setCrashUserId does not load RNFB', async () => {
   });
   await mock.module('@react-native-firebase/app', {
     namedExports: {
-      get apps() { rnfbLoaded = true; return []; },
+      getApps() { rnfbLoaded = true; return []; },
     },
   });
   await mock.module('@react-native-firebase/crashlytics', {
