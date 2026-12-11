@@ -14,14 +14,6 @@ export function runningLabel(expo, createdAt, updateId, nativeBuild) {
   return [`${expo?.version ?? '—'} (${build})`, when, updateId ? String(updateId).slice(0, 8) : 'embedded'].filter(Boolean).join(' · ');
 }
 
-/** Append build/update tag to a login notice so Elton can read it off-device (R24). */
-export function withSignInDiag(notice, label) {
-  if (!notice) return '';
-  if (!label) return notice;
-  const base = String(notice).replace(/\.\s*$/, '');
-  return base.includes(label) ? `${base}.` : `${base} · ${label}.`;
-}
-
 /** Priority: applied > pending > downloading > checking > null (idle). */
 export function bannerFromNative({
   updateId, isEmbeddedLaunch, lastSeenId, label,

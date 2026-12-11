@@ -23,9 +23,11 @@ has "PROD_API_HOST[[:space:]]*=[[:space:]]*'https://zen-messenger\\.vercel\\.app
 has "host_timeout" src/data/host.js || fail "hostPost must map abort to host_timeout (R23)"
 has "mintToken reuses existing letter-uid identity" ../src/lib/accounts.test.js \
   || fail "R23 letter-uid mint regression missing"
-has "withSignInDiag" src/appUpdate.js || fail "R24 sign-in diag tag missing"
+has "withDiag" src/telemetry.js || fail "R24/R25 withDiag missing"
 has "AUTH_TOKEN_TIMEOUT_MS" src/data/auth.js || fail "R24 auth token timeout missing"
 has "apple_no_identity_token" src/appleSignIn.js || fail "R24 apple empty identityToken code missing"
+has "installRelease|diagnosticsText" src/telemetry.js || fail "R25 telemetry release/diagnostics missing"
+has "sign_in.token_mint" src/data/auth.js || fail "R25 sign-in stage events missing"
 has "ready: true, error" src/data/useSnapshot.js || fail "useSnapshot must set ready:true on error (R19)"
 has "crashed: Boolean\\(inboxError\\)" App.js || fail "Session must map inboxError → safe"
 has "phase === 'safe'" App.js || fail "Session must render SafeMode for BootPhase safe"

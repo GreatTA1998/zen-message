@@ -18,12 +18,12 @@ import { cancelArmedDigest, prepareNotifications } from './src/notify';
 import { paper } from './src/chatTheme';
 import { ErrorBoundary, SafeMode, resolveBootPhase, safeDetail } from './src/boot';
 import { ChatScreen } from './src/ChatScreen';
-import { recordCrashError, setCrashUserId } from './src/crashlytics';
+import { installRelease, recordCrashError, setCrashUserId, withDiag } from './src/telemetry';
 import { isLookupCode, normalizeCode } from './src/people';
 import { clearHarnessToken, clearOutbox, loadHarness, saveDraft, savePickedContact } from './src/session';
 import { addPushTokenListener, readExpoPushToken } from './src/push';
 import { UpdateBanner } from './src/UpdateBanner';
-import { runningLabel, withSignInDiag } from './src/appUpdate';
+import { runningLabel } from './src/appUpdate';
 
 const MISSING = {
   apple_unavailable: 'Apple sign-in is not available right now.',
@@ -34,13 +34,9 @@ const signInNotice = (result) => {
   if (result?.missing) return MISSING[result.missing] || 'Sign-in is not available on this device.';
   return '';
 };
-const signInDiagLabel = () => runningLabel(
-  Constants.expoConfig,
-  Updates.createdAt,
-  Updates.updateId,
-  Constants.nativeBuildVersion,
+const releaseLabel = () => runningLabel(
+  Constants.expoConfig, Updates.createdAt, Updates.updateId, Constants.nativeBuildVersion,
 );
-const showSignInNotice = (notice) => withSignInDiag(notice, signInDiagLabel());
 
 export default function App() {
   return (
@@ -57,6 +53,14 @@ function Root() {
   const [notice, setNotice] = useState('');
   const [signingIn, setSigningIn] = useState(false);
   const { uid, ready: authReady } = useAuthUser();
+
+  useEffect(() => {
+    const expo = Constants.expoConfig;
+    installRelease({
+      app: expo?.version || '', build: Constants.nativeBuildVersion || expo?.ios?.buildNumber || '',
+      updateId: Updates.updateId || '', channel: Updates.channel || 'production', label: releaseLabel(),
+    });
+  }, []);
 
   // Any auth teardown must clear unscoped draft/pick so the next account cannot restore them.
   const prevUid = useRef(undefined);
@@ -93,38 +97,29 @@ function Root() {
 
   const onSubject = async (result) => {
     const blocked = signInNotice(result);
-    if (blocked) { setNotice(showSignInNotice(blocked)); return; }
-    if (result?.cancelled) return;
+    if (blocked || result?.cancelled) {
+      if (blocked) setNotice(withDiag(blocked));
+      return;
+    }
     setSigningIn(true);
     setNotice('');
+    const fail = (code, err) => {
+      recordCrashError(err || Object.assign(new Error(code), { code }), 'SignIn');
+      setNotice(withDiag(signInNotice({ error: code })));
+    };
     try {
-      // Providers should return idToken (P2); Google iOS may already be on Firebase without one — mint from currentUser.
       let payload = result;
       if (!payload?.idToken) {
         const user = firebaseAuth()?.currentUser;
         if (user && !user.isAnonymous) {
-          payload = {
-            ...payload,
-            idToken: await user.getIdToken(),
-            firstName: payload?.firstName || user.displayName?.split(/\s+/)[0] || '',
-          };
+          payload = { ...payload, idToken: await user.getIdToken(), firstName: payload?.firstName || user.displayName?.split(/\s+/)[0] || '' };
         }
       }
-      if (!payload?.idToken) {
-        const code = `${result?.provider || 'sign_in'}_no_token`;
-        recordCrashError(Object.assign(new Error(code), { code }), 'SignIn');
-        setNotice(showSignInNotice(signInNotice({ error: code })));
-        return;
-      }
+      if (!payload?.idToken) { fail(`${result?.provider || 'sign_in'}_no_token`); return; }
       const outcome = await signInWithProvider(payload);
-      if (outcome?.notice) {
-        recordCrashError(Object.assign(new Error(outcome.notice), { code: 'sign_in_notice' }), 'SignIn');
-        setNotice(showSignInNotice(outcome.notice));
-      }
+      if (outcome?.notice) fail('sign_in_notice', Object.assign(new Error(outcome.notice), { code: 'sign_in_notice' }));
     } catch (error) {
-      const code = typeof error?.code === 'string' ? error.code : 'sign_in_failed';
-      recordCrashError(error instanceof Error ? error : Object.assign(new Error(code), { code }), 'SignIn');
-      setNotice(showSignInNotice(signInNotice({ error: code })));
+      fail(typeof error?.code === 'string' ? error.code : 'sign_in_failed', error instanceof Error ? error : undefined);
     } finally {
       setSigningIn(false);
     }
@@ -195,6 +190,7 @@ function Session({
   useEffect(() => {
     setCrashUserId(uid || null);
   }, [uid]);
+
 
   // Keep the share-ID step after saveNickname flips onboarded via the listener.
   useEffect(() => {
