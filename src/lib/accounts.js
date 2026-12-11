@@ -48,11 +48,7 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
       }
       let uid = null;
       for (const code of accountCodeCandidates(provider, subject)) {
-        // Shared taken set: Auth/profile UIDs and numeric aliases for letter users.
-        if (!(await tx.get(profiles.doc(code))).exists && !(await tx.get(codes.doc(code))).exists) {
-          uid = code;
-          break;
-        }
+        if (!(await tx.get(profiles.doc(code))).exists && !(await tx.get(codes.doc(code))).exists) { uid = code; break; }
       }
       if (!uid) throw expected('code_exhausted');
       tx.set(profiles.doc(uid), profileDoc({ firstName }));

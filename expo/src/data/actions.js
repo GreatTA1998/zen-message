@@ -24,7 +24,7 @@ const idToken = async () => {
 const settle = async () => { try { await hostPost('/api/notify/settle', {}, await idToken()); } catch { /* kick best-effort */ } };
 const media = () => createStorageMedia({ auth: mediaAuth });
 
-/** Profile doc id first; else zenCodes/{numeric} → Auth uid. Edges/messages always use Auth uid. */
+/** Profile id first; else zenCodes/{numeric} → Auth uid (edges/messages stay on Auth uid). */
 async function resolveUid(code) {
   const id = normalizeId(code);
   if (!isUid(id)) return null;
@@ -32,18 +32,15 @@ async function resolveUid(code) {
   if ((await getDoc(doc(d, PROFILE, id))).exists()) return id;
   if (!isZenId(id)) return null;
   const alias = await getDoc(doc(d, CODES, id));
-  if (!alias.exists()) return null;
-  const uid = normalizeId(alias.data()?.uid);
+  const uid = alias.exists() ? normalizeId(alias.data()?.uid) : '';
   return isUid(uid) ? uid : null;
 }
 
 export async function lookup(code) {
-  const me = firebaseAuth()?.currentUser?.uid;
-  const them = await resolveUid(code);
-  if (!them || (me && them === me)) return { found: false, name: '' };
+  const me = firebaseAuth()?.currentUser?.uid, them = await resolveUid(code);
+  if (!them || them === me) return { found: false, name: '' };
   const snap = await getDoc(doc(db(), PROFILE, them));
-  if (!snap.exists()) return { found: false, name: '' };
-  return { found: true, name: snap.data().firstName || '' };
+  return snap.exists() ? { found: true, name: snap.data().firstName || '' } : { found: false, name: '' };
 }
 
 export async function addContact(code) {

@@ -1,11 +1,10 @@
-import { LEGACY_ID, ZEN_ID, isLegacyId, isUid, isZenId, normalizeId } from './data/schema.js';
+import { isUid, isZenId, normalizeId } from './data/schema.js';
 
 /** Blob/deviceApi still mint exactly two digits; Firestore accounts auto-widen via accounts.js. */
 export const CODE_FORMAT = /^\d{2}$/;
 export const CODE_LENGTH = 2;
-/** Max typed digits (matches accounts maxWidth). Legacy letters stay 3. */
 export const LOOKUP_MAX = 8;
-export { isLegacyId, isUid as isLookupCode, isZenId, LEGACY_ID, ZEN_ID };
+export { isUid as isLookupCode, isZenId };
 export const normalizeCode = normalizeId;
 
 const TONES = [

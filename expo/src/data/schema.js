@@ -4,8 +4,8 @@
  * Zen ID allocation (implemented by P2 `accounts.js` in the account-creation transaction):
  * mint the next free code at the smallest width that still has a free slot, starting at 2 digits
  * (`00`…`99`). When every code of width W is taken, widen to W+1 (`000`…`999`, then 4, …) and
- * continue. Leading zeros are significant. Legacy letter codes (3-char Crockford-ish) remain valid
- * document ids until migration rewrites them; new accounts are always numeric.
+ * continue. Leading zeros are significant. Legacy letter Auth UIDs keep working; numeric
+ * `zenCodes` aliases + optional `friendCode` cover number-pad lookup/display.
  */
 import { isMediaRef } from '../mediaRef.js';
 
@@ -14,7 +14,6 @@ export const USER = 'zenUsers';
 export const MESSAGE = 'zenMessages';
 export const PUSH = 'zenPushTokens';
 export const REPORT = 'zenReports';
-/** Numeric lookup aliases for legacy letter Auth UIDs (doc id = code → { uid }). */
 export const CODES = 'zenCodes';
 export const STATUSES = Object.freeze(['pending-out', 'pending-in', 'active', 'blocked']);
 export const MODES = Object.freeze(['batched', 'relaxed']);
@@ -22,7 +21,7 @@ export const INTENTS = Object.freeze(['anytime', 'realtime', 'scheduled']);
 
 /** Numeric Zen IDs: any length ≥ 2 digits (width grows when a width is exhausted). */
 export const ZEN_ID = /^\d{2,}$/;
-/** Pre-migration letter IDs (Crockford-ish, no 1/I/L). Accepted on lookup until rewritten. */
+/** Pre-migration letter IDs (Crockford-ish, no 1/I/L). */
 export const LEGACY_ID = /^[023456789ABCDEFGHJKMNOPQRSTUVWXYZ]{3}$/;
 
 export const normalizeId = (value) => String(value ?? '').replace(/\s+/g, '').toUpperCase();
@@ -40,12 +39,10 @@ export const contactsPath = (uid) => `${USER}/${uid}/contacts`;
 export const edgePath = (uid, peer) => `${USER}/${uid}/contacts/${peer}`;
 export const messagePath = (id) => `${MESSAGE}/${id}`;
 export const pushPath = (token) => `${PUSH}/${token}`;
-export const codePath = (code) => `${CODES}/${normalizeId(code)}`;
 
 const str = (v, max) => typeof v === 'string' && v.length <= max;
 const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 
-/** Optional friendCode is a numeric alias for legacy letter Auth UIDs (host/migration writes it). */
 export function profileDoc({ firstName = '', avatar = null, friendCode } = {}) {
   const out = {
     firstName: String(firstName || '').slice(0, 18),
@@ -115,14 +112,6 @@ export function validProfile(d) {
   return d && str(d.firstName, 18) && (d.avatar == null || str(d.avatar, 2048))
     && (d.friendCode === undefined || (typeof d.friendCode === 'string' && isZenId(d.friendCode)))
     && Object.keys(d).every((k) => k === 'firstName' || k === 'avatar' || k === 'friendCode');
-}
-
-/** Public share/lookup code: numeric alias when set, else Auth uid. */
-export function displayCode(uid, profile) {
-  const id = normalizeId(uid);
-  const code = profile?.friendCode;
-  if (typeof code === 'string' && isZenId(code)) return normalizeId(code);
-  return id;
 }
 
 export function validSettings(d) {

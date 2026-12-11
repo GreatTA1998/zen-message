@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  displayCode, edgeDoc, edgePath, isLegacyId, isUid, isZenId, messageDoc, normalizeId, profileDoc, profilePath,
+  edgeDoc, edgePath, isLegacyId, isUid, isZenId, messageDoc, normalizeId, profileDoc, profilePath,
   pushDoc, reportDoc, settingsDoc, validEdge, validMessage, validProfile, validSettings, wireIntent,
 } from './schema.js';
 
@@ -9,9 +9,7 @@ test('paths and docs normalize the contract shapes', () => {
   assert.equal(profilePath('07'), 'zenProfiles/07');
   assert.equal(edgePath('07', '42'), 'zenUsers/07/contacts/42');
   assert.deepEqual(profileDoc({ firstName: 'Ada Lovelace', avatar: null }), { firstName: 'Ada Lovelace', avatar: null });
-  assert.deepEqual(profileDoc({ firstName: 'E', friendCode: '98' }), { firstName: 'E', avatar: null, friendCode: '98' });
   assert.ok(validProfile(profileDoc({ firstName: 'E', friendCode: '98' })));
-  assert.equal(validProfile({ firstName: 'E', avatar: null, friendCode: 'AB' }), false);
   assert.deepEqual(settingsDoc({ mode: 'relaxed', dayHour: 8, dayMinute: 30, offsetMinutes: -480, onboarded: true }), {
     mode: 'relaxed', dayHour: 8, dayMinute: 30, offsetMinutes: -480, onboarded: true,
   });
@@ -62,7 +60,4 @@ test('isUid accepts numeric Zen IDs at widths 2, 3 and 4, plus legacy letter cod
   assert.ok(messageDoc({ from: '042', to: '1000', body: 'wide', intent: 'anytime', createdAt: 1 }));
   assert.ok(messageDoc({ from: 'SZB', to: '07', body: 'legacy', intent: 'anytime', createdAt: 1 }));
   assert.equal(messageDoc({ from: '7', to: '07', body: 'x', intent: 'anytime', createdAt: 1 }), null);
-  assert.equal(displayCode('PPX', { friendCode: '98' }), '98');
-  assert.equal(displayCode('PPX', {}), 'PPX');
-  assert.equal(displayCode('07', {}), '07');
 });

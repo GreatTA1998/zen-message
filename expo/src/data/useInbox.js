@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   collection, doc, documentId, limitToLast, onSnapshot, orderBy, query, where,
 } from 'firebase/firestore';
-import { MESSAGE, PROFILE, USER, displayCode } from './schema.js';
+import { MESSAGE, PROFILE, USER, isZenId, normalizeId } from './schema.js';
 import { firestoreDb } from './firebase';
 import { useSnapshot } from './useSnapshot.js';
 
@@ -36,7 +36,7 @@ export function toInbox({ uid, profile, settings, edges = [], peers = {}, messag
   if (!uid || !settings) return null;
   const user = {
     id: uid,
-    friendCode: displayCode(uid, profile),
+    friendCode: isZenId(profile?.friendCode) ? normalizeId(profile.friendCode) : uid,
     firstName: profile?.firstName || '',
     avatar: typeof profile?.avatar === 'string' && profile.avatar ? profile.avatar : null,
     onboarded: settings.onboarded === true,

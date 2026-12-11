@@ -20,16 +20,14 @@ service cloud.firestore {
     }
     function validProfile() {
       let d = request.resource.data;
-      // friendCode is host/migration-owned; clients may only preserve it (cannot set/clear).
+      // friendCode: host-owned; clients may only preserve.
       return d.keys().hasOnly(['firstName', 'avatar', 'friendCode'])
         && d.firstName is string && d.firstName.size() <= 18
         && (d.avatar == null || (d.avatar is string && d.avatar.size() <= 2048))
-        && (
-          (!('friendCode' in resource.data) && !('friendCode' in d))
-          || (('friendCode' in resource.data) && ('friendCode' in d)
+        && (!('friendCode' in resource.data) && !('friendCode' in d)
+          || ('friendCode' in resource.data) && ('friendCode' in d)
             && d.friendCode is string && d.friendCode.matches('^[0-9]{2,}$')
-            && d.friendCode == resource.data.friendCode)
-        );
+            && d.friendCode == resource.data.friendCode);
     }
     function validSettings() {
       let d = request.resource.data;
@@ -123,7 +121,6 @@ service cloud.firestore {
         && request.resource.data.at == request.time;
     }
 
-    // Numeric aliases for legacy letter Auth UIDs. Host writes; clients get by code only (no list).
     match /zenCodes/{code} {
       allow get: if signedIn() && code.matches('^[0-9]{2,}$');
     }
