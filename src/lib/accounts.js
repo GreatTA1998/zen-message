@@ -38,6 +38,18 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
     return null;
   }
 
+  /** Write missing identity keys; refuse if a key already points at another uid (R32). */
+  async function attachKeys(uid, keys) {
+    await db.runTransaction(async (tx) => {
+      for (const key of keys) {
+        const snap = await tx.get(idents.doc(key));
+        if (snap.exists) {
+          if (snap.data().uid !== uid) throw expected('identity_collision');
+        } else tx.set(idents.doc(key), { uid });
+      }
+    });
+  }
+
   async function createUid(provider, subject, email, firstName) {
     const keys = keysFor(provider, subject, email);
     const codes = db.collection(CODES);
@@ -64,6 +76,7 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
       const { provider, subject, email } = await verify(idToken);
       const keys = keysFor(provider, subject, email);
       const uid = (await uidFor(keys)) || (await createUid(provider, subject, email, firstName));
+      await attachKeys(uid, keys);
       return { customToken: await auth.createCustomToken(uid), uid };
     },
 

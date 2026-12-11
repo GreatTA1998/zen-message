@@ -8,6 +8,7 @@ const O = 'zen-message.opened-at';
 const X = 'zen-message.outbox';
 const M = 'zen-message.outbox-media.';
 const H = 'zen-message.harness';
+const LP = 'zen-message.last-provider';
 
 async function get(key, fallback = null) {
   try {
@@ -40,6 +41,11 @@ export async function clearHarnessToken() {
 }
 export const loadPickedContact = async () => normalizeCode(await get(P, '')) || null;
 export const savePickedContact = (id) => put(P, normalizeCode(id) || null);
+export async function loadLastProvider() {
+  const v = await get(LP, null);
+  return v === 'apple' || v === 'google' ? v : null;
+}
+export const saveLastProvider = (p) => put(LP, p === 'apple' || p === 'google' ? p : null);
 export const loadDraft = async () => (await get(D, '')) || '';
 export const saveDraft = (text) => put(D, text || null);
 export const saveOutbox = (items, ownerId) => put(X, serializeOutbox(items, ownerId));

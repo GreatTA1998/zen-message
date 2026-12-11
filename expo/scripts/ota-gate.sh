@@ -31,6 +31,9 @@ has "PROD_API_HOST[[:space:]]*=[[:space:]]*'https://zen-messenger\\.vercel\\.app
 has "host_timeout" src/data/host.js || fail "hostPost must map abort to host_timeout (R23)"
 has "mintToken reuses existing letter-uid identity" ../src/lib/accounts.test.js \
   || fail "R23 letter-uid mint regression missing"
+has "mintToken backfills provider key when email already maps" ../src/lib/accounts.test.js \
+  || fail "R32 mint alias backfill regression missing"
+has "last-provider-hint" src/LoginView.js || fail "R31 last-provider hint missing"
 has "withDiag" src/telemetry.js || fail "R24/R25 withDiag missing"
 has "AUTH_TOKEN_TIMEOUT_MS" src/data/auth.js || fail "R24 auth token timeout missing"
 has "apple_no_identity_token" src/appleSignIn.js || fail "R24 apple empty identityToken code missing"

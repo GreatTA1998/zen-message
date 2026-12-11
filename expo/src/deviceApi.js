@@ -77,42 +77,8 @@ function attachIdentity(user, provider, subject) {
 }
 const findByIdentity = (state, provider, subject) => Object.values(state.users).find((u) => userIdentities(u).some((i) => i.provider === provider && i.subject === subject)) ?? null;
 const findByEmail = (state, email) => (email ? Object.values(state.users).find((u) => u.email === email) ?? null : null);
-const mapGuestId = (id, guest, host) => (id === guest ? host : id);
 function requirePersonId(raw) { const id = normalizeCode(raw); if (!isLookupCode(id)) fail('person_not_found'); return id; }
 function requirePendingIn(state, user, id) { const other = state.users[id]; const pending = user.contacts.find((i) => i.id === id && kind(i) === 'pending-in'); if (!other || !pending) fail('person_not_found'); return other; }
-function mergeUsers(state, host, guest) {
-  if (!host || !guest || host.id === guest.id) return host;
-  for (const i of userIdentities(guest)) attachIdentity(host, i.provider, i.subject);
-  if (guest.email && !host.email) host.email = guest.email;
-  if (guest.pushToken && !host.pushToken) host.pushToken = guest.pushToken;
-  if (!host.firstName && guest.firstName) host.firstName = guest.firstName;
-  host.onboarded = Boolean(host.onboarded || guest.onboarded || host.firstName);
-  for (const c of guest.contacts || []) {
-    if (c.id === host.id || c.id === guest.id) continue;
-    host.contacts = withOverride(upsertContact(host.contacts, c.id, c.status || 'active'), c.id, readOverride(c) === OVERRIDE_ALL);
-    const peer = state.users[c.id]; if (!peer) continue;
-    // The peer's override on the guest carries over to the merged person.
-    const peerOverride = hasOverride(peer.contacts, guest.id);
-    peer.contacts = withOverride(upsertContact(rmContact(peer.contacts, guest.id), host.id, c.status || 'active'), host.id, peerOverride);
-    peer.messages = (peer.messages || []).map((m) => (m.contactId === guest.id ? { ...m, contactId: host.id } : m));
-    if (peer.contactId === guest.id) peer.contactId = host.id;
-  }
-  for (const m of guest.messages || []) if (m.contactId !== host.id && m.contactId !== guest.id) host.messages = [...(host.messages || []), m];
-  host.contacts = rmContact(host.contacts, guest.id);
-  if (host.contactId === guest.id) host.contactId = host.contacts[0]?.id ?? null;
-  for (const token of Object.keys(state.sessions)) if (state.sessions[token] === guest.id) state.sessions[token] = host.id;
-  state.reports = (state.reports || []).map((r) => ({ ...r, reporterId: mapGuestId(r.reporterId, guest.id, host.id), reportedId: mapGuestId(r.reportedId, guest.id, host.id) }));
-  delete state.users[guest.id]; return host;
-}
-function absorbSelfDuplicate(state, user) {
-  if (!userIdentities(user).some((i) => i.provider === 'google')) return user;
-  const contacts = user.contacts || [];
-  if (contacts.length !== 1 || kind(contacts[0]) !== 'active') return user;
-  const other = state.users[contacts[0].id];
-  if (!other || other.provider !== 'apple' || !user.firstName || user.firstName !== other.firstName) return user;
-  if (!(other.contacts || []).some((i) => i.id === user.id && kind(i) === 'active')) return user;
-  return mergeUsers(state, other, user);
-}
 export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTimeoutMs = STORAGE_PUT_TIMEOUT_MS } = {}) {
   async function bytes(n) { const s = await randomBytes(n); return s instanceof Uint8Array ? s : Uint8Array.from(s); }
   async function hex(n) { const s = await bytes(n); return [...s].map((v) => v.toString(16).padStart(2, '0')).join(''); }
@@ -202,12 +168,11 @@ export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTime
       let user = findByIdentity(state, provider, subject) || (email ? findByEmail(state, email) : null);
       if (user) { attachIdentity(user, provider, subject); if (email) user.email = email; if (body?.firstName && !user.firstName) user.firstName = firstName(body.firstName); }
       else user = { ...createState(), id: mintCode(state.users, provider, subject), provider, subject, identities: [{ provider, subject }], email, firstName: '', onboarded: false, pushToken: null, offsetMinutes: 0, contacts: [], pendingEffects: [] };
-      user = absorbSelfDuplicate(state, user); state.users[user.id] = user;
+      state.users[user.id] = user;
       const sessionToken = await hex(24); state.sessions[sessionToken] = user.id;
       await commit(store, state, [user]); return { token: sessionToken, user: publicUser(user) };
     }
     let user = userFrom(state, token); if (!user) fail('sign_in_required');
-    user = absorbSelfDuplicate(state, user);
     const offset = parseOffset(method === 'GET' ? url.searchParams.get('offset') : body?.offsetMinutes), priorOffset = user.offsetMinutes;
     if (offset !== null && offset !== priorOffset) {
       user.offsetMinutes = offset;
