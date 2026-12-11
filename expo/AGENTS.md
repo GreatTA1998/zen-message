@@ -25,7 +25,7 @@ npx expo install --fix      # fix incompatible package versions
 # node scripts/seed-sim-friends.mjs --cleanup
 ```
 
-Local iOS note: set `EXPO_USE_PRECOMPILED_MODULES=0` (the verify script does) if ExpoImageManipulator crashes at launch with a missing `ExpoModulesCore` symbol.
+**Native ABI (TF15–17):** precompiled `ExpoImageManipulator` referenced symbols missing from `ExpoModulesCore`/`ExpoModulesJSI`. `expo-image-manipulator` removed; `expo-build-properties` sets `ios.usePrecompiledModules: false` for all profiles. Before TestFlight submit: `npm run check:native-abi -- path/to.app|.ipa` (Mach-O `@rpath` check) + on-device Release launch (`r26:gate`). CI: `npx expo install --check`. Runtime is `fingerprint` (#161) so build 18 does not share OTA with build 13.
 
 Run lint and typecheck before declaring any task done.
 

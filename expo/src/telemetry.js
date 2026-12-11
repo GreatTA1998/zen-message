@@ -10,8 +10,8 @@ function native() {
   if (Platform.OS === 'web' || !NativeModules.RNFBAppModule) return null;
   try {
     // eslint-disable-next-line global-require
-    const { apps } = require('@react-native-firebase/app');
-    if (!apps?.length) return null;
+    const { getApps } = require('@react-native-firebase/app');
+    if (!getApps()?.length) return null;
     // eslint-disable-next-line global-require
     return require('@react-native-firebase/crashlytics').default();
   } catch { return null; }
