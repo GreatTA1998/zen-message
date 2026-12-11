@@ -42,13 +42,3 @@ export function initialOffsets(hour24, minute) {
     parts: p,
   };
 }
-
-/** Native module present only after a binary that links it — TF build 17 does not. */
-export function hasNativeDateTimePicker(nativeModules = null) {
-  try {
-    const mods = nativeModules || require('react-native').NativeModules;
-    return Boolean(mods?.RNDateTimePicker || mods?.RNCDateTimePicker);
-  } catch {
-    return false;
-  }
-}

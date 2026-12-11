@@ -8,15 +8,13 @@ import { UPDATE_EXPLAIN, runningLabel } from './appUpdate';
 import { crashTest, diagnosticsText } from './telemetry';
 import {
   HOURS12, MERIDIEMS, MINUTES5, WHEEL_ROW, WHEEL_ROWS,
-  fromParts, hasNativeDateTimePicker, initialIndex, toParts, wheelIndex, wheelPad, wheelY,
+  fromParts, initialIndex, toParts, wheelIndex, wheelPad, wheelY,
 } from './schedulePicker';
 
 const DELETE_ACCOUNT_CONSEQUENCE = 'Your account, contacts, and messages are permanently removed from Zen Message and sign-in is cleared. This cannot be undone.';
 const expo = Constants.expoConfig;
 const crashTestEnabled = __DEV__ || process.env.EXPO_PUBLIC_CRASH_TEST === '1';
 const pad = wheelPad();
-// TF17 has no RNDateTimePicker; keep JS FlatList wheel for OTA. A future native binary can flip this.
-const nativePicker = hasNativeDateTimePicker();
 const menuPress = (testID, label, onPress, style) => (
   <Pressable key={testID} testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={style}>
     <Text style={styles.menuText}>{label}</Text>
@@ -75,7 +73,7 @@ export function ScheduleSettings({ hour: selectedHour, minute: selectedMinute, o
   const [hour12, setHour12] = useState(start.hour12), [minute, setMinute] = useState(start.minute), [meridiem, setMeridiem] = useState(start.meridiem);
   const commit = (h12, m, mer) => { setHour12(h12); setMinute(m); setMeridiem(mer); const n = fromParts(h12, m, mer); onChoose(n.hour, n.minute); };
   return (
-    <View testID="schedule-menu" style={styles.choiceColumns} accessibilityHint={nativePicker ? 'native' : 'js-wheel'}>
+    <View testID="schedule-menu" style={styles.choiceColumns}>
       <Wheel testID="schedule-hour" values={HOURS12} value={hour12} fallback={8} onChange={(h) => commit(h, minute, meridiem)} />
       <Wheel testID="schedule-minute" values={MINUTES5} value={minute} fallback={0} labelOf={(m) => String(m).padStart(2, '0')} onChange={(m) => commit(hour12, m, meridiem)} />
       <Wheel testID="schedule-meridiem" values={MERIDIEMS} value={meridiem} fallback="AM" onChange={(mer) => commit(hour12, minute, mer)} />

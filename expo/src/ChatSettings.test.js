@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 const settings = readFileSync(new URL('./ChatSettings.js', import.meta.url), 'utf8');
 const picker = readFileSync(new URL('./schedulePicker.js', import.meta.url), 'utf8');
 const pkg = readFileSync(new URL('../package.json', import.meta.url), 'utf8');
+const chat = readFileSync(new URL('./ChatScreen.js', import.meta.url), 'utf8');
+const composer = readFileSync(new URL('./ComposerFooter.js', import.meta.url), 'utf8');
 
 test('schedule picker is FlatList snap wheel with bounce off (R30)', () => {
   assert.match(settings, /FlatList/);
@@ -30,4 +32,17 @@ test('schedule picker is FlatList snap wheel with bounce off (R30)', () => {
   assert.doesNotMatch(settings, /onScrollEndDrag|shouldSettleOnDragEnd/);
   assert.doesNotMatch(settings, /DAY_HOURS|requestAnimationFrame/);
   assert.doesNotMatch(settings, /scrollTo\(\{\s*y,/);
+});
+
+test('R34: outside tap / Escape closes menus; receive-by shares screen backdrop', () => {
+  assert.match(chat, /testID="menu-backdrop"/);
+  assert.match(chat, /Escape/);
+  assert.match(chat, /BackHandler/);
+  assert.match(chat, /contactMenuId \|\| timesOpen/);
+  assert.match(chat, /timesOpen && \{ zIndex: 5 \}/);
+  assert.match(chat, /onTimesOpenChange/);
+  assert.match(composer, /timesOpen = false, onTimesOpenChange/);
+  assert.match(composer, /testID="scheduled-choices"/);
+  assert.match(chat, /schedule-popover/);
+  assert.doesNotMatch(settings, /hasNativeDateTimePicker/);
 });
