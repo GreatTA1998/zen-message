@@ -7,7 +7,7 @@ import {
   sendMessage, setMode, setNotifyAll, setSchedule, syncOffset,
 } from './data/actions';
 import { PersonAvatar } from './contacts';
-import { dailyClock, dayPhrase, messageSticker, scheduledColumns, syncOpenedAt, threadMessages } from './delivery';
+import { dailyClock, messageSticker, scheduledColumns, summaryAt, syncOpenedAt, threadMessages } from './delivery';
 import { FriendRequestView } from './FriendRequestView';
 import { ink, paper, moon, web, side } from './chatTheme';
 import { ComposerFooter } from './ComposerFooter';
@@ -55,7 +55,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   }, [selectedContactId, contact, state?.messages, contactActive, pendingOutbound]);
   const mode = pendingMode ?? state?.mode ?? 'batched', focused = mode !== 'relaxed', serverClock = dailyClock(state);
   const clock = pendingClock && (pendingClock.hour !== serverClock.hour || pendingClock.minute !== serverClock.minute) ? pendingClock : serverClock;
-  const summaryTime = focused ? dayPhrase(clock.hour, clock.minute, true).replace(/ /g, '') : '', accountId = inbox?.user?.id ?? '', now = new Date();
+  const summaryLabel = focused ? summaryAt(clock.hour, clock.minute) : '', accountId = inbox?.user?.id ?? '', now = new Date();
   ownerRef.current = accountId;
   useEffect(() => {
     if (!accountId) return undefined;
@@ -174,15 +174,12 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
                 {focused ? <Text style={styles.focusText}>Focus</Text> : null}
               </Pressable>
               <View style={styles.scheduleWrap}>
-                {mode === 'relaxed' ? <Text testID="schedule-label" numberOfLines={1} style={styles.scheduleLine}>notified by any message</Text> : (
-                  <View style={styles.schedulePhrase}>
-                    <Text testID="schedule-label" numberOfLines={1} style={[styles.scheduleLine, styles.schedulePrefix]}>receiving summary at{' '}</Text>
-                    <Pressable testID="schedule-time" accessibilityRole="button" accessibilityLabel={`Change summary time, ${summaryTime}`} accessibilityState={{ expanded: scheduleOpen }} hitSlop={4} onPress={toggleSchedule}>
-                      <Text style={[styles.scheduleLine, styles.scheduleTime]}>{summaryTime}</Text>
-                    </Pressable>
-                  </View>
+                {mode === 'relaxed' ? <Text testID="schedule-label" numberOfLines={1} ellipsizeMode="tail" style={styles.scheduleLine}>notified by any message</Text> : (
+                  <Pressable testID="schedule-time" accessibilityRole="button" accessibilityLabel={`Change summary time, ${summaryLabel}`} accessibilityState={{ expanded: scheduleOpen }} hitSlop={4} onPress={toggleSchedule} style={styles.schedulePhrase}>
+                    <Text testID="schedule-label" numberOfLines={1} ellipsizeMode="tail" style={[styles.scheduleLine, styles.scheduleTime]}>{summaryLabel}</Text>
+                  </Pressable>
                 )}
-                {scheduleOpen ? <View testID="schedule-popover" style={styles.popover}><ScheduleSettings hour={clock.hour} minute={clock.minute} onChoose={(h, m) => { setScheduleOpen(false); setPendingClock({ hour: h, minute: m }); setSchedule(h, m).catch(() => setPendingClock(null)); }} /></View> : null}
+                {scheduleOpen ? <View testID="schedule-popover" style={[styles.popover, styles.schedulePopover]}><ScheduleSettings hour={clock.hour} minute={clock.minute} onChoose={(h, m) => { setPendingClock({ hour: h, minute: m }); setSchedule(h, m).catch(() => setPendingClock(null)); }} /></View> : null}
               </View>
             </View>
             <Pressable testID="account-settings-button" accessibilityRole="button" accessibilityLabel="Account settings" accessibilityState={{ expanded: accountOpen }} hitSlop={6} onPress={toggleAccount}>
@@ -229,7 +226,8 @@ const styles = StyleSheet.create({
   headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 }, focus: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 4, paddingVertical: 6, borderRadius: 16, flexShrink: 0 },
   focusText: { color: ink, fontSize: 16, lineHeight: 20, fontWeight: '600' }, scheduleWrap: { flex: 1, position: 'relative', zIndex: 2, minWidth: 0 }, schedulePhrase: { flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
   popover: { position: 'absolute', top: '100%', right: 0, marginTop: 8, width: 200, backgroundColor: paper, borderWidth: 1, borderColor: ink, zIndex: 6 },
-  scheduleLine: { color: ink, fontSize: 16, lineHeight: 20 }, schedulePrefix: { flexShrink: 1 }, scheduleTime: { flexShrink: 0, textDecorationLine: 'underline' },
+  schedulePopover: { width: 220, left: 0, right: undefined },
+  scheduleLine: { color: ink, fontSize: 16, lineHeight: 20, flexShrink: 1 }, scheduleTime: { textDecorationLine: 'underline' },
   contactMenuPopover: { position: 'absolute', top: 124, left: side, zIndex: 6 },
   photoViewer: { flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }, photoViewerImage: { width: '100%', height: '100%' }, photoViewerClose: { position: 'absolute', left: 12, padding: 10 },
   menuText: { color: ink, fontSize: 16, lineHeight: 21 }, backdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 3 },
