@@ -3,11 +3,14 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { ink, paper } from './chatTheme';
-import { CODE_LENGTH, isLookupCode, normalizeCode } from './people';
+import { CODE_LENGTH, LOOKUP_MAX, isLookupCode, normalizeCode } from './people';
 
-/** New IDs are 2 digits; legacy letter IDs are 3 chars until migration. */
-const LOOKUP_MAX = 3;
-const typeCode = (value) => normalizeCode(value).replace(/[^0-9A-Z]/g, '').slice(0, LOOKUP_MAX);
+/** Digits up to LOOKUP_MAX; paste of a 3-letter legacy code still accepted. */
+const typeCode = (value) => {
+  const raw = normalizeCode(value).replace(/[^0-9A-Z]/g, '');
+  if (!raw || /^\d+$/.test(raw)) return raw.slice(0, LOOKUP_MAX);
+  return raw.slice(0, 3);
+};
 
 export function PlusView({ code, onLookup, onAdd }) {
   const [value, setValue] = useState('');
@@ -18,7 +21,7 @@ export function PlusView({ code, onLookup, onAdd }) {
   useEffect(() => {
     if (!normalized) { setStatus(''); return undefined; }
     if (normalized.length < CODE_LENGTH) { setStatus(''); return undefined; }
-    if (!isLookupCode(normalized)) { setStatus('Enter a 2-digit or 3-letter ID.'); return undefined; }
+    if (!isLookupCode(normalized)) { setStatus('Enter a numeric or 3-letter ID.'); return undefined; }
     if (normalized === normalizeCode(code)) { setStatus('That is your ID.'); return undefined; }
     let alive = true;
     setStatus('…');
@@ -41,6 +44,7 @@ export function PlusView({ code, onLookup, onAdd }) {
             value={value}
             autoCapitalize="characters"
             autoCorrect={false}
+            keyboardType="number-pad"
             maxLength={LOOKUP_MAX}
             onChangeText={(next) => setValue(typeCode(next))}
             placeholder="ID"

@@ -14,6 +14,8 @@ export const USER = 'zenUsers';
 export const MESSAGE = 'zenMessages';
 export const PUSH = 'zenPushTokens';
 export const REPORT = 'zenReports';
+/** Numeric lookup aliases for legacy letter Auth UIDs (doc id = code → { uid }). */
+export const CODES = 'zenCodes';
 export const STATUSES = Object.freeze(['pending-out', 'pending-in', 'active', 'blocked']);
 export const MODES = Object.freeze(['batched', 'relaxed']);
 export const INTENTS = Object.freeze(['anytime', 'realtime', 'scheduled']);
@@ -38,12 +40,19 @@ export const contactsPath = (uid) => `${USER}/${uid}/contacts`;
 export const edgePath = (uid, peer) => `${USER}/${uid}/contacts/${peer}`;
 export const messagePath = (id) => `${MESSAGE}/${id}`;
 export const pushPath = (token) => `${PUSH}/${token}`;
+export const codePath = (code) => `${CODES}/${normalizeId(code)}`;
 
 const str = (v, max) => typeof v === 'string' && v.length <= max;
 const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 
-export function profileDoc({ firstName = '', avatar = null } = {}) {
-  return { firstName: String(firstName || '').slice(0, 18), avatar: typeof avatar === 'string' && avatar ? avatar.slice(0, 2048) : null };
+/** Optional friendCode is a numeric alias for legacy letter Auth UIDs (host/migration writes it). */
+export function profileDoc({ firstName = '', avatar = null, friendCode } = {}) {
+  const out = {
+    firstName: String(firstName || '').slice(0, 18),
+    avatar: typeof avatar === 'string' && avatar ? avatar.slice(0, 2048) : null,
+  };
+  if (friendCode != null && isZenId(friendCode)) out.friendCode = normalizeId(friendCode);
+  return out;
 }
 
 export function settingsDoc({ mode = 'batched', dayHour = 19, dayMinute = 0, offsetMinutes = 0, onboarded = false } = {}) {
@@ -103,7 +112,17 @@ export function reportDoc({ reporterId, reportedId, messageId }) {
 }
 
 export function validProfile(d) {
-  return d && str(d.firstName, 18) && (d.avatar == null || str(d.avatar, 2048)) && Object.keys(d).every((k) => k === 'firstName' || k === 'avatar');
+  return d && str(d.firstName, 18) && (d.avatar == null || str(d.avatar, 2048))
+    && (d.friendCode === undefined || (typeof d.friendCode === 'string' && isZenId(d.friendCode)))
+    && Object.keys(d).every((k) => k === 'firstName' || k === 'avatar' || k === 'friendCode');
+}
+
+/** Public share/lookup code: numeric alias when set, else Auth uid. */
+export function displayCode(uid, profile) {
+  const id = normalizeId(uid);
+  const code = profile?.friendCode;
+  if (typeof code === 'string' && isZenId(code)) return normalizeId(code);
+  return id;
 }
 
 export function validSettings(d) {

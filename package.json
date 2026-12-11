@@ -6,7 +6,7 @@
     "build": "vite build",
     "package": "svelte-kit package",
     "preview": "svelte-kit preview",
-    "test": "node --test src/lib/firebaseAuthProxy.test.js src/lib/expoPushProxy.test.js src/lib/digestCron.test.js src/lib/serviceAccount.test.js src/lib/admin.test.js src/lib/signInToken.test.js src/lib/accounts.test.js src/lib/migrateBlob.test.js src/lib/notify.test.js"
+    "test": "node --test src/lib/firebaseAuthProxy.test.js src/lib/expoPushProxy.test.js src/lib/digestCron.test.js src/lib/serviceAccount.test.js src/lib/admin.test.js src/lib/signInToken.test.js src/lib/accounts.test.js src/lib/migrateBlob.test.js src/lib/migrateFriendCodes.test.js src/lib/notify.test.js"
   },
   "dependencies": {
     "firebase-admin": "^12.7.0"

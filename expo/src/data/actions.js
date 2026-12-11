@@ -6,7 +6,7 @@ import { createStorageMedia, offloadMedia } from '../mediaStorage.js';
 import { firebaseAuth, firestoreDb } from './firebase';
 import { hostPost } from './host.js';
 import {
-  MESSAGE, PROFILE, PUSH, REPORT, USER, edgeDoc, isUid, messageDoc, normalizeId, profileDoc, pushDoc, reportDoc, settingsDoc,
+  CODES, MESSAGE, PROFILE, PUSH, REPORT, USER, edgeDoc, isUid, isZenId, messageDoc, normalizeId, profileDoc, pushDoc, reportDoc, settingsDoc,
 } from './schema.js';
 
 const fail = (code) => { const e = new Error(code); e.code = code; throw e; };
@@ -24,18 +24,31 @@ const idToken = async () => {
 const settle = async () => { try { await hostPost('/api/notify/settle', {}, await idToken()); } catch { /* kick best-effort */ } };
 const media = () => createStorageMedia({ auth: mediaAuth });
 
+/** Profile doc id first; else zenCodes/{numeric} → Auth uid. Edges/messages always use Auth uid. */
+async function resolveUid(code) {
+  const id = normalizeId(code);
+  if (!isUid(id)) return null;
+  const d = db();
+  if ((await getDoc(doc(d, PROFILE, id))).exists()) return id;
+  if (!isZenId(id)) return null;
+  const alias = await getDoc(doc(d, CODES, id));
+  if (!alias.exists()) return null;
+  const uid = normalizeId(alias.data()?.uid);
+  return isUid(uid) ? uid : null;
+}
+
 export async function lookup(code) {
-  const id = normalizeId(code), me = firebaseAuth()?.currentUser?.uid;
-  if (!isUid(id) || (me && id === me)) return { found: false, name: '' };
-  const snap = await getDoc(doc(db(), PROFILE, id));
+  const me = firebaseAuth()?.currentUser?.uid;
+  const them = await resolveUid(code);
+  if (!them || (me && them === me)) return { found: false, name: '' };
+  const snap = await getDoc(doc(db(), PROFILE, them));
   if (!snap.exists()) return { found: false, name: '' };
   return { found: true, name: snap.data().firstName || '' };
 }
 
 export async function addContact(code) {
-  const me = requireUid(), them = normalizeId(code), d = db();
-  if (!isUid(them) || them === me) fail('person_not_found');
-  if (!(await getDoc(doc(d, PROFILE, them))).exists()) fail('person_not_found');
+  const me = requireUid(), them = await resolveUid(code), d = db();
+  if (!them || them === me) fail('person_not_found');
   const mine = await getDoc(doc(d, USER, me, 'contacts', them));
   if (mine.exists() && mine.data().status === 'pending-in') return acceptRequest(them);
   if (mine.exists() && (mine.data().status === 'active' || mine.data().status === 'pending-out')) return;
@@ -103,8 +116,8 @@ export const syncOffset = () => patchSettings({ offsetMinutes: new Date().getTim
 export async function saveNickname(name) {
   const me = requireUid(), d = db();
   const firstName = String(name || '').trim().split(/\s+/)[0] || '';
-  const profile = profileDoc({ firstName, avatar: (await getDoc(doc(d, PROFILE, me))).data()?.avatar ?? null });
-  await setDoc(doc(d, PROFILE, me), profile);
+  const cur = (await getDoc(doc(d, PROFILE, me))).data() || {};
+  await setDoc(doc(d, PROFILE, me), profileDoc({ firstName, avatar: cur.avatar ?? null, friendCode: cur.friendCode }));
   await patchSettings({ onboarded: true });
 }
 
