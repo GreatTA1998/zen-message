@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   CODE_FORMAT,
   CODE_LENGTH,
+  LOOKUP_MAX,
   accountCode,
   avatarGlyph,
   avatarSeed,
@@ -16,8 +17,9 @@ import {
 
 const plus = readFileSync(new URL('./PlusView.js', import.meta.url), 'utf8');
 
-test('ids are two digits; legacy letter IDs still look up', () => {
+test('blob mint stays two digits; lookup accepts wide numerics and legacy letters', () => {
   assert.equal(CODE_LENGTH, 2);
+  assert.equal(LOOKUP_MAX, 8);
   assert.equal(CODE_FORMAT.source, String.raw`^\d{2}$`);
   assert.equal(normalizeCode('  07 '), '07');
   assert.equal(isCode('07'), true);
@@ -28,13 +30,15 @@ test('ids are two digits; legacy letter IDs still look up', () => {
   assert.equal(isLookupCode('ABI'), false);
   assert.equal(isLookupCode('K7L'), false);
   assert.equal(isLookupCode('07'), true);
+  assert.equal(isLookupCode('042'), true);
   assert.equal(isCode('K7-'), false);
 });
 
-test('ADD enables for 2-digit or legacy 3-letter IDs without a successful lookup', () => {
+test('ADD enables for numeric or legacy letter IDs; number-pad with letter paste fallback', () => {
   assert.match(plus, /isLookupCode\(normalized\) && normalized !== normalizeCode\(code\)/);
+  assert.match(plus, /keyboardType="number-pad"/);
+  assert.match(plus, /LOOKUP_MAX/);
   assert.doesNotMatch(plus, /match\?\.found/);
-  assert.doesNotMatch(plus, /keyboardType="number-pad"/);
   assert.match(plus, /No one has that ID\./);
   assert.match(plus, /result\?\.error/);
   assert.match(plus, /Could not look up that ID\./);

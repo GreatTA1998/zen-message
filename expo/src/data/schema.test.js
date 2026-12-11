@@ -9,6 +9,7 @@ test('paths and docs normalize the contract shapes', () => {
   assert.equal(profilePath('07'), 'zenProfiles/07');
   assert.equal(edgePath('07', '42'), 'zenUsers/07/contacts/42');
   assert.deepEqual(profileDoc({ firstName: 'Ada Lovelace', avatar: null }), { firstName: 'Ada Lovelace', avatar: null });
+  assert.ok(validProfile(profileDoc({ firstName: 'E', friendCode: '98' })));
   assert.deepEqual(settingsDoc({ mode: 'relaxed', dayHour: 8, dayMinute: 30, offsetMinutes: -480, onboarded: true }), {
     mode: 'relaxed', dayHour: 8, dayMinute: 30, offsetMinutes: -480, onboarded: true,
   });

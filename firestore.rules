@@ -20,9 +20,14 @@ service cloud.firestore {
     }
     function validProfile() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['firstName', 'avatar'])
+      // friendCode: host-owned; clients may only preserve.
+      return d.keys().hasOnly(['firstName', 'avatar', 'friendCode'])
         && d.firstName is string && d.firstName.size() <= 18
-        && (d.avatar == null || (d.avatar is string && d.avatar.size() <= 2048));
+        && (d.avatar == null || (d.avatar is string && d.avatar.size() <= 2048))
+        && (!('friendCode' in resource.data) && !('friendCode' in d)
+          || ('friendCode' in resource.data) && ('friendCode' in d)
+            && d.friendCode is string && d.friendCode.matches('^[0-9]{2,}$')
+            && d.friendCode == resource.data.friendCode);
     }
     function validSettings() {
       let d = request.resource.data;
@@ -114,6 +119,10 @@ service cloud.firestore {
         && zenId(request.resource.data.reportedId)
         && request.resource.data.messageId is string
         && request.resource.data.at == request.time;
+    }
+
+    match /zenCodes/{code} {
+      allow get: if signedIn() && code.matches('^[0-9]{2,}$');
     }
 
     // zenNotify, zenIdentities, zenMeta: host only (no client match → deny).

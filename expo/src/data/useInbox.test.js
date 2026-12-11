@@ -15,7 +15,8 @@ test('toInbox maps profiles, edges and shared messages into the ChatScreen shape
       id: 'm2', from: '42', to: '07', body: 'yo', intent: 'anytime', createdAt: 11, receiveBy: 12, sticker: 'zen-media:media/u/x-s.png',
     }],
   });
-  assert.deepEqual(inbox.user, { id: '07', firstName: 'Ada', avatar: null, onboarded: true });
+  assert.deepEqual(inbox.user, { id: '07', friendCode: '07', firstName: 'Ada', avatar: null, onboarded: true });
+  assert.equal(toInbox({ uid: 'PPX', profile: { friendCode: '98' }, settings: { mode: 'batched', dayHour: 19, dayMinute: 0, offsetMinutes: 0, onboarded: true } }).user.friendCode, '98');
   assert.equal(inbox.contacts[0].firstName, 'Gus');
   assert.equal(inbox.contacts[0].notifyAll, true);
   assert.equal(inbox.state.mode, 'relaxed');
