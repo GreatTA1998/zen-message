@@ -44,3 +44,6 @@ yarn-error.*
 
 # local sim harness state
 scripts/.sim-friends.json
+
+# R19 OTA/sim gate stamps + local export smoke
+.ota-gate/

@@ -1,0 +1,22 @@
+name: expo-ota-gate
+on:
+  pull_request:
+    paths:
+      - 'expo/**'
+      - '.github/workflows/expo-ota-gate.yml'
+jobs:
+  export-boot-smoke:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: expo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: expo/package-lock.json
+      - run: npm ci
+      - name: R19 ota:gate:ci (unit + production export smoke)
+        run: npm run ota:gate:ci

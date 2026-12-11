@@ -41,8 +41,10 @@
     "test:live": "ZEN_LIVE_TESTS=1 node --import ./scripts/register-firebase-resolve.mjs --experimental-detect-module --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/cloudApi.test.js",
     "test:emulator": "FIRESTORE_EMULATOR_HOST=${FIRESTORE_EMULATOR_HOST:-127.0.0.1:8085} node --import ./scripts/register-firebase-resolve.mjs --experimental-detect-module --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test --test-force-exit src/notifications.e2e.test.js src/cloudMedia.emulator.test.js src/firestoreRules.emulator.test.js src/data/actions.emulator.test.js",
     "test:emulator:media": "node --import ./scripts/register-firebase-resolve.mjs --experimental-detect-module --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/cloudMedia.emulator.test.js",
-    "ota:gate": "./scripts/verify-ota-prod-gate.sh",
-    "ota:gate:sim": "./scripts/verify-ota-prod-gate.sh --require-sim"
+    "sim:gate": "./scripts/sim-gate.sh",
+    "ota:gate": "./scripts/ota-gate.sh",
+    "ota:gate:ci": "./scripts/ota-gate.sh ci",
+    "eas:update": "./scripts/eas-update.sh"
   },
   "expo": {
     "autolinking": {
