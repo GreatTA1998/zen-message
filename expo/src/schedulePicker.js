@@ -9,6 +9,8 @@ export const MERIDIEMS = ['AM', 'PM'];
 export const wheelPad = () => Math.floor(WHEEL_ROWS / 2) * WHEEL_ROW;
 export const wheelY = (i) => i * WHEEL_ROW;
 export const wheelIndex = (y, n) => Math.max(0, Math.min(n - 1, Math.round(y / WHEEL_ROW)));
+/** R30: settle on drag-end only when there is no fling — otherwise wait for momentum end. */
+export const shouldSettleOnDragEnd = (velocityY) => Math.abs(velocityY ?? 0) < 0.05;
 
 export function snapMinute(m) {
   if (!Number.isInteger(m) || m < 0 || m > 59) return 0;

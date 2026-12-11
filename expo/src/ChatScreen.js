@@ -179,7 +179,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
                     <Text testID="schedule-label" numberOfLines={1} ellipsizeMode="tail" style={[styles.scheduleLine, styles.scheduleTime]}>{summaryLabel}</Text>
                   </Pressable>
                 )}
-                {scheduleOpen ? <View testID="schedule-popover" style={[styles.popover, styles.schedulePopover]}><ScheduleSettings hour={clock.hour} minute={clock.minute} onChoose={(h, m) => { setPendingClock({ hour: h, minute: m }); setSchedule(h, m).catch(() => setPendingClock(null)); }} /></View> : null}
+                {scheduleOpen ? <View testID="schedule-popover" style={[styles.popover, styles.schedulePopover]} onStartShouldSetResponder={() => true}><ScheduleSettings hour={clock.hour} minute={clock.minute} onChoose={(h, m) => { setPendingClock({ hour: h, minute: m }); setSchedule(h, m).catch(() => setPendingClock(null)); }} /></View> : null}
               </View>
             </View>
             <Pressable testID="account-settings-button" accessibilityRole="button" accessibilityLabel="Account settings" accessibilityState={{ expanded: accountOpen }} hitSlop={6} onPress={toggleAccount}>

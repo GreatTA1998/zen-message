@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import Constants from 'expo-constants';
 import * as Clipboard from 'expo-clipboard';
 import * as Updates from 'expo-updates';
@@ -8,14 +8,14 @@ import { UPDATE_EXPLAIN, runningLabel } from './appUpdate';
 import { crashTest, diagnosticsText } from './telemetry';
 import {
   HOURS12, MERIDIEMS, MINUTES5, WHEEL_ROW, WHEEL_ROWS,
-  fromParts, hasNativeDateTimePicker, initialIndex, toParts, wheelIndex, wheelPad, wheelY,
+  fromParts, hasNativeDateTimePicker, initialIndex, toParts, shouldSettleOnDragEnd, wheelIndex, wheelPad, wheelY,
 } from './schedulePicker';
 
 const DELETE_ACCOUNT_CONSEQUENCE = 'Your account, contacts, and messages are permanently removed from Zen Message and sign-in is cleared. This cannot be undone.';
 const expo = Constants.expoConfig;
 const crashTestEnabled = __DEV__ || process.env.EXPO_PUBLIC_CRASH_TEST === '1';
 const pad = wheelPad();
-// TF17 has no RNDateTimePicker; keep JS wheel for OTA. A future native binary can flip this.
+// TF17 has no RNDateTimePicker; keep JS FlatList wheel for OTA. A future native binary can flip this.
 const nativePicker = hasNativeDateTimePicker();
 const menuPress = (testID, label, onPress, style) => (
   <Pressable key={testID} testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={style}>
@@ -60,18 +60,13 @@ export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
 function Wheel({ testID, values, value, fallback, labelOf, onChange }) {
   const ref = useRef(null), primed = useRef(false);
   const startY = wheelY(initialIndex(values, value, fallback));
-  const prime = () => { if (primed.current) return; primed.current = true; ref.current?.scrollTo({ y: startY, animated: false }); };
-  const settle = (e) => {
-    const i = wheelIndex(e.nativeEvent.contentOffset.y, values.length), next = values[i], y = wheelY(i);
-    if (next !== value) onChange(next);
-    if (Math.abs(e.nativeEvent.contentOffset.y - y) > 1) ref.current?.scrollTo({ y, animated: true });
-  };
+  const prime = () => { if (primed.current) return; primed.current = true; ref.current?.scrollToOffset({ offset: startY, animated: false }); };
+  const settle = (e) => { const next = values[wheelIndex(e.nativeEvent.contentOffset.y, values.length)]; if (next !== value) onChange(next); };
+  const endDrag = (e) => { if (shouldSettleOnDragEnd(e.nativeEvent.velocity?.y)) settle(e); };
   return (
     <View style={[styles.wheelCol, { height: WHEEL_ROWS * WHEEL_ROW }]}>
       <View pointerEvents="none" style={[styles.wheelBand, { top: pad, height: WHEEL_ROW }]} />
-      <ScrollView ref={ref} testID={testID} showsVerticalScrollIndicator={false} snapToInterval={WHEEL_ROW} decelerationRate="fast" disableIntervalMomentum nestedScrollEnabled keyboardShouldPersistTaps="handled" contentOffset={{ x: 0, y: startY }} contentContainerStyle={{ paddingVertical: pad }} onContentSizeChange={prime} onMomentumScrollEnd={settle} onScrollEndDrag={settle}>
-        {values.map((v) => <View key={String(v)} testID={`${testID}-${v}`} style={styles.wheelRow}><Text style={[styles.wheelText, v === value && styles.wheelTextOn]}>{labelOf ? labelOf(v) : v}</Text></View>)}
-      </ScrollView>
+      <FlatList ref={ref} testID={testID} data={values} keyExtractor={(v) => String(v)} renderItem={({ item: v }) => <View testID={`${testID}-${v}`} style={styles.wheelRow}><Text style={[styles.wheelText, v === value && styles.wheelTextOn]}>{labelOf ? labelOf(v) : v}</Text></View>} getItemLayout={(_, i) => ({ length: WHEEL_ROW, offset: WHEEL_ROW * i, index: i })} showsVerticalScrollIndicator={false} snapToInterval={WHEEL_ROW} decelerationRate="fast" disableIntervalMomentum contentOffset={{ x: 0, y: startY }} contentContainerStyle={{ paddingVertical: pad }} onContentSizeChange={prime} onMomentumScrollEnd={settle} onScrollEndDrag={endDrag} />
     </View>
   );
 }
@@ -80,7 +75,6 @@ export function ScheduleSettings({ hour: selectedHour, minute: selectedMinute, o
   const start = toParts(selectedHour, selectedMinute);
   const [hour12, setHour12] = useState(start.hour12), [minute, setMinute] = useState(start.minute), [meridiem, setMeridiem] = useState(start.meridiem);
   const commit = (h12, m, mer) => { setHour12(h12); setMinute(m); setMeridiem(mer); const n = fromParts(h12, m, mer); onChoose(n.hour, n.minute); };
-  // nativePicker reserved for a linked DateTimePicker binary; JS wheel ships OTA today.
   return (
     <View testID="schedule-menu" style={styles.choiceColumns} accessibilityHint={nativePicker ? 'native' : 'js-wheel'}>
       <Wheel testID="schedule-hour" values={HOURS12} value={hour12} fallback={8} onChange={(h) => commit(h, minute, meridiem)} />
