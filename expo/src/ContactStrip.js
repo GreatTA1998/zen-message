@@ -20,7 +20,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, pending
           <Pressable key={item.id} testID={`contact-${item.id}`} accessibilityRole="button" accessibilityLabel={item.firstName || item.id} accessibilityState={{ selected: (panel === 'chat' || panel === 'request') && selected }} onPress={() => onPick(item)} onLongPress={() => onLongPress(item.id)} style={styles.contact}>
             <View>
               <PersonAvatar id={id} name={item.firstName} uri={item.avatar} size={54} dashed={pending} style={[panel !== 'add' && selected && styles.circleOn, glow]} />
-              {star ? <Ionicons testID={`notify-star-${item.id}`} name="star" size={11} color={starColor(star)} style={styles.contactStar} importantForAccessibility="no" /> : null}
+              {star ? <Ionicons testID={`notify-star-${item.id}`} name="star" size={22} color={starColor(star)} style={styles.contactStar} importantForAccessibility="no" /> : null}
             </View>
             <Text numberOfLines={1} style={styles.contactLabel}>{item.firstName || item.id}</Text>
           </Pressable>
@@ -38,9 +38,9 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, pending
 
 const styles = StyleSheet.create({
   contactStrip: { flexGrow: 0, flexShrink: 0, borderBottomWidth: 1, borderBottomColor: ink, zIndex: 0 },
-  contacts: { paddingHorizontal: 12, paddingTop: 14, paddingBottom: 10, gap: 8 },
-  contact: { alignItems: 'center' },
-  contactStar: { position: 'absolute', top: -1, right: -1 },
+  contacts: { paddingHorizontal: 12, paddingTop: 20, paddingBottom: 10, gap: 12 },
+  contact: { alignItems: 'center', minWidth: 64, paddingHorizontal: 2 },
+  contactStar: { position: 'absolute', top: -6, right: -6 },
   avatarHalo: { borderColor: 'rgba(72, 158, 118, 0.7)', shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
   circleOn: { borderWidth: 2, borderColor: ink },
   contactLabel: { marginTop: 4, color: ink, fontSize: 11, lineHeight: 14, textAlign: 'center' },
