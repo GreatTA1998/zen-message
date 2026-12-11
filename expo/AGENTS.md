@@ -40,7 +40,7 @@ Run lint and typecheck before declaring any task done.
 Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
 Docs: https://docs.expo.dev/eas/index.md
 
-**R19 hard rule:** never ship production OTA without a SHA-matched gate stamp. On Mac: `npm run sim:gate` → `npm run ota:gate` → `npm run eas:update -- -m "…"`. CI runs `npm run ota:gate:ci` on `expo/**` PRs (unit + production export smoke). Do not call bare `eas update`. Interface: store `internal/zen-message/sim-rig.md`.
+**R19/R20 hard rule:** never ship production OTA without a SHA-matched gate stamp. On Mac: `npm run sim:gate` → `npm run ota:gate` → `npm run eas:update -- -m "…"`. CI `ota:gate:ci` also runs R20 (`check-firestore-indexes.mjs`: app query shapes ↔ `firestore.indexes.json`; emulators invent indexes). Do not call bare `eas update`. Interface: store `internal/zen-message/sim-rig.md`.
 
 ## Rules
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { boundaryStateFromError, resolveBootPhase } from './bootPhase.js';
+import { boundaryStateFromError, resolveBootPhase, safeDetail } from './bootPhase.js';
 
 const app = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
 const boot = readFileSync(new URL('./boot.js', import.meta.url), 'utf8');
@@ -70,6 +70,13 @@ test('R19: inbox listener error maps to SafeMode, not blank BootPhase loading', 
   const safeIdx = app.indexOf("phase === 'safe'");
   const loginIdx = app.indexOf("phase === 'signedOut'");
   assert.ok(safeIdx > 0 && safeIdx < loginIdx, 'safe branch must precede signedOut/login');
+});
+
+test('SafeMode shows underlying error code/message', () => {
+  assert.equal(safeDetail({ code: 'failed-precondition', message: 'needs an index' }), 'failed-precondition · needs an index');
+  assert.equal(safeDetail(null), '');
+  assert.match(boot, /testID="safe-detail"/);
+  assert.match(app, /detail=\{safeDetail\(inboxError\)\}/);
 });
 
 test('logout clears chrome immediately; unregisters push before signOut; keeps outbox', () => {
