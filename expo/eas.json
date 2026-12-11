@@ -17,7 +17,8 @@
         "companyName": "Elton Lin",
         "appName": "Zen Message",
         "sku": "com.greatta1998.zenmessage",
-        "language": "en-US"
+        "language": "en-US",
+        "groups": ["Public"]
       }
     }
   }
