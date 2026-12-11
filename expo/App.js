@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
 import { signInWithCustomToken } from 'firebase/auth';
 import { deleteAccount, signInWithProvider, signOutUser } from './src/data/auth';
 import { useAuthUser } from './src/data/useAuthUser';
@@ -16,11 +18,12 @@ import { cancelArmedDigest, prepareNotifications } from './src/notify';
 import { paper } from './src/chatTheme';
 import { ErrorBoundary, SafeMode, resolveBootPhase, safeDetail } from './src/boot';
 import { ChatScreen } from './src/ChatScreen';
-import { setCrashUserId } from './src/crashlytics';
+import { recordCrashError, setCrashUserId } from './src/crashlytics';
 import { isLookupCode, normalizeCode } from './src/people';
 import { clearHarnessToken, clearOutbox, loadHarness, saveDraft, savePickedContact } from './src/session';
 import { addPushTokenListener, readExpoPushToken } from './src/push';
 import { UpdateBanner } from './src/UpdateBanner';
+import { runningLabel, withSignInDiag } from './src/appUpdate';
 
 const MISSING = {
   apple_unavailable: 'Apple sign-in is not available right now.',
@@ -31,6 +34,13 @@ const signInNotice = (result) => {
   if (result?.missing) return MISSING[result.missing] || 'Sign-in is not available on this device.';
   return '';
 };
+const signInDiagLabel = () => runningLabel(
+  Constants.expoConfig,
+  Updates.createdAt,
+  Updates.updateId,
+  Constants.nativeBuildVersion,
+);
+const showSignInNotice = (notice) => withSignInDiag(notice, signInDiagLabel());
 
 export default function App() {
   return (
@@ -83,7 +93,7 @@ function Root() {
 
   const onSubject = async (result) => {
     const blocked = signInNotice(result);
-    if (blocked) { setNotice(blocked); return; }
+    if (blocked) { setNotice(showSignInNotice(blocked)); return; }
     if (result?.cancelled) return;
     setSigningIn(true);
     setNotice('');
@@ -101,13 +111,20 @@ function Root() {
         }
       }
       if (!payload?.idToken) {
-        setNotice(signInNotice({ error: `${result?.provider || 'sign_in'}_no_token` }) || 'Could not finish sign-in.');
+        const code = `${result?.provider || 'sign_in'}_no_token`;
+        recordCrashError(Object.assign(new Error(code), { code }), 'SignIn');
+        setNotice(showSignInNotice(signInNotice({ error: code })));
         return;
       }
       const outcome = await signInWithProvider(payload);
-      if (outcome?.notice) setNotice(outcome.notice);
+      if (outcome?.notice) {
+        recordCrashError(Object.assign(new Error(outcome.notice), { code: 'sign_in_notice' }), 'SignIn');
+        setNotice(showSignInNotice(outcome.notice));
+      }
     } catch (error) {
-      setNotice(signInNotice({ error: error?.code || 'sign_in_failed' }) || 'Could not finish sign-in.');
+      const code = typeof error?.code === 'string' ? error.code : 'sign_in_failed';
+      recordCrashError(error instanceof Error ? error : Object.assign(new Error(code), { code }), 'SignIn');
+      setNotice(showSignInNotice(signInNotice({ error: code })));
     } finally {
       setSigningIn(false);
     }

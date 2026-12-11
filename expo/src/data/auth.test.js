@@ -17,6 +17,8 @@ test('auth.js exports the P6 interface: signInWithProvider, signOutUser, deleteA
   assert.match(source, /not_migrated/);
   assert.match(source, /sign_in_unverified/);
   assert.match(source, /host_timeout|host_unreachable/);
+  assert.match(source, /AUTH_TOKEN_TIMEOUT_MS/);
+  assert.match(source, /auth_unavailable|custom_token_missing|provider_no_token|unknown/);
 });
 
 test('exchangeFirebaseUser skips Zen IDs and anonymous users', () => {

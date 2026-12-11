@@ -9,7 +9,10 @@ export async function signInWithApple() {
       requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME, AppleAuthentication.AppleAuthenticationScope.EMAIL],
     });
     if (!credential?.user) return { provider: 'apple', error: 'apple_no_credential' };
-    return { provider: 'apple', subject: credential.user, idToken: credential.identityToken || '', firstName: credential.fullName?.givenName || '' };
+    if (!credential.identityToken) {
+      return { provider: 'apple', subject: credential.user, error: 'apple_no_identity_token' };
+    }
+    return { provider: 'apple', subject: credential.user, idToken: credential.identityToken, firstName: credential.fullName?.givenName || '' };
   } catch (error) {
     if (error?.code === 'ERR_REQUEST_CANCELED') return { provider: 'apple', cancelled: true };
     return { provider: 'apple', error: typeof error?.code === 'string' ? error.code : 'apple_sign_in_failed' };
