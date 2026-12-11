@@ -9,7 +9,10 @@ export const MERIDIEMS = ['AM', 'PM'];
 export const wheelPad = () => Math.floor(WHEEL_ROWS / 2) * WHEEL_ROW;
 export const wheelY = (i) => i * WHEEL_ROW;
 export const wheelIndex = (y, n) => Math.max(0, Math.min(n - 1, Math.round(y / WHEEL_ROW)));
-
+/** Value under the band for offset y (every index, including first/last). */
+export const committedWheelValue = (y, values) => values[wheelIndex(y, values.length)];
+/** Short AM/PM drags often have no momentum — settle on drag-end when velocity is ~0. */
+export const shouldSettleOnDragEnd = (velocityY) => velocityY == null || Math.abs(velocityY) <= 0.05;
 export function snapMinute(m) {
   if (!Number.isInteger(m) || m < 0 || m > 59) return 0;
   return (Math.round(m / MINUTE_STEP) * MINUTE_STEP) % 60;

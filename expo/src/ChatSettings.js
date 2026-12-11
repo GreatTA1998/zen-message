@@ -8,7 +8,7 @@ import { UPDATE_EXPLAIN, runningLabel } from './appUpdate';
 import { crashTest, diagnosticsText } from './telemetry';
 import {
   HOURS12, MERIDIEMS, MINUTES5, WHEEL_ROW, WHEEL_ROWS,
-  fromParts, initialIndex, toParts, wheelIndex, wheelPad, wheelY,
+  committedWheelValue, fromParts, initialIndex, shouldSettleOnDragEnd, toParts, wheelPad, wheelY,
 } from './schedulePicker';
 
 const DELETE_ACCOUNT_CONSEQUENCE = 'Your account, contacts, and messages are permanently removed from Zen Message and sign-in is cleared. This cannot be undone.';
@@ -59,11 +59,12 @@ function Wheel({ testID, values, value, fallback, labelOf, onChange }) {
   const ref = useRef(null), primed = useRef(false);
   const startY = wheelY(initialIndex(values, value, fallback));
   const prime = () => { if (primed.current) return; primed.current = true; ref.current?.scrollToOffset({ offset: startY, animated: false }); };
-  const settle = (e) => { const next = values[wheelIndex(e.nativeEvent.contentOffset.y, values.length)]; if (next !== value) onChange(next); };
+  const settle = (e) => { const next = committedWheelValue(e.nativeEvent.contentOffset.y, values); if (next !== value) onChange(next); };
+  const endDrag = (e) => { if (shouldSettleOnDragEnd(e.nativeEvent.velocity?.y)) settle(e); };
   return (
     <View style={[styles.wheelCol, { height: WHEEL_ROWS * WHEEL_ROW }]}>
       <View pointerEvents="none" style={[styles.wheelBand, { top: pad, height: WHEEL_ROW }]} />
-      <FlatList ref={ref} testID={testID} data={values} keyExtractor={(v) => String(v)} renderItem={({ item: v }) => <View testID={`${testID}-${v}`} style={styles.wheelRow}><Text style={[styles.wheelText, v === value && styles.wheelTextOn]}>{labelOf ? labelOf(v) : v}</Text></View>} getItemLayout={(_, i) => ({ length: WHEEL_ROW, offset: WHEEL_ROW * i, index: i })} showsVerticalScrollIndicator={false} bounces={false} alwaysBounceVertical={false} overScrollMode="never" snapToInterval={WHEEL_ROW} decelerationRate="fast" disableIntervalMomentum contentOffset={{ x: 0, y: startY }} contentContainerStyle={{ paddingVertical: pad }} onContentSizeChange={prime} onMomentumScrollEnd={settle} />
+      <FlatList ref={ref} testID={testID} data={values} keyExtractor={(v) => String(v)} renderItem={({ item: v }) => <View testID={`${testID}-${v}`} style={styles.wheelRow}><Text style={[styles.wheelText, v === value && styles.wheelTextOn]}>{labelOf ? labelOf(v) : v}</Text></View>} getItemLayout={(_, i) => ({ length: WHEEL_ROW, offset: WHEEL_ROW * i, index: i })} showsVerticalScrollIndicator={false} bounces={false} alwaysBounceVertical={false} overScrollMode="never" snapToInterval={WHEEL_ROW} decelerationRate="fast" disableIntervalMomentum contentOffset={{ x: 0, y: startY }} contentContainerStyle={{ paddingVertical: pad }} onContentSizeChange={prime} onScrollEndDrag={endDrag} onMomentumScrollEnd={settle} />
     </View>
   );
 }
