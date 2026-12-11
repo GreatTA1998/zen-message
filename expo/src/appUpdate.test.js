@@ -26,7 +26,7 @@ test('idle → null', () => assert.equal(bannerFromNative(base), null));
 test('checking / downloading / pending copy unchanged', () => {
   assert.deepEqual(bannerFromNative({ ...base, isChecking: true }), { kind: 'checking', text: 'Checking for update…', ms: null, spin: true });
   assert.deepEqual(bannerFromNative({ ...base, isDownloading: true }), { kind: 'downloading', text: 'Downloading update…', ms: null, spin: true });
-  assert.deepEqual(bannerFromNative({ ...base, isUpdatePending: true }), { kind: 'pending', text: 'Update downloaded. Close and reopen the app to apply it.', ms: null, spin: false });
+  assert.deepEqual(bannerFromNative({ ...base, isUpdatePending: true }), { kind: 'pending', text: 'Update downloaded. Force-quit and reopen the app to apply it.', ms: null, spin: false });
 });
 
 test('applied names label; priority; embedded skip', () => {
@@ -41,7 +41,7 @@ test('applied names label; priority; embedded skip', () => {
 });
 
 test('no forbidden update APIs; UpdateBanner + menu share runningLabel', () => {
-  assert.match(UPDATE_EXPLAIN, /close and reopen/i);
+  assert.match(UPDATE_EXPLAIN, /force-quit/i);
   for (const p of ['../App.js', './boot.js', './bootPhase.js', './UpdateBanner.js', './appUpdate.js', './ChatSettings.js', './Snackbar.js']) {
     assert.doesNotMatch(read(p), FORBIDDEN);
   }

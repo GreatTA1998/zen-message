@@ -14,7 +14,7 @@ import { LoginView } from './src/LoginView';
 import { OnboardingView } from './src/OnboardingView';
 import { cancelArmedDigest, prepareNotifications } from './src/notify';
 import { paper } from './src/chatTheme';
-import { ErrorBoundary, SafeMode, resolveBootPhase } from './src/boot';
+import { ErrorBoundary, SafeMode, resolveBootPhase, safeDetail } from './src/boot';
 import { ChatScreen } from './src/ChatScreen';
 import { setCrashUserId } from './src/crashlytics';
 import { isLookupCode, normalizeCode } from './src/people';
@@ -232,7 +232,7 @@ function Session({
 
   const sessionUser = inbox?.user ?? null;
   let body = <View style={styles.boot} />;
-  if (phase === 'safe') body = <SafeMode onRetry={onRetryBoot} onLogout={onLogout} />;
+  if (phase === 'safe') body = <SafeMode onRetry={onRetryBoot} onLogout={onLogout} detail={safeDetail(inboxError)} />;
   else if (signingIn || phase === 'signedOut') body = <LoginView onSubject={onSubject} notice={notice} busy={signingIn} />;
   else if (phase === 'ready') {
     body = holdOnboarding && sessionUser

@@ -23,6 +23,11 @@ has "PROD_API_HOST[[:space:]]*=[[:space:]]*'https://zen-messenger\\.vercel\\.app
 has "ready: true, error" src/data/useSnapshot.js || fail "useSnapshot must set ready:true on error (R19)"
 has "crashed: Boolean\\(inboxError\\)" App.js || fail "Session must map inboxError → safe"
 has "phase === 'safe'" App.js || fail "Session must render SafeMode for BootPhase safe"
+has "safe-detail|safeDetail" App.js || fail "SafeMode must show inbox error detail"
+has "force-quit" src/appUpdate.js || fail "update copy must say force-quit"
+
+# --- R20: composite query shapes ↔ firestore.indexes.json (emulator cannot catch this) ---
+node scripts/check-firestore-indexes.mjs || fail "R20 firestore.indexes.json does not cover app query shapes"
 
 # --- unit ---
 npm test
