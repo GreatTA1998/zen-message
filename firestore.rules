@@ -62,7 +62,8 @@ service cloud.firestore {
     }
 
     match /zenProfiles/{id} {
-      allow get: if signedIn() && zenId(id);
+      // get+list: peer cards use documentId in […] (usePeerProfiles); profiles are public to signed-in clients.
+      allow read: if signedIn() && zenId(id);
       allow update: if signedIn() && zenId(id) && uid() == id && validProfile();
     }
 
