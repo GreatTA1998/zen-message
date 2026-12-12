@@ -1,9 +1,10 @@
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, limitToLast, orderBy, query, serverTimestamp, setDoc, where, writeBatch,
+  collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, writeBatch,
 } from 'firebase/firestore';
 import { mediaAuth } from '../mediaAuth.js';
 import { createStorageMedia, offloadMedia } from '../mediaStorage.js';
 import { firebaseAuth, firestoreDb } from './firebase';
+import { latestInboundQuery } from './thread.js';
 import { hostPost } from './host.js';
 import {
   CODES, MESSAGE, PROFILE, PUSH, USER, edgeDoc, isUid, isZenId, messageDoc, normalizeId, profileDoc, pushDoc, settingsDoc,
@@ -91,12 +92,8 @@ export async function openThread(id) {
   const edgeRef = doc(d, USER, me, 'contacts', them);
   const edge = await getDoc(edgeRef);
   if (!edge.exists()) return;
-  const snaps = await getDocs(query(collection(d, MESSAGE), where('members', 'array-contains', me), orderBy('createdAt'), limitToLast(500)));
-  let latest = 0;
-  for (const row of snaps.docs) {
-    const m = row.data();
-    if (m.to === me && (m.from === them) && (Number(m.createdAt) || 0) > latest) latest = Number(m.createdAt);
-  }
+  const snaps = await getDocs(latestInboundQuery(d, me, them));
+  const latest = Number(snaps.docs[0]?.data()?.createdAt) || 0;
   if (latest > (Number(edge.data().readAt) || 0)) {
     await setDoc(edgeRef, edgeDoc({ status: edge.data().status, notifyAll: edge.data().notifyAll, readAt: latest }));
   }
