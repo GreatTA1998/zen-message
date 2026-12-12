@@ -14,6 +14,7 @@ import { ComposerFooter } from './ComposerFooter';
 import { ThreadMessage } from './ThreadMessage';
 import { ContactStrip } from './ContactStrip';
 import { AccountMenu, ScheduleSettings } from './ChatSettings';
+import { useThread } from './data/thread';
 import { normalizeCode } from './people';
 import { PlusView } from './PlusView';
 import { loadDraft, loadOpenedAt, loadOutbox, loadPickedContact, outboxMedia, saveDraft, saveOpenedAt, saveOutbox, savePickedContact } from './session';
@@ -31,6 +32,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [timesOpen, setTimesOpen] = useState(false), [notice, setNotice] = useState('');
   const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [openedAt, setOpenedAt] = useState(null);
   const focusRequest = useRef(0), attachBusy = useRef(false), outboxRef = useRef(null), threadRef = useRef(null), ownerRef = useRef('');
+  const stickBottom = useRef(true), threadHeight = useRef(0), threadOffset = useRef(0);
   const keyboardInset = useKeyboardInset(), hideChrome = Platform.OS !== 'web' && keyboardInset > 0 && panel === 'chat', insets = useSafeAreaInsets();
   useEffect(() => { loadPickedContact().then((id) => { if (id) setPickedId(id); }); loadDraft().then(setDraft); loadOpenedAt().then(setOpenedAt); }, []);
   useEffect(() => {
@@ -40,7 +42,8 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     return () => clearTimeout(t);
   }, [keyboardInset, hideChrome]);
   const state = inbox?.state, contacts = inbox?.contacts ?? [], selectedContactId = normalizeCode(pickedId) || normalizeCode(contacts[0]?.id) || null, openedLoaded = openedAt != null;
-  useEffect(() => { threadRef.current?.scrollToEnd({ animated: false }); }, [selectedContactId]);
+  const thread = useThread(inbox?.user?.id, selectedContactId);
+  useEffect(() => { stickBottom.current = true; threadRef.current?.scrollToEnd({ animated: false }); }, [selectedContactId]);
   useEffect(() => {
     if (!openedLoaded) return;
     setOpenedAt((cur) => { const next = syncOpenedAt(cur || {}, contacts, state?.messages, panel === 'chat' ? selectedContactId : null); if (next !== cur) saveOpenedAt(next).catch(() => {}); return next; });
@@ -48,10 +51,10 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const contact = contacts.find((i) => normalizeCode(i.id) === selectedContactId) ?? null, contactActive = contact?.status === 'active' || !contact?.status, contactPendingIn = contact?.status === 'pending-in', contactPendingOut = contact?.status === 'pending-out';
   const messages = useMemo(() => {
     if (!selectedContactId || !contact || !contactActive) return [];
-    const base = threadMessages(state?.messages, selectedContactId), seen = new Set(base.map((i) => i.id));
-  const pending = pendingOutbound.filter((i) => normalizeCode(i.contactId) === selectedContactId && !seen.has(i.id)).map((i) => ({ ...i, _out: true }));
+    const base = threadMessages(thread.messages.map((m) => ({ ...m, contactId: selectedContactId, direction: m.from === inbox?.user?.id ? 'out' : 'in', contactName: contact?.firstName || selectedContactId, releaseAt: m.receiveBy ?? null, visible: true })), selectedContactId), seen = new Set(base.map((i) => i.id));
+    const pending = pendingOutbound.filter((i) => normalizeCode(i.contactId) === selectedContactId && !seen.has(i.id)).map((i) => ({ ...i, _out: true }));
     return pending.length ? [...base, ...pending] : base;
-  }, [selectedContactId, contact, state?.messages, contactActive, pendingOutbound]);
+  }, [selectedContactId, contact, thread.messages, contactActive, pendingOutbound, inbox?.user?.id]);
   const mode = pendingMode ?? state?.mode ?? 'batched', focused = mode !== 'relaxed', serverClock = dailyClock(state);
   const clock = pendingClock && (pendingClock.hour !== serverClock.hour || pendingClock.minute !== serverClock.minute) ? pendingClock : serverClock;
   const summaryLabel = focused ? summaryAt(clock.hour, clock.minute) : '', accountId = inbox?.user?.id ?? '', now = new Date();
@@ -192,7 +195,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
             {contactPendingOut ? <View style={styles.pendingMain}><Text style={styles.pendingText}>Waiting for {contact.firstName || contact.id} to accept.</Text></View> : (
               <>
                 <View style={[styles.thread, web && styles.webFill]}>
-                  <ScrollView ref={threadRef} style={styles.thread} contentContainerStyle={[styles.threadContent, web && styles.webThread]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false} contentInsetAdjustmentBehavior="never" onContentSizeChange={() => threadRef.current?.scrollToEnd({ animated: false })}>
+                  <ScrollView ref={threadRef} testID="thread" style={styles.thread} contentContainerStyle={[styles.threadContent, web && styles.webThread]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false} contentInsetAdjustmentBehavior="never" scrollEventThrottle={16} onScroll={(e) => { const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent; threadOffset.current = contentOffset.y; stickBottom.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 48; if (contentOffset.y < 32) thread.loadOlder(); }} onContentSizeChange={(_w, h) => { if (stickBottom.current) threadRef.current?.scrollToEnd({ animated: false }); else if (h > threadHeight.current) threadRef.current?.scrollTo({ y: threadOffset.current + (h - threadHeight.current), animated: false }); threadHeight.current = h; }}>
                     {messages.map((message) => <ThreadMessage key={message.id} message={message} onRetry={message.failed ? () => outbox.retry(message.id) : undefined} onOpenPhoto={openPhoto} />)}
                   </ScrollView>
                 </View>

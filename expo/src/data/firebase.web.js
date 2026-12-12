@@ -1,25 +1,39 @@
-import { getAuth, indexedDBLocalPersistence, initializeAuth } from 'firebase/auth';
-import { getFirestore, initializeFirestore } from 'firebase/firestore';
+import { connectAuthEmulator, getAuth, indexedDBLocalPersistence, initializeAuth } from 'firebase/auth';
+import { connectFirestoreEmulator, getFirestore, initializeFirestore } from 'firebase/firestore';
 import { firebaseApp } from './firebaseApp.js';
 
 export { firebaseApp };
+const useEmulators = () => process.env.EXPO_PUBLIC_FIREBASE_EMULATOR === '1';
 
 export function firebaseAuth() {
   const app = firebaseApp();
   if (!app) return null;
+  let auth;
   try {
-    return initializeAuth(app, { persistence: indexedDBLocalPersistence });
+    auth = initializeAuth(app, { persistence: indexedDBLocalPersistence });
   } catch {
-    return getAuth(app);
+    auth = getAuth(app);
   }
+  if (useEmulators()) {
+    const host = process.env.EXPO_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099';
+    try { connectAuthEmulator(auth, `http://${host}`, { disableWarnings: true }); } catch { /* already */ }
+  }
+  return auth;
 }
 
 export function firestoreDb() {
   const app = firebaseApp();
   if (!app) return null;
+  let db;
   try {
-    return initializeFirestore(app, { experimentalForceLongPolling: true });
+    db = initializeFirestore(app, { experimentalForceLongPolling: true });
   } catch {
-    return getFirestore(app);
+    db = getFirestore(app);
   }
+  if (useEmulators()) {
+    const fs = process.env.EXPO_PUBLIC_FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080';
+    const [fsHost, fsPort] = fs.split(':');
+    try { connectFirestoreEmulator(db, fsHost, Number(fsPort || 8080)); } catch { /* already */ }
+  }
+  return db;
 }

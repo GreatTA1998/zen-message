@@ -24,22 +24,42 @@ const walk = (dir, out = []) => {
 };
 
 const COLLECTION = /collection\(\s*\w+\s*,\s*(?:MESSAGE|['"]zenMessages['"])/;
-const QUERY = /query\(\s*collection\([\s\S]*?\)\s*,\s*where\(\s*['"](\w+)['"]\s*,\s*['"]array-contains['"][\s\S]*?orderBy\(\s*['"](\w+)['"](?:\s*,\s*['"](asc|desc)['"])?\s*\)\s*,\s*(limitToLast|limit)\s*\(/g;
+function queryBlocks(text) {
+  const blocks = [];
+  let from = 0;
+  while (from < text.length) {
+    const start = text.indexOf('query(', from);
+    if (start < 0) break;
+    let depth = 0, i = start + 5;
+    for (; i < text.length; i++) {
+      if (text[i] === '(') depth++;
+      else if (text[i] === ')') { depth--; if (depth === 0) break; }
+    }
+    blocks.push(text.slice(start, i + 1));
+    from = i + 1;
+  }
+  return blocks;
+}
 
 function neededFromSource(text) {
   const needs = [];
   if (!COLLECTION.test(text)) return needs;
   COLLECTION.lastIndex = 0;
-  for (const m of text.matchAll(QUERY)) {
-    const [, equalityField, orderField, dir, limitKind] = m;
-    const orderDesc = dir === 'desc';
+  for (const block of queryBlocks(text)) {
+    if (!/collection\(\s*\w+\s*,\s*(?:MESSAGE|['"]zenMessages['"])/.test(block)) continue;
+    const arrayField = /where\(\s*['"](\w+)['"]\s*,\s*['"]array-contains['"]/.exec(block)?.[1];
+    const order = /orderBy\(\s*['"](\w+)['"](?:\s*,\s*['"](asc|desc)['"])?\s*\)/.exec(block);
+    const limitKind = /(limitToLast|limit)\s*\(/.exec(block)?.[1];
+    if (!arrayField || !order || !limitKind) continue;
+    const orderDesc = order[2] === 'desc';
     const reverse = limitKind === 'limitToLast';
-    const order = (orderDesc !== reverse) ? 'DESCENDING' : 'ASCENDING';
+    const filters = [...block.matchAll(/where\(\s*['"](\w+)['"]\s*,\s*['"](?:==|in)['"]/g)].map((m) => m[1]);
     needs.push({
       collectionGroup: 'zenMessages',
       fields: [
-        { fieldPath: equalityField, arrayConfig: 'CONTAINS' },
-        { fieldPath: orderField, order },
+        { fieldPath: arrayField, arrayConfig: 'CONTAINS' },
+        ...filters.map((fieldPath) => ({ fieldPath, order: 'ASCENDING' })),
+        { fieldPath: order[1], order: (orderDesc !== reverse) ? 'DESCENDING' : 'ASCENDING' },
       ],
     });
   }
