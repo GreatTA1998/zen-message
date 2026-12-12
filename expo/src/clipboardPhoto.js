@@ -166,8 +166,8 @@ export async function compressWithCanvas(dataUrl, { quality = PHOTO_QUALITY, max
 
 /** Native: long edge 2048. WebP when the encoder emits it, otherwise JPEG. */
 async function compressNative(dataUrl, { quality = PHOTO_QUALITY, maxEdge = PHOTO_MAX_EDGE, sourceUri } = {}) {
-  const { manipulate, SaveFormat } = await import('expo-image-manipulator');
-  const image = await manipulate(sourceUri || dataUrl, { maxWidth: maxEdge, maxHeight: maxEdge }).renderAsync();
+  const { ImageManipulator, SaveFormat } = await import('expo-image-manipulator');
+  const image = await ImageManipulator.manipulate(sourceUri || dataUrl, { maxWidth: maxEdge, maxHeight: maxEdge }).renderAsync();
   const save = async (format) => {
     const saved = await image.saveAsync({ format, compress: quality, base64: true });
     return saved?.base64 ? `data:image/${format === SaveFormat.WEBP ? 'webp' : 'jpeg'};base64,${saved.base64}` : null;
