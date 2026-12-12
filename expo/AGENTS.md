@@ -25,7 +25,7 @@ npx expo install --fix      # fix incompatible package versions
 # node scripts/seed-sim-friends.mjs --cleanup
 ```
 
-**Native ABI (TF15–17):** precompiled `ExpoImageManipulator` referenced symbols missing from `ExpoModulesCore`/`ExpoModulesJSI`. `expo-image-manipulator` removed; `expo-build-properties` sets `ios.usePrecompiledModules: false` for all profiles. Before TestFlight submit: `npm run check:native-abi -- path/to.app|.ipa` (Mach-O `@rpath` check) + on-device Release launch (`r26:gate`). CI: `npx expo install --check`. Runtime is `fingerprint` (#161) so build 18 does not share OTA with build 13. After `eas submit`, run `npm run tf:public-assign -- <eas-build-id>` (or `npm run eas:ios-ship`) so the Public group actually gets the build — EAS upload alone does not make the join link installable.
+**Native ABI (TF15–17):** precompiled `ExpoImageManipulator` referenced symbols missing from `ExpoModulesCore`/`ExpoModulesJSI`. Photo resize uses `expo-image-manipulator`, source-built: `expo-build-properties` sets `ios.usePrecompiledModules: false` for all profiles. A JS bundle that imports the module must only run on a binary that contains it. Runtime is `fingerprint` (#161), so a native-module change gets its own runtime and older TestFlight builds do not receive that OTA. Before TestFlight submit: `npm run check:native-abi -- path/to.app|.ipa` (Mach-O `@rpath` check) + Release launch (`r26:gate`). CI: `npx expo install --check`. After `eas submit`, run `npm run tf:public-assign -- <eas-build-id>` (or `npm run eas:ios-ship`) so the Public group actually gets the build — EAS upload alone does not make the join link installable.
 
 Run lint and typecheck before declaring any task done.
 

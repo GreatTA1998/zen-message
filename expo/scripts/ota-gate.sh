@@ -14,7 +14,7 @@ has() { grep -E -q "$1" "$2"; }
 mkdir -p "$GATE_DIR"
 
 # --- Expo SDK alignment + TF15–17 ABI invariants ---
-grep -E -q '"expo-image-manipulator"' package.json && fail "expo-image-manipulator must stay removed (TF15–17 dyld)"
+grep -E -q '"expo-image-manipulator"' package.json || fail "expo-image-manipulator missing — photo resize needs the native module in the binary"
 has "usePrecompiledModules:[[:space:]]*false" app.config.js || fail "app.config.js must set ios.usePrecompiledModules: false"
 has '"policy": "fingerprint"' app.json || fail "runtimeVersion must be fingerprint (#161)"
 # Patch drift on the same major.minor is a warning. Major/minor skew or a missing package still fails.
@@ -70,8 +70,6 @@ HBC="$(find "$EXPORT_DIR" -name '*.hbc' | head -1)"
 grep -a -E -q "zen-messenger\\.vercel\\.app" "$HBC" || fail "export missing PROD_API_HOST zen-messenger.vercel.app"
 grep -a -F -q "Sign in with Google" "$HBC" || fail "export missing Sign-in chrome marker"
 grep -a -E -q "EXPO_PUBLIC_FIREBASE_EMULATOR.=.1|EXPO_PUBLIC_FIREBASE_EMULATOR=1" "$HBC" && fail "export appears to bake Firebase emulator flag"
-grep -a -F -q "expo-image-manipulator" "$HBC" && fail "export HBC still references expo-image-manipulator"
-
 if [[ "$MODE" == "ci" ]]; then
   echo "ota:gate:ci PASS sha=$SHA (deps+unit+export; no .ok — need Mac sim:gate + r26:gate)"
   exit 0

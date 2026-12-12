@@ -117,14 +117,13 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     try { await outbox.enqueue(item); } catch { flashNotice('Could not save message. Try again.'); return; }
     setDraft(''); saveDraft('').catch(() => {}); setPhoto(null); setSticker(null); setInputHeight(44);
   };
-  const attach = async (source) => { if (attachBusy.current) return; attachBusy.current = true; try { const next = source === 'camera' ? await pickCameraPhoto() : await pickLibraryPhoto(); if (next) { setSticker(null); setPhoto(next); } } catch { flashNotice('Could not prepare photo.'); } finally { attachBusy.current = false; } };
+  const attach = async (source) => { if (attachBusy.current) return; attachBusy.current = true; try { const next = source === 'camera' ? await pickCameraPhoto() : await pickLibraryPhoto(); if (next) { setSticker(null); setPhoto(next); } } catch (error) { console.warn(error); } finally { attachBusy.current = false; } };
   const pastePhoto = async (payload) => {
     if (attachBusy.current) return;
     attachBusy.current = true;
     try {
       const next = await photoFromPastePayload(payload);
       if (next) { setSticker(null); setPhoto(next); }
-      else if (payload?.uris?.length || payload?.dataUrl || payload?.clipboardData) flashNotice('Could not prepare photo.');
       let text = captionTextFromClipboard(payload?.text || '');
       if (!text && payload?.uris?.length) {
         try {

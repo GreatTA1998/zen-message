@@ -25,8 +25,6 @@ import { addPushTokenListener, readExpoPushToken } from './src/push';
 import { UpdateBanner } from './src/UpdateBanner';
 import { runningLabel } from './src/appUpdate';
 import { useFont } from './src/fontPrefs';
-import { PhotoShrinkHost } from './src/PhotoShrinkHost';
-
 const MISSING = {
   apple_unavailable: 'Apple sign-in is not available right now.',
   google_unavailable: 'Google sign-in is not available right now.',
@@ -172,7 +170,6 @@ function Root() {
           onRetryBoot={retryBoot}
         />
       </ErrorBoundary>
-      <PhotoShrinkHost />
       <UpdateBanner />
     </SafeAreaView>
   );
