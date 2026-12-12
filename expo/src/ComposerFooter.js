@@ -4,6 +4,7 @@ import { Feather, MaterialIcons } from '@expo/vector-icons';
 import { TextInputWrapper } from 'expo-paste-input';
 import { INTENTS, choiceLabel, composerPlaceholder, dayPhrase } from './delivery';
 import { web, side, useTheme } from './chatTheme';
+import { GlassPill } from './GlassPill';
 import { captionTextFromClipboard, imageFilesFromClipboardData, plainTextFromClipboardData, shouldHandleComposerPaste } from './clipboardPhoto';
 
 export function ComposerFooter({
@@ -28,19 +29,11 @@ export function ComposerFooter({
       if (!shouldHandleComposerPaste(rootNode(), e.target, document.activeElement, composerArmed.current)) return;
       if (!imageFilesFromClipboardData(e.clipboardData).length) return;
       e.preventDefault();
-      onPastePhoto({
-        clipboardData: e.clipboardData,
-        text: captionTextFromClipboard(plainTextFromClipboardData(e.clipboardData)),
-      });
+      onPastePhoto({ clipboardData: e.clipboardData, text: captionTextFromClipboard(plainTextFromClipboardData(e.clipboardData)) });
     };
-    document.addEventListener('paste', onPaste);
-    document.addEventListener('focusin', onFocusIn);
-    document.addEventListener('pointerdown', onPointerDown, true);
-    return () => {
-      document.removeEventListener('paste', onPaste);
-      document.removeEventListener('focusin', onFocusIn);
-      document.removeEventListener('pointerdown', onPointerDown, true);
-    };
+    const subs = [['paste', onPaste], ['focusin', onFocusIn], ['pointerdown', onPointerDown, true]];
+    subs.forEach(([name, fn, capture]) => document.addEventListener(name, fn, capture));
+    return () => subs.forEach(([name, fn, capture]) => document.removeEventListener(name, fn, capture));
   }, [onPastePhoto]);
   const drawEnabled = Platform.OS === 'web' || Platform.OS === 'ios';
   const chooseIntent = (id) => { onIntent(id); setTimesOpen(id === 'scheduled'); };
@@ -79,7 +72,7 @@ export function ComposerFooter({
           </View>
         </View>
       ) : null}
-      <View ref={composerRef} testID="composer-bar" style={[styles.composer, web && styles.webComposer]}>
+      <GlassPill ref={composerRef} testID="composer-bar" style={[styles.composer, web && styles.webComposer]}>
         {photo || sticker ? (
           <View style={styles.previewWrap}>
             <Image testID={photo ? 'photo-preview' : 'draw-preview'} source={{ uri: photo || sticker }} resizeMode={photo ? 'cover' : 'contain'} style={styles.preview} />
@@ -116,7 +109,7 @@ export function ComposerFooter({
             <Feather name="send" size={18} color={canSend ? paper : faint} />
           </Pressable>
         </View>
-      </View>
+      </GlassPill>
     </View>
   );
 }
@@ -125,18 +118,13 @@ const makeStyles = ({ ink, paper, well }) => StyleSheet.create({
   composerWrap: { position: 'relative', zIndex: 2 },
   intentSlot: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   intentWord: { paddingTop: 6, paddingHorizontal: 2, paddingBottom: 4, borderBottomWidth: 2, borderBottomColor: 'transparent' }, intentOn: { borderBottomColor: ink }, intentTime: { flexShrink: 1 },
-  intentText: { color: ink, fontSize: 14, lineHeight: 18 },
-  intentTextSelected: { fontWeight: '700' },
+  intentText: { color: ink, fontSize: 14, lineHeight: 18 }, intentTextSelected: { fontWeight: '700' },
   choicePopover: { position: 'absolute', left: 24, right: 24, bottom: '100%', marginBottom: 6, backgroundColor: paper, borderWidth: 1, borderColor: ink, zIndex: 6 },
-  choiceColumns: { flexDirection: 'row' },
-  choiceCol: { maxHeight: 220 },
-  choiceColRight: { borderLeftWidth: 1, borderLeftColor: ink },
+  choiceColumns: { flexDirection: 'row' }, choiceCol: { maxHeight: 220 }, choiceColRight: { borderLeftWidth: 1, borderLeftColor: ink },
   choiceRow: { paddingVertical: 11, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: ink },
-  choiceRowFirst: { borderTopWidth: 0 },
-  choiceRowOn: { backgroundColor: well },
-  choiceText: { color: ink, fontSize: 15, lineHeight: 20 },
-  choiceTextOn: { fontWeight: '700' },
-  composer: { marginHorizontal: 12, marginTop: 10, marginBottom: 10, borderWidth: 1, borderColor: ink, borderRadius: 22, backgroundColor: paper, overflow: 'hidden' },
+  choiceRowFirst: { borderTopWidth: 0 }, choiceRowOn: { backgroundColor: well },
+  choiceText: { color: ink, fontSize: 15, lineHeight: 20 }, choiceTextOn: { fontWeight: '700' },
+  composer: { marginHorizontal: 12, marginTop: 10, marginBottom: 10, borderRadius: 26, overflow: 'hidden' },
   webComposer: { marginHorizontal: side },
   webChoices: { left: side, right: side, maxWidth: 420, marginLeft: 'auto', marginRight: 'auto' },
   previewWrap: { paddingTop: 12, paddingHorizontal: 12 },

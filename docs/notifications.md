@@ -45,7 +45,7 @@ Read top to bottom; the first row that matches wins.
 | 2 | Override off, **Focus OFF** ("notified by any message") | **push now** | **push now** | **push now** |
 | 3 | Override off, **Focus ON** ("receiving summary at 11:05 pm") | held → **one summary push at your daily time** | **visible now**; notify by T unless a earlier summary / open / social / override satisfies it | **push now** |
 
-The override is stored on **your** contact entry for that friend (`contacts[i].notifyAll`, read through `readOverride`, which also accepts older shapes). Only the "Get all notifications" switch writes it; the Focus toggle writes only `mode`.
+The override is stored on **your** contact entry for that friend (`contacts[i].notifyAll`, read through `readOverride`, which also accepts older shapes). Only tapping the friend's avatar again while you are already in their chat writes it (it flips **Get all notifications**; a red star on the avatar means it is on). The Focus toggle writes only `mode`.
 
 Receive-by obligations live in `notify[]` (`pending` → `satisfied`/`notified`). Opening the thread (`POST /v1/open`) marks them `satisfied: seen`. A daily summary that fires before T includes those messages and marks them `satisfied: summary` (no second ping at T). Messages due at the same moment go out together as one push ("2 messages · zjf"). If the phone already set its own local notice, the server shows the messages without a second push.
 

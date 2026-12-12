@@ -5,25 +5,27 @@ import { starColor, starKind } from './notifications/policy';
 import { contactUnread } from './delivery';
 import { normalizeCode } from './people';
 import { web, side, useTheme } from './chatTheme';
+import { GlassPill } from './GlassPill';
 
-export function ContactStrip({ contacts, selectedContactId, panel, mode, pendingNotify, openedAt, messages, hideChrome, onPick, onToggleAdd }) {
+export function ContactStrip({ contacts, selectedContactId, panel, mode, pendingNotify, openedAt, messages, hideChrome, onPick, onToggleAdd, onLayout }) {
   const { styles } = useTheme(makeStyles);
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.contacts, web && { paddingLeft: side, paddingRight: side }]} testID="contact-strip" style={[styles.contactStrip, hideChrome && { display: 'none' }]}>
+    <GlassPill onLayout={onLayout} style={[styles.pill, web && { left: side, right: side }, hideChrome && { display: 'none' }]}><ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.contacts} testID="contact-strip">
       {contacts.map((item) => {
         const id = normalizeCode(item.id);
         const selected = id === selectedContactId;
         const pending = item.status === 'pending-in' || item.status === 'pending-out';
         const override = pendingNotify?.id === item.id ? pendingNotify.on : !!item.notifyAll;
         const star = starKind({ mode, override, pending });
+        const toggles = panel === 'chat' && selected && !pending, name = item.firstName || item.id;
         const glow = openedAt && !pending && !selected && contactUnread(messages, id, openedAt[id]) ? styles.avatarHalo : null;
         return (
-          <Pressable key={item.id} testID={`contact-${item.id}`} accessibilityRole="button" accessibilityLabel={item.firstName || item.id} accessibilityState={{ selected: (panel === 'chat' || panel === 'request') && selected }} onPress={() => onPick(item)} style={styles.contact}>
+          <Pressable key={item.id} testID={`contact-${item.id}`} accessibilityRole="button" accessibilityLabel={override ? `${name}, getting all notifications` : name} accessibilityHint={toggles ? `Turns all notifications ${override ? 'off' : 'on'}` : undefined} accessibilityState={{ selected: (panel === 'chat' || panel === 'request') && selected }} onPress={() => onPick(item)} style={styles.contact}>
             <View>
               <PersonAvatar id={id} name={item.firstName} uri={item.avatar} size={54} dashed={pending} style={[panel !== 'add' && selected && styles.circleOn, glow]} />
               {star ? <Ionicons testID={`notify-star-${item.id}`} name="star" size={22} color={starColor(star)} style={styles.contactStar} importantForAccessibility="no" /> : null}
             </View>
-            <Text numberOfLines={1} style={styles.contactLabel}>{item.firstName || item.id}</Text>
+            <Text numberOfLines={1} style={styles.contactLabel}>{name}</Text>
           </Pressable>
         );
       })}
@@ -33,13 +35,13 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, pending
         </View>
         <Text numberOfLines={1} style={styles.contactLabel}>new contact</Text>
       </Pressable>
-    </ScrollView>
+    </ScrollView></GlassPill>
   );
 }
 
 const makeStyles = ({ ink }) => StyleSheet.create({
-  contactStrip: { flexGrow: 0, flexShrink: 0, borderBottomWidth: 1, borderBottomColor: ink, zIndex: 0 },
-  contacts: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 8, gap: 12 },
+  pill: { position: 'absolute', top: 8, left: 12, right: 12, borderRadius: 30, overflow: 'hidden', zIndex: 1 },
+  contacts: { paddingHorizontal: 10, paddingTop: 10, paddingBottom: 6, gap: 12 },
   contact: { alignItems: 'center', minWidth: 64, paddingHorizontal: 2 },
   contactStar: { position: 'absolute', top: -6, right: -6 },
   avatarHalo: { borderColor: 'rgba(72, 158, 118, 0.7)', shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },

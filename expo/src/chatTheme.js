@@ -3,8 +3,8 @@ export const moon = '#5E5CE6';
 export const web = Platform.OS === 'web';
 export const side = 32;
 export const photoMaxWidth = web ? 320 : 280;
-export const light = { mode: 'light', ink: '#1c1c1c', paper: '#fff', well: '#f3f3f3', rule: '#e5e5e5', quiet: '#6a6a6a', faint: '#8a8a8a', alert: '#b3261e', zen: '#d8eee2', zenLine: '#3f7a5c', edge: 'rgba(0,0,0,0.08)', band: 'rgba(0,0,0,0.06)' };
-const dark = { mode: 'dark', ink: '#f2f2f0', paper: '#141413', well: '#242423', rule: '#3a3a38', quiet: '#a0a09c', faint: '#7a7a77', alert: '#ff8a80', zen: '#1f3a2c', zenLine: '#5fae88', edge: 'rgba(255,255,255,0.12)', band: 'rgba(255,255,255,0.1)' };
+export const light = { mode: 'light', ink: '#1c1c1c', paper: '#fff', well: '#f3f3f3', rule: '#e5e5e5', quiet: '#6a6a6a', faint: '#8a8a8a', alert: '#b3261e', zen: '#d8eee2', zenLine: '#3f7a5c', edge: 'rgba(0,0,0,0.08)', band: 'rgba(0,0,0,0.06)', glass: 'rgba(255,255,255,0.72)' };
+const dark = { mode: 'dark', ink: '#f2f2f0', paper: '#141413', well: '#242423', rule: '#3a3a38', quiet: '#a0a09c', faint: '#7a7a77', alert: '#ff8a80', zen: '#1f3a2c', zenLine: '#5fae88', edge: 'rgba(255,255,255,0.12)', band: 'rgba(255,255,255,0.1)', glass: 'rgba(36,36,35,0.72)' };
 const made = new Map();
 export function useTheme(make) {
   const theme = useColorScheme() === 'dark' ? dark : light;
