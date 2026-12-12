@@ -51,7 +51,7 @@ test('R34: outside tap / Escape closes menus; receive-by shares screen backdrop'
   assert.match(chat, /testID="menu-backdrop"/);
   assert.match(chat, /Escape/);
   assert.match(chat, /BackHandler/);
-  assert.match(chat, /contactMenuId \|\| timesOpen/);
+  assert.match(chat, /scheduleOpen \|\| accountOpen \|\| timesOpen/);
   assert.match(chat, /timesOpen && \{ zIndex: 5 \}/);
   assert.match(chat, /onTimesOpenChange/);
   assert.match(composer, /timesOpen = false, onTimesOpenChange/);

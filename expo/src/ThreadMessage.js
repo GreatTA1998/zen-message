@@ -1,22 +1,9 @@
-import { ActivityIndicator, Alert, Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { bubbleTone, messageBubbleParts, ZEN_FILL, ZEN_LINE } from './messageBubble';
 import { ink, paper, web, photoMaxWidth } from './chatTheme';
 import { useMediaUri } from './useMediaUri';
 
-function openIncomingActions(message, onReportIncoming, onBlockIncoming) {
-  if (Platform.OS === 'web') {
-    if (window.confirm('Report this message?')) onReportIncoming?.(message.id);
-    else if (window.confirm('Block this contact?')) onBlockIncoming?.();
-    return;
-  }
-  Alert.alert('Message', 'Choose an action.', [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Report', onPress: () => onReportIncoming?.(message.id) },
-    { text: 'Block contact', style: 'destructive', onPress: () => onBlockIncoming?.() },
-  ]);
-}
-
-export function ThreadMessage({ message, onRetry, onOpenPhoto, onReportIncoming, onBlockIncoming }) {
+export function ThreadMessage({ message, onRetry, onOpenPhoto }) {
   const incoming = message.direction === 'in';
   const parts = messageBubbleParts(message);
   if (parts.length === 0) return null;
@@ -31,11 +18,6 @@ export function ThreadMessage({ message, onRetry, onOpenPhoto, onReportIncoming,
           <MediaBubble key={`${message.id}-${kind}`} kind={kind} uri={kind === 'sticker' ? message.sticker : message.photo} incoming={incoming} onOpenPhoto={onOpenPhoto} />
         )
       )}
-      {incoming ? (
-        <Pressable testID={`message-actions-${message.id}`} accessibilityRole="button" accessibilityLabel="Message actions" hitSlop={8} onPress={() => openIncomingActions(message, onReportIncoming, onBlockIncoming)}>
-          <Text style={styles.menuTextQuiet}>Report or block</Text>
-        </Pressable>
-      ) : null}
       {message.failed ? <Pressable accessibilityRole="button" accessibilityLabel="Retry send" onPress={onRetry}>{status}</Pressable> : status}
     </View>
   );

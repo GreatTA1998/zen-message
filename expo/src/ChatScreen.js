@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, BackHandler, Image, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { AppState, BackHandler, Image, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  acceptRequest, blockContact, declineRequest, openThread, reportContact,
+  acceptRequest, declineRequest, openThread,
   sendMessage, setMode, setNotifyAll, setSchedule, syncOffset,
 } from './data/actions';
 import { PersonAvatar } from './contacts';
@@ -18,7 +18,6 @@ import { normalizeCode } from './people';
 import { PlusView } from './PlusView';
 import { loadDraft, loadOpenedAt, loadOutbox, loadPickedContact, outboxMedia, saveDraft, saveOpenedAt, saveOutbox, savePickedContact } from './session';
 import { createOutbox } from './outbox';
-import { ContactActionsMenu } from './contactActions';
 import { pickCameraPhoto, pickLibraryPhoto } from './pickPhoto';
 import { appendPastedText, captionTextFromClipboard, photoFromPastePayload } from './clipboardPhoto';
 import { DrawModal } from './DrawModal';
@@ -29,7 +28,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const [draft, setDraft] = useState(''), [photo, setPhoto] = useState(null), [sticker, setSticker] = useState(null), [drawOpen, setDrawOpen] = useState(false);
   const [inputHeight, setInputHeight] = useState(44), [intent, setIntent] = useState('anytime'), [choiceAt, setChoiceAt] = useState(null), [panel, setPanel] = useState('chat');
   const [requestBusy, setRequestBusy] = useState(false), [pendingMode, setPendingMode] = useState(null), [pendingNotify, setPendingNotify] = useState(null), [pendingClock, setPendingClock] = useState(null);
-  const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [timesOpen, setTimesOpen] = useState(false), [notice, setNotice] = useState(''), [contactMenuId, setContactMenuId] = useState(null);
+  const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [timesOpen, setTimesOpen] = useState(false), [notice, setNotice] = useState('');
   const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [openedAt, setOpenedAt] = useState(null);
   const focusRequest = useRef(0), attachBusy = useRef(false), outboxRef = useRef(null), threadRef = useRef(null), ownerRef = useRef('');
   const keyboardInset = useKeyboardInset(), hideChrome = Platform.OS !== 'web' && keyboardInset > 0 && panel === 'chat', insets = useSafeAreaInsets();
@@ -92,7 +91,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   };
   const clearNotice = useCallback(() => setNotice(''), []);
   const flashNotice = (text) => setNotice(text);
-  const closeMenus = () => { setScheduleOpen(false); setAccountOpen(false); setContactMenuId(null); setTimesOpen(false); };
+  const closeMenus = () => { setScheduleOpen(false); setAccountOpen(false); setTimesOpen(false); };
   const syncPickedAfterRemoval = (targetId) => {
     if (normalizeCode(pickedId) !== normalizeCode(targetId)) return;
     const nextId = normalizeCode(contacts.find((c) => normalizeCode(c.id) !== normalizeCode(targetId))?.id) || null;
@@ -100,19 +99,6 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     savePickedContact(nextId).catch(() => {});
   };
   const withRequestBusy = async (fn) => { setRequestBusy(true); try { await fn(); } finally { setRequestBusy(false); } };
-  const report = async (targetId, messageId) => { try { await reportContact(targetId, messageId); flashNotice('Report received.'); } catch { flashNotice('Could not send report.'); } };
-  const confirmBlock = (targetId) => {
-    const run = async () => {
-      try {
-        await blockContact(targetId);
-        syncPickedAfterRemoval(targetId);
-        setPanel('chat');
-        flashNotice('Contact blocked.');
-      } catch { flashNotice('Could not block contact.'); }
-    };
-    if (Platform.OS === 'web') { if (window.confirm('Block this contact? You will not receive messages from them.')) run(); return; }
-    Alert.alert('Block contact', 'You will not receive messages from them.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Block', style: 'destructive', onPress: run }]);
-  };
   const adoptSticker = (dataUri) => { const next = messageSticker(dataUri); if (!next) return; setPhoto(null); setSticker(next); };
   if (!outboxRef.current) outboxRef.current = createOutbox({
     load: () => loadOutbox(ownerRef.current),
@@ -160,8 +146,8 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     setPendingNotify({ id: contact.id, on });
     setNotifyAll(contact.id, on).catch(() => {}).finally(() => setPendingNotify(null));
   };
-  const composerProps = { intent, onIntent: setIntent, choiceAt, onChoice: setChoiceAt, columns, now, photo, onClearPhoto: () => setPhoto(null), sticker, onClearSticker: () => setSticker(null), onDraw: () => { Keyboard.dismiss(); setDrawOpen(true); }, draft, onChangeDraft: (v) => { setDraft(v); saveDraft(v).catch(() => {}); }, onInputSize, inputHeight, contactName: contact?.firstName || contact?.id || selectedContactId, selectedAt, canSend, onSend: () => send(), onAttach: () => attach('library'), onAttachCamera: () => attach('camera'), onPastePhoto: pastePhoto, timesOpen, onTimesOpenChange: (open) => { if (open) { setScheduleOpen(false); setAccountOpen(false); setContactMenuId(null); } setTimesOpen(open); } };
-  const menuOpen = scheduleOpen || accountOpen || contactMenuId || timesOpen;
+  const composerProps = { intent, onIntent: setIntent, choiceAt, onChoice: setChoiceAt, columns, now, photo, onClearPhoto: () => setPhoto(null), sticker, onClearSticker: () => setSticker(null), onDraw: () => { Keyboard.dismiss(); setDrawOpen(true); }, draft, onChangeDraft: (v) => { setDraft(v); saveDraft(v).catch(() => {}); }, onInputSize, inputHeight, contactName: contact?.firstName || contact?.id || selectedContactId, selectedAt, canSend, onSend: () => send(), onAttach: () => attach('library'), onAttachCamera: () => attach('camera'), onPastePhoto: pastePhoto, timesOpen, onTimesOpenChange: (open) => { if (open) { setScheduleOpen(false); setAccountOpen(false); } setTimesOpen(open); } };
+  const menuOpen = scheduleOpen || accountOpen || timesOpen;
   useEffect(() => {
     if (!menuOpen) return undefined;
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -198,8 +184,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
             {accountOpen ? <View testID="account-popover" style={styles.popover}><AccountMenu userId={accountId} onLogout={() => { setAccountOpen(false); onLogout(); }} onDeleteAccount={async () => { setAccountOpen(false); const message = await onDeleteAccount(); if (message) flashNotice(message); }} /></View> : null}
           </View>
         </View>
-        <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} pendingNotify={pendingNotify} openedAt={openedAt} messages={state?.messages} hideChrome={hideChrome} onPick={pickContact} onLongPress={(id) => { closeMenus(); setContactMenuId(id); }} onToggleAdd={() => setPanel((c) => (c === 'add' ? 'chat' : 'add'))} />
-        {contactMenuId && !hideChrome ? <View testID="contact-actions-popover" style={styles.contactMenuPopover}><ContactActionsMenu contactId={contactMenuId} onReport={() => report(contactMenuId)} onBlock={() => confirmBlock(contactMenuId)} onClose={() => setContactMenuId(null)} /></View> : null}
+        <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} pendingNotify={pendingNotify} openedAt={openedAt} messages={state?.messages} hideChrome={hideChrome} onPick={pickContact} onToggleAdd={() => setPanel((c) => (c === 'add' ? 'chat' : 'add'))} />
         {panel === 'add' ? <PlusView code={inbox?.user?.friendCode || inbox?.user?.id} onLookup={onLookup} onAdd={async (code) => { const result = await onAdd(code); if (!result) setPanel('chat'); return result; }} /> : null}
         {panel === 'request' && contactPendingIn && contact ? <FriendRequestView contact={contact} busy={requestBusy} onAccept={() => withRequestBusy(async () => { await acceptRequest(contact.id); setPanel('chat'); })} onDecline={() => withRequestBusy(async () => { const declinedId = contact.id; await declineRequest(declinedId); syncPickedAfterRemoval(declinedId); setPanel('chat'); })} /> : null}
         {panel === 'chat' ? (
@@ -208,7 +193,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
               <>
                 <View style={[styles.thread, web && styles.webFill]}>
                   <ScrollView ref={threadRef} style={styles.thread} contentContainerStyle={[styles.threadContent, web && styles.webThread]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false} contentInsetAdjustmentBehavior="never" onContentSizeChange={() => threadRef.current?.scrollToEnd({ animated: false })}>
-                    {messages.map((message) => <ThreadMessage key={message.id} message={message} onRetry={message.failed ? () => outbox.retry(message.id) : undefined} onOpenPhoto={openPhoto} onReportIncoming={(mid) => { if (contact?.id) report(contact.id, mid); }} onBlockIncoming={() => { if (contact?.id) confirmBlock(contact.id); }} />)}
+                    {messages.map((message) => <ThreadMessage key={message.id} message={message} onRetry={message.failed ? () => outbox.retry(message.id) : undefined} onOpenPhoto={openPhoto} />)}
                   </ScrollView>
                 </View>
                 {contactActive ? <View style={[styles.footer, timesOpen && { zIndex: 5 }]}>{contact ? <View style={styles.notifyRow}><Text style={styles.menuText}>Get all notifications</Text><Switch testID={`notify-all-${contact.id}`} accessibilityLabel="Get all notifications" value={notifyOn} onValueChange={onNotifyAll} trackColor={{ false: '#d1d1d6', true: '#34c759' }} /></View> : null}<ComposerFooter testID="composer" {...composerProps} /></View> : null}
@@ -238,7 +223,6 @@ const styles = StyleSheet.create({
   popover: { position: 'absolute', top: '100%', right: 0, marginTop: 8, width: 200, backgroundColor: paper, borderWidth: 1, borderColor: ink, zIndex: 6 },
   schedulePopover: { width: 268, left: 0, right: undefined },
   scheduleLine: { color: ink, fontSize: 16, lineHeight: 20, flexShrink: 1 }, scheduleTime: { textDecorationLine: 'underline' },
-  contactMenuPopover: { position: 'absolute', top: 124, left: side, zIndex: 6 },
   photoViewer: { flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }, photoViewerImage: { width: '100%', height: '100%' }, photoViewerClose: { position: 'absolute', left: 12, padding: 10 },
   menuText: { color: ink, fontSize: 16, lineHeight: 21 }, backdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 3 },
   pendingMain: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }, pendingText: { color: ink, fontSize: 17, lineHeight: 22, textAlign: 'center' },

@@ -12,12 +12,9 @@ test('bubble body is a read-only TextInput so iOS can range-select', () => {
   assert.doesNotMatch(source, /<Text selectable/);
   assert.doesNotMatch(source, /onLongPress/);
   assert.doesNotMatch(source, /delayLongPress/);
-  assert.match(source, /accessibilityLabel="Message actions"/);
-  assert.match(source, /onReportIncoming\?\.\(message\.id\)/);
-  assert.match(source, /onBlockIncoming\?\.\(\)/);
+  assert.doesNotMatch(source, /Report or block|onReportIncoming|onBlockIncoming|Message actions/);
   assert.match(source, /accessibilityLabel="Retry send"/);
-  assert.match(screen, /onReportIncoming=/);
-  assert.match(screen, /onBlockIncoming=/);
+  assert.doesNotMatch(screen, /reportContact|blockContact|onReportIncoming|onBlockIncoming|ContactActionsMenu|contactMenuId/);
   assert.match(nativeFont, /TextInput/);
   assert.match(webFont, /TextInput/);
 });

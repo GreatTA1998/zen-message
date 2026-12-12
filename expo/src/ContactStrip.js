@@ -6,7 +6,7 @@ import { contactUnread } from './delivery';
 import { normalizeCode } from './people';
 import { ink, web, side } from './chatTheme';
 
-export function ContactStrip({ contacts, selectedContactId, panel, mode, pendingNotify, openedAt, messages, hideChrome, onPick, onLongPress, onToggleAdd }) {
+export function ContactStrip({ contacts, selectedContactId, panel, mode, pendingNotify, openedAt, messages, hideChrome, onPick, onToggleAdd }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.contacts, web && styles.webPad]} testID="contact-strip" style={[styles.contactStrip, hideChrome && styles.chromeGone]}>
       {contacts.map((item) => {
@@ -17,7 +17,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, pending
         const star = starKind({ mode, override, pending });
         const glow = openedAt && !pending && !selected && contactUnread(messages, id, openedAt[id]) ? styles.avatarHalo : null;
         return (
-          <Pressable key={item.id} testID={`contact-${item.id}`} accessibilityRole="button" accessibilityLabel={item.firstName || item.id} accessibilityState={{ selected: (panel === 'chat' || panel === 'request') && selected }} onPress={() => onPick(item)} onLongPress={() => onLongPress(item.id)} style={styles.contact}>
+          <Pressable key={item.id} testID={`contact-${item.id}`} accessibilityRole="button" accessibilityLabel={item.firstName || item.id} accessibilityState={{ selected: (panel === 'chat' || panel === 'request') && selected }} onPress={() => onPick(item)} style={styles.contact}>
             <View>
               <PersonAvatar id={id} name={item.firstName} uri={item.avatar} size={54} dashed={pending} style={[panel !== 'add' && selected && styles.circleOn, glow]} />
               {star ? <Ionicons testID={`notify-star-${item.id}`} name="star" size={22} color={starColor(star)} style={styles.contactStar} importantForAccessibility="no" /> : null}

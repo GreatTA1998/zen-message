@@ -80,11 +80,10 @@ service cloud.firestore {
         allow read: if signedIn() && uid() == id;
         allow create: if signedIn() && zenId(id) && zenId(p) && id != p && validEdge() && (
           (uid() == id && newSt() == 'pending-out' && stAfter(edge(p, id)) == 'pending-in') ||
-          (uid() == p && newSt() == 'pending-in' && stAfter(edge(p, id)) == 'pending-out') ||
-          (uid() == id && newSt() == 'blocked')
+          (uid() == p && newSt() == 'pending-in' && stAfter(edge(p, id)) == 'pending-out')
         );
         allow update: if signedIn() && validEdge() && (
-          (uid() == id && (newSt() == oldSt() || newSt() == 'blocked' ||
+          (uid() == id && (newSt() == oldSt() ||
             (oldSt() == 'pending-in' && newSt() == 'active' && stAfter(edge(p, id)) == 'active'))) ||
           (uid() == p && oldSt() == 'pending-out' && newSt() == 'active' && stAfter(edge(p, id)) == 'active')
         );
@@ -110,15 +109,6 @@ service cloud.firestore {
         && request.resource.data.uid == uid()
         && request.resource.data.updatedAt == request.time;
       allow delete: if signedIn() && resource.data.uid == uid();
-    }
-
-    match /zenReports/{r} {
-      allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['reporterId', 'reportedId', 'messageId', 'at'])
-        && request.resource.data.reporterId == uid()
-        && zenId(request.resource.data.reportedId)
-        && request.resource.data.messageId is string
-        && request.resource.data.at == request.time;
     }
 
     match /zenCodes/{code} {

@@ -94,10 +94,3 @@ export function messageDoc({ from, to, body = '', photo = null, sticker = null, 
 }
 
 export function pushDoc(uid) { return { uid: normalizeId(uid) }; }
-export function reportDoc({ reporterId, reportedId, messageId }) {
-  return {
-    reporterId: normalizeId(reporterId),
-    reportedId: normalizeId(reportedId),
-    messageId: String(messageId || ''),
-  };
-}
