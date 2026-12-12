@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Feather, MaterialIcons } from '@expo/vector-icons';
 import { TextInputWrapper } from 'expo-paste-input';
 import { INTENTS, choiceLabel, composerPlaceholder, dayPhrase } from './delivery';
 import { ink, paper, web, side } from './chatTheme';
@@ -92,7 +92,7 @@ export function ComposerFooter({
         <View style={styles.boxTools}>
           {drawEnabled ? (
             <Pressable testID="attach-draw" accessibilityRole="button" accessibilityLabel="Draw" onPress={onDraw} style={styles.photoButton}>
-              <MaterialCommunityIcons name="draw-pen" size={22} color={ink} />
+              <MaterialIcons name="brush" size={22} color={ink} />
             </Pressable>
           ) : null}
           {[['attach-camera', 'Camera', onAttachCamera, 'camera'], ['attach-photo', 'Photo', onAttach, 'image']].map(([id, label, press, icon]) => (
@@ -104,7 +104,7 @@ export function ComposerFooter({
             {INTENTS.map((item) => {
               const selected = item.id === intent;
               return (
-                <Pressable key={item.id} testID={`intent-${item.id}`} accessibilityRole="button" accessibilityState={{ selected, expanded: item.id === 'scheduled' ? timesOpen : undefined }} onPress={() => chooseIntent(item.id)} style={styles.intentWord}>
+                <Pressable key={item.id} testID={`intent-${item.id}`} accessibilityRole="button" accessibilityState={{ selected, expanded: item.id === 'scheduled' ? timesOpen : undefined }} onPress={() => chooseIntent(item.id)} style={[styles.intentWord, selected && styles.intentOn, item.id === 'scheduled' && selected && styles.intentTime]}>
                   <Text numberOfLines={1} style={[styles.intentText, selected && styles.intentTextSelected]}>
                     {item.id === 'scheduled' && selected ? choiceLabel(selectedAt, now) : item.label}
                   </Text>
@@ -123,8 +123,8 @@ export function ComposerFooter({
 
 const styles = StyleSheet.create({
   composerWrap: { position: 'relative', zIndex: 2 },
-  intentSlot: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14 },
-  intentWord: { paddingVertical: 6, paddingHorizontal: 2 },
+  intentSlot: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  intentWord: { paddingTop: 6, paddingHorizontal: 2, paddingBottom: 4, borderBottomWidth: 2, borderBottomColor: 'transparent' }, intentOn: { borderBottomColor: ink }, intentTime: { flexShrink: 1 },
   intentText: { color: ink, fontSize: 14, lineHeight: 18 },
   intentTextSelected: { fontWeight: '700' },
   choicePopover: { position: 'absolute', left: 24, right: 24, bottom: '100%', marginBottom: 6, backgroundColor: paper, borderWidth: 1, borderColor: ink, zIndex: 6 },
