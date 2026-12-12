@@ -42,7 +42,7 @@ test('applied names label; priority; embedded skip', () => {
   assert.equal(bannerFromNative({ ...base, updateId: null, lastSeenId: null }), null);
 });
 
-test('R37 snackbar shows update title; missing title falls back', () => {
+test('R37 snackbar shows update title; missing title falls back', async () => {
   const titled = 'Fixes time wheel not saving';
   assert.deepEqual(bannerFromNative({ ...base, isUpdatePending: true, title: titled }), {
     kind: 'pending', text: `${titled}. Force-quit and reopen the app to apply it.`, ms: null, spin: false,
@@ -51,6 +51,7 @@ test('R37 snackbar shows update title; missing title falls back', () => {
   assert.match(read('./UpdateBanner.js'), /updateTitle/);
   assert.match(read('../scripts/eas-update.sh'), /OTA_TITLE/);
   assert.match(read('../app.config.js'), /OTA_TITLE/);
+  assert.equal((await import('../fingerprint.config.js')).default.fileHookTransform({ type: 'contents', id: 'expoConfig' }, '{"extra":{"googleIosClientId":"ios","updateTitle":"Shows"}}', true), '{"extra":{"googleIosClientId":"ios"}}');
 });
 
 test('no forbidden update APIs; UpdateBanner + menu share runningLabel', () => {
