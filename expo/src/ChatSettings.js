@@ -25,10 +25,7 @@ const menuPress = (testID, label, onPress, style) => (
 export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
   const [armingDelete, setArmingDelete] = useState(false);
   const { scale, bold } = useFont();
-  const width = useRef(1);
   const title = String(expo?.extra?.updateTitle || '').trim();
-  const pick = (x) => setFont({ scale: FONT_SCALES[Math.round(Math.max(0, Math.min(1, x / width.current)) * (FONT_SCALES.length - 1))] });
-  const at = Math.max(0, FONT_SCALES.indexOf(scale)) / (FONT_SCALES.length - 1);
   return (
     <View testID="account-menu" style={armingDelete ? styles.accountMenuWide : null}>
       <Pressable testID="account-id" accessibilityRole="text" accessibilityLabel={`ID ${userId}`} onLongPress={crashTestEnabled ? () => { try { crashTest(); } catch { /* no native SDK */ } } : undefined} delayLongPress={1200} style={styles.menuRow}>
@@ -41,9 +38,10 @@ export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
       <View style={styles.menuRowQuiet}>
         <View style={styles.fontRow}>
           <Text style={styles.fontSmall}>A</Text>
-          <View testID="font-scale" accessibilityRole="adjustable" accessibilityLabel="Font size" accessibilityValue={{ min: 0, max: FONT_SCALES.length - 1, now: Math.round(at * (FONT_SCALES.length - 1)) }} onLayout={(e) => { width.current = e.nativeEvent.layout.width || 1; }} onStartShouldSetResponder={() => true} onResponderGrant={(e) => pick(e.nativeEvent.locationX)} onResponderMove={(e) => pick(e.nativeEvent.locationX)} style={styles.fontTrack}>
-            <View style={[styles.fontFill, { width: `${at * 100}%` }]} />
-            <View style={[styles.fontThumb, { left: `${at * 100}%` }]} />
+          <View testID="font-scale" accessibilityRole="adjustable" accessibilityLabel="Font size" style={styles.fontSteps}>
+            {FONT_SCALES.map((step) => (
+              <Pressable key={step} accessibilityRole="button" accessibilityLabel={`Font size ${step}`} onPress={() => setFont({ scale: step })} style={[styles.fontTick, scale === step && styles.fontTickOn]} />
+            ))}
           </View>
           <Text style={styles.fontBig}>A</Text>
         </View>
@@ -123,9 +121,9 @@ const styles = StyleSheet.create({
   fontRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   fontSmall: { color: ink, fontSize: 12, lineHeight: 16 },
   fontBig: { color: ink, fontSize: 20, lineHeight: 24 },
-  fontTrack: { flex: 1, height: 28, justifyContent: 'center' },
-  fontFill: { position: 'absolute', left: 0, height: 3, backgroundColor: ink },
-  fontThumb: { position: 'absolute', width: 16, height: 16, marginLeft: -8, borderRadius: 8, backgroundColor: ink },
+  fontSteps: { flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  fontTick: { width: 14, height: 14, borderRadius: 7, borderWidth: 1, borderColor: ink },
+  fontTickOn: { backgroundColor: ink },
   boldRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   boldBox: { width: 16, height: 16, borderWidth: 1, borderColor: ink },
   boldBoxOn: { backgroundColor: ink },

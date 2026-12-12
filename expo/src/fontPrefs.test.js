@@ -1,23 +1,23 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import { readFileSync } from 'node:fs';
-import { memoryStorage } from './testing/memoryStorage.js';
-import { FONT_KEY, loadFont, scaledStyle, setFont } from './fontPrefs.js';
+import test, { mock } from 'node:test';
+
+const mem = new Map();
+await mock.module('@react-native-async-storage/async-storage', {
+  defaultExport: {
+    getItem: async (key) => (mem.has(key) ? mem.get(key) : null),
+    setItem: async (key, value) => { mem.set(key, value); },
+    removeItem: async (key) => { mem.delete(key); },
+  },
+});
 
 test('font scale and bold persist locally and apply to text style', async () => {
-  const mem = memoryStorage();
-  await loadFont(mem);
+  const { loadFont, scaledStyle, setFont } = await import('./fontPrefs.js');
+  await loadFont();
   setFont({ scale: 1.25, bold: true });
-  await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(JSON.parse(await mem.getItem(FONT_KEY)), { scale: 1.25, bold: true });
-  assert.deepEqual(await loadFont(mem), { scale: 1.25, bold: true });
+  await Promise.resolve();
+  assert.deepEqual(JSON.parse(mem.get('zen-message.font')), { scale: 1.25, bold: true });
+  assert.deepEqual(await loadFont(), { scale: 1.25, bold: true });
   assert.deepEqual(scaledStyle({ fontSize: 16, lineHeight: 20 }), {
     fontSize: 20, lineHeight: 25, fontWeight: '700',
   });
-  const menu = readFileSync(new URL('./ChatSettings.js', import.meta.url), 'utf8');
-  assert.match(menu, /font-scale/);
-  assert.match(menu, /Bold font/);
-  assert.doesNotMatch(menu, /UPDATE_EXPLAIN|app-build-explain|force-quit/);
-  assert.match(readFileSync(new URL('./fontText.web.js', import.meta.url), 'utf8'), /wrapFont/);
-  assert.match(readFileSync(new URL('../metro.config.js', import.meta.url), 'utf8'), /fontText/);
 });

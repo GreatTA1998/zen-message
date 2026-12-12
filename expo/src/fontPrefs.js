@@ -1,13 +1,11 @@
-import { createElement, forwardRef, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { loadFontPref, saveFontPref } from './session.js';
 
-export const FONT_KEY = 'zen-message.font';
 export const FONT_SCALES = [0.75, 0.875, 1, 1.125, 1.25];
 
-let scale = 1, bold = false, store, sheet;
+let scale = 1, bold = false, sheet;
 const listeners = new Set();
 const emit = () => { for (const fn of listeners) fn(); };
-
-export const fontNow = () => ({ scale, bold });
 
 function flatten(style) {
   if (style == null || style === false) return {};
@@ -35,41 +33,36 @@ export function useFont() {
     loadFont().catch(() => {});
     return () => listeners.delete(fn);
   }, []);
-  return fontNow();
+  return { scale, bold };
 }
 
-async function disk(next) {
-  if (next) store = next;
-  if (!store) store = (await import('@react-native-async-storage/async-storage')).default;
-  return store;
-}
-
-export async function loadFont(next) {
-  try {
-    const raw = JSON.parse((await (await disk(next)).getItem(FONT_KEY)) || 'null');
-    if (raw && typeof raw === 'object') {
-      scale = FONT_SCALES.includes(raw.scale) ? raw.scale : 1;
-      bold = raw.bold === true;
-    }
-  } catch { /* keep the last good setting */ }
+export async function loadFont() {
+  const raw = await loadFontPref();
+  if (raw) {
+    scale = FONT_SCALES.includes(raw.scale) ? raw.scale : 1;
+    bold = raw.bold === true;
+  }
   emit();
-  return fontNow();
+  return { scale, bold };
 }
 
 export function setFont(patch) {
   if (patch.scale != null && FONT_SCALES.includes(patch.scale)) scale = patch.scale;
   if (patch.bold != null) bold = patch.bold === true;
   emit();
-  disk().then((s) => s.setItem(FONT_KEY, JSON.stringify({ scale, bold }))).catch(() => {});
-  return fontNow();
+  saveFontPref({ scale, bold }).catch(() => {});
+  return { scale, bold };
 }
 
-export function bindFontSheet(flatten) { sheet = flatten; }
+export function bindFontSheet(flattenStyle) { sheet = flattenStyle; }
 
-export function wrapFont(Orig, name) {
-  if (!Orig || Orig.fontWrapped) return Orig;
-  const Wrapped = forwardRef((props, ref) => createElement(Orig, { ...props, ref, style: scaledStyle(props.style) }));
-  Wrapped.fontWrapped = true;
-  Wrapped.displayName = name;
-  return Wrapped;
+export function installFontScale(jsxRuntime, types) {
+  const known = new Set(types.filter(Boolean));
+  for (const name of ['jsx', 'jsxs', 'jsxDEV']) {
+    const orig = jsxRuntime[name];
+    if (typeof orig !== 'function' || orig.fontPatched) continue;
+    const next = (type, props, key) => orig(type, known.has(type) && props ? { ...props, style: scaledStyle(props.style) } : props, key);
+    next.fontPatched = true;
+    jsxRuntime[name] = next;
+  }
 }
