@@ -71,3 +71,10 @@ test('edge-to-edge bottom: thread runs behind the composer pill and home indicat
   assert.doesNotMatch(screen, /footer: \{[^}]*bottom: 0/);
   assert.match(src('./useKeyboardInset.js'), /h - safeBottom/);
 });
+
+test('chat bubbles and tails are borderless and told apart by fill only', () => {
+  assert.doesNotMatch(source, /borderWidth|borderColor|borderStyle|tailStem|tailEdge|zenLine/);
+  assert.match(source, /backgroundColor: bubble/);
+  assert.match(source, /borderBottomColor: fill/);
+  assert.doesNotMatch(src('./chatTheme.js'), /zenLine/);
+});
