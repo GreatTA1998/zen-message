@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { UPDATE_NOTICE_MS, bannerFromNative, runningLabel } from './appUpdate.js';
+import { UPDATE_NOTICE_MS, bannerFromNative, runningLabel, updateTitle } from './appUpdate.js';
 
 const expo = { version: '1.0.0', ios: { buildNumber: '13' } };
 const createdAt = new Date('2026-12-10T08:54:00.000Z'); // Asia/Taipei 16:54
@@ -42,13 +42,26 @@ test('applied names label; priority; embedded skip', () => {
   assert.equal(bannerFromNative({ ...base, updateId: null, lastSeenId: null }), null);
 });
 
-test('R37 snackbar shows update title; missing title falls back', async () => {
-  const titled = 'Fixes time wheel not saving';
+test('snackbar title on download, pending, and applied; checking stays generic', async () => {
+  const titled = 'Adds font size and bold in the menu';
+  const manifest = { extra: { expoClient: { extra: { updateTitle: titled } } } };
+  assert.equal(updateTitle(manifest), titled);
+  assert.equal(updateTitle({ extra: { expoClient: { extra: {} } } }), '');
+  assert.deepEqual(bannerFromNative({ ...base, isDownloading: true, title: titled }), {
+    kind: 'downloading', text: `${titled}. Downloading update…`, ms: null, spin: true,
+  });
   assert.deepEqual(bannerFromNative({ ...base, isUpdatePending: true, title: titled }), {
     kind: 'pending', text: `${titled}. Force-quit and reopen the app to apply it.`, ms: null, spin: false,
   });
+  const applied = bannerFromNative({ ...base, updateId: 'ffffffff-1111-2222-3333-444444444444', lastSeenId: 'old', title: titled });
+  assert.equal(applied.text, `${titled}. Updated to ${label}.`);
+  assert.equal(bannerFromNative({ ...base, isChecking: true, title: titled }).text, 'Checking for update…');
+  assert.equal(bannerFromNative({ ...base, isDownloading: true }).text, 'Downloading update…');
   assert.equal(bannerFromNative({ ...base, isUpdatePending: true }).text, 'Update downloaded. Force-quit and reopen the app to apply it.');
-  assert.match(read('./UpdateBanner.js'), /updateTitle/);
+  const banner = read('./UpdateBanner.js');
+  assert.match(banner, /u\.isDownloading \|\| u\.isUpdatePending/);
+  assert.match(banner, /downloadedUpdate \|\| u\.availableUpdate/);
+  assert.match(banner, /cr\?\.manifest/);
   assert.match(read('../scripts/eas-update.sh'), /OTA_TITLE/);
   assert.match(read('../app.config.js'), /OTA_TITLE/);
   assert.equal((await import('../fingerprint.config.js')).default.fileHookTransform({ type: 'contents', id: 'expoConfig' }, '{"extra":{"googleIosClientId":"ios","updateTitle":"Shows"}}', true), '{"extra":{"googleIosClientId":"ios"}}');
