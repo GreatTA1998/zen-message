@@ -15,13 +15,15 @@ test('default font prefs pass Text props through; scale and bold persist and app
   const Text = function Text() {};
   const seen = [];
   const jsx = { jsx: (type, props) => { seen.push(props); return props; }, jsxs: (type, props) => props };
-  installFontScale(jsx, [Text]);
+  const TextInput = function TextInput() {};
+  installFontScale(jsx, [Text, TextInput]);
   const plain = { style: { fontSize: 16, lineHeight: 20 } };
   assert.equal(jsx.jsx(Text, plain), plain);
   setFont({ scale: 1.25, bold: true });
   await Promise.resolve();
   assert.deepEqual(JSON.parse(mem.get('zen-message.font')), { scale: 1.25, bold: true });
   assert.deepEqual(jsx.jsx(Text, plain).style, { fontSize: 20, lineHeight: 25, fontWeight: '700' });
+  assert.deepEqual(jsx.jsx(TextInput, plain).style, { fontSize: 20, lineHeight: 25, fontWeight: '700' });
   mem.set('zen-message.font', JSON.stringify({ scale: 0.75, bold: false }));
   await loadFont();
   assert.equal(jsx.jsx(Text, plain).style.fontSize, 12);

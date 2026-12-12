@@ -1,4 +1,4 @@
-import { ActivityIndicator, Alert, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { bubbleTone, messageBubbleParts, ZEN_FILL, ZEN_LINE } from './messageBubble';
 import { ink, paper, web, photoMaxWidth } from './chatTheme';
 import { useMediaUri } from './useMediaUri';
@@ -20,11 +20,7 @@ export function ThreadMessage({ message, onRetry, onOpenPhoto, onReportIncoming,
   const incoming = message.direction === 'in';
   const parts = messageBubbleParts(message);
   if (parts.length === 0) return null;
-  const status = message._out ? (
-    <Text testID={`outbox-${message.id}`} style={[styles.menuTextQuiet, { alignSelf: 'flex-end' }]}>
-      {message.failed || message.status === 'failed' ? 'Not sent · Tap to retry' : message.status === 'queued' ? 'Queued' : 'Sending…'}
-    </Text>
-  ) : null;
+  const status = message._out ? <Text testID={`outbox-${message.id}`} style={[styles.menuTextQuiet, { alignSelf: 'flex-end' }]}>{message.failed || message.status === 'failed' ? 'Not sent · Tap to retry' : message.status === 'queued' ? 'Queued' : 'Sending…'}</Text> : null;
 
   return (
     <View style={[styles.messageStack, incoming ? styles.messageStackIn : styles.messageStackOut, message._out && { opacity: 0.72 }]}>
@@ -58,7 +54,7 @@ function TextBubble({ message, incoming }) {
         <View style={styles.tailClip}><View style={styles.tailEdge} /></View>
       </View>
       {zen ? <View pointerEvents="none" testID="zen-mark" style={styles.zenMark} /> : null}
-      <Text selectable style={styles.bubbleText}>{message.body}</Text>
+      <TextInput editable={false} multiline scrollEnabled={false} showSoftInputOnFocus={false} value={message.body} style={styles.bubbleText} />
     </View>
   );
 }
@@ -98,5 +94,5 @@ const styles = StyleSheet.create({
   tailJoin: { position: 'absolute', left: 1, top: 11, width: 16, height: 8, backgroundColor: paper },
   tailClip: { position: 'absolute', left: 0, top: 0, width: 24, height: 12, overflow: 'hidden' },
   tailEdge: { position: 'absolute', left: 0, top: 0, width: 28, height: 1, backgroundColor: ink, transformOrigin: 'left center', transform: [{ rotate: '36deg' }] },
-  bubbleText: { color: ink, fontSize: 17, lineHeight: 22 },
+  bubbleText: { color: ink, fontSize: 17, lineHeight: 22, padding: 0 },
 });
