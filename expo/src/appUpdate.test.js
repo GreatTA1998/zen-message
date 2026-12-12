@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { UPDATE_EXPLAIN, UPDATE_NOTICE_MS, bannerFromNative, runningLabel } from './appUpdate.js';
+import { UPDATE_NOTICE_MS, bannerFromNative, runningLabel } from './appUpdate.js';
 
 const expo = { version: '1.0.0', ios: { buildNumber: '13' } };
 const createdAt = new Date('2026-12-10T08:54:00.000Z'); // Asia/Taipei 16:54
@@ -55,7 +55,9 @@ test('R37 snackbar shows update title; missing title falls back', async () => {
 });
 
 test('no forbidden update APIs; UpdateBanner + menu share runningLabel', () => {
-  assert.match(UPDATE_EXPLAIN, /force-quit/i);
+  assert.match(bannerFromNative({ ...base, isUpdatePending: true }).text, /Force-quit/i);
+  assert.doesNotMatch(read('./ChatSettings.js'), /UPDATE_EXPLAIN|app-build-explain/);
+  assert.match(read('./ChatSettings.js'), /updateTitle/);
   for (const p of ['../App.js', './boot.js', './bootPhase.js', './UpdateBanner.js', './appUpdate.js', './ChatSettings.js', './Snackbar.js']) {
     assert.doesNotMatch(read(p), FORBIDDEN);
   }

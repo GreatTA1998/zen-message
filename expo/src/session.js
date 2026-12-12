@@ -8,6 +8,7 @@ const O = 'zen-message.opened-at';
 const X = 'zen-message.outbox';
 const M = 'zen-message.outbox-media.';
 const H = 'zen-message.harness';
+const F = 'zen-message.font';
 
 async function get(key, fallback = null) {
   try {
@@ -83,3 +84,8 @@ export async function loadOpenedAt() {
   }
 }
 export const saveOpenedAt = (map) => put(O, JSON.stringify(map || {}));
+export async function loadFontPref() {
+  try { const parsed = JSON.parse((await get(F, 'null')) || 'null'); return parsed && typeof parsed === 'object' ? parsed : null; }
+  catch { return null; }
+}
+export const saveFontPref = (pref) => put(F, JSON.stringify(pref));

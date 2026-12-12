@@ -20,7 +20,6 @@ test('hosted web origins use the site authDomain so /__/auth stays first-party',
   assert.match(config, /zen-messenger\.vercel\.app/);
   assert.match(config, /project-z-e00fd\.firebaseapp\.com/);
   assert.match(config, /function resolveAuthDomain/);
-  assert.match(source, /function restoreAuthSubject/);
 });
 
 test('authDomain tolerates window without location (RN/iOS)', () => {
@@ -41,5 +40,4 @@ test('firebaseAuth delegates to data/firebase (extensionless for .native.js)', (
 test('signedInSubject attaches a Firebase ID token for the host', () => {
   assert.match(source, /export async function signedInSubject/);
   assert.match(source, /idToken: await user\.getIdToken\(\)/);
-  assert.match(source, /return await signedInSubject\(auth\.currentUser\)/);
 });

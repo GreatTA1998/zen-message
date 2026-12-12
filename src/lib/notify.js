@@ -42,13 +42,6 @@ export async function cutoverExists(db) {
   try { return (await (db || adminDb()).doc(`${META}/${CUTOVER}`).get()).exists; } catch { return false; }
 }
 
-export function referencedIds(doc) {
-  const ids = new Set();
-  for (const i of doc?.notify || []) if (i?.messageId) ids.add(String(i.messageId));
-  for (const id of doc?.digest?.messageIds || []) ids.add(String(id));
-  return [...ids];
-}
-
 /** Blob-era user view. `settings` is applied (settle) or live (route). */
 export function toView({ uid, settings, edges = [], notifyDoc = emptyNotify(), messages = [], names = {} }) {
   const pending = new Map((notifyDoc.notify || []).filter((i) => i?.status === 'pending').map((i) => [String(i.messageId), i]));

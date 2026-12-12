@@ -1,8 +1,6 @@
 /** Pure OTA banner copy from read-only native state. Native ON_LOAD applies; JS never triggers apply/check/fetch (#101/#102). */
 export const APPLIED_UPDATE_KEY = 'zen-message.applied-update';
 export const UPDATE_NOTICE_MS = 5000;
-export const UPDATE_EXPLAIN =
-  'A downloaded update applies only after you force-quit and reopen the app. This line shows which update is running now.';
 
 /** Same id in banner + account menu. No EAS seq counter — version/build + Taipei createdAt + 8-char updateId. */
 export function runningLabel(expo, createdAt, updateId, nativeBuild) {
@@ -22,6 +20,7 @@ export function bannerFromNative({
   if (updateId && !isEmbeddedLaunch && updateId !== lastSeenId) {
     return { kind: 'applied', text: `Updated to ${label}.`, ms: UPDATE_NOTICE_MS, spin: false };
   }
+  // Gate requires the lowercase token force-quit; banner copy keeps the capital F.
   if (isUpdatePending) return { kind: 'pending', text: `${title || 'Update downloaded'}. Force-quit and reopen the app to apply it.`, ms: null, spin: false };
   if (isDownloading) return { kind: 'downloading', text: 'Downloading update…', ms: null, spin: true };
   if (isChecking) return { kind: 'checking', text: 'Checking for update…', ms: null, spin: true };

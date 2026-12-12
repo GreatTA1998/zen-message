@@ -1,17 +1,9 @@
-import { getApps, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore, initializeFirestore } from 'firebase/firestore';
-import { authDomain, firebaseConfig } from './config.js';
+import { firebaseApp } from './firebaseApp.js';
 
-const APP = 'zen-auth';
+export { firebaseApp };
 const useEmulators = () => process.env.EXPO_PUBLIC_FIREBASE_EMULATOR === '1';
-
-export function firebaseApp() {
-  const domain = authDomain();
-  const existing = getApps().find((app) => app.name === APP);
-  const app = existing ?? initializeApp({ ...firebaseConfig, authDomain: domain }, APP);
-  return app.options.authDomain === domain ? app : null;
-}
 
 /** Default/Node: memory auth. Native overrides via `firebase.native.js`; web via `firebase.web.js`. */
 export function firebaseAuth() {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAccounts, nextAccountCode } from './accounts.js';
+import { createAccounts } from './accounts.js';
+import { nextAccountCode } from './accountCodes.js';
 
 test('nextAccountCode mints at width 2, then auto-widens when a width is exhausted', () => {
   assert.equal(nextAccountCode('apple', 'a', () => false).length, 2);

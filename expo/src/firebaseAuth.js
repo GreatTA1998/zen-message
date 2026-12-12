@@ -1,8 +1,5 @@
 import { firebaseAuth as dataAuth } from './data/firebase';
-import { FIREBASE_AUTH_HOST, authDomain, authHandlerUrl, firebaseConfig, resolveAuthDomain } from './data/config.js';
 import { firstName } from './people.js';
-
-export { FIREBASE_AUTH_HOST, authDomain, authHandlerUrl, firebaseConfig, resolveAuthDomain };
 
 export function firebaseAuth() {
   return dataAuth();
@@ -35,15 +32,4 @@ export function sessionSubjectFromUser(user) {
 export async function signedInSubject(user, subjectOf = sessionSubjectFromUser) {
   const subject = subjectOf(user);
   return subject ? { ...subject, idToken: await user.getIdToken() } : null;
-}
-
-export async function restoreAuthSubject() {
-  const auth = firebaseAuth();
-  if (!auth?.authStateReady) return null;
-  try {
-    await auth.authStateReady();
-    return await signedInSubject(auth.currentUser);
-  } catch {
-    return null;
-  }
 }

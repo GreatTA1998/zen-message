@@ -17,7 +17,3 @@ export function authDomain() {
   const hostname = typeof window !== 'undefined' ? window.location?.hostname || '' : '';
   return resolveAuthDomain(hostname);
 }
-
-export function authHandlerUrl(domain = authDomain()) {
-  return `https://${domain}/__/auth/handler`;
-}

@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ink, paper } from './chatTheme';
 import { LOGO } from './contacts';
-import { completeGoogleRedirect, signInWithGoogle } from './googleSignIn';
+import { signInWithGoogle } from './googleSignIn';
 import { signInWithApple } from './appleSignIn';
 
 const routeSubject = async (onSubject, result) => {
@@ -30,13 +30,6 @@ export function LoginView({ onSubject, notice, busy: parentBusy = false }) {
       setPending(false);
     }
   };
-
-  useEffect(() => {
-    if (Platform.OS !== 'web') return undefined;
-    let alive = true;
-    completeGoogleRedirect().then((result) => { if (alive && result?.subject) onSubject(result); }).catch(() => {});
-    return () => { alive = false; };
-  }, [onSubject]);
 
   return (
     <View style={styles.screen}>

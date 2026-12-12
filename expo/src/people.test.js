@@ -2,11 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import {
-  CODE_FORMAT,
   CODE_LENGTH,
   LOOKUP_MAX,
   accountCode,
-  isCode,
   isLookupCode,
   normalizeCode,
 } from './people.js';
@@ -16,18 +14,13 @@ const plus = readFileSync(new URL('./PlusView.js', import.meta.url), 'utf8');
 test('blob mint stays two digits; lookup accepts wide numerics and legacy letters', () => {
   assert.equal(CODE_LENGTH, 2);
   assert.equal(LOOKUP_MAX, 8);
-  assert.equal(CODE_FORMAT.source, String.raw`^\d{2}$`);
   assert.equal(normalizeCode('  07 '), '07');
-  assert.equal(isCode('07'), true);
-  assert.equal(isCode('7'), false);
-  assert.equal(isCode('007'), false);
-  assert.equal(isCode('SZB'), false);
+  assert.match(accountCode('google', 'shape'), /^\d{2}$/);
   assert.equal(isLookupCode('SZB'), true);
   assert.equal(isLookupCode('ABI'), false);
   assert.equal(isLookupCode('K7L'), false);
   assert.equal(isLookupCode('07'), true);
   assert.equal(isLookupCode('042'), true);
-  assert.equal(isCode('K7-'), false);
 });
 
 test('ADD enables for numeric or legacy letter IDs; number-pad with letter paste fallback', () => {
@@ -50,11 +43,11 @@ test('an account keeps the same 2-digit ID; exhaustion returns null', () => {
   const other = accountCode('apple', 'apple-user-phone');
   assert.equal(again, first);
   assert.notEqual(other, first);
-  assert.equal(isCode(first), true);
+  assert.match(first, /^\d{2}$/);
   const taken = new Set();
   for (let i = 0; i < 100; i += 1) {
     const code = accountCode('fill', `subject-${i}`, (c) => taken.has(c));
-    assert.equal(isCode(code), true);
+    assert.match(code, /^\d{2}$/);
     taken.add(code);
   }
   assert.equal(taken.size, 100);

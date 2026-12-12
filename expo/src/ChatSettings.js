@@ -4,7 +4,8 @@ import Constants from 'expo-constants';
 import * as Clipboard from 'expo-clipboard';
 import * as Updates from 'expo-updates';
 import { ink } from './chatTheme';
-import { UPDATE_EXPLAIN, runningLabel } from './appUpdate';
+import { runningLabel } from './appUpdate';
+import { FONT_SCALES, setFont, useFont } from './fontPrefs';
 import { crashTest, diagnosticsText } from './telemetry';
 import {
   HOURS24, MINUTES5, WHEEL_IDLE_MS, WHEEL_ROW, WHEEL_ROWS,
@@ -23,6 +24,8 @@ const menuPress = (testID, label, onPress, style) => (
 
 export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
   const [armingDelete, setArmingDelete] = useState(false);
+  const { scale, bold } = useFont();
+  const title = String(expo?.extra?.updateTitle || '').trim();
   return (
     <View testID="account-menu" style={armingDelete ? styles.accountMenuWide : null}>
       <Pressable testID="account-id" accessibilityRole="text" accessibilityLabel={`ID ${userId}`} onLongPress={crashTestEnabled ? () => { try { crashTest(); } catch { /* no native SDK */ } } : undefined} delayLongPress={1200} style={styles.menuRow}>
@@ -30,7 +33,22 @@ export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
       </Pressable>
       <View testID="app-build-row" style={styles.menuRowQuiet}>
         <Text testID="app-build-line" style={styles.menuTextQuiet}>{runningLabel(expo, Updates.createdAt, Updates.updateId, Constants.nativeBuildVersion)}</Text>
-        <Text testID="app-build-explain" style={[styles.menuTextQuiet, { marginTop: 4, fontSize: 12 }]}>{UPDATE_EXPLAIN}</Text>
+        {title ? <Text testID="app-build-title" style={[styles.menuTextQuiet, { marginTop: 4 }]}>{title}</Text> : null}
+      </View>
+      <View style={styles.menuRowQuiet}>
+        <View style={styles.fontRow}>
+          <Text style={styles.fontSmall}>A</Text>
+          <View testID="font-scale" accessibilityRole="adjustable" accessibilityLabel="Font size" style={styles.fontSteps}>
+            {FONT_SCALES.map((step) => (
+              <Pressable key={step} accessibilityRole="button" accessibilityLabel={`Font size ${step}`} onPress={() => setFont({ scale: step })} style={[styles.fontTick, scale === step && styles.fontTickOn]} />
+            ))}
+          </View>
+          <Text style={styles.fontBig}>A</Text>
+        </View>
+        <Pressable testID="bold-font" accessibilityRole="checkbox" accessibilityLabel="Bold font" accessibilityState={{ checked: bold }} onPress={() => setFont({ bold: !bold })} style={styles.boldRow}>
+          <View style={[styles.boldBox, bold && styles.boldBoxOn]} />
+          <Text style={styles.menuText}>Bold font</Text>
+        </Pressable>
       </View>
       {menuPress('copy-diagnostics', 'Copy diagnostics', () => { Clipboard.setStringAsync(diagnosticsText()).catch(() => {}); }, styles.menuRow)}
       {menuPress('logout-button', 'Log out', onLogout, styles.menuRow)}
@@ -100,4 +118,13 @@ const styles = StyleSheet.create({
   wheelRow: { height: WHEEL_ROW, justifyContent: 'center', paddingHorizontal: 6 },
   wheelText: { color: '#8a8a8a', fontSize: 20, lineHeight: 24, textAlign: 'center', fontVariant: ['tabular-nums'] },
   wheelTextOn: { color: ink, fontWeight: '600' },
+  fontRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  fontSmall: { color: ink, fontSize: 12, lineHeight: 16 },
+  fontBig: { color: ink, fontSize: 20, lineHeight: 24 },
+  fontSteps: { flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  fontTick: { width: 14, height: 14, borderRadius: 7, borderWidth: 1, borderColor: ink },
+  fontTickOn: { backgroundColor: ink },
+  boldRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+  boldBox: { width: 16, height: 16, borderWidth: 1, borderColor: ink },
+  boldBoxOn: { backgroundColor: ink },
 });
