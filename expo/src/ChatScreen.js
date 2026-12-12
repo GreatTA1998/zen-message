@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, BackHandler, Image, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { AppState, BackHandler, Image, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -30,10 +30,10 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const [inputHeight, setInputHeight] = useState(44), [intent, setIntent] = useState('anytime'), [choiceAt, setChoiceAt] = useState(null), [panel, setPanel] = useState('chat');
   const [requestBusy, setRequestBusy] = useState(false), [pendingMode, setPendingMode] = useState(null), [pendingNotify, setPendingNotify] = useState(null), [pendingClock, setPendingClock] = useState(null);
   const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [timesOpen, setTimesOpen] = useState(false), [notice, setNotice] = useState('');
-  const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [openedAt, setOpenedAt] = useState(null);
+  const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [openedAt, setOpenedAt] = useState(null), [stripH, setStripH] = useState(104), [composerH, setComposerH] = useState(128);
   const focusRequest = useRef(0), attachBusy = useRef(false), outboxRef = useRef(null), threadRef = useRef(null), ownerRef = useRef('');
   const stickBottom = useRef(true), threadHeight = useRef(0), threadOffset = useRef(0);
-  const keyboardInset = useKeyboardInset(), hideChrome = Platform.OS !== 'web' && keyboardInset > 0 && panel === 'chat', insets = useSafeAreaInsets(), { rule, styles } = useTheme(makeStyles);
+  const keyboardInset = useKeyboardInset(), hideChrome = Platform.OS !== 'web' && keyboardInset > 0 && panel === 'chat', insets = useSafeAreaInsets(), { styles } = useTheme(makeStyles), stripPad = hideChrome ? 0 : stripH;
   useEffect(() => { loadPickedContact().then((id) => { if (id) setPickedId(id); }); loadDraft().then(setDraft); loadOpenedAt().then(setOpenedAt); }, []);
   useEffect(() => {
     if (hideChrome) closeMenus();
@@ -87,6 +87,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const pickContact = (item) => {
     const id = normalizeCode(item.id);
     if (!id) return;
+    if (panel === 'chat' && id === selectedContactId && contactActive && contact) { onNotifyAll(!notifyOn); flashNotice(`All notifications ${notifyOn ? 'off' : 'on'} for ${contact.firstName || contact.id}`); return; }
     setPickedId(id);
     savePickedContact(id).catch(() => {});
     setPanel(item.status === 'pending-in' ? 'request' : 'chat');
@@ -187,23 +188,18 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
             {accountOpen ? <View testID="account-popover" style={styles.popover}><AccountMenu userId={accountId} onLogout={() => { setAccountOpen(false); onLogout(); }} onDeleteAccount={async () => { setAccountOpen(false); const message = await onDeleteAccount(); if (message) flashNotice(message); }} /></View> : null}
           </View>
         </View>
-        <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} pendingNotify={pendingNotify} openedAt={openedAt} messages={state?.messages} hideChrome={hideChrome} onPick={pickContact} onToggleAdd={() => setPanel((c) => (c === 'add' ? 'chat' : 'add'))} />
-        {panel === 'add' ? <PlusView code={inbox?.user?.friendCode || inbox?.user?.id} onLookup={onLookup} onAdd={async (code) => { const result = await onAdd(code); if (!result) setPanel('chat'); return result; }} /> : null}
-        {panel === 'request' && contactPendingIn && contact ? <FriendRequestView contact={contact} busy={requestBusy} onAccept={() => withRequestBusy(async () => { await acceptRequest(contact.id); setPanel('chat'); })} onDecline={() => withRequestBusy(async () => { const declinedId = contact.id; await declineRequest(declinedId); syncPickedAfterRemoval(declinedId); setPanel('chat'); })} /> : null}
-        {panel === 'chat' ? (
-          <View style={[styles.main, web && styles.webFill]}>
-            {contactPendingOut ? <View style={styles.pendingMain}><Text style={styles.pendingText}>Waiting for {contact.firstName || contact.id} to accept.</Text></View> : (
-              <>
-                <View style={[styles.thread, web && styles.webFill]}>
-                  <ScrollView ref={threadRef} testID="thread" style={styles.thread} contentContainerStyle={[styles.threadContent, web && styles.webThread]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false} contentInsetAdjustmentBehavior="never" scrollEventThrottle={16} onScroll={(e) => { const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent; threadOffset.current = contentOffset.y; stickBottom.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 48; if (contentOffset.y < 32) thread.loadOlder(); }} onContentSizeChange={(_w, h) => { if (stickBottom.current) threadRef.current?.scrollToEnd({ animated: false }); else if (h > threadHeight.current) threadRef.current?.scrollTo({ y: threadOffset.current + (h - threadHeight.current), animated: false }); threadHeight.current = h; }}>
-                    {messages.map((message) => <ThreadMessage key={message.id} message={message} onRetry={message.failed ? () => outbox.retry(message.id) : undefined} onOpenPhoto={openPhoto} />)}
-                  </ScrollView>
-                </View>
-                {contactActive ? <View style={[styles.footer, timesOpen && { zIndex: 5 }]}>{contact ? <View style={styles.notifyRow}><Text style={styles.menuText}>Get all notifications</Text><Switch testID={`notify-all-${contact.id}`} accessibilityLabel="Get all notifications" value={notifyOn} onValueChange={onNotifyAll} trackColor={{ false: rule, true: '#34c759' }} /></View> : null}<ComposerFooter testID="composer" {...composerProps} /></View> : null}
-              </>
-            )}
-          </View>
-        ) : null}
+        <View style={[styles.stage, timesOpen && { zIndex: 5 }]}>
+          {panel === 'add' ? <View style={[styles.stage, { paddingTop: stripPad }]}><PlusView code={inbox?.user?.friendCode || inbox?.user?.id} onLookup={onLookup} onAdd={async (code) => { const result = await onAdd(code); if (!result) setPanel('chat'); return result; }} /></View> : null}
+          {panel === 'request' && contactPendingIn && contact ? <View style={[styles.stage, { paddingTop: stripPad }]}><FriendRequestView contact={contact} busy={requestBusy} onAccept={() => withRequestBusy(async () => { await acceptRequest(contact.id); setPanel('chat'); })} onDecline={() => withRequestBusy(async () => { const declinedId = contact.id; await declineRequest(declinedId); syncPickedAfterRemoval(declinedId); setPanel('chat'); })} /></View> : null}
+          {panel === 'chat' && contactPendingOut ? <View style={[styles.pendingMain, { paddingTop: stripPad }]}><Text style={styles.pendingText}>Waiting for {contact.firstName || contact.id} to accept.</Text></View> : null}
+          {panel === 'chat' && !contactPendingOut ? (
+            <ScrollView ref={threadRef} testID="thread" style={styles.stage} contentContainerStyle={[styles.threadContent, web && styles.webThread, { paddingTop: stripPad + 22, paddingBottom: (contactActive ? composerH : 0) + 16 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false} contentInsetAdjustmentBehavior="never" scrollEventThrottle={16} onScroll={(e) => { const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent; threadOffset.current = contentOffset.y; stickBottom.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 48; if (contentOffset.y < 32) thread.loadOlder(); }} onContentSizeChange={(_w, h) => { if (stickBottom.current) threadRef.current?.scrollToEnd({ animated: false }); else if (h > threadHeight.current) threadRef.current?.scrollTo({ y: threadOffset.current + (h - threadHeight.current), animated: false }); threadHeight.current = h; }}>
+              {messages.map((message) => <ThreadMessage key={message.id} message={message} onRetry={message.failed ? () => outbox.retry(message.id) : undefined} onOpenPhoto={openPhoto} />)}
+            </ScrollView>
+          ) : null}
+          <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} pendingNotify={pendingNotify} openedAt={openedAt} messages={state?.messages} hideChrome={hideChrome} onPick={pickContact} onToggleAdd={() => setPanel((c) => (c === 'add' ? 'chat' : 'add'))} onLayout={(e) => setStripH(Math.ceil(e.nativeEvent.layout.y + e.nativeEvent.layout.height))} />
+          {panel === 'chat' && !contactPendingOut && contactActive ? <View style={styles.footer} onLayout={(e) => setComposerH(Math.ceil(e.nativeEvent.layout.height))}><ComposerFooter testID="composer" {...composerProps} /></View> : null}
+        </View>
         <DrawModal visible={drawOpen} onCancel={() => setDrawOpen(false)} onDone={(dataUri) => { setDrawOpen(false); adoptSticker(dataUri); }} />
         <Modal visible={Boolean(photoViewerUri)} transparent animationType="fade" onRequestClose={() => setPhotoViewerUri(null)}>
           <Pressable testID="photo-viewer" accessibilityRole="button" accessibilityLabel="Close photo" onPress={() => setPhotoViewerUri(null)} style={styles.photoViewer}>
@@ -218,7 +214,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
 }
 const makeStyles = ({ ink, paper }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: paper, alignItems: 'center' }, phone: { flex: 1, width: '100%', maxWidth: 480, backgroundColor: paper },
-  webScreen: { alignSelf: 'stretch', maxWidth: '100%', minHeight: 0 }, webPad: { paddingLeft: side, paddingRight: side }, webThread: { paddingHorizontal: side }, webFill: { minHeight: 0 },
+  webScreen: { alignSelf: 'stretch', maxWidth: '100%', minHeight: 0 }, webPad: { paddingLeft: side, paddingRight: side }, webThread: { paddingHorizontal: side },
   top: { zIndex: 4, backgroundColor: paper }, chromeGone: { display: 'none' },
   header: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: ink, paddingLeft: 14, paddingRight: 16, paddingVertical: 8, gap: 8, position: 'relative' },
   headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 }, focus: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }, moonDisc: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(120,120,128,0.24)' }, moonOn: { backgroundColor: moon },
@@ -227,8 +223,7 @@ const makeStyles = ({ ink, paper }) => StyleSheet.create({
   schedulePopover: { width: 268, left: 0, right: undefined },
   scheduleLine: { color: ink, fontSize: 16, lineHeight: 20, flexShrink: 1 }, scheduleTime: { textDecorationLine: 'underline' },
   photoViewer: { flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }, photoViewerImage: { width: '100%', height: '100%' }, photoViewerClose: { position: 'absolute', left: 12, padding: 10 },
-  menuText: { color: ink, fontSize: 16, lineHeight: 21 }, backdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 3 },
+  backdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 3 },
   pendingMain: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }, pendingText: { color: ink, fontSize: 17, lineHeight: 22, textAlign: 'center' },
-  main: { flex: 1, backgroundColor: paper }, thread: { flex: 1 }, threadContent: { paddingHorizontal: 16, paddingTop: 22, paddingBottom: 16, gap: 14 },
-  footer: { backgroundColor: paper }, notifyRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 8 },
+  stage: { flex: 1, minHeight: 0 }, threadContent: { paddingHorizontal: 16, gap: 14 }, footer: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 2 },
 });
