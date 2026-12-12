@@ -103,10 +103,15 @@ test('url-only or filename-only clipboard text is not treated as a caption', () 
   assert.equal(captionTextFromClipboard('see https://example.com/pic.png please'), 'see https://example.com/pic.png please');
 });
 
-test('native photos resize with expo-image-manipulator', async () => {
+test('native photos resize with ImageManipulator.manipulate', async () => {
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('./clipboardPhoto.js', import.meta.url), 'utf8');
-  assert.match(src, /expo-image-manipulator/);
+  const api = readFileSync(new URL('../node_modules/expo-image-manipulator/build/index.d.ts', import.meta.url), 'utf8');
+  const native = readFileSync(new URL('../node_modules/expo-image-manipulator/build/ImageManipulator.types.d.ts', import.meta.url), 'utf8');
+  assert.match(api, /ImageManipulator/);
+  assert.match(native, /manipulate\(source/);
+  assert.match(src, /ImageManipulator\.manipulate\(/);
+  assert.doesNotMatch(src, /\{\s*manipulate\s*,/);
   assert.doesNotMatch(src, /PhotoShrinkHost/);
 });
 
