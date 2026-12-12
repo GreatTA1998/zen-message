@@ -12,39 +12,38 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, pending
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.contacts} testID="contact-strip">
       {contacts.map((item) => {
         const id = normalizeCode(item.id);
-        const selected = id === selectedContactId;
+        const selected = id === selectedContactId, on = panel !== 'add' && selected;
         const pending = item.status === 'pending-in' || item.status === 'pending-out';
         const override = pendingNotify?.id === item.id ? pendingNotify.on : !!item.notifyAll;
         const star = starKind({ mode, override, pending });
         const toggles = panel === 'chat' && selected && !pending, name = item.firstName || item.id;
         const glow = openedAt && !pending && !selected && contactUnread(messages, id, openedAt[id]) ? styles.avatarHalo : null;
         return (
-          <Pressable key={item.id} testID={`contact-${item.id}`} accessibilityRole="button" accessibilityLabel={override ? `${name}, getting all notifications` : name} accessibilityHint={toggles ? `Turns all notifications ${override ? 'off' : 'on'}` : undefined} accessibilityState={{ selected: (panel === 'chat' || panel === 'request') && selected }} onPress={() => onPick(item)} style={tap(styles.contact)}>
+          <Pressable key={item.id} testID={`contact-${item.id}`} accessibilityRole="button" accessibilityLabel={override ? `${name}, getting all notifications` : name} accessibilityHint={toggles ? `Turns all notifications ${override ? 'off' : 'on'}` : undefined} accessibilityState={{ selected: (panel === 'chat' || panel === 'request') && selected }} onPress={() => onPick(item)} style={tap([styles.contact, on && styles.contactOn])}>
             <View>
-              <PersonAvatar id={id} name={item.firstName} uri={item.avatar} size={54} dashed={pending} style={[panel !== 'add' && selected && styles.circleOn, glow]} />
+              <PersonAvatar id={id} name={item.firstName} uri={item.avatar} size={54} dashed={pending} style={[styles.bare, glow]} />
               {star ? <Ionicons testID={`notify-star-${item.id}`} name="star" size={22} color={starColor(star)} style={styles.contactStar} importantForAccessibility="no" /> : null}
             </View>
-            <Text numberOfLines={1} style={styles.contactLabel}>{name}</Text>
+            <Text numberOfLines={1} style={[styles.contactLabel, !on && styles.contactLabelOff]}>{name}</Text>
           </Pressable>
         );
       })}
-      <Pressable testID="add-person" accessibilityRole="button" accessibilityLabel="new contact" accessibilityState={{ selected: panel === 'add' }} onPress={onToggleAdd} style={tap(styles.contact)}>
-        <View style={[styles.plus, panel === 'add' && styles.circleOn]}>
+      <Pressable testID="add-person" accessibilityRole="button" accessibilityLabel="new contact" accessibilityState={{ selected: panel === 'add' }} onPress={onToggleAdd} style={tap([styles.contact, panel === 'add' && styles.contactOn])}>
+        <View style={styles.plus}>
           <Text style={styles.plusMark}>+</Text>
         </View>
-        <Text numberOfLines={1} style={styles.contactLabel}>new contact</Text>
+        <Text numberOfLines={1} style={[styles.contactLabel, panel !== 'add' && styles.contactLabelOff]}>new contact</Text>
       </Pressable>
     </ScrollView>
   );
 }
-
-const makeStyles = ({ ink }) => StyleSheet.create({
-  contacts: { paddingHorizontal: 14, paddingTop: 2, paddingBottom: 8, gap: 12 },
-  contact: { alignItems: 'center', minWidth: 64, paddingHorizontal: 2 },
+const makeStyles = ({ ink, quiet, band }) => StyleSheet.create({
+  contacts: { paddingHorizontal: 14, paddingTop: 2, gap: 12 },
+  contact: { alignItems: 'center', minWidth: 56, paddingHorizontal: 2, paddingBottom: 8, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  contactOn: { borderBottomColor: ink }, bare: { borderWidth: 0 },
   contactStar: { position: 'absolute', top: -6, right: -6 },
   avatarHalo: { borderColor: 'rgba(72, 158, 118, 0.7)', shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
-  circleOn: { borderWidth: 2, borderColor: ink },
-  contactLabel: { marginTop: 4, color: ink, fontSize: 11, lineHeight: 14, textAlign: 'center' },
-  plus: { width: 54, height: 54, borderRadius: 27, borderWidth: 1, borderColor: ink, alignItems: 'center', justifyContent: 'center' },
+  contactLabel: { marginTop: 4, color: ink, fontSize: 11, lineHeight: 14, fontWeight: '600', textAlign: 'center' }, contactLabelOff: { color: quiet, fontWeight: '400' },
+  plus: { width: 54, height: 54, borderRadius: 27, backgroundColor: band, alignItems: 'center', justifyContent: 'center' },
   plusMark: { color: ink, fontSize: 32, lineHeight: 34 },
 });
