@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { format, swallowedCatches, tally } from './loc-report.mjs';
+import { format, parseNumstat, swallowedCatches, tally } from './loc-report.mjs';
 
 test('net LOC counts owned feature code and reports tests separately', () => {
   const t = tally([
@@ -12,6 +12,9 @@ test('net LOC counts owned feature code and reports tests separately', () => {
     { path: 'expo/src/a.test.js', add: 10, del: 0 },
   ]);
   assert.equal(format(t), 'Feature +10/-6 (net +4); tests +10/-0');
+  const renamed = parseNumstat('4010\t502\tstatic/app/{old.js => new.js}\n2\t5\texpo/src/delivery.js\n');
+  assert.equal(renamed[0].path, 'static/app/new.js');
+  assert.equal(tally(renamed).feature.net, -3);
 });
 
 test('swallowed catch flags empty and silent handlers, not throw or log', () => {
