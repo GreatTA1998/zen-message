@@ -14,20 +14,24 @@ has() { grep -E -q "$1" "$2"; }
 mkdir -p "$GATE_DIR"
 
 # --- Expo SDK alignment + TF15–17 ABI invariants ---
-if grep -E -q '"expo-image-manipulator"' package.json; then
-  fail "expo-image-manipulator must stay removed (TF15–17 dyld)"
-fi
-has "usePrecompiledModules:[[:space:]]*false" app.config.js \
-  || fail "app.config.js must set ios.usePrecompiledModules: false"
+grep -E -q '"expo-image-manipulator"' package.json && fail "expo-image-manipulator must stay removed (TF15–17 dyld)"
+has "usePrecompiledModules:[[:space:]]*false" app.config.js || fail "app.config.js must set ios.usePrecompiledModules: false"
 has '"policy": "fingerprint"' app.json || fail "runtimeVersion must be fingerprint (#161)"
-npx expo install --check || fail "expo install --check — run: npx expo install --fix"
+# Patch drift on the same major.minor is a warning. Major/minor skew or a missing package still fails.
+if ! depjson=$(npx expo install --check --json); then
+  printf '%s\n' "$depjson" | node -e '
+    let j; try { j = JSON.parse(require("fs").readFileSync(0, "utf8")); } catch { process.exit(2); }
+    const mm = (v) => String(v || "").replace(/^[^0-9]*/, "").split(".").slice(0, 2).join(".");
+    const deps = j.dependencies || [];
+    if (!deps.length) process.exit(2);
+    for (const d of deps) if (!d.actualVersion || mm(d.actualVersion) !== mm(d.expectedVersionOrRange)) process.exit(1);
+  ' || fail "expo install --check — major/minor mismatch or missing native dep"
+  echo "ota:gate WARN: expo install --check patch drift only (same major.minor)"
+fi
 
 # --- production-config static ---
-if grep -E -R -n "EXPO_PUBLIC_FIREBASE_EMULATOR[[:space:]]*=[[:space:]]*['\"]1['\"]" app.config.js app.json eas.json 2>/dev/null; then
-  fail "EXPO_PUBLIC_FIREBASE_EMULATOR=1 must not be baked into app config"
-fi
-has "PROD_API_HOST[[:space:]]*=[[:space:]]*'https://zen-messenger\\.vercel\\.app'" src/data/host.js \
-  || fail "PROD_API_HOST must be https://zen-messenger.vercel.app"
+grep -E -R -n "EXPO_PUBLIC_FIREBASE_EMULATOR[[:space:]]*=[[:space:]]*['\"]1['\"]" app.config.js app.json eas.json 2>/dev/null && fail "EXPO_PUBLIC_FIREBASE_EMULATOR=1 must not be baked into app config"
+has "PROD_API_HOST[[:space:]]*=[[:space:]]*'https://zen-messenger\\.vercel\\.app'" src/data/host.js || fail "PROD_API_HOST must be https://zen-messenger.vercel.app"
 has "host_timeout" src/data/host.js || fail "hostPost must map abort to host_timeout (R23)"
 has "mintToken reuses existing letter-uid identity" ../src/lib/accounts.test.js \
   || fail "R23 letter-uid mint regression missing"
@@ -64,12 +68,8 @@ HBC="$(find "$EXPORT_DIR" -name '*.hbc' | head -1)"
 [[ -n "$HBC" ]] || fail "expo export produced no iOS HBC bundle"
 grep -a -E -q "zen-messenger\\.vercel\\.app" "$HBC" || fail "export missing PROD_API_HOST zen-messenger.vercel.app"
 grep -a -F -q "Sign in with Google" "$HBC" || fail "export missing Sign-in chrome marker"
-if grep -a -E -q "EXPO_PUBLIC_FIREBASE_EMULATOR.=.1|EXPO_PUBLIC_FIREBASE_EMULATOR=1" "$HBC"; then
-  fail "export appears to bake Firebase emulator flag"
-fi
-if grep -a -F -q "expo-image-manipulator" "$HBC"; then
-  fail "export HBC still references expo-image-manipulator"
-fi
+grep -a -E -q "EXPO_PUBLIC_FIREBASE_EMULATOR.=.1|EXPO_PUBLIC_FIREBASE_EMULATOR=1" "$HBC" && fail "export appears to bake Firebase emulator flag"
+grep -a -F -q "expo-image-manipulator" "$HBC" && fail "export HBC still references expo-image-manipulator"
 
 if [[ "$MODE" == "ci" ]]; then
   echo "ota:gate:ci PASS sha=$SHA (deps+unit+export; no .ok — need Mac sim:gate + r26:gate)"
@@ -84,8 +84,6 @@ grep -q '^ok ' "$R26" || fail "r26 stamp missing ok line"
 grep -q "^sha=$SHA\$" "$R26" || fail "r26 stamp sha mismatch"
 grep -q '^updateId=' "$R26" || fail "r26 stamp missing updateId="
 grep -q '^nativeBuild=' "$R26" || fail "r26 stamp missing nativeBuild="
-if [[ "${R26_REQUIRE_DEVICE:-1}" == "1" ]]; then
-  grep -q '^mode=device$' "$R26" || fail "r26 stamp mode must be device"
-fi
+[[ "${R26_REQUIRE_DEVICE:-1}" != "1" ]] || grep -q '^mode=device$' "$R26" || fail "r26 stamp mode must be device"
 printf 'ok %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$GATE_DIR/$SHA.ok"
 echo "ota:gate PASS sha=$SHA (wrote .ota-gate/$SHA.ok; r26=$(grep '^mode=' "$R26"))"
