@@ -3,13 +3,10 @@ import { bubbleTone, messageBubbleParts, ZEN_FILL, ZEN_LINE } from './messageBub
 import { ink, paper, web, photoMaxWidth } from './chatTheme';
 import { useMediaUri } from './useMediaUri';
 
-function onLongPressIncoming(message, onReportIncoming, onBlockIncoming) {
+function openIncomingActions(message, onReportIncoming, onBlockIncoming) {
   if (Platform.OS === 'web') {
-    if (window.confirm('Report this message?')) {
-      onReportIncoming?.(message.id);
-      return;
-    }
-    if (window.confirm('Block this contact?')) onBlockIncoming?.();
+    if (window.confirm('Report this message?')) onReportIncoming?.(message.id);
+    else if (window.confirm('Block this contact?')) onBlockIncoming?.();
     return;
   }
   Alert.alert('Message', 'Choose an action.', [
@@ -23,14 +20,14 @@ export function ThreadMessage({ message, onRetry, onOpenPhoto, onReportIncoming,
   const incoming = message.direction === 'in';
   const parts = messageBubbleParts(message);
   if (parts.length === 0) return null;
+  const status = message._out ? (
+    <Text testID={`outbox-${message.id}`} style={[styles.menuTextQuiet, { alignSelf: 'flex-end' }]}>
+      {message.failed || message.status === 'failed' ? 'Not sent · Tap to retry' : message.status === 'queued' ? 'Queued' : 'Sending…'}
+    </Text>
+  ) : null;
 
   return (
-    <Pressable
-      onLongPress={incoming ? () => onLongPressIncoming(message, onReportIncoming, onBlockIncoming) : undefined}
-      delayLongPress={420}
-      onPress={message.failed ? onRetry : undefined}
-      style={[styles.messageStack, incoming ? styles.messageStackIn : styles.messageStackOut, message._out && { opacity: 0.72 }]}
-    >
+    <View style={[styles.messageStack, incoming ? styles.messageStackIn : styles.messageStackOut, message._out && { opacity: 0.72 }]}>
       {parts.map((kind) =>
         kind === 'text' ? (
           <TextBubble key={`${message.id}-text`} message={message} incoming={incoming} />
@@ -38,12 +35,13 @@ export function ThreadMessage({ message, onRetry, onOpenPhoto, onReportIncoming,
           <MediaBubble key={`${message.id}-${kind}`} kind={kind} uri={kind === 'sticker' ? message.sticker : message.photo} incoming={incoming} onOpenPhoto={onOpenPhoto} />
         )
       )}
-      {message._out ? (
-        <Text testID={`outbox-${message.id}`} style={[styles.menuTextQuiet, { alignSelf: 'flex-end' }]}>
-          {message.failed || message.status === 'failed' ? 'Not sent · Tap to retry' : message.status === 'queued' ? 'Queued' : 'Sending…'}
-        </Text>
+      {incoming ? (
+        <Pressable testID={`message-actions-${message.id}`} accessibilityRole="button" accessibilityLabel="Message actions" hitSlop={8} onPress={() => openIncomingActions(message, onReportIncoming, onBlockIncoming)}>
+          <Text style={styles.menuTextQuiet}>Report or block</Text>
+        </Pressable>
       ) : null}
-    </Pressable>
+      {message.failed ? <Pressable accessibilityRole="button" accessibilityLabel="Retry send" onPress={onRetry}>{status}</Pressable> : status}
+    </View>
   );
 }
 
@@ -60,7 +58,7 @@ function TextBubble({ message, incoming }) {
         <View style={styles.tailClip}><View style={styles.tailEdge} /></View>
       </View>
       {zen ? <View pointerEvents="none" testID="zen-mark" style={styles.zenMark} /> : null}
-      <Text style={styles.bubbleText}>{message.body}</Text>
+      <Text selectable style={styles.bubbleText}>{message.body}</Text>
     </View>
   );
 }
