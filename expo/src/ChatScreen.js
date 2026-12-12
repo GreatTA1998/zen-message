@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, Image, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import {
   acceptRequest, declineRequest, openThread,
   sendMessage, setMode, setNotifyAll, setSchedule, syncOffset,
@@ -36,7 +36,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [openedAt, setOpenedAt] = useState(null), [headerH, setHeaderH] = useState(176), [composerH, setComposerH] = useState(128);
   const focusRequest = useRef(0), attachBusy = useRef(false), outboxRef = useRef(null), threadRef = useRef(null), ownerRef = useRef('');
   const stickBottom = useRef(true), threadHeight = useRef(0), threadOffset = useRef(0);
-  const [keyboardInset, keyboardEased] = useKeyboardInset(), hideChrome = Platform.OS !== 'web' && keyboardInset > 0 && panel === 'chat', insets = useSafeAreaInsets(), { styles } = useTheme(makeStyles), stripPad = hideChrome ? 0 : headerH;
+  const [keyboardInset, keyboardEased] = useKeyboardInset(), hideChrome = Platform.OS !== 'web' && keyboardInset > 0 && panel === 'chat', insets = useSafeAreaInsets(), { styles, mode: scheme } = useTheme(makeStyles), stripPad = hideChrome ? 0 : headerH;
   useEffect(() => { loadPickedContact().then((id) => { if (id) setPickedId(id); }); loadDraft().then(setDraft); loadOpenedAt().then(setOpenedAt); }, []);
   const chrome = useSharedValue(0), padKb = useAnimatedStyle(() => ({ paddingBottom: keyboardEased.value })), topFx = useAnimatedStyle(() => ({ transform: [{ translateY: -headerH * chrome.value }] }));
   useEffect(() => { chrome.value = withTiming(hideChrome ? 1 : 0, { duration: 250 }); if (hideChrome) { closeMenus(); stickBottom.current = true; } }, [hideChrome, chrome]);
@@ -54,15 +54,13 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     const pending = pendingOutbound.filter((i) => normalizeCode(i.contactId) === selectedContactId && !seen.has(i.id)).map((i) => ({ ...i, _out: true }));
     return pending.length ? [...base, ...pending] : base;
   }, [selectedContactId, contact, thread.messages, contactActive, pendingOutbound, inbox?.user?.id]);
-  const mode = pendingMode ?? state?.mode ?? 'batched', focused = mode !== 'relaxed', serverClock = dailyClock(state);
+  const mode = pendingMode ?? state?.mode ?? 'batched', focused = mode !== 'relaxed', serverClock = dailyClock(state), trackOff = scheme === 'dark' ? 'rgba(255,255,255,0.16)' : 'rgba(120,120,128,0.22)';
+  const focusOn = useSharedValue(focused ? 1 : 0), knobFx = useAnimatedStyle(() => ({ transform: [{ translateX: 20 * focusOn.value }] })), trackFx = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(focusOn.value, [0, 1], [trackOff, moon]) }));
+  useEffect(() => { focusOn.value = withTiming(focused ? 1 : 0, { duration: 200 }); }, [focused, focusOn]);
   const clock = pendingClock && (pendingClock.hour !== serverClock.hour || pendingClock.minute !== serverClock.minute) ? pendingClock : serverClock;
   const summaryLabel = focused ? summaryAt(clock.hour, clock.minute) : '', accountId = inbox?.user?.id ?? '', now = new Date();
   ownerRef.current = accountId;
-  useEffect(() => {
-    if (!accountId) return undefined;
-    syncOffset().catch(() => {});
-  }, [accountId]);
-  // Clear optimistic Focus / notify / clock once the listener catches up.
+  useEffect(() => { if (accountId) syncOffset().catch(() => {}); }, [accountId]);
   useEffect(() => {
     if (pendingMode != null && state?.mode === pendingMode) setPendingMode(null);
   }, [state?.mode, pendingMode]);
@@ -159,8 +157,8 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
           <GlassPill pointerEvents="none" style={StyleSheet.absoluteFill} />
           <View testID="top-bar" style={[styles.header, web && styles.webPad]}>
             <View style={styles.headerMain}>
-              <Pressable testID="mode-toggle" accessibilityRole="button" accessibilityLabel="Focus" accessibilityState={{ selected: focused }} hitSlop={8} onPress={onToggleFocus} style={tap(styles.focus)}>
-                <View style={[styles.moonDisc, focused && styles.moonOn]}><Ionicons name="moon" size={18} color="#fff" /></View>
+              <Pressable testID="mode-toggle" accessibilityRole="switch" accessibilityLabel="Focus" accessibilityState={{ checked: focused }} hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }} onPress={onToggleFocus} style={tap(styles.focus)}>
+                <Animated.View style={[styles.track, scheme === 'dark' && styles.trackDark, trackFx]}><Animated.View style={[styles.knob, !focused && scheme === 'dark' && styles.knobDark, knobFx]}><Ionicons name="moon" size={16} color={focused ? moon : scheme === 'dark' ? '#636366' : '#8E8E93'} /></Animated.View></Animated.View>
                 {focused ? <Text style={styles.focusText}>Focus</Text> : null}
               </Pressable>
               <View style={styles.scheduleWrap}>
@@ -207,7 +205,7 @@ const makeStyles = ({ ink, paper, edge }) => StyleSheet.create({
   webScreen: { alignSelf: 'stretch', maxWidth: '100%', minHeight: 0 }, webPad: { paddingLeft: side, paddingRight: side }, webThread: { paddingHorizontal: side },
   top: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: edge },
   header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 16, paddingVertical: 8, gap: 8, position: 'relative', zIndex: 2 },
-  headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 }, focus: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }, moonDisc: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(120,120,128,0.24)' }, moonOn: { backgroundColor: moon },
+  headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 }, focus: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }, track: { width: 52, height: 32, borderRadius: 16, padding: 2 }, trackDark: { boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.12)' }, knob: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff', boxShadow: '0 3px 8px rgba(0,0,0,0.18), 0 1px 1px rgba(0,0,0,0.12)' }, knobDark: { backgroundColor: '#D1D1D6' },
   focusText: { color: ink, fontSize: 16, lineHeight: 20, fontWeight: '600' }, scheduleWrap: { flex: 1, position: 'relative', zIndex: 2, minWidth: 0 }, schedulePhrase: { flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
   popover: { position: 'absolute', top: '100%', right: 0, marginTop: 8, width: 200, backgroundColor: paper, borderWidth: 1, borderColor: ink, zIndex: 6 },
   schedulePopover: { width: 268, left: 0, right: undefined },
