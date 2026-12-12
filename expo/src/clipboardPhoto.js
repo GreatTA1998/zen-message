@@ -164,34 +164,18 @@ export async function compressWithCanvas(dataUrl, { quality = PHOTO_QUALITY, max
   }
 }
 
-/** Native: resize the long edge to 2048. WebP when the encoder emits it, otherwise JPEG. */
+/** Native: long edge 2048. WebP when the encoder emits it, otherwise JPEG. */
 async function compressNative(dataUrl, { quality = PHOTO_QUALITY, maxEdge = PHOTO_MAX_EDGE, sourceUri } = {}) {
   const { manipulate, SaveFormat } = await import('expo-image-manipulator');
-  const context = manipulate(sourceUri || dataUrl, { maxWidth: maxEdge, maxHeight: maxEdge });
-  let image = await context.renderAsync();
-  if (Math.max(image.width, image.height) > maxEdge) {
-    context.resize(image.width >= image.height ? { width: maxEdge } : { height: maxEdge });
-    image = await context.renderAsync();
-  }
-  let q = quality;
-  for (let i = 0; i < 5; i++) {
-    let format = SaveFormat.WEBP;
-    let saved;
-    try { saved = await image.saveAsync({ format, compress: q, base64: true }); }
-    catch { saved = null; }
-    const webp = typeof saved?.base64 === 'string' && saved.base64.startsWith('UklGR');
-    if (!webp) {
-      format = SaveFormat.JPEG;
-      saved = await image.saveAsync({ format, compress: q, base64: true });
-    }
-    const data = typeof saved?.base64 === 'string' && saved.base64
-      ? `data:image/${format === SaveFormat.WEBP ? 'webp' : 'jpeg'};base64,${saved.base64}`
-      : null;
-    const photo = messagePhoto(data);
-    if (photo) return photo;
-    q = Math.max(0.18, q * 0.72);
-  }
-  return null;
+  const image = await manipulate(sourceUri || dataUrl, { maxWidth: maxEdge, maxHeight: maxEdge }).renderAsync();
+  const save = async (format) => {
+    const saved = await image.saveAsync({ format, compress: quality, base64: true });
+    return saved?.base64 ? `data:image/${format === SaveFormat.WEBP ? 'webp' : 'jpeg'};base64,${saved.base64}` : null;
+  };
+  let data = null;
+  try { data = await save(SaveFormat.WEBP); } catch (error) { console.warn(error); }
+  if (!String(data || '').startsWith('data:image/webp;base64,UklGR')) data = await save(SaveFormat.JPEG);
+  return messagePhoto(data);
 }
 
 /** Web: canvas, WebP when the browser encodes it. Native: expo-image-manipulator. */
@@ -208,7 +192,8 @@ export async function ensureMessagePhoto(dataUrl, options = {}) {
     const compressed = await compress(dataUrl, options);
     if (!compressed || compressed === dataUrl) return null;
     return messagePhoto(compressed);
-  } catch {
+  } catch (error) {
+    console.warn(error);
     return messagePhoto(dataUrl);
   }
 }
@@ -218,13 +203,9 @@ export async function photoFromUri(uri, mimeType, options = {}) {
   const dataUrl = await uriToDataUrl(uri, mimeType);
   if (dataUrl) return ensureMessagePhoto(dataUrl, { ...options, sourceUri: options.sourceUri || uri });
   const compress = options.compress || defaultCompress;
-  try {
-    const compressed = await compress(uri, { ...options, sourceUri: uri });
-    if (!compressed || compressed === uri) return null;
-    return messagePhoto(compressed);
-  } catch {
-    return null;
-  }
+  const compressed = await compress(uri, { ...options, sourceUri: uri });
+  if (!compressed || compressed === uri) return null;
+  return messagePhoto(compressed);
 }
 
 export async function photoFromClipboardData(clipboardData, options = {}) {
