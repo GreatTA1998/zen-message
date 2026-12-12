@@ -26,6 +26,28 @@ test('put uploads bytes with the user token to media/<uid>/<id>.<ext>; url resol
   assert.equal(await reader.url('data:image/png;base64,AAAA'), 'data:image/png;base64,AAAA');
 });
 
+test('R42 emulator flag sends Storage to 9199 and never to production', async () => {
+  const { storageHost } = await import('./mediaStorage.js');
+  assert.equal(storageHost({}), 'https://firebasestorage.googleapis.com');
+  assert.equal(storageHost({ EXPO_PUBLIC_FIREBASE_EMULATOR: '1' }), 'http://127.0.0.1:9199');
+  const calls = [];
+  const prev = process.env.EXPO_PUBLIC_FIREBASE_EMULATOR;
+  process.env.EXPO_PUBLIC_FIREBASE_EMULATOR = '1';
+  try {
+    const media = createStorageMedia({
+      auth: async () => ({ uid: 'U', token: 'T' }),
+      fetchImpl: async (url) => { calls.push(url); return { ok: true, status: 200, json: async () => ({ downloadTokens: 't' }) }; },
+    });
+    await media.put('c1-p', 'data:image/jpeg;base64,qqqq');
+  } finally {
+    if (prev === undefined) delete process.env.EXPO_PUBLIC_FIREBASE_EMULATOR;
+    else process.env.EXPO_PUBLIC_FIREBASE_EMULATOR = prev;
+  }
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /^http:\/\/127\.0\.0\.1:9199\/v0\/b\/project-z-e00fd\.appspot\.com\/o\?/);
+  assert.equal(calls[0].includes('firebasestorage.googleapis.com'), false);
+});
+
 test('R40 a Storage 403 on photo upload throws and does not produce a media ref', async () => {
   const denied = createStorageMedia({
     auth: async () => ({ uid: 'U', token: 'emulator-token' }),

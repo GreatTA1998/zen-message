@@ -3,6 +3,12 @@ import { messagePhoto } from './delivery.js';
 import { STORAGE_PUT_TIMEOUT_MS, withTimeout } from './timeout.js';
 export const STORAGE_BUCKET = 'project-z-e00fd.appspot.com';
 const HOST = 'https://firebasestorage.googleapis.com';
+/** Same flag as Auth/Firestore. REST client, so this is the Storage emulator host rather than connectStorageEmulator. */
+export function storageHost(env = process.env) {
+  if (env.EXPO_PUBLIC_FIREBASE_EMULATOR !== '1') return HOST;
+  const emu = env.EXPO_PUBLIC_FIREBASE_STORAGE_EMULATOR_HOST || '127.0.0.1:9199';
+  return emu.startsWith('http') ? emu : `http://${emu}`;
+}
 const storageError = (status, payload) => { const e = new Error(payload?.error?.message || `storage_${status}`); e.code = `storage_${status}`; e.status = status; return e; };
 
 /**
@@ -44,7 +50,7 @@ function requestBody(bytes, mime) {
  * Firebase Storage over REST (works the same on iOS, Android, web and Node).
  * `auth()` → { uid, token } for the current Firebase user (or null). Rules: storage.rules.
  */
-export function createStorageMedia({ bucket = STORAGE_BUCKET, host = HOST, auth, fetchImpl = (...a) => fetch(...a), timeoutMs = STORAGE_PUT_TIMEOUT_MS } = {}) {
+export function createStorageMedia({ bucket = STORAGE_BUCKET, host = storageHost(), auth, fetchImpl = (...a) => fetch(...a), timeoutMs = STORAGE_PUT_TIMEOUT_MS } = {}) {
   const base = `${host}/v0/b/${bucket}/o`;
   const headers = (token, extra = {}) => (token ? { ...extra, Authorization: `Firebase ${token}` } : extra);
   const urls = new Map();
