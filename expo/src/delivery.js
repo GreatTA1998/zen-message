@@ -61,14 +61,15 @@ export function photoFromPickerAsset(asset) {
   if (!rawBase64) return null;
   let subtype = String(asset.mimeType || 'image/jpeg').slice(6).split(';')[0].trim().toLowerCase() || 'jpeg';
   if (subtype === 'heic' || subtype === 'heif' || subtype === 'jpg' || !PHOTO_SUBTYPES.has(subtype)) subtype = 'jpeg';
-  return messagePhoto(`data:image/${subtype};base64,${rawBase64}`);
+  // Keep an over-cap camera photo. The 900000 cap is applied after compression.
+  return messagePhoto(`data:image/${subtype};base64,${rawBase64}`, Infinity);
 }
-export function messagePhoto(value) {
+export function messagePhoto(value, limit = 900000) {
   if (typeof value !== 'string') return null;
   const match = /^data:image\/(jpeg|jpg|png|webp|heic|heif);base64,([a-z0-9+/=\s]+)$/i.exec(value.trim());
   if (!match) return null;
   const payload = match[2].replace(/\s+/g, '');
-  if (!payload || payload.length > 900000) return null;
+  if (!payload || payload.length > limit) return null;
   const raw = match[1].toLowerCase();
   return `data:image/${raw === 'jpg' || raw === 'heic' || raw === 'heif' ? 'jpeg' : raw};base64,${payload}`;
 }
