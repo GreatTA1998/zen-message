@@ -1,17 +1,15 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { PersonAvatar } from './contacts';
 import { starColor, starKind } from './notifications/policy';
 import { contactUnread } from './delivery';
 import { normalizeCode } from './people';
-import { web, side, useTheme, tap } from './chatTheme';
-import { GlassPill } from './GlassPill';
+import { useTheme, tap } from './chatTheme';
 
-export function ContactStrip({ contacts, selectedContactId, panel, mode, pendingNotify, openedAt, messages, chrome, stripH = 0, onPick, onToggleAdd, onLayout }) {
-  const { styles } = useTheme(makeStyles), slide = useAnimatedStyle(() => ({ transform: [{ translateY: -stripH * (chrome?.value ?? 0) }] }));
+export function ContactStrip({ contacts, selectedContactId, panel, mode, pendingNotify, openedAt, messages, onPick, onToggleAdd }) {
+  const { styles } = useTheme(makeStyles);
   return (
-    <Animated.View onLayout={onLayout} style={[styles.pill, web && { left: side, right: side }, slide]}><GlassPill style={styles.glass}><ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.contacts} testID="contact-strip">
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.contacts} testID="contact-strip">
       {contacts.map((item) => {
         const id = normalizeCode(item.id);
         const selected = id === selectedContactId;
@@ -36,13 +34,12 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, pending
         </View>
         <Text numberOfLines={1} style={styles.contactLabel}>new contact</Text>
       </Pressable>
-    </ScrollView></GlassPill></Animated.View>
+    </ScrollView>
   );
 }
 
 const makeStyles = ({ ink }) => StyleSheet.create({
-  pill: { position: 'absolute', top: 8, left: 12, right: 12, zIndex: 1 }, glass: { borderRadius: 30, overflow: 'hidden' },
-  contacts: { paddingHorizontal: 10, paddingTop: 10, paddingBottom: 6, gap: 12 },
+  contacts: { paddingHorizontal: 14, paddingTop: 2, paddingBottom: 8, gap: 12 },
   contact: { alignItems: 'center', minWidth: 64, paddingHorizontal: 2 },
   contactStar: { position: 'absolute', top: -6, right: -6 },
   avatarHalo: { borderColor: 'rgba(72, 158, 118, 0.7)', shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
