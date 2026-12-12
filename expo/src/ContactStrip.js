@@ -38,7 +38,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, pending
 
 const styles = StyleSheet.create({
   contactStrip: { flexGrow: 0, flexShrink: 0, borderBottomWidth: 1, borderBottomColor: ink, zIndex: 0 },
-  contacts: { paddingHorizontal: 12, paddingTop: 20, paddingBottom: 10, gap: 12 },
+  contacts: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 8, gap: 12 },
   contact: { alignItems: 'center', minWidth: 64, paddingHorizontal: 2 },
   contactStar: { position: 'absolute', top: -6, right: -6 },
   avatarHalo: { borderColor: 'rgba(72, 158, 118, 0.7)', shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
