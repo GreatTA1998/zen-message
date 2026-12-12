@@ -14,6 +14,7 @@ import { moon, web, side, useTheme, tap } from './chatTheme';
 import { ComposerFooter } from './ComposerFooter';
 import { ThreadMessage } from './ThreadMessage';
 import { ContactStrip } from './ContactStrip';
+import { GlassPill } from './GlassPill';
 import { AccountMenu, ScheduleSettings } from './ChatSettings';
 import { useThread } from './data/thread';
 import { normalizeCode } from './people';
@@ -32,12 +33,12 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const [inputHeight, setInputHeight] = useState(44), [intent, setIntent] = useState('anytime'), [choiceAt, setChoiceAt] = useState(null), [panel, setPanel] = useState('chat');
   const [requestBusy, setRequestBusy] = useState(false), [pendingMode, setPendingMode] = useState(null), [pendingNotify, setPendingNotify] = useState(null), [pendingClock, setPendingClock] = useState(null);
   const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [timesOpen, setTimesOpen] = useState(false), [notice, setNotice] = useState('');
-  const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [openedAt, setOpenedAt] = useState(null), [stripH, setStripH] = useState(104), [composerH, setComposerH] = useState(128);
+  const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [openedAt, setOpenedAt] = useState(null), [headerH, setHeaderH] = useState(176), [composerH, setComposerH] = useState(128);
   const focusRequest = useRef(0), attachBusy = useRef(false), outboxRef = useRef(null), threadRef = useRef(null), ownerRef = useRef('');
   const stickBottom = useRef(true), threadHeight = useRef(0), threadOffset = useRef(0);
-  const [keyboardInset, keyboardEased] = useKeyboardInset(), hideChrome = Platform.OS !== 'web' && keyboardInset > 0 && panel === 'chat', insets = useSafeAreaInsets(), { styles } = useTheme(makeStyles), stripPad = hideChrome ? 0 : stripH;
+  const [keyboardInset, keyboardEased] = useKeyboardInset(), hideChrome = Platform.OS !== 'web' && keyboardInset > 0 && panel === 'chat', insets = useSafeAreaInsets(), { styles } = useTheme(makeStyles), stripPad = hideChrome ? 0 : headerH;
   useEffect(() => { loadPickedContact().then((id) => { if (id) setPickedId(id); }); loadDraft().then(setDraft); loadOpenedAt().then(setOpenedAt); }, []);
-  const chrome = useSharedValue(0), headH = useSharedValue(0), padKb = useAnimatedStyle(() => ({ paddingBottom: keyboardEased.value })), topFx = useAnimatedStyle(() => ({ marginTop: -headH.value * chrome.value }));
+  const chrome = useSharedValue(0), padKb = useAnimatedStyle(() => ({ paddingBottom: keyboardEased.value })), topFx = useAnimatedStyle(() => ({ transform: [{ translateY: -headerH * chrome.value }] }));
   useEffect(() => { chrome.value = withTiming(hideChrome ? 1 : 0, { duration: 250 }); if (hideChrome) { closeMenus(); stickBottom.current = true; } }, [hideChrome, chrome]);
   const state = inbox?.state, contacts = inbox?.contacts ?? [], selectedContactId = normalizeCode(contacts.find((c) => normalizeCode(c.id) === normalizeCode(pickedId))?.id || contacts[0]?.id) || null, openedLoaded = openedAt != null;
   const thread = useThread(inbox?.user?.id, selectedContactId);
@@ -151,10 +152,11 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     return () => sub.remove();
   }, [menuOpen]);
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { marginTop: -insets.top }]}>
       <Animated.View style={[styles.phone, web && styles.webScreen, padKb]}>
         {menuOpen ? <Pressable testID="menu-backdrop" accessibilityLabel="Close menu" onPress={closeMenus} style={styles.backdrop} /> : null}
-        <Animated.View testID="schedule-panel" onLayout={(e) => { headH.value = e.nativeEvent.layout.height; }} style={[styles.top, topFx]}>
+        <Animated.View testID="schedule-panel" onLayout={(e) => setHeaderH(Math.ceil(e.nativeEvent.layout.height))} style={[styles.top, topFx, { paddingTop: insets.top }]}>
+          <GlassPill pointerEvents="none" style={StyleSheet.absoluteFill} />
           <View testID="top-bar" style={[styles.header, web && styles.webPad]}>
             <View style={styles.headerMain}>
               <Pressable testID="mode-toggle" accessibilityRole="button" accessibilityLabel="Focus" accessibilityState={{ selected: focused }} hitSlop={8} onPress={onToggleFocus} style={tap(styles.focus)}>
@@ -175,6 +177,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
             </Pressable>
             {accountOpen ? <View testID="account-popover" style={styles.popover}><AccountMenu userId={accountId} onLogout={() => { setAccountOpen(false); onLogout(); }} onDeleteAccount={async () => { setAccountOpen(false); const message = await onDeleteAccount(); if (message) flashNotice(message); }} /></View> : null}
           </View>
+          <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} pendingNotify={pendingNotify} openedAt={openedAt} messages={state?.messages} onPick={pickContact} onToggleAdd={() => setPanel((cur) => (cur === 'add' ? 'chat' : 'add'))} />
         </Animated.View>
         <View style={[styles.stage, timesOpen && { zIndex: 5 }]}>
           {panel === 'add' ? <View style={[styles.stage, { paddingTop: stripPad }]}><PlusView code={inbox?.user?.friendCode || inbox?.user?.id} onLookup={onLookup} onAdd={async (code) => { const result = await onAdd(code); if (!result) setPanel('chat'); return result; }} /></View> : null}
@@ -185,7 +188,6 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
               {messages.map((message) => <ThreadMessage key={message.id} message={message} onRetry={message.failed ? () => outbox.retry(message.id) : undefined} onOpenPhoto={openPhoto} />)}
             </ScrollView>
           ) : null}
-          <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} pendingNotify={pendingNotify} openedAt={openedAt} messages={state?.messages} chrome={chrome} stripH={stripH} onPick={pickContact} onToggleAdd={() => setPanel((c) => (c === 'add' ? 'chat' : 'add'))} onLayout={(e) => setStripH(Math.ceil(e.nativeEvent.layout.y + e.nativeEvent.layout.height))} />
           {showComposer ? <View style={[styles.footer, { bottom: insets.bottom }]} onLayout={(e) => setComposerH(Math.ceil(e.nativeEvent.layout.height))}><ComposerFooter testID="composer" {...composerProps} /></View> : null}
         </View>
         <DrawModal visible={drawOpen} onCancel={() => setDrawOpen(false)} onDone={(dataUri) => { setDrawOpen(false); adoptSticker(dataUri); }} />
@@ -200,11 +202,11 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     </View>
   );
 }
-const makeStyles = ({ ink, paper }) => StyleSheet.create({
+const makeStyles = ({ ink, paper, edge }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: paper, alignItems: 'center' }, phone: { flex: 1, width: '100%', maxWidth: 480, backgroundColor: paper, overflow: 'hidden' },
   webScreen: { alignSelf: 'stretch', maxWidth: '100%', minHeight: 0 }, webPad: { paddingLeft: side, paddingRight: side }, webThread: { paddingHorizontal: side },
-  top: { zIndex: 4, backgroundColor: paper },
-  header: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: ink, paddingLeft: 14, paddingRight: 16, paddingVertical: 8, gap: 8, position: 'relative' },
+  top: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: edge },
+  header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 16, paddingVertical: 8, gap: 8, position: 'relative', zIndex: 2 },
   headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 }, focus: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }, moonDisc: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(120,120,128,0.24)' }, moonOn: { backgroundColor: moon },
   focusText: { color: ink, fontSize: 16, lineHeight: 20, fontWeight: '600' }, scheduleWrap: { flex: 1, position: 'relative', zIndex: 2, minWidth: 0 }, schedulePhrase: { flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
   popover: { position: 'absolute', top: '100%', right: 0, marginTop: 8, width: 200, backgroundColor: paper, borderWidth: 1, borderColor: ink, zIndex: 6 },
