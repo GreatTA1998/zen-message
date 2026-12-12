@@ -3,7 +3,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import Constants from 'expo-constants';
 import * as Clipboard from 'expo-clipboard';
 import * as Updates from 'expo-updates';
-import { ink } from './chatTheme';
+import { useTheme } from './chatTheme';
 import { runningLabel } from './appUpdate';
 import { FONT_SCALES, setFont, useFont } from './fontPrefs';
 import { crashTest, diagnosticsText } from './telemetry';
@@ -16,7 +16,7 @@ const DELETE_ACCOUNT_CONSEQUENCE = 'Your account, contacts, and messages are per
 const expo = Constants.expoConfig;
 const crashTestEnabled = __DEV__ || process.env.EXPO_PUBLIC_CRASH_TEST === '1';
 const pad = wheelPad();
-const menuPress = (testID, label, onPress, style) => (
+const menuPress = (styles, testID, label, onPress, style) => (
   <Pressable key={testID} testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={style}>
     <Text style={styles.menuText}>{label}</Text>
   </Pressable>
@@ -24,7 +24,7 @@ const menuPress = (testID, label, onPress, style) => (
 
 export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
   const [armingDelete, setArmingDelete] = useState(false);
-  const { scale, bold } = useFont();
+  const { scale, bold } = useFont(), { styles } = useTheme(makeStyles);
   const title = String(expo?.extra?.updateTitle || '').trim();
   return (
     <View testID="account-menu" style={armingDelete ? styles.accountMenuWide : null}>
@@ -50,8 +50,8 @@ export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
           <Text style={styles.menuText}>Bold font</Text>
         </Pressable>
       </View>
-      {menuPress('copy-diagnostics', 'Copy diagnostics', () => { Clipboard.setStringAsync(diagnosticsText()).catch(() => {}); }, styles.menuRow)}
-      {menuPress('logout-button', 'Log out', onLogout, styles.menuRow)}
+      {menuPress(styles, 'copy-diagnostics', 'Copy diagnostics', () => { Clipboard.setStringAsync(diagnosticsText()).catch(() => {}); }, styles.menuRow)}
+      {menuPress(styles, 'logout-button', 'Log out', onLogout, styles.menuRow)}
       {armingDelete ? (
         <View testID="delete-account-confirm-step" style={styles.menuFooter}>
           <Text style={styles.menuConsequence}>{DELETE_ACCOUNT_CONSEQUENCE}</Text>
@@ -74,7 +74,7 @@ export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
 }
 
 function Wheel({ testID, values, value, fallback, labelOf, onChange }) {
-  const list = useRef(null), primed = useRef(false), live = useRef({ value, onChange }), y = useRef(0), idle = useRef(null);
+  const list = useRef(null), primed = useRef(false), live = useRef({ value, onChange }), y = useRef(0), idle = useRef(null), { styles } = useTheme(makeStyles);
   live.current = { value, onChange };
   const startY = wheelY(initialIndex(values, value, fallback));
   const prime = () => { if (primed.current) return; primed.current = true; list.current?.scrollToOffset({ offset: startY, animated: false }); };
@@ -96,27 +96,26 @@ export function ScheduleSettings({ hour: selectedHour, minute: selectedMinute, o
   const commit = (h, m) => { setHour(h); setMinute(m); onChoose(h, m); };
   const label = (n) => String(n).padStart(2, '0');
   return (
-    <View testID="schedule-menu" style={styles.choiceColumns}>
+    <View testID="schedule-menu" style={{ flexDirection: 'row' }}>
       <Wheel testID="schedule-hour" values={HOURS24} value={hour} fallback={19} labelOf={label} onChange={(h) => commit(h, minute)} />
       <Wheel testID="schedule-minute" values={MINUTES5} value={minute} fallback={0} labelOf={label} onChange={(m) => commit(hour, m)} />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = ({ ink, rule, quiet, alert, band, faint }) => StyleSheet.create({
   accountMenuWide: { width: 248 },
-  menuFooter: { borderTopWidth: 1, borderTopColor: '#e6e3dc' },
+  menuFooter: { borderTopWidth: 1, borderTopColor: rule },
   menuRowQuiet: { paddingVertical: 10, paddingHorizontal: 18 },
-  menuTextQuiet: { color: '#6a6a6a', fontSize: 13, lineHeight: 17 },
+  menuTextQuiet: { color: quiet, fontSize: 13, lineHeight: 17 },
   menuConsequence: { color: ink, fontSize: 13, lineHeight: 18, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 6 },
-  menuTextAlert: { color: '#b3261e' },
+  menuTextAlert: { color: alert },
   menuRow: { paddingVertical: 13, paddingHorizontal: 18, borderTopWidth: 1, borderTopColor: ink },
   menuText: { color: ink, fontSize: 16, lineHeight: 21 },
-  choiceColumns: { flexDirection: 'row' },
   wheelCol: { flex: 1, overflow: 'hidden' },
-  wheelBand: { position: 'absolute', left: 4, right: 4, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.06)' },
+  wheelBand: { position: 'absolute', left: 4, right: 4, borderRadius: 8, backgroundColor: band },
   wheelRow: { height: WHEEL_ROW, justifyContent: 'center', paddingHorizontal: 6 },
-  wheelText: { color: '#8a8a8a', fontSize: 20, lineHeight: 24, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  wheelText: { color: faint, fontSize: 20, lineHeight: 24, textAlign: 'center', fontVariant: ['tabular-nums'] },
   wheelTextOn: { color: ink, fontWeight: '600' },
   fontRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   fontSmall: { color: ink, fontSize: 12, lineHeight: 16 },

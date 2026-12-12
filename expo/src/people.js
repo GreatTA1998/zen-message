@@ -33,9 +33,9 @@ export function firstName(value) {
 
 export const avatarSeed = (id) => fnv(String(id ?? ''));
 
-export function avatarTone(id) {
+export function avatarTone(id, dark = false) {
   const [fg, bg] = TONES[avatarSeed(id) % TONES.length];
-  return { bg, fg };
+  return dark ? { bg: fg, fg: bg } : { bg, fg };
 }
 
 export function avatarGlyph(name, id) {
