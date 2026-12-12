@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
-import { useTheme } from './chatTheme';
+import { useTheme, tap } from './chatTheme';
 import { CODE_LENGTH, LOOKUP_MAX, isLookupCode, normalizeCode } from './people';
 
 /** Digits up to LOOKUP_MAX; paste of a 3-letter legacy code still accepted. */
@@ -57,14 +57,14 @@ export function PlusView({ code, onLookup, onAdd }) {
           setStatus('…');
           const err = await onAdd(normalized);
           if (err) setStatus(err);
-        }} style={[styles.add, ready && styles.addReady]}>
+        }} style={tap(styles.add, ready && styles.addReady)}>
           <Text style={[styles.addText, ready && styles.addTextReady]}>ADD</Text>
         </Pressable>
         <View style={styles.own}>
           <Text style={styles.title}>Your ID</Text>
           <View style={styles.share}>
             <Text testID="my-code" selectable style={styles.code}>{code}</Text>
-            <Pressable testID="copy-code" accessibilityRole="button" accessibilityLabel="Copy your ID" onPress={() => Clipboard.setStringAsync(code)} style={styles.copy}>
+            <Pressable testID="copy-code" accessibilityRole="button" accessibilityLabel="Copy your ID" onPress={() => Clipboard.setStringAsync(code)} style={tap(styles.copy)}>
               <Feather name="copy" size={22} color={ink} />
             </Pressable>
           </View>

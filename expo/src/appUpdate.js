@@ -27,4 +27,3 @@ export function bannerFromNative({
 }
 
 export const swipeDismisses = (dy) => dy >= 48;
-export const snackbarBottom = (keyboardInset = 0) => 96 + Math.max(0, keyboardInset);

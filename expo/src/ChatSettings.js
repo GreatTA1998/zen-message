@@ -3,7 +3,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import Constants from 'expo-constants';
 import * as Clipboard from 'expo-clipboard';
 import * as Updates from 'expo-updates';
-import { useTheme } from './chatTheme';
+import { useTheme, tap } from './chatTheme';
 import { runningLabel } from './appUpdate';
 import { FONT_SCALES, setFont, useFont } from './fontPrefs';
 import { crashTest, diagnosticsText } from './telemetry';
@@ -17,7 +17,7 @@ const expo = Constants.expoConfig;
 const crashTestEnabled = __DEV__ || process.env.EXPO_PUBLIC_CRASH_TEST === '1';
 const pad = wheelPad();
 const menuPress = (styles, testID, label, onPress, style) => (
-  <Pressable key={testID} testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={style}>
+  <Pressable key={testID} testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={tap(style)}>
     <Text style={styles.menuText}>{label}</Text>
   </Pressable>
 );
@@ -40,12 +40,12 @@ export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
           <Text style={styles.fontSmall}>A</Text>
           <View testID="font-scale" accessibilityRole="adjustable" accessibilityLabel="Font size" style={styles.fontSteps}>
             {FONT_SCALES.map((step) => (
-              <Pressable key={step} accessibilityRole="button" accessibilityLabel={`Font size ${step}`} onPress={() => setFont({ scale: step })} style={[styles.fontTick, scale === step && styles.fontTickOn]} />
+              <Pressable key={step} accessibilityRole="button" accessibilityLabel={`Font size ${step}`} onPress={() => setFont({ scale: step })} style={tap(styles.fontTick, scale === step && styles.fontTickOn)} />
             ))}
           </View>
           <Text style={styles.fontBig}>A</Text>
         </View>
-        <Pressable testID="bold-font" accessibilityRole="checkbox" accessibilityLabel="Bold font" accessibilityState={{ checked: bold }} onPress={() => setFont({ bold: !bold })} style={styles.boldRow}>
+        <Pressable testID="bold-font" accessibilityRole="checkbox" accessibilityLabel="Bold font" accessibilityState={{ checked: bold }} onPress={() => setFont({ bold: !bold })} style={tap(styles.boldRow)}>
           <View style={[styles.boldBox, bold && styles.boldBoxOn]} />
           <Text style={styles.menuText}>Bold font</Text>
         </Pressable>
@@ -55,16 +55,16 @@ export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
       {armingDelete ? (
         <View testID="delete-account-confirm-step" style={styles.menuFooter}>
           <Text style={styles.menuConsequence}>{DELETE_ACCOUNT_CONSEQUENCE}</Text>
-          <Pressable testID="delete-account-confirm" accessibilityRole="button" accessibilityLabel="Delete account permanently" onPress={() => { setArmingDelete(false); onDeleteAccount(); }} style={styles.menuRow}>
+          <Pressable testID="delete-account-confirm" accessibilityRole="button" accessibilityLabel="Delete account permanently" onPress={() => { setArmingDelete(false); onDeleteAccount(); }} style={tap(styles.menuRow)}>
             <Text style={[styles.menuTextQuiet, styles.menuTextAlert]}>Delete account permanently</Text>
           </Pressable>
-          <Pressable testID="delete-account-cancel" accessibilityRole="button" accessibilityLabel="Cancel delete account" onPress={() => setArmingDelete(false)} style={styles.menuRow}>
+          <Pressable testID="delete-account-cancel" accessibilityRole="button" accessibilityLabel="Cancel delete account" onPress={() => setArmingDelete(false)} style={tap(styles.menuRow)}>
             <Text style={styles.menuTextQuiet}>Cancel</Text>
           </Pressable>
         </View>
       ) : (
         <View style={styles.menuFooter}>
-          <Pressable testID="delete-account-button" accessibilityRole="button" accessibilityLabel="Delete account" onPress={() => setArmingDelete(true)} style={styles.menuRowQuiet} hitSlop={4}>
+          <Pressable testID="delete-account-button" accessibilityRole="button" accessibilityLabel="Delete account" onPress={() => setArmingDelete(true)} style={tap(styles.menuRowQuiet)} hitSlop={4}>
             <Text style={styles.menuTextQuiet}>Delete account</Text>
           </Pressable>
         </View>

@@ -1,16 +1,17 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { PersonAvatar } from './contacts';
 import { starColor, starKind } from './notifications/policy';
 import { contactUnread } from './delivery';
 import { normalizeCode } from './people';
-import { web, side, useTheme } from './chatTheme';
+import { web, side, useTheme, tap } from './chatTheme';
 import { GlassPill } from './GlassPill';
 
-export function ContactStrip({ contacts, selectedContactId, panel, mode, pendingNotify, openedAt, messages, hideChrome, onPick, onToggleAdd, onLayout }) {
-  const { styles } = useTheme(makeStyles);
+export function ContactStrip({ contacts, selectedContactId, panel, mode, pendingNotify, openedAt, messages, chrome, stripH = 0, onPick, onToggleAdd, onLayout }) {
+  const { styles } = useTheme(makeStyles), slide = useAnimatedStyle(() => ({ transform: [{ translateY: -stripH * (chrome?.value ?? 0) }] }));
   return (
-    <GlassPill onLayout={onLayout} style={[styles.pill, web && { left: side, right: side }, hideChrome && { display: 'none' }]}><ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.contacts} testID="contact-strip">
+    <Animated.View onLayout={onLayout} style={[styles.pill, web && { left: side, right: side }, slide]}><GlassPill style={styles.glass}><ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.contacts} testID="contact-strip">
       {contacts.map((item) => {
         const id = normalizeCode(item.id);
         const selected = id === selectedContactId;
@@ -20,7 +21,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, pending
         const toggles = panel === 'chat' && selected && !pending, name = item.firstName || item.id;
         const glow = openedAt && !pending && !selected && contactUnread(messages, id, openedAt[id]) ? styles.avatarHalo : null;
         return (
-          <Pressable key={item.id} testID={`contact-${item.id}`} accessibilityRole="button" accessibilityLabel={override ? `${name}, getting all notifications` : name} accessibilityHint={toggles ? `Turns all notifications ${override ? 'off' : 'on'}` : undefined} accessibilityState={{ selected: (panel === 'chat' || panel === 'request') && selected }} onPress={() => onPick(item)} style={styles.contact}>
+          <Pressable key={item.id} testID={`contact-${item.id}`} accessibilityRole="button" accessibilityLabel={override ? `${name}, getting all notifications` : name} accessibilityHint={toggles ? `Turns all notifications ${override ? 'off' : 'on'}` : undefined} accessibilityState={{ selected: (panel === 'chat' || panel === 'request') && selected }} onPress={() => onPick(item)} style={tap(styles.contact)}>
             <View>
               <PersonAvatar id={id} name={item.firstName} uri={item.avatar} size={54} dashed={pending} style={[panel !== 'add' && selected && styles.circleOn, glow]} />
               {star ? <Ionicons testID={`notify-star-${item.id}`} name="star" size={22} color={starColor(star)} style={styles.contactStar} importantForAccessibility="no" /> : null}
@@ -29,18 +30,18 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, pending
           </Pressable>
         );
       })}
-      <Pressable testID="add-person" accessibilityRole="button" accessibilityLabel="new contact" accessibilityState={{ selected: panel === 'add' }} onPress={onToggleAdd} style={styles.contact}>
+      <Pressable testID="add-person" accessibilityRole="button" accessibilityLabel="new contact" accessibilityState={{ selected: panel === 'add' }} onPress={onToggleAdd} style={tap(styles.contact)}>
         <View style={[styles.plus, panel === 'add' && styles.circleOn]}>
           <Text style={styles.plusMark}>+</Text>
         </View>
         <Text numberOfLines={1} style={styles.contactLabel}>new contact</Text>
       </Pressable>
-    </ScrollView></GlassPill>
+    </ScrollView></GlassPill></Animated.View>
   );
 }
 
 const makeStyles = ({ ink }) => StyleSheet.create({
-  pill: { position: 'absolute', top: 8, left: 12, right: 12, borderRadius: 30, overflow: 'hidden', zIndex: 1 },
+  pill: { position: 'absolute', top: 8, left: 12, right: 12, zIndex: 1 }, glass: { borderRadius: 30, overflow: 'hidden' },
   contacts: { paddingHorizontal: 10, paddingTop: 10, paddingBottom: 6, gap: 12 },
   contact: { alignItems: 'center', minWidth: 64, paddingHorizontal: 2 },
   contactStar: { position: 'absolute', top: -6, right: -6 },

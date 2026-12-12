@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, Image, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import {
   acceptRequest, declineRequest, openThread,
   sendMessage, setMode, setNotifyAll, setSchedule, syncOffset,
@@ -9,7 +10,7 @@ import {
 import { PersonAvatar } from './contacts';
 import { dailyClock, messageSticker, scheduledColumns, summaryAt, syncOpenedAt, threadMessages } from './delivery';
 import { FriendRequestView } from './FriendRequestView';
-import { moon, web, side, useTheme } from './chatTheme';
+import { moon, web, side, useTheme, tap } from './chatTheme';
 import { ComposerFooter } from './ComposerFooter';
 import { ThreadMessage } from './ThreadMessage';
 import { ContactStrip } from './ContactStrip';
@@ -23,7 +24,8 @@ import { pickCameraPhoto, pickLibraryPhoto } from './pickPhoto';
 import { appendPastedText, captionTextFromClipboard, photoFromPastePayload } from './clipboardPhoto';
 import { DrawModal } from './DrawModal';
 import { useKeyboardInset } from './useKeyboardInset';
-import { Snackbar } from './Snackbar';
+import { Snackbar, composerLift } from './Snackbar';
+import { tick } from './feedback';
 
 export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }) {
   const [draft, setDraft] = useState(''), [photo, setPhoto] = useState(null), [sticker, setSticker] = useState(null), [drawOpen, setDrawOpen] = useState(false);
@@ -33,24 +35,20 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [openedAt, setOpenedAt] = useState(null), [stripH, setStripH] = useState(104), [composerH, setComposerH] = useState(128);
   const focusRequest = useRef(0), attachBusy = useRef(false), outboxRef = useRef(null), threadRef = useRef(null), ownerRef = useRef('');
   const stickBottom = useRef(true), threadHeight = useRef(0), threadOffset = useRef(0);
-  const keyboardInset = useKeyboardInset(), hideChrome = Platform.OS !== 'web' && keyboardInset > 0 && panel === 'chat', insets = useSafeAreaInsets(), { styles } = useTheme(makeStyles), stripPad = hideChrome ? 0 : stripH;
+  const [keyboardInset, keyboardEased] = useKeyboardInset(), hideChrome = Platform.OS !== 'web' && keyboardInset > 0 && panel === 'chat', insets = useSafeAreaInsets(), { styles } = useTheme(makeStyles), stripPad = hideChrome ? 0 : stripH;
   useEffect(() => { loadPickedContact().then((id) => { if (id) setPickedId(id); }); loadDraft().then(setDraft); loadOpenedAt().then(setOpenedAt); }, []);
-  useEffect(() => {
-    if (hideChrome) closeMenus();
-    if (Platform.OS === 'web' || !keyboardInset) return undefined;
-    const t = setTimeout(() => threadRef.current?.scrollToEnd({ animated: false }), 16);
-    return () => clearTimeout(t);
-  }, [keyboardInset, hideChrome]);
-  const state = inbox?.state, contacts = inbox?.contacts ?? [], selectedContactId = normalizeCode(pickedId) || normalizeCode(contacts[0]?.id) || null, openedLoaded = openedAt != null;
+  const chrome = useSharedValue(0), headH = useSharedValue(0), padKb = useAnimatedStyle(() => ({ paddingBottom: keyboardEased.value })), topFx = useAnimatedStyle(() => ({ marginTop: -headH.value * chrome.value }));
+  useEffect(() => { chrome.value = withTiming(hideChrome ? 1 : 0, { duration: 250 }); if (hideChrome) { closeMenus(); stickBottom.current = true; } }, [hideChrome, chrome]);
+  const state = inbox?.state, contacts = inbox?.contacts ?? [], selectedContactId = normalizeCode(contacts.find((c) => normalizeCode(c.id) === normalizeCode(pickedId))?.id || contacts[0]?.id) || null, openedLoaded = openedAt != null;
   const thread = useThread(inbox?.user?.id, selectedContactId);
   useEffect(() => { stickBottom.current = true; threadRef.current?.scrollToEnd({ animated: false }); }, [selectedContactId]);
   useEffect(() => {
     if (!openedLoaded) return;
     setOpenedAt((cur) => { const next = syncOpenedAt(cur || {}, contacts, state?.messages, panel === 'chat' ? selectedContactId : null); if (next !== cur) saveOpenedAt(next).catch(() => {}); return next; });
   }, [openedLoaded, contacts, state?.messages, selectedContactId, panel]);
-  const contact = contacts.find((i) => normalizeCode(i.id) === selectedContactId) ?? null, contactActive = contact?.status === 'active' || !contact?.status, contactPendingIn = contact?.status === 'pending-in', contactPendingOut = contact?.status === 'pending-out';
+  const contact = contacts.find((i) => normalizeCode(i.id) === selectedContactId) ?? null, contactActive = Boolean(contact) && (contact.status === 'active' || !contact.status), contactPendingIn = contact?.status === 'pending-in', contactPendingOut = contact?.status === 'pending-out';
   const messages = useMemo(() => {
-    if (!selectedContactId || !contact || !contactActive) return [];
+    if (!contactActive) return [];
     const base = threadMessages(thread.messages.map((m) => ({ ...m, contactId: selectedContactId, direction: m.from === inbox?.user?.id ? 'out' : 'in', contactName: contact?.firstName || selectedContactId, releaseAt: m.receiveBy ?? null, visible: true })), selectedContactId), seen = new Set(base.map((i) => i.id));
     const pending = pendingOutbound.filter((i) => normalizeCode(i.contactId) === selectedContactId && !seen.has(i.id)).map((i) => ({ ...i, _out: true }));
     return pending.length ? [...base, ...pending] : base;
@@ -77,17 +75,17 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     if (edge && (edge.notifyAll === true) === pendingNotify.on) setPendingNotify(null);
   }, [contacts, pendingNotify]);
   const columns = scheduledColumns(now), choices = columns.today.concat(columns.tomorrow), selectedAt = choices.find((at) => at.getTime() === choiceAt) ?? choices[0];
-  const canSend = contactActive && Boolean(contact) && (draft.trim().length > 0 || Boolean(photo) || Boolean(sticker));
+  const canSend = contactActive && (draft.trim().length > 0 || Boolean(photo) || Boolean(sticker));
   const onToggleFocus = () => {
     const next = focused ? 'relaxed' : 'batched', req = focusRequest.current + 1;
-    focusRequest.current = req;
+    focusRequest.current = req; tick();
     setPendingMode(next);
     setMode(next).catch(() => {}).finally(() => { if (focusRequest.current === req) setPendingMode(null); });
   };
   const pickContact = (item) => {
     const id = normalizeCode(item.id);
     if (!id) return;
-    if (panel === 'chat' && id === selectedContactId && contactActive && contact) { onNotifyAll(!notifyOn); flashNotice(`All notifications ${notifyOn ? 'off' : 'on'} for ${contact.firstName || contact.id}`); return; }
+    if (panel === 'chat' && id === selectedContactId && contactActive && contact) { tick('Medium'); onNotifyAll(!notifyOn); flashNotice(`All notifications ${notifyOn ? 'off' : 'on'} for ${contact.firstName || contact.id}`); return; }
     setPickedId(id);
     savePickedContact(id).catch(() => {});
     setPanel(item.status === 'pending-in' ? 'request' : 'chat');
@@ -116,7 +114,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     const body = text.trim(); if ((!body && !photo && !sticker) || !contact) return;
     const item = { id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, contactId: contact.id, contactName: contact.firstName || contact.id, body, photo: sticker ? null : photo, sticker, intent, createdAt: Date.now(), visible: true, releaseAt: intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() : null, direction: 'out' };
     try { await outbox.enqueue(item); } catch { flashNotice('Could not save message. Try again.'); return; }
-    setDraft(''); saveDraft('').catch(() => {}); setPhoto(null); setSticker(null); setInputHeight(44);
+    tick(); setDraft(''); saveDraft('').catch(() => {}); setPhoto(null); setSticker(null); setInputHeight(44);
   };
   const attach = async (source) => { if (attachBusy.current) return; attachBusy.current = true; try { const next = source === 'camera' ? await pickCameraPhoto() : await pickLibraryPhoto(); if (next) { setSticker(null); setPhoto(next); } } catch (error) { console.warn(error); } finally { attachBusy.current = false; } };
   const pastePhoto = async (payload) => {
@@ -126,19 +124,8 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
       const next = await photoFromPastePayload(payload);
       if (next) { setSticker(null); setPhoto(next); }
       let text = captionTextFromClipboard(payload?.text || '');
-      if (!text && payload?.uris?.length) {
-        try {
-          const { getStringAsync } = await import('expo-clipboard');
-          text = captionTextFromClipboard(await getStringAsync());
-        } catch {}
-      }
-      if (text) {
-        setDraft((current) => {
-          const combined = appendPastedText(current, text);
-          saveDraft(combined).catch(() => {});
-          return combined;
-        });
-      }
+      if (!text && payload?.uris?.length) text = captionTextFromClipboard(await import('expo-clipboard').then((m) => m.getStringAsync()).catch(console.debug));
+      if (text) setDraft((current) => { const combined = appendPastedText(current, text); saveDraft(combined).catch(() => {}); return combined; });
     } finally { attachBusy.current = false; }
   };
   const onInputSize = (e) => setInputHeight(Math.max(44, Math.min(Math.ceil(e.nativeEvent.contentSize.height), 176)));
@@ -151,7 +138,8 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     setNotifyAll(contact.id, on).catch(() => {}).finally(() => setPendingNotify(null));
   };
   const composerProps = { intent, onIntent: setIntent, choiceAt, onChoice: setChoiceAt, columns, now, photo, onClearPhoto: () => setPhoto(null), sticker, onClearSticker: () => setSticker(null), onDraw: () => { Keyboard.dismiss(); setDrawOpen(true); }, draft, onChangeDraft: (v) => { setDraft(v); saveDraft(v).catch(() => {}); }, onInputSize, inputHeight, contactName: contact?.firstName || contact?.id || selectedContactId, selectedAt, canSend, onSend: () => send(), onAttach: () => attach('library'), onAttachCamera: () => attach('camera'), onPastePhoto: pastePhoto, timesOpen, onTimesOpenChange: (open) => { if (open) { setScheduleOpen(false); setAccountOpen(false); } setTimesOpen(open); } };
-  const menuOpen = scheduleOpen || accountOpen || timesOpen;
+  const menuOpen = scheduleOpen || accountOpen || timesOpen, showComposer = panel === 'chat' && !contactPendingOut && contactActive;
+  useEffect(() => { composerLift.value = showComposer ? composerH : 16; }, [showComposer, composerH]);
   useEffect(() => {
     if (!menuOpen) return undefined;
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -164,58 +152,58 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   }, [menuOpen]);
   return (
     <View style={styles.root}>
-      <View style={[styles.phone, web && styles.webScreen, { paddingBottom: keyboardInset }]}>
+      <Animated.View style={[styles.phone, web && styles.webScreen, padKb]}>
         {menuOpen ? <Pressable testID="menu-backdrop" accessibilityLabel="Close menu" onPress={closeMenus} style={styles.backdrop} /> : null}
-        <View testID="schedule-panel" style={[styles.top, hideChrome && styles.chromeGone]}>
+        <Animated.View testID="schedule-panel" onLayout={(e) => { headH.value = e.nativeEvent.layout.height; }} style={[styles.top, topFx]}>
           <View testID="top-bar" style={[styles.header, web && styles.webPad]}>
             <View style={styles.headerMain}>
-              <Pressable testID="mode-toggle" accessibilityRole="button" accessibilityLabel="Focus" accessibilityState={{ selected: focused }} hitSlop={8} onPress={onToggleFocus} style={styles.focus}>
+              <Pressable testID="mode-toggle" accessibilityRole="button" accessibilityLabel="Focus" accessibilityState={{ selected: focused }} hitSlop={8} onPress={onToggleFocus} style={tap(styles.focus)}>
                 <View style={[styles.moonDisc, focused && styles.moonOn]}><Ionicons name="moon" size={18} color="#fff" /></View>
                 {focused ? <Text style={styles.focusText}>Focus</Text> : null}
               </Pressable>
               <View style={styles.scheduleWrap}>
                 {mode === 'relaxed' ? <Text testID="schedule-label" numberOfLines={1} ellipsizeMode="tail" style={styles.scheduleLine}>notified by any message</Text> : (
-                  <Pressable testID="schedule-time" accessibilityRole="button" accessibilityLabel={`Change summary time, ${summaryLabel}`} accessibilityState={{ expanded: scheduleOpen }} hitSlop={4} onPress={toggleSchedule} style={styles.schedulePhrase}>
+                  <Pressable testID="schedule-time" accessibilityRole="button" accessibilityLabel={`Change summary time, ${summaryLabel}`} accessibilityState={{ expanded: scheduleOpen }} hitSlop={12} onPress={toggleSchedule} style={tap(styles.schedulePhrase)}>
                     <Text testID="schedule-label" numberOfLines={1} ellipsizeMode="tail" style={[styles.scheduleLine, styles.scheduleTime]}>{summaryLabel}</Text>
                   </Pressable>
                 )}
                 {scheduleOpen ? <View testID="schedule-popover" style={[styles.popover, styles.schedulePopover]}><ScheduleSettings hour={clock.hour} minute={clock.minute} onChoose={(h, m) => { setPendingClock({ hour: h, minute: m }); setSchedule(h, m).catch(() => setPendingClock(null)); }} /></View> : null}
               </View>
             </View>
-            <Pressable testID="account-settings-button" accessibilityRole="button" accessibilityLabel="Account settings" accessibilityState={{ expanded: accountOpen }} hitSlop={6} onPress={toggleAccount}>
+            <Pressable testID="account-settings-button" accessibilityRole="button" accessibilityLabel="Account settings" accessibilityState={{ expanded: accountOpen }} hitSlop={6} onPress={toggleAccount} style={tap()}>
               <PersonAvatar id={accountId} name={inbox?.user?.firstName} uri={inbox?.user?.avatar} size={32} />
             </Pressable>
             {accountOpen ? <View testID="account-popover" style={styles.popover}><AccountMenu userId={accountId} onLogout={() => { setAccountOpen(false); onLogout(); }} onDeleteAccount={async () => { setAccountOpen(false); const message = await onDeleteAccount(); if (message) flashNotice(message); }} /></View> : null}
           </View>
-        </View>
+        </Animated.View>
         <View style={[styles.stage, timesOpen && { zIndex: 5 }]}>
           {panel === 'add' ? <View style={[styles.stage, { paddingTop: stripPad }]}><PlusView code={inbox?.user?.friendCode || inbox?.user?.id} onLookup={onLookup} onAdd={async (code) => { const result = await onAdd(code); if (!result) setPanel('chat'); return result; }} /></View> : null}
           {panel === 'request' && contactPendingIn && contact ? <View style={[styles.stage, { paddingTop: stripPad }]}><FriendRequestView contact={contact} busy={requestBusy} onAccept={() => withRequestBusy(async () => { await acceptRequest(contact.id); setPanel('chat'); })} onDecline={() => withRequestBusy(async () => { const declinedId = contact.id; await declineRequest(declinedId); syncPickedAfterRemoval(declinedId); setPanel('chat'); })} /></View> : null}
-          {panel === 'chat' && contactPendingOut ? <View style={[styles.pendingMain, { paddingTop: stripPad }]}><Text style={styles.pendingText}>Waiting for {contact.firstName || contact.id} to accept.</Text></View> : null}
-          {panel === 'chat' && !contactPendingOut ? (
-            <ScrollView ref={threadRef} testID="thread" style={styles.stage} contentContainerStyle={[styles.threadContent, web && styles.webThread, { paddingTop: stripPad + 22, paddingBottom: (contactActive ? composerH : 0) + 16 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false} contentInsetAdjustmentBehavior="never" scrollEventThrottle={16} onScroll={(e) => { const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent; threadOffset.current = contentOffset.y; stickBottom.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 48; if (contentOffset.y < 32) thread.loadOlder(); }} onContentSizeChange={(_w, h) => { if (stickBottom.current) threadRef.current?.scrollToEnd({ animated: false }); else if (h > threadHeight.current) threadRef.current?.scrollTo({ y: threadOffset.current + (h - threadHeight.current), animated: false }); threadHeight.current = h; }}>
+          {panel === 'chat' && (contactPendingOut || !contact) ? <View testID="thread-empty" style={[styles.pendingMain, { paddingTop: stripPad }]}><Text style={styles.pendingText}>{contact ? `Waiting for ${contact.firstName || contact.id} to accept.` : 'Tap + new contact to add someone.'}</Text></View> : null}
+          {panel === 'chat' && contact && !contactPendingOut ? (
+            <ScrollView ref={threadRef} testID="thread" style={styles.stage} contentContainerStyle={[styles.threadContent, web && styles.webThread, { paddingTop: stripPad + 22, paddingBottom: (showComposer ? composerH : 0) + 16 }]} onLayout={() => { if (stickBottom.current) threadRef.current?.scrollToEnd({ animated: false }); }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false} contentInsetAdjustmentBehavior="never" scrollEventThrottle={16} onScroll={(e) => { const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent; threadOffset.current = contentOffset.y; stickBottom.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 48; if (contentOffset.y < 32) thread.loadOlder(); }} onContentSizeChange={(_w, h) => { if (stickBottom.current) threadRef.current?.scrollToEnd({ animated: false }); else if (h > threadHeight.current) threadRef.current?.scrollTo({ y: threadOffset.current + (h - threadHeight.current), animated: false }); threadHeight.current = h; }}>
               {messages.map((message) => <ThreadMessage key={message.id} message={message} onRetry={message.failed ? () => outbox.retry(message.id) : undefined} onOpenPhoto={openPhoto} />)}
             </ScrollView>
           ) : null}
-          <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} pendingNotify={pendingNotify} openedAt={openedAt} messages={state?.messages} hideChrome={hideChrome} onPick={pickContact} onToggleAdd={() => setPanel((c) => (c === 'add' ? 'chat' : 'add'))} onLayout={(e) => setStripH(Math.ceil(e.nativeEvent.layout.y + e.nativeEvent.layout.height))} />
-          {panel === 'chat' && !contactPendingOut && contactActive ? <View style={styles.footer} onLayout={(e) => setComposerH(Math.ceil(e.nativeEvent.layout.height))}><ComposerFooter testID="composer" {...composerProps} /></View> : null}
+          <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} pendingNotify={pendingNotify} openedAt={openedAt} messages={state?.messages} chrome={chrome} stripH={stripH} onPick={pickContact} onToggleAdd={() => setPanel((c) => (c === 'add' ? 'chat' : 'add'))} onLayout={(e) => setStripH(Math.ceil(e.nativeEvent.layout.y + e.nativeEvent.layout.height))} />
+          {showComposer ? <View style={styles.footer} onLayout={(e) => setComposerH(Math.ceil(e.nativeEvent.layout.height))}><ComposerFooter testID="composer" {...composerProps} /></View> : null}
         </View>
         <DrawModal visible={drawOpen} onCancel={() => setDrawOpen(false)} onDone={(dataUri) => { setDrawOpen(false); adoptSticker(dataUri); }} />
         <Modal visible={Boolean(photoViewerUri)} transparent animationType="fade" onRequestClose={() => setPhotoViewerUri(null)}>
           <Pressable testID="photo-viewer" accessibilityRole="button" accessibilityLabel="Close photo" onPress={() => setPhotoViewerUri(null)} style={styles.photoViewer}>
             {photoViewerUri ? <Image testID="photo-viewer-image" source={{ uri: photoViewerUri }} resizeMode="contain" style={styles.photoViewerImage} pointerEvents="none" /> : null}
-            <Pressable testID="photo-viewer-close" accessibilityRole="button" accessibilityLabel="Close" onPress={() => setPhotoViewerUri(null)} style={[styles.photoViewerClose, { top: insets.top + 8 }]} hitSlop={8}><Feather name="x" size={28} color="#fff" /></Pressable>
+            <Pressable testID="photo-viewer-close" accessibilityRole="button" accessibilityLabel="Close" onPress={() => setPhotoViewerUri(null)} style={tap(styles.photoViewerClose, { top: insets.top + 8 })} hitSlop={8}><Feather name="x" size={28} color="#fff" /></Pressable>
           </Pressable>
         </Modal>
         <Snackbar testID="chat-notice" text={notice} onDismiss={clearNotice} />
-      </View>
+      </Animated.View>
     </View>
   );
 }
 const makeStyles = ({ ink, paper }) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: paper, alignItems: 'center' }, phone: { flex: 1, width: '100%', maxWidth: 480, backgroundColor: paper },
+  root: { flex: 1, backgroundColor: paper, alignItems: 'center' }, phone: { flex: 1, width: '100%', maxWidth: 480, backgroundColor: paper, overflow: 'hidden' },
   webScreen: { alignSelf: 'stretch', maxWidth: '100%', minHeight: 0 }, webPad: { paddingLeft: side, paddingRight: side }, webThread: { paddingHorizontal: side },
-  top: { zIndex: 4, backgroundColor: paper }, chromeGone: { display: 'none' },
+  top: { zIndex: 4, backgroundColor: paper },
   header: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: ink, paddingLeft: 14, paddingRight: 16, paddingVertical: 8, gap: 8, position: 'relative' },
   headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 }, focus: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }, moonDisc: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(120,120,128,0.24)' }, moonOn: { backgroundColor: moon },
   focusText: { color: ink, fontSize: 16, lineHeight: 20, fontWeight: '600' }, scheduleWrap: { flex: 1, position: 'relative', zIndex: 2, minWidth: 0 }, schedulePhrase: { flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 },

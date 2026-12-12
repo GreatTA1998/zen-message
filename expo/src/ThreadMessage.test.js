@@ -18,3 +18,47 @@ test('bubble body is a read-only TextInput so iOS can range-select', () => {
   assert.match(nativeFont, /TextInput/);
   assert.match(webFont, /TextInput/);
 });
+
+const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+
+test('web bubbles render plain Text (no 2-row textarea); native keeps the selectable TextInput', () => {
+  assert.match(source, /\{web \? <Text style=\{styles\.bubbleText\}>\{message\.body\}<\/Text> : <TextInput editable=\{false\}/);
+});
+
+test('empty contacts ignore a stale saved pick: no composer, clean add prompt', () => {
+  assert.match(screen, /contacts\.find\(\(c\) => normalizeCode\(c\.id\) === normalizeCode\(pickedId\)\)\?\.id \|\| contacts\[0\]\?\.id/);
+  assert.match(screen, /contactActive = Boolean\(contact\) &&/);
+  assert.match(screen, /Tap \+ new contact to add someone\./);
+  assert.match(screen, /\{showComposer \? <View style=\{styles\.footer\}/);
+});
+
+test('snackbar clears the measured composer + keyboard and tracks the finger', () => {
+  const snack = src('./Snackbar.js');
+  assert.match(snack, /bottom: composerLift\.value \+ 8 \+ keyboard\.value/);
+  assert.match(snack, /onResponderMove=\{\(e\) => \{ dragY\.value = /);
+  assert.match(screen, /composerLift\.value = showComposer \? composerH : 16/);
+});
+
+test('haptics are native-only and fire on notify toggle, send, and Focus', () => {
+  assert.match(src('./feedback.js'), /if \(!web\) Haptics\.impactAsync/);
+  assert.match(screen, /tick\('Medium'\); onNotifyAll/);
+  assert.match(screen, /focusRequest\.current = req; tick\(\);/);
+  assert.match(screen, /tick\(\); setDraft\(''\)/);
+});
+
+test('composer controls get >=44pt hit areas and pressed feedback; intents wrap instead of overlapping', () => {
+  const composer = src('./ComposerFooter.js');
+  assert.match(composer, /flexWrap: 'wrap'/);
+  assert.doesNotMatch(composer, /intentTime/);
+  for (const id of ['send', 'attach-draw', 'intent-']) assert.match(composer, new RegExp('testID=[{"\x60]*' + id + '.*hitSlop=\\{'));
+  assert.match(src('./chatTheme.js'), /export const tap = /);
+});
+
+test('keyboard inset eases on the UI thread; live drawing skips React state per point', () => {
+  assert.match(src('./useKeyboardInset.js'), /withTiming\(px, \{ duration \}\)/);
+  assert.match(screen, /paddingBottom: keyboardEased\.value/);
+  const draw = src('./DrawModal.js');
+  assert.doesNotMatch(draw, /setLive/);
+  assert.match(draw, /setNativeProps/);
+});
+
