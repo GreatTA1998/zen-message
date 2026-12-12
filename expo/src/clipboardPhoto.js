@@ -1,4 +1,5 @@
 import { messagePhoto } from './delivery.js';
+import { PHOTO_MAX_EDGE, PHOTO_QUALITY, encodedPhoto, fitPhotoSize, nativePhotoShrink } from './photoShrink.js';
 
 export const PHOTO_PAYLOAD_LIMIT = 900000;
 
@@ -138,16 +139,12 @@ function loadHtmlImage(src) {
   });
 }
 
-export async function compressWithCanvas(dataUrl, { quality = 0.4, maxEdge = 1600 } = {}) {
+export async function compressWithCanvas(dataUrl, { quality = PHOTO_QUALITY, maxEdge = PHOTO_MAX_EDGE } = {}) {
   if (typeof document === 'undefined' || typeof dataUrl !== 'string') return null;
   try {
     const img = await loadHtmlImage(dataUrl);
-    let width = img.naturalWidth || img.width;
-    let height = img.naturalHeight || img.height;
+    let { width, height } = fitPhotoSize(img.naturalWidth || img.width, img.naturalHeight || img.height, maxEdge);
     if (!width || !height) return null;
-    const scale = Math.min(1, maxEdge / Math.max(width, height));
-    width = Math.max(1, Math.round(width * scale));
-    height = Math.max(1, Math.round(height * scale));
     let q = quality;
     for (let i = 0; i < 8; i++) {
       const canvas = document.createElement('canvas');
@@ -156,10 +153,9 @@ export async function compressWithCanvas(dataUrl, { quality = 0.4, maxEdge = 160
       const ctx = canvas.getContext('2d');
       if (!ctx) return null;
       ctx.drawImage(img, 0, 0, width, height);
-      const next = messagePhoto(canvas.toDataURL('image/jpeg', q));
+      const next = encodedPhoto(canvas.toDataURL('image/webp', q), canvas.toDataURL('image/jpeg', q));
       if (next) return next;
-      width = Math.max(1, Math.round(width * 0.7));
-      height = Math.max(1, Math.round(height * 0.7));
+      ({ width, height } = fitPhotoSize(width * 0.7, height * 0.7, maxEdge));
       q = Math.max(0.15, q * 0.75);
     }
     return null;
@@ -168,20 +164,19 @@ export async function compressWithCanvas(dataUrl, { quality = 0.4, maxEdge = 160
   }
 }
 
-/** Web: canvas resize. Native: picker already uses quality 0.4 — no native manipulator (TF17 dyld ABI). */
+/** Web: canvas, WebP when the browser encodes it. Native: view-shot resize already in the binary. */
 export async function defaultCompress(dataUrl, options = {}) {
-  if (typeof document === 'undefined') return null;
-  return compressWithCanvas(dataUrl, options);
+  if (typeof document !== 'undefined') return compressWithCanvas(dataUrl, options);
+  return nativePhotoShrink(options.sourceUri || dataUrl, options);
 }
 
-/** Accept a data URL if it already fits, otherwise compress/transcode down to the payload limit. */
+/** Always shrink a picked or pasted photo. Fall back to the original only when it already fits and no compressor ran. */
 export async function ensureMessagePhoto(dataUrl, options = {}) {
   if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return null;
-  const direct = messagePhoto(dataUrl);
-  if (direct) return direct;
   const compress = options.compress || defaultCompress;
   const compressed = await compress(dataUrl, options);
-  return compressed ? messagePhoto(compressed) : null;
+  if (compressed) return messagePhoto(compressed);
+  return messagePhoto(dataUrl);
 }
 
 export async function photoFromUri(uri, mimeType, options = {}) {
