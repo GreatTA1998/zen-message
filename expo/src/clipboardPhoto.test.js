@@ -110,6 +110,11 @@ test('expo-image-manipulator stays removed (TF17 dyld ABI)', async () => {
   assert.doesNotMatch(readFileSync(new URL('./clipboardPhoto.js', import.meta.url), 'utf8'), /expo-image-manipulator/);
 });
 
+test('a fitting photo is compressed when a compressor is available', async () => {
+  const photo = await ensureMessagePhoto(TINY_PNG, { compress: async () => 'data:image/webp;base64,UklGRg==' });
+  assert.equal(photo, 'data:image/webp;base64,UklGRg==');
+});
+
 test('oversized image is compressed under the payload limit', async () => {
   const huge = `data:image/png;base64,${'A'.repeat(PHOTO_PAYLOAD_LIMIT + 12)}`;
   assert.equal(messagePhoto(huge), null);

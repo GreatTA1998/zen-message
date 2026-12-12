@@ -4,7 +4,7 @@ import { photoFromPickerAsset } from './delivery.js';
 import { ensureMessagePhoto, uriToDataUrl } from './clipboardPhoto.js';
 
 const pickerOptions = (forCamera) => {
-  const options = { mediaTypes: ['images'], quality: 0.4, base64: true, exif: false };
+  const options = { mediaTypes: ['images'], quality: 0.92, base64: true, exif: false };
   if (!forCamera && Platform.OS === 'ios') {
     options.preferredAssetRepresentationMode = ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible;
   }
