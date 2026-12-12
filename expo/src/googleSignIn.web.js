@@ -1,8 +1,5 @@
 import { GoogleAuthProvider } from 'firebase/auth';
-import { authHandlerUrl } from './firebaseAuth.js';
 import { popupFirebaseSignIn } from './popupFirebaseSignIn.js';
-
-export const GOOGLE_REDIRECT_URI = authHandlerUrl;
 
 export async function completeGoogleRedirect() {
   return null;

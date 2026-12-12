@@ -3,14 +3,14 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   HOURS24, MINUTES5, WHEEL_IDLE_MS, WHEEL_ROW, WHEEL_ROWS,
-  clampHour24, initialIndex, initialOffsets, snapMinute, valueAtOffset, wheelY,
+  clampHour24, initialIndex, snapMinute, valueAtOffset, wheelY,
 } from './schedulePicker.js';
 
 test('R21: picker centers saved 08:00 / 19:00 in 24h wheel', () => {
-  assert.equal(initialOffsets(8, 0).hour, wheelY(8));
-  assert.equal(initialOffsets(19, 0).hour, wheelY(19));
+  assert.equal(wheelY(initialIndex(HOURS24, 8, 19)), wheelY(8));
+  assert.equal(wheelY(initialIndex(HOURS24, 19, 19)), wheelY(19));
   assert.equal(initialIndex(HOURS24, 8, 19), 8);
-  assert.notEqual(initialOffsets(8, 0).hour, wheelY(0));
+  assert.notEqual(wheelY(initialIndex(HOURS24, 8, 19)), wheelY(0));
   assert.equal(HOURS24[0], 0);
   assert.equal(HOURS24[23], 23);
   assert.equal(WHEEL_ROWS >= 7, true);
@@ -20,10 +20,10 @@ test('R21: picker centers saved 08:00 / 19:00 in 24h wheel', () => {
 
 test('R21: unset/invalid clock falls back to 19:00 centered', () => {
   assert.equal(clampHour24(undefined), 19);
-  assert.equal(initialOffsets(null, null).hour, wheelY(19));
+  assert.equal(wheelY(initialIndex(HOURS24, clampHour24(null), 19)), wheelY(19));
   assert.equal(snapMinute(19), 20);
   assert.equal(snapMinute(7), 5);
-  assert.deepEqual(initialOffsets(21, 45).parts, { hour: 21, minute: 45 });
+  assert.deepEqual({ hour: clampHour24(21), minute: snapMinute(45) }, { hour: 21, minute: 45 });
 });
 
 test('R36: idle-debounce commits every hour/minute; saved 24h values round-trip', async () => {
@@ -48,7 +48,7 @@ test('R36: idle-debounce commits every hour/minute; saved 24h values round-trip'
     }
   }
   // Existing stored dayHour/dayMinute display at the same indices
-  assert.equal(initialOffsets(9, 30).parts.hour, 9);
-  assert.equal(initialOffsets(9, 30).parts.minute, 30);
+  assert.equal(clampHour24(9), 9);
+  assert.equal(snapMinute(30), 30);
   assert.equal(WHEEL_IDLE_MS, 80);
 });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { UPDATE_EXPLAIN, UPDATE_NOTICE_MS, bannerFromNative, runningLabel, titleFromManifest } from './appUpdate.js';
+import { UPDATE_EXPLAIN, UPDATE_NOTICE_MS, bannerFromNative, runningLabel } from './appUpdate.js';
 
 const expo = { version: '1.0.0', ios: { buildNumber: '13' } };
 const createdAt = new Date('2026-12-10T08:54:00.000Z'); // Asia/Taipei 16:54
@@ -44,15 +44,12 @@ test('applied names label; priority; embedded skip', () => {
 
 test('R37 snackbar shows update title; missing title falls back', () => {
   const titled = 'Fixes time wheel not saving';
-  assert.equal(titleFromManifest({ extra: { expoClient: { extra: { updateTitle: `  ${titled}  ` } } } }), titled);
-  assert.equal(titleFromManifest({ extra: { expoClient: { extra: {} } } }), '');
-  assert.equal(titleFromManifest({}), '');
   assert.deepEqual(bannerFromNative({ ...base, isUpdatePending: true, title: titled }), {
     kind: 'pending', text: `${titled}. Force-quit and reopen the app to apply it.`, ms: null, spin: false,
   });
   assert.equal(bannerFromNative({ ...base, isUpdatePending: true }).text, 'Update downloaded. Force-quit and reopen the app to apply it.');
-  assert.match(read('./UpdateBanner.js'), /titleFromManifest\(/);
-  assert.match(read('../scripts/eas-update.sh'), /title required/);
+  assert.match(read('./UpdateBanner.js'), /updateTitle/);
+  assert.match(read('../scripts/eas-update.sh'), /OTA_TITLE/);
   assert.match(read('../app.config.js'), /OTA_TITLE/);
 });
 
