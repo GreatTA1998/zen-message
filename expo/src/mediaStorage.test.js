@@ -6,7 +6,8 @@ test('put uploads bytes with the user token to media/<uid>/<id>.<ext>; url resol
   const calls = [];
   const bodySize = (body) => body?.size ?? body?.byteLength ?? body?.length;
   const fetchImpl = async (url, init = {}) => {
-    calls.push({ url, method: init.method || 'GET', auth: init.headers?.Authorization, type: init.headers?.['Content-Type'], size: bodySize(init.body), bodyType: init.body?.constructor?.name });
+    calls.push({ url, method: init.method || 'GET', auth: init.headers?.Authorization, type: init.headers?.['Content-Type'], command: init.headers?.['X-Goog-Upload-Command'], size: bodySize(init.body), bodyType: init.body?.constructor?.name, body: init.body });
+    if (init.headers?.['X-Goog-Upload-Command'] === 'start') return { ok: true, status: 200, headers: { get: (name) => (name === 'x-goog-upload-url' ? 'https://h/upload/1' : null) }, json: async () => ({}) };
     return { ok: true, status: 200, json: async () => ({ name: 'x', downloadTokens: 'tok1,tok2' }) };
   };
   const m = createStorageMedia({ bucket: 'b', host: 'https://h', auth: async () => ({ uid: 'U1', token: 'T' }), fetchImpl });
@@ -15,14 +16,18 @@ test('put uploads bytes with the user token to media/<uid>/<id>.<ext>; url resol
   assert.equal(calls[0].url, 'https://h/v0/b/b/o?name=media%2FU1%2Fc1-s.png');
   assert.equal(calls[0].method, 'POST');
   assert.equal(calls[0].auth, 'Firebase T');
-  assert.equal(calls[0].type, 'image/png');
-  assert.equal(calls[0].size, 5);
-  assert.ok(calls[0].bodyType === 'Blob' || calls[0].bodyType === 'ArrayBuffer');
+  assert.equal(calls[0].command, 'start');
+  assert.equal(calls[0].type, 'application/json');
+  assert.equal(JSON.parse(calls[0].body).contentType, 'image/png');
+  assert.equal(calls[1].url, 'https://h/upload/1');
+  assert.equal(calls[1].command, 'upload, finalize');
+  assert.equal(calls[1].size, 5);
+  assert.ok(calls[1].bodyType === 'Blob' || calls[1].bodyType === 'ArrayBuffer');
   assert.equal(await m.url(ref), 'https://h/v0/b/b/o/media%2FU1%2Fc1-s.png?alt=media&token=tok1');
-  assert.equal(calls.length, 1); // cached from the upload response
+  assert.equal(calls.length, 2); // cached from the upload response
   const reader = createStorageMedia({ bucket: 'b', host: 'https://h', auth: async () => ({ uid: 'U2', token: 'R' }), fetchImpl });
   assert.equal(await reader.url(ref), 'https://h/v0/b/b/o/media%2FU1%2Fc1-s.png?alt=media&token=tok1');
-  assert.equal(calls[1].auth, 'Firebase R');
+  assert.equal(calls[2].auth, 'Firebase R');
   assert.equal(await reader.url('data:image/png;base64,AAAA'), 'data:image/png;base64,AAAA');
 });
 
@@ -36,16 +41,16 @@ test('R42 emulator flag sends Storage to 9199 and never to production', async ()
   try {
     const media = createStorageMedia({
       auth: async () => ({ uid: 'U', token: 'T' }),
-      fetchImpl: async (url) => { calls.push(url); return { ok: true, status: 200, json: async () => ({ downloadTokens: 't' }) }; },
+      fetchImpl: async (url) => { calls.push(url); return { ok: true, status: 200, headers: { get: () => 'http://127.0.0.1:9199/upload/1' }, json: async () => ({ downloadTokens: 't' }) }; },
     });
     await media.put('c1-p', 'data:image/jpeg;base64,qqqq');
   } finally {
     if (prev === undefined) delete process.env.EXPO_PUBLIC_FIREBASE_EMULATOR;
     else process.env.EXPO_PUBLIC_FIREBASE_EMULATOR = prev;
   }
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
   assert.match(calls[0], /^http:\/\/127\.0\.0\.1:9199\/v0\/b\/project-z-e00fd\.appspot\.com\/o\?/);
-  assert.equal(calls[0].includes('firebasestorage.googleapis.com'), false);
+  assert.equal(calls.some((url) => url.includes('firebasestorage.googleapis.com')), false);
 });
 
 test('R40 a Storage 403 on photo upload throws and does not produce a media ref', async () => {
