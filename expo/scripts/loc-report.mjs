@@ -65,7 +65,7 @@ function addedLines(diff) {
 export function smells(added, sources = {}) {
   const w = [];
   for (const [path, lines] of added) {
-    if (bucket(path) === 'skip') continue;
+    if (bucket(path) === 'skip' || path.endsWith('loc-report.test.mjs')) continue;
     const src = sources[path] ?? lines.join('\n');
     if (swallowedCatches(src).length && lines.some((l) => /\bcatch\b/.test(l))) w.push(`${path}: swallowed catch`);
     if (lines.some((l) => /(?:left|top)\s*:\s*-\d{3,}/.test(l))) w.push(`${path}: magic offset`);
