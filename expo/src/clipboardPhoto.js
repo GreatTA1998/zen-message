@@ -170,13 +170,13 @@ export async function defaultCompress(dataUrl, options = {}) {
   return nativePhotoShrink(options.sourceUri || dataUrl, options);
 }
 
-/** Always shrink a picked or pasted photo. Fall back to the original only when it already fits and no compressor ran. */
+/** Always resize and recompress. An under-cap original is not kept when the compressor returns nothing. */
 export async function ensureMessagePhoto(dataUrl, options = {}) {
   if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return null;
   const compress = options.compress || defaultCompress;
   const compressed = await compress(dataUrl, options);
-  if (compressed) return messagePhoto(compressed);
-  return messagePhoto(dataUrl);
+  if (!compressed || compressed === dataUrl) return null;
+  return messagePhoto(compressed);
 }
 
 export async function photoFromUri(uri, mimeType, options = {}) {
@@ -185,7 +185,8 @@ export async function photoFromUri(uri, mimeType, options = {}) {
   if (dataUrl) return ensureMessagePhoto(dataUrl, { ...options, sourceUri: options.sourceUri || uri });
   const compress = options.compress || defaultCompress;
   const compressed = await compress(uri, { ...options, sourceUri: uri });
-  return compressed ? messagePhoto(compressed) : null;
+  if (!compressed || compressed === uri) return null;
+  return messagePhoto(compressed);
 }
 
 export async function photoFromClipboardData(clipboardData, options = {}) {

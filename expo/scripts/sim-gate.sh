@@ -129,13 +129,16 @@ log "phase A PASS — wrote .ota-gate/$SHA.sim"
 # Leftover Auth + inbox snapshot hang was the phone blank; prove inbox renders with harness token.
 export FIRESTORE_EMULATOR_HOST="${FIRESTORE_EMULATOR_HOST:-127.0.0.1:8080}"
 export FIREBASE_AUTH_EMULATOR_HOST="${FIREBASE_AUTH_EMULATOR_HOST:-127.0.0.1:9099}"
+export FIREBASE_STORAGE_EMULATOR_HOST="${FIREBASE_STORAGE_EMULATOR_HOST:-127.0.0.1:9199}"
 export GCLOUD_PROJECT="${GCLOUD_PROJECT:-project-z-e00fd}"
+storage_code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "http://${FIREBASE_STORAGE_EMULATOR_HOST}/" || true)"
+[[ "$storage_code" != "000" && -n "$storage_code" ]] || fail "Storage emulator not running on $FIREBASE_STORAGE_EMULATOR_HOST — start auth,firestore,storage with repo storage.rules"
 start_metro emu
 xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
 xcrun simctl launch "$UDID" "$BUNDLE" >/dev/null
 sleep 2
 xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
-node scripts/seed-sim-friends.mjs || fail "seed-sim-friends failed (need Auth+Firestore emulators on $FIRESTORE_EMULATOR_HOST / $FIREBASE_AUTH_EMULATOR_HOST)"
+node scripts/seed-sim-friends.mjs || fail "seed-sim-friends failed (need Auth+Firestore+Storage emulators on $FIRESTORE_EMULATOR_HOST / $FIREBASE_AUTH_EMULATOR_HOST / $FIREBASE_STORAGE_EMULATOR_HOST)"
 log "seeded harness"
 xcrun simctl launch "$UDID" "$BUNDLE" >/dev/null
 maestro_flow "sim-gate-seeded" "$(cat <<YAML
