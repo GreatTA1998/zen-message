@@ -1,0 +1,32 @@
+name: TestFlight Public + native runtime
+on:
+  app_store_connect:
+    build_upload:
+      states: [complete]
+jobs:
+  testflight:
+    type: testflight
+    params:
+      asc_build_id: ${{ app_store_connect.build_upload.build.id }}
+      external_groups: [Public]
+      submit_beta_review: true
+  build:
+    type: get-build
+    params:
+      platform: ios
+      profile: production
+      app_build_version: ${{ app_store_connect.build_upload.cf_bundle_version }}
+  record_runtime:
+    needs: [testflight, build]
+    env:
+      BUILD: ${{ needs.build.outputs.app_build_version }}
+      BUILD_ID: ${{ needs.build.outputs.build_id }}
+      FINGERPRINT: ${{ needs.build.outputs.fingerprint_hash }}
+    steps:
+      - run: |
+          set -eu; [ -n "$BUILD_ID" ] || exit 0; cd "$(mktemp -d)"
+          git clone -q --depth 1 "https://x-access-token:$ZEN_GH_TOKEN@github.com/GreatTA1998/zen-message.git" r && cd r
+          node -e 'const e=process.env;console.log(JSON.stringify({platform:"ios",build:+e.BUILD,buildId:e.BUILD_ID,fingerprint:e.FINGERPRINT},null,2))' > expo/native-runtime.json
+          git diff --quiet && exit 0
+          git -c user.name=eas-workflow -c user.email=eas-workflow@users.noreply.github.com commit -qam "Record iOS build $BUILD native runtime"
+          git push -q origin HEAD:main
