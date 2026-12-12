@@ -8,7 +8,7 @@ import {
   sendMessage, setMode, setNotifyAll, setSchedule, syncOffset,
 } from './data/actions';
 import { PersonAvatar } from './contacts';
-import { dailyClock, messageSticker, scheduledColumns, summaryAt, syncOpenedAt, threadMessages } from './delivery';
+import { clockLabel, dailyClock, messageSticker, scheduledColumns, summaryAt, syncOpenedAt, threadMessages } from './delivery';
 import { FriendRequestView } from './FriendRequestView';
 import { moon, web, side, useTheme, tap } from './chatTheme';
 import { ComposerFooter } from './ComposerFooter';
@@ -55,7 +55,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     return pending.length ? [...base, ...pending] : base;
   }, [selectedContactId, contact, thread.messages, contactActive, pendingOutbound, inbox?.user?.id]);
   const mode = pendingMode ?? state?.mode ?? 'batched', focused = mode !== 'relaxed', serverClock = dailyClock(state), trackOff = scheme === 'dark' ? 'rgba(255,255,255,0.16)' : 'rgba(120,120,128,0.22)';
-  const focusOn = useSharedValue(focused ? 1 : 0), knobFx = useAnimatedStyle(() => ({ transform: [{ translateX: 20 * focusOn.value }] })), trackFx = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(focusOn.value, [0, 1], [trackOff, moon]) }));
+  const focusOn = useSharedValue(focused ? 1 : 0), knobFx = useAnimatedStyle(() => ({ transform: [{ translateX: 26 * focusOn.value }] })), trackFx = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(focusOn.value, [0, 1], [trackOff, moon]) }));
   useEffect(() => { focusOn.value = withTiming(focused ? 1 : 0, { duration: 200 }); }, [focused, focusOn]);
   const clock = pendingClock && (pendingClock.hour !== serverClock.hour || pendingClock.minute !== serverClock.minute) ? pendingClock : serverClock;
   const summaryLabel = focused ? summaryAt(clock.hour, clock.minute) : '', accountId = inbox?.user?.id ?? '', now = new Date();
@@ -101,12 +101,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   };
   const withRequestBusy = async (fn) => { setRequestBusy(true); try { await fn(); } finally { setRequestBusy(false); } };
   const adoptSticker = (dataUri) => { const next = messageSticker(dataUri); if (!next) return; setPhoto(null); setSticker(next); };
-  if (!outboxRef.current) outboxRef.current = createOutbox({
-    load: () => loadOutbox(ownerRef.current),
-    save: (items) => saveOutbox(items, ownerRef.current),
-    media: outboxMedia, onChange: setPendingOutbound,
-    send: (item) => sendMessage(item),
-  });
+  if (!outboxRef.current) outboxRef.current = createOutbox({ load: () => loadOutbox(ownerRef.current), save: (items) => saveOutbox(items, ownerRef.current), media: outboxMedia, onChange: setPendingOutbound, send: (item) => sendMessage(item) });
   const outbox = outboxRef.current;
   useEffect(() => { if (!accountId) return undefined; let alive = true; outbox.hydrate().catch(() => {}); const sub = AppState.addEventListener('change', (s) => { if (s === 'active' && alive) outbox.drain(); }); return () => { alive = false; sub.remove(); }; }, [outbox, accountId]);
   const send = async (text = draft) => {
@@ -158,13 +153,13 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
           <View testID="top-bar" style={[styles.header, web && styles.webPad]}>
             <View style={styles.headerMain}>
               <Pressable testID="mode-toggle" accessibilityRole="switch" accessibilityLabel="Focus" accessibilityState={{ checked: focused }} hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }} onPress={onToggleFocus} style={tap(styles.focus)}>
-                <Animated.View style={[styles.track, scheme === 'dark' && styles.trackDark, trackFx]}><Animated.View style={[styles.knob, !focused && scheme === 'dark' && styles.knobDark, knobFx]}><Ionicons name="moon" size={16} color={focused ? moon : scheme === 'dark' ? '#636366' : '#8E8E93'} /></Animated.View></Animated.View>
+                <Animated.View style={[styles.track, scheme === 'dark' && styles.trackDark, trackFx]}><Animated.View style={[styles.knob, !focused && scheme === 'dark' && styles.knobDark, knobFx]}><Ionicons name="moon" size={17} color={focused ? moon : scheme === 'dark' ? '#636366' : '#8E8E93'} /></Animated.View></Animated.View>
                 {focused ? <Text style={styles.focusText}>Focus</Text> : null}
               </Pressable>
               <View style={styles.scheduleWrap}>
                 {mode === 'relaxed' ? <Text testID="schedule-label" numberOfLines={1} ellipsizeMode="tail" style={styles.scheduleLine}>notified by any message</Text> : (
                   <Pressable testID="schedule-time" accessibilityRole="button" accessibilityLabel={`Change summary time, ${summaryLabel}`} accessibilityState={{ expanded: scheduleOpen }} hitSlop={12} onPress={toggleSchedule} style={tap(styles.schedulePhrase)}>
-                    <Text testID="schedule-label" numberOfLines={1} ellipsizeMode="tail" style={[styles.scheduleLine, styles.scheduleTime]}>{summaryLabel}</Text>
+                    <Text testID="schedule-label" numberOfLines={1} ellipsizeMode="tail" style={styles.scheduleLine}>Summary at <Text style={styles.scheduleTime}>{clockLabel(clock.hour, clock.minute)}</Text></Text>
                   </Pressable>
                 )}
                 {scheduleOpen ? <View testID="schedule-popover" style={[styles.popover, styles.schedulePopover]}><ScheduleSettings hour={clock.hour} minute={clock.minute} onChoose={(h, m) => { setPendingClock({ hour: h, minute: m }); setSchedule(h, m).catch(() => setPendingClock(null)); }} /></View> : null}
@@ -205,7 +200,7 @@ const makeStyles = ({ ink, paper, edge }) => StyleSheet.create({
   webScreen: { alignSelf: 'stretch', maxWidth: '100%', minHeight: 0 }, webPad: { paddingLeft: side, paddingRight: side }, webThread: { paddingHorizontal: side },
   top: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: edge },
   header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 16, paddingVertical: 8, gap: 8, position: 'relative', zIndex: 2 },
-  headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 }, focus: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }, track: { width: 52, height: 32, borderRadius: 16, padding: 2 }, trackDark: { boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.12)' }, knob: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff', boxShadow: '0 3px 8px rgba(0,0,0,0.18), 0 1px 1px rgba(0,0,0,0.12)' }, knobDark: { backgroundColor: '#D1D1D6' },
+  headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 }, focus: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }, track: { width: 60, height: 34, borderRadius: 17, padding: 2 }, trackDark: { boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.12)' }, knob: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff', boxShadow: '0 3px 8px rgba(0,0,0,0.18), 0 1px 1px rgba(0,0,0,0.12)' }, knobDark: { backgroundColor: '#D1D1D6' },
   focusText: { color: ink, fontSize: 16, lineHeight: 20, fontWeight: '600' }, scheduleWrap: { flex: 1, position: 'relative', zIndex: 2, minWidth: 0 }, schedulePhrase: { flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
   popover: { position: 'absolute', top: '100%', right: 0, marginTop: 8, width: 200, backgroundColor: paper, borderWidth: 1, borderColor: ink, zIndex: 6 },
   schedulePopover: { width: 268, left: 0, right: undefined },
