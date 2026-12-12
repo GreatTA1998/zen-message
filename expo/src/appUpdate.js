@@ -1,8 +1,6 @@
 /** Pure OTA banner copy from read-only native state. Native ON_LOAD applies; JS never triggers apply/check/fetch (#101/#102). */
 export const APPLIED_UPDATE_KEY = 'zen-message.applied-update';
 export const UPDATE_NOTICE_MS = 5000;
-export const UPDATE_EXPLAIN =
-  'A downloaded update applies only after you force-quit and reopen the app. This line shows which update is running now.';
 
 /** Same id in banner + account menu. No EAS seq counter — version/build + Taipei createdAt + 8-char updateId. */
 export function runningLabel(expo, createdAt, updateId, nativeBuild) {

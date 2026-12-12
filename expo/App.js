@@ -24,6 +24,7 @@ import { clearHarnessToken, clearOutbox, loadHarness, saveDraft, savePickedConta
 import { addPushTokenListener, readExpoPushToken } from './src/push';
 import { UpdateBanner } from './src/UpdateBanner';
 import { runningLabel } from './src/appUpdate';
+import { useFont } from './src/fontPrefs';
 
 const MISSING = {
   apple_unavailable: 'Apple sign-in is not available right now.',
@@ -48,6 +49,7 @@ export default function App() {
 }
 
 function Root() {
+  useFont();
   const [prepDone, setPrepDone] = useState(false);
   const [bootKey, setBootKey] = useState(0);
   const [notice, setNotice] = useState('');
