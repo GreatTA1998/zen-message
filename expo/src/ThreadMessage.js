@@ -35,7 +35,6 @@ function TextBubble({ message, incoming }) {
         <View style={[styles.tailJoin, { backgroundColor: fill }]} />
         <View style={styles.tailClip}><View style={styles.tailEdge} /></View>
       </View>
-      {zen ? <View pointerEvents="none" testID="zen-mark" style={styles.zenMark} /> : null}
       <TextInput editable={false} multiline scrollEnabled={false} showSoftInputOnFocus={false} value={message.body} style={styles.bubbleText} />
     </View>
   );
@@ -67,7 +66,6 @@ const styles = StyleSheet.create({
   bubbleZen: { backgroundColor: ZEN_FILL, borderColor: ZEN_LINE },
   bubbleScheduled: { borderStyle: 'dashed' },
   bubbleRead: { maxWidth: 'min(560px, 100%)' },
-  zenMark: { position: 'absolute', right: 9, bottom: 8, width: 6, height: 6, borderRadius: 3, backgroundColor: ZEN_LINE, opacity: 0.55 },
   tail: { position: 'absolute', width: 24, height: 20 },
   tailIn: { left: -1, top: -12 },
   tailOut: { right: -1, bottom: -12, transform: [{ rotate: '180deg' }] },
