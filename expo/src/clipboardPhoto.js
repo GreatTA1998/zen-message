@@ -45,10 +45,6 @@ export function dataUrlPayloadLength(value) {
   return match ? match[1].replace(/\s+/g, '').length : 0;
 }
 
-export function isOversizedPhotoDataUrl(value) {
-  return dataUrlPayloadLength(value) > PHOTO_PAYLOAD_LIMIT;
-}
-
 export function bytesToDataUrl(bytes, mimeType) {
   const raw = String(mimeType || 'image/jpeg');
   let subtype = raw.includes('/') ? raw.slice(raw.indexOf('/') + 1) : raw;

@@ -1,7 +1,6 @@
 import { isUid, isZenId, normalizeId } from './data/schema.js';
 
 /** Blob/deviceApi still mint exactly two digits; Firestore accounts auto-widen via accounts.js. */
-export const CODE_FORMAT = /^\d{2}$/;
 export const CODE_LENGTH = 2;
 export const LOOKUP_MAX = 8;
 export { isUid as isLookupCode, isZenId };
@@ -18,17 +17,13 @@ const TONES = [
   ['#6b5a3d', '#f4f0e6'],
 ];
 
-function fnv(text) {
+export function fnv(text) {
   let hash = 2166136261;
   for (let index = 0; index < text.length; index += 1) {
     hash ^= text.charCodeAt(index);
     hash = Math.imul(hash, 16777619);
   }
   return hash >>> 0;
-}
-
-export function isCode(value) {
-  return CODE_FORMAT.test(normalizeCode(value));
 }
 
 export function firstName(value) {

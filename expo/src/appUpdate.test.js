@@ -55,7 +55,7 @@ test('R37 snackbar shows update title; missing title falls back', async () => {
 });
 
 test('no forbidden update APIs; UpdateBanner + menu share runningLabel', () => {
-  assert.match(bannerFromNative({ ...base, isUpdatePending: true }).text, /force-quit/i);
+  assert.match(bannerFromNative({ ...base, isUpdatePending: true }).text, /Force-quit/i);
   assert.doesNotMatch(read('./ChatSettings.js'), /UPDATE_EXPLAIN|app-build-explain/);
   assert.match(read('./ChatSettings.js'), /updateTitle/);
   for (const p of ['../App.js', './boot.js', './bootPhase.js', './UpdateBanner.js', './appUpdate.js', './ChatSettings.js', './Snackbar.js']) {

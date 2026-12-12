@@ -1,9 +1,7 @@
 import { CODES, PROFILE, USER, MESSAGE, PUSH, REPORT, profileDoc, settingsDoc } from '../../expo/src/data/schema.js';
-import { accountCodeCandidates, nextAccountCode } from './accountCodes.js';
+import { accountCodeCandidates } from './accountCodes.js';
 import { adminAuth, adminDb } from './admin.js';
 import { createTokenVerifier } from './signInToken.js';
-
-export { accountCodeCandidates, nextAccountCode };
 
 const IDENTS = 'zenIdentities';
 const expected = (code) => Object.assign(new Error(code), { code, expected: true });

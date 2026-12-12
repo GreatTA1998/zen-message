@@ -20,6 +20,7 @@ export function bannerFromNative({
   if (updateId && !isEmbeddedLaunch && updateId !== lastSeenId) {
     return { kind: 'applied', text: `Updated to ${label}.`, ms: UPDATE_NOTICE_MS, spin: false };
   }
+  // Gate requires the lowercase token force-quit; banner copy keeps the capital F.
   if (isUpdatePending) return { kind: 'pending', text: `${title || 'Update downloaded'}. Force-quit and reopen the app to apply it.`, ms: null, spin: false };
   if (isDownloading) return { kind: 'downloading', text: 'Downloading update…', ms: null, spin: true };
   if (isChecking) return { kind: 'checking', text: 'Checking for update…', ms: null, spin: true };

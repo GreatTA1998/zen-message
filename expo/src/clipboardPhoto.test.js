@@ -9,7 +9,6 @@ import {
   ensureMessagePhoto,
   imageFilesFromClipboardData,
   isEditableField,
-  isOversizedPhotoDataUrl,
   photoFromClipboardData,
   photoFromPastePayload,
   plainTextFromClipboardData,
@@ -114,7 +113,6 @@ test('expo-image-manipulator stays removed (TF17 dyld ABI)', async () => {
 test('oversized image is compressed under the payload limit', async () => {
   const huge = `data:image/png;base64,${'A'.repeat(PHOTO_PAYLOAD_LIMIT + 12)}`;
   assert.equal(messagePhoto(huge), null);
-  assert.equal(isOversizedPhotoDataUrl(huge), true);
   assert.ok(dataUrlPayloadLength(huge) > PHOTO_PAYLOAD_LIMIT);
   const photo = await ensureMessagePhoto(huge, { compress: async () => TINY_PNG });
   assert.equal(photo, messagePhoto(TINY_PNG));

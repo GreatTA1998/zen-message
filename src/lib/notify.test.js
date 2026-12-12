@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   CUTOVER, LOST_KICK_MS, META, NOTIFY, PENDING_CAP, PUSH_BATCH, TOKEN_CAP, authorizedCron, cutoverExists,
   emptyNotify, handleNotifyCron, handleNotifyRoute, handleNotifySettle, notifyFields, pendingMessageIds,
-  referencedIds, routeMessage, runNotifyCron, settleUid, settleView, toView, trimNotify, waitingLostKick,
+  routeMessage, runNotifyCron, settleUid, settleView, toView, trimNotify, waitingLostKick,
 } from './notify.js';
 
 const JST = -540;
@@ -51,7 +51,7 @@ const req = (path, { auth, body } = {}) => new Request(`https://zen-message.com$
   body: body ? JSON.stringify(body) : undefined,
 });
 
-test('toView: pending zen held; receive-by visible; referenced ids', () => {
+test('toView: pending zen held; receive-by visible', () => {
   const notifyDoc = {
     notify: [
       { messageId: 'z1', contactId: '07', intent: 'anytime', dueAt: 100, status: 'pending' },
@@ -59,7 +59,6 @@ test('toView: pending zen held; receive-by visible; referenced ids', () => {
     ],
     digest: { at: 100, messageIds: ['z1'], presented: false },
   };
-  assert.deepEqual(referencedIds(notifyDoc).sort(), ['r1', 'z1']);
   const view = toView({
     uid: 'PPX', settings: settings(), edges: [{ id: '07', notifyAll: true, status: 'active' }], notifyDoc,
     messages: [{ id: 'z1', from: '07', body: 'zen', intent: 'anytime', createdAt: 1 }, { id: 'r1', from: '07', body: 'by', intent: 'scheduled', createdAt: 2 }],

@@ -11,8 +11,6 @@ function ensureConfigured() {
   configured = true;
 }
 
-export const completeGoogleRedirect = async () => null;
-
 export async function signInWithGoogle() {
   // The user-facing "Google sign-in is not available right now." string is ONLY for missing: google_unavailable.
   // On iOS that must mean a real prerequisite failure — never a swallowed SDK/Firebase error (that was the #109 bug).
