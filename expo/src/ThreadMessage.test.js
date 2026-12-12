@@ -29,14 +29,14 @@ test('empty contacts ignore a stale saved pick: no composer, clean add prompt', 
   assert.match(screen, /contacts\.find\(\(c\) => normalizeCode\(c\.id\) === normalizeCode\(pickedId\)\)\?\.id \|\| contacts\[0\]\?\.id/);
   assert.match(screen, /contactActive = Boolean\(contact\) &&/);
   assert.match(screen, /Tap \+ new contact to add someone\./);
-  assert.match(screen, /\{showComposer \? <View style=\{styles\.footer\}/);
+  assert.match(screen, /\{showComposer \? <View style=\{\[styles\.footer/);
 });
 
 test('snackbar clears the measured composer + keyboard and tracks the finger', () => {
   const snack = src('./Snackbar.js');
   assert.match(snack, /bottom: composerLift\.value \+ 8 \+ keyboard\.value/);
   assert.match(snack, /onResponderMove=\{\(e\) => \{ dragY\.value = /);
-  assert.match(screen, /composerLift\.value = showComposer \? composerH : 16/);
+  assert.match(screen, /composerLift\.value = showComposer \? composerH \+ insets\.bottom : Math\.max\(16, insets\.bottom\)/);
 });
 
 test('haptics are native-only and fire on notify toggle, send, and Focus', () => {
@@ -62,3 +62,12 @@ test('keyboard inset eases on the UI thread; live drawing skips React state per 
   assert.match(draw, /setNativeProps/);
 });
 
+
+test('edge-to-edge bottom: thread runs behind the composer pill and home indicator; keyboard open/closed share one offset', () => {
+  assert.match(src('../App.js'), /edges=\{\['top'\]\}/);
+  assert.doesNotMatch(src('../App.js'), /edges=\{\['top', 'bottom'\]\}/);
+  assert.match(screen, /style=\{\[styles\.footer, \{ bottom: insets\.bottom \}\]\}/);
+  assert.match(screen, /paddingBottom: \(showComposer \? composerH : 0\) \+ insets\.bottom \+ 16/);
+  assert.doesNotMatch(screen, /footer: \{[^}]*bottom: 0/);
+  assert.match(src('./useKeyboardInset.js'), /h - safeBottom/);
+});

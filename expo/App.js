@@ -49,10 +49,7 @@ export default function App() {
 
 function Root() {
   useFont();
-  const [prepDone, setPrepDone] = useState(false), { paper } = useTheme();
-  const [bootKey, setBootKey] = useState(0);
-  const [notice, setNotice] = useState('');
-  const [signingIn, setSigningIn] = useState(false);
+  const [prepDone, setPrepDone] = useState(false), { paper } = useTheme(), [bootKey, setBootKey] = useState(0), [notice, setNotice] = useState(''), [signingIn, setSigningIn] = useState(false);
   const { uid, ready: authReady } = useAuthUser();
 
   useEffect(() => {
@@ -155,7 +152,7 @@ function Root() {
 
   // key={uid||'out'} remounts Session so useInbox never keeps the prior account's snapshots.
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: paper }} edges={['top', 'bottom']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: paper }} edges={['top']}>
       <ErrorBoundary key={bootKey} onRetry={retryBoot} onLogout={onLogout}>
         <Session
           key={uid || 'out'}
