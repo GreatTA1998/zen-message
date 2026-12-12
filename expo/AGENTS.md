@@ -40,7 +40,7 @@ Run lint and typecheck before declaring any task done.
 Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
 Docs: https://docs.expo.dev/eas/index.md
 
-**R19/R20 hard rule:** never ship production OTA without a SHA-matched gate stamp. On Mac: `npm run sim:gate` → `npm run ota:gate` → `npm run eas:update -- -m "Fixes time wheel not saving"`. The `-m` title is mandatory: one user-facing line (not a commit message). It is baked into `extra.updateTitle` and shown on the update snackbar. CI `ota:gate:ci` also runs R20 (`check-firestore-indexes.mjs`: app query shapes ↔ `firestore.indexes.json`; emulators invent indexes). Do not call bare `eas update`. Interface: store `internal/zen-message/sim-rig.md`.
+**R19/R20 hard rule:** never ship production OTA without a SHA-matched gate stamp. On Mac: `npm run sim:gate` → `npm run ota:gate` → `npm run eas:update -- -m "Fixes time wheel not saving"`. The `-m` title is mandatory: one user-facing line (not a commit message). It is baked into `extra.updateTitle` and shown on the update snackbar. CI `ota:gate:ci` also runs R20 (`check-firestore-indexes.mjs`: app query shapes ↔ `firestore.indexes.json`; emulators invent indexes). Do not call bare `eas update`. Interface: store `internal/zen-message/sim-rig.md`. Fast lane, UI-only merged main tip with green `export-boot-smoke`: `OTA_FAST_LANE=1 npm run eas:update -- -m "title"` skips the `.ok` stamp and prints `fast lane, no sim gate`; never for auth, data, native, or rules.
 
 ## Rules
 
