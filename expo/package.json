@@ -50,7 +50,6 @@
     "sim:gate": "./scripts/sim-gate.sh",
     "r26:gate": "./scripts/r26-gate.sh",
     "check:native-abi": "./scripts/check-native-abi.sh",
-    "tf:public-assign": "./scripts/tf-public-assign.sh",
     "eas:ios-ship": "./scripts/eas-ios-ship.sh",
     "ota:gate": "./scripts/ota-gate.sh",
     "ota:gate:ci": "./scripts/ota-gate.sh ci",

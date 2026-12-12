@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Production iOS ship: EAS build → download IPA → check:native-abi → submit → Public TF assign.
+# Production iOS ship: EAS build → download IPA → check:native-abi → submit (EAS workflow testflight-public assigns Public).
 # Usage: ./scripts/eas-ios-ship.sh
-# Optional: SKIP_BUILD=1 BUILD_ID=<eas-build-id> to submit/assign an existing build.
+# Optional: SKIP_BUILD=1 BUILD_ID=<eas-build-id> to submit an existing build.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -33,5 +33,4 @@ curl -fsSL -o "$TMP/build.ipa" "$URL"
 ./scripts/check-native-abi.sh "$TMP/build.ipa" || fail "check:native-abi"
 
 npx eas-cli@latest submit --platform ios --id "$BUILD_ID" --profile production --non-interactive --wait
-TF_PUBLIC_ONLY="${TF_PUBLIC_ONLY:-1}" ./scripts/tf-public-assign.sh "$BUILD_ID"
 echo "eas-ios-ship PASS build=$BUILD_ID"
