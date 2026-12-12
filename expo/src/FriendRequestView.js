@@ -1,8 +1,9 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { ink, paper } from './chatTheme';
+import { useTheme } from './chatTheme';
 import { PersonAvatar } from './contacts';
 
 export function FriendRequestView({ contact, onAccept, onDecline, busy }) {
+  const { styles } = useTheme(makeStyles);
   return (
     <View style={styles.screen}>
       <View style={styles.card}>
@@ -23,7 +24,7 @@ export function FriendRequestView({ contact, onAccept, onDecline, busy }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = ({ ink, paper }) => StyleSheet.create({
   screen: { flex: 1, width: '100%', backgroundColor: paper, paddingHorizontal: 20, paddingTop: 28, gap: 24, alignItems: 'center' },
   card: { alignItems: 'center', gap: 8 },
   name: { color: ink, fontSize: 22, lineHeight: 28, fontWeight: '600' },

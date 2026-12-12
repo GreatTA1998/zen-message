@@ -1,10 +1,10 @@
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { bubbleTone, messageBubbleParts, ZEN_FILL, ZEN_LINE } from './messageBubble';
-import { ink, paper, web, photoMaxWidth } from './chatTheme';
+import { bubbleTone, messageBubbleParts } from './messageBubble';
+import { web, photoMaxWidth, useTheme } from './chatTheme';
 import { useMediaUri } from './useMediaUri';
 
 export function ThreadMessage({ message, onRetry, onOpenPhoto }) {
-  const incoming = message.direction === 'in';
+  const incoming = message.direction === 'in', { styles } = useTheme(makeStyles);
   const parts = messageBubbleParts(message);
   if (parts.length === 0) return null;
   const status = message._out ? <Text testID={`outbox-${message.id}`} style={[styles.menuTextQuiet, { alignSelf: 'flex-end' }]}>{message.failed || message.status === 'failed' ? 'Not sent · Tap to retry' : message.status === 'queued' ? 'Queued' : 'Sending…'}</Text> : null;
@@ -25,8 +25,8 @@ export function ThreadMessage({ message, onRetry, onOpenPhoto }) {
 
 function TextBubble({ message, incoming }) {
   const tone = bubbleTone(message.intent);
-  const zen = tone === 'zen';
-  const fill = zen ? ZEN_FILL : paper;
+  const zen = tone === 'zen', { paper, zen: zenFill, styles } = useTheme(makeStyles);
+  const fill = zen ? zenFill : paper;
   return (
     <View testID={incoming ? 'bubble-in' : 'bubble-out'} style={[styles.bubble, incoming ? styles.bubbleIn : styles.bubbleOut, zen && styles.bubbleZen, tone === 'scheduled' && styles.bubbleScheduled, web && styles.bubbleRead]}>
       <View pointerEvents="none" testID={incoming ? 'tail-in' : 'tail-own'} style={[styles.tail, incoming ? styles.tailIn : styles.tailOut]}>
@@ -42,28 +42,28 @@ function TextBubble({ message, incoming }) {
 
 function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto }) {
   const sticker = kind === 'sticker';
-  const uri = useMediaUri(stored);
+  const uri = useMediaUri(stored), { faint, styles } = useTheme(makeStyles);
   return (
     <Pressable testID={incoming ? `${kind}-in` : `${kind}-out`} accessibilityRole="button" accessibilityLabel={sticker ? 'View drawing' : 'View photo'} onPress={() => { if (uri) onOpenPhoto?.(uri); }} style={[styles.mediaBubble, sticker && styles.stickerBubble, incoming ? styles.mediaBubbleIn : styles.mediaBubbleOut]}>
-      {uri ? <Image testID={sticker ? 'bubble-sticker' : 'bubble-photo'} source={{ uri }} resizeMode={sticker ? 'contain' : 'cover'} style={styles.mediaImage} /> : <ActivityIndicator testID="media-loading" style={styles.mediaImage} color="#9a9a9a" />}
+      {uri ? <Image testID={sticker ? 'bubble-sticker' : 'bubble-photo'} source={{ uri }} resizeMode={sticker ? 'contain' : 'cover'} style={styles.mediaImage} /> : <ActivityIndicator testID="media-loading" style={styles.mediaImage} color={faint} />}
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = ({ ink, paper, quiet, well, edge, zen, zenLine }) => StyleSheet.create({
   messageStack: { gap: 6, maxWidth: '100%' },
   messageStackIn: { alignSelf: 'flex-start', marginTop: 10 },
   messageStackOut: { alignSelf: 'flex-end' },
-  menuTextQuiet: { color: '#6a6a6a', fontSize: 13, lineHeight: 17 },
-  mediaBubble: { width: photoMaxWidth, maxWidth: '84%', aspectRatio: 4 / 3, borderRadius: 16, overflow: 'hidden', backgroundColor: '#f0f0f0', borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)' },
-  stickerBubble: { width: 148, height: 148, aspectRatio: 1, backgroundColor: 'transparent', borderWidth: 0 },
+  menuTextQuiet: { color: quiet, fontSize: 13, lineHeight: 17 },
+  mediaBubble: { width: photoMaxWidth, maxWidth: '84%', aspectRatio: 4 / 3, borderRadius: 16, overflow: 'hidden', backgroundColor: well, borderWidth: 1, borderColor: edge },
+  stickerBubble: { width: 148, height: 148, aspectRatio: 1, backgroundColor: '#fff', borderWidth: 0 },
   mediaBubbleIn: { alignSelf: 'flex-start' },
   mediaBubbleOut: { alignSelf: 'flex-end' },
   mediaImage: { width: '100%', height: '100%' },
   bubble: { alignSelf: 'flex-end', maxWidth: '84%', borderWidth: 1, borderColor: ink, borderRadius: 18, backgroundColor: paper, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 4 },
   bubbleOut: { borderBottomRightRadius: 2 },
   bubbleIn: { alignSelf: 'flex-start', maxWidth: '78%', marginTop: 10, marginBottom: 0, borderTopLeftRadius: 2 },
-  bubbleZen: { backgroundColor: ZEN_FILL, borderColor: ZEN_LINE },
+  bubbleZen: { backgroundColor: zen, borderColor: zenLine },
   bubbleScheduled: { borderStyle: 'dashed' },
   bubbleRead: { maxWidth: 'min(560px, 100%)' },
   tail: { position: 'absolute', width: 24, height: 20 },

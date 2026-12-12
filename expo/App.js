@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
@@ -15,7 +15,7 @@ import { firebaseAuth } from './src/data/firebase';
 import { LoginView } from './src/LoginView';
 import { OnboardingView } from './src/OnboardingView';
 import { cancelArmedDigest, prepareNotifications } from './src/notify';
-import { paper } from './src/chatTheme';
+import { useTheme } from './src/chatTheme';
 import { ErrorBoundary, SafeMode, resolveBootPhase, safeDetail } from './src/boot';
 import { ChatScreen } from './src/ChatScreen';
 import { installRelease, recordCrashError, setCrashUserId, withDiag } from './src/telemetry';
@@ -40,8 +40,8 @@ const releaseLabel = () => runningLabel(
 
 export default function App() {
   return (
-    <SafeAreaProvider style={styles.provider}>
-      <StatusBar style="dark" />
+    <SafeAreaProvider>
+      <StatusBar style="auto" />
       <Root />
     </SafeAreaProvider>
   );
@@ -49,7 +49,7 @@ export default function App() {
 
 function Root() {
   useFont();
-  const [prepDone, setPrepDone] = useState(false);
+  const [prepDone, setPrepDone] = useState(false), { paper } = useTheme();
   const [bootKey, setBootKey] = useState(0);
   const [notice, setNotice] = useState('');
   const [signingIn, setSigningIn] = useState(false);
@@ -155,7 +155,7 @@ function Root() {
 
   // key={uid||'out'} remounts Session so useInbox never keeps the prior account's snapshots.
   return (
-    <SafeAreaView style={styles.frame} edges={['top', 'bottom']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: paper }} edges={['top', 'bottom']}>
       <ErrorBoundary key={bootKey} onRetry={retryBoot} onLogout={onLogout}>
         <Session
           key={uid || 'out'}
@@ -248,7 +248,7 @@ function Session({
   };
 
   const sessionUser = inbox?.user ?? null;
-  let body = <View style={styles.boot} />;
+  let body = <View style={{ flex: 1 }} />;
   if (phase === 'safe') body = <SafeMode onRetry={onRetryBoot} onLogout={onLogout} detail={safeDetail(inboxError)} />;
   else if (signingIn || phase === 'signedOut') body = <LoginView onSubject={onSubject} notice={notice} busy={signingIn} />;
   else if (phase === 'ready') {
@@ -258,9 +258,3 @@ function Session({
   }
   return body;
 }
-
-const styles = StyleSheet.create({
-  boot: { flex: 1, backgroundColor: paper },
-  provider: { flex: 1, backgroundColor: paper },
-  frame: { flex: 1, backgroundColor: paper },
-});

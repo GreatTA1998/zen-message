@@ -4,11 +4,12 @@ import { PersonAvatar } from './contacts';
 import { starColor, starKind } from './notifications/policy';
 import { contactUnread } from './delivery';
 import { normalizeCode } from './people';
-import { ink, web, side } from './chatTheme';
+import { web, side, useTheme } from './chatTheme';
 
 export function ContactStrip({ contacts, selectedContactId, panel, mode, pendingNotify, openedAt, messages, hideChrome, onPick, onToggleAdd }) {
+  const { styles } = useTheme(makeStyles);
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.contacts, web && styles.webPad]} testID="contact-strip" style={[styles.contactStrip, hideChrome && styles.chromeGone]}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.contacts, web && { paddingLeft: side, paddingRight: side }]} testID="contact-strip" style={[styles.contactStrip, hideChrome && { display: 'none' }]}>
       {contacts.map((item) => {
         const id = normalizeCode(item.id);
         const selected = id === selectedContactId;
@@ -36,7 +37,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, pending
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = ({ ink }) => StyleSheet.create({
   contactStrip: { flexGrow: 0, flexShrink: 0, borderBottomWidth: 1, borderBottomColor: ink, zIndex: 0 },
   contacts: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 8, gap: 12 },
   contact: { alignItems: 'center', minWidth: 64, paddingHorizontal: 2 },
@@ -46,6 +47,4 @@ const styles = StyleSheet.create({
   contactLabel: { marginTop: 4, color: ink, fontSize: 11, lineHeight: 14, textAlign: 'center' },
   plus: { width: 54, height: 54, borderRadius: 27, borderWidth: 1, borderColor: ink, alignItems: 'center', justifyContent: 'center' },
   plusMark: { color: ink, fontSize: 32, lineHeight: 34 },
-  webPad: { paddingLeft: side, paddingRight: side },
-  chromeGone: { display: 'none' },
 });

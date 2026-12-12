@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
-import { ink, paper } from './chatTheme';
+import { useTheme } from './chatTheme';
 import { CODE_LENGTH, LOOKUP_MAX, isLookupCode, normalizeCode } from './people';
 
 /** Digits up to LOOKUP_MAX; paste of a 3-letter legacy code still accepted. */
@@ -14,12 +14,11 @@ const typeCode = (value) => {
 
 export function PlusView({ code, onLookup, onAdd }) {
   const [value, setValue] = useState('');
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState(''), { ink, faint, mode, styles } = useTheme(makeStyles);
   const normalized = typeCode(value);
   const ready = isLookupCode(normalized) && normalized !== normalizeCode(code);
 
   useEffect(() => {
-    if (!normalized) { setStatus(''); return undefined; }
     if (normalized.length < CODE_LENGTH) { setStatus(''); return undefined; }
     if (!isLookupCode(normalized)) { setStatus('Enter a numeric or 3-letter ID.'); return undefined; }
     if (normalized === normalizeCode(code)) { setStatus('That is your ID.'); return undefined; }
@@ -37,7 +36,7 @@ export function PlusView({ code, onLookup, onAdd }) {
   return (
     <View style={styles.screen}>
       <View style={styles.body}>
-        <Text style={styles.title}>Add contact by ID</Text>
+        <Text style={styles.title}>Add someone by their 2-digit ID</Text>
         <View style={styles.row}>
           <TextInput
             testID="person-code"
@@ -48,7 +47,7 @@ export function PlusView({ code, onLookup, onAdd }) {
             maxLength={LOOKUP_MAX}
             onChangeText={(next) => setValue(typeCode(next))}
             placeholder="ID"
-            placeholderTextColor="#8a8a8a"
+            placeholderTextColor={faint} keyboardAppearance={mode}
             style={styles.input}
           />
           <Text testID="person-lookup" numberOfLines={1} style={styles.lookup}>{status}</Text>
@@ -75,16 +74,16 @@ export function PlusView({ code, onLookup, onAdd }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = ({ ink, paper, faint }) => StyleSheet.create({
   screen: { flex: 1, width: '100%', backgroundColor: paper },
   body: { padding: 20, gap: 12 },
   title: { color: ink, fontSize: 18, lineHeight: 24, fontWeight: '600' },
   row: { height: 44, flexDirection: 'row', alignItems: 'stretch', gap: 12 },
   input: { flex: 1, borderWidth: 1, borderColor: ink, borderRadius: 8, paddingHorizontal: 14, fontSize: 24, letterSpacing: 3, color: ink },
   lookup: { flex: 1, color: ink, fontSize: 18, lineHeight: 24 },
-  add: { minHeight: 48, borderWidth: 1, borderColor: '#bdbdbd', alignItems: 'center', justifyContent: 'center' },
+  add: { minHeight: 48, borderWidth: 1, borderColor: faint, alignItems: 'center', justifyContent: 'center' },
   addReady: { backgroundColor: ink, borderColor: ink },
-  addText: { color: '#9a9a9a', fontSize: 17, letterSpacing: 1 },
+  addText: { color: faint, fontSize: 17, letterSpacing: 1 },
   addTextReady: { color: paper },
   own: { marginTop: 36, gap: 8 },
   share: { flexDirection: 'row', alignItems: 'center', gap: 12 },

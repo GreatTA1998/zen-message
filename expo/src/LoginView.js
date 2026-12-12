@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ink, paper } from './chatTheme';
+import { useTheme } from './chatTheme';
 import { LOGO } from './contacts';
 import { signInWithGoogle } from './googleSignIn';
 import { signInWithApple } from './appleSignIn';
@@ -12,7 +12,7 @@ const routeSubject = async (onSubject, result) => {
 
 export function LoginView({ onSubject, notice, busy: parentBusy = false }) {
   const [pending, setPending] = useState(false);
-  const busy = parentBusy || pending;
+  const busy = parentBusy || pending, { ink, styles } = useTheme(makeStyles);
 
   const press = (provider, run) => async () => {
     if (busy) return;
@@ -54,7 +54,7 @@ export function LoginView({ onSubject, notice, busy: parentBusy = false }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = ({ ink, paper }) => StyleSheet.create({
   screen: { flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center', backgroundColor: paper, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, gap: 14 },
   stack: { width: '100%', gap: 12 },
   mark: { width: 72, height: 72, borderRadius: 36, borderWidth: 1, borderColor: ink },

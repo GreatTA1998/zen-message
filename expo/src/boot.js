@@ -1,6 +1,6 @@
 import { Component } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ink, paper } from './chatTheme';
+import { useTheme } from './chatTheme';
 import { LOGO } from './contacts';
 import { boundaryStateFromError, safeDetail } from './bootPhase';
 import { recordCrashError } from './telemetry';
@@ -8,6 +8,7 @@ import { recordCrashError } from './telemetry';
 export { resolveBootPhase, safeDetail } from './bootPhase';
 
 export function SafeMode({ onRetry, onLogout, detail }) {
+  const { styles: s } = useTheme(makeStyles);
   return (
     <View testID="safe-mode" style={s.screen}>
       <Image source={LOGO} style={s.mark} />
@@ -31,7 +32,7 @@ export class ErrorBoundary extends Component {
   }
 }
 
-const s = StyleSheet.create({
+const makeStyles = ({ ink, paper }) => StyleSheet.create({
   screen: { flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center', backgroundColor: paper, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, gap: 14 },
   mark: { width: 72, height: 72, borderRadius: 36, borderWidth: 1, borderColor: ink },
   title: { color: ink, fontSize: 28, lineHeight: 34, marginBottom: 8 },

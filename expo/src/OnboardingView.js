@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
-import { ink, paper } from './chatTheme';
+import { useTheme } from './chatTheme';
 import { LOGO } from './contacts';
 import { firstName } from './people';
 
@@ -11,7 +11,7 @@ export function OnboardingView({ userId, onSaveNickname, onContinue }) {
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const ready = firstName(value).length > 0;
+  const ready = firstName(value).length > 0, { ink, faint, mode, styles } = useTheme(makeStyles);
 
   async function submitNickname() {
     if (!ready || busy) return;
@@ -50,7 +50,7 @@ export function OnboardingView({ userId, onSaveNickname, onContinue }) {
       <Image source={LOGO} style={styles.mark} />
       <Text style={styles.title}>Choose a nickname</Text>
       <Text style={styles.hint}>This shows under your bird.</Text>
-      <TextInput testID="onboarding-nickname" value={value} autoCorrect={false} autoCapitalize="words" maxLength={18} onChangeText={setValue} placeholder="Nickname" placeholderTextColor="#8a8a8a" style={styles.input} onSubmitEditing={submitNickname} returnKeyType="done" />
+      <TextInput testID="onboarding-nickname" value={value} autoCorrect={false} autoCapitalize="words" maxLength={18} onChangeText={setValue} placeholder="Nickname" placeholderTextColor={faint} keyboardAppearance={mode} style={styles.input} onSubmitEditing={submitNickname} returnKeyType="done" />
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Pressable testID="onboarding-submit" accessibilityRole="button" accessibilityLabel="Submit nickname" accessibilityState={{ disabled: !ready || busy }} disabled={!ready || busy} onPress={submitNickname} style={[styles.submit, ready && styles.submitReady]}>
         <Text style={[styles.submitText, ready && styles.submitTextReady]}>Submit</Text>
@@ -59,17 +59,17 @@ export function OnboardingView({ userId, onSaveNickname, onContinue }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = ({ ink, paper, faint, alert }) => StyleSheet.create({
   screen: { flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center', backgroundColor: paper, alignItems: 'stretch', justifyContent: 'center', paddingHorizontal: 28, gap: 14 },
   mark: { width: 72, height: 72, borderRadius: 36, borderWidth: 1, borderColor: ink, alignSelf: 'center' },
   title: { color: ink, fontSize: 24, lineHeight: 30, fontWeight: '600', textAlign: 'center' },
   hint: { color: ink, fontSize: 16, lineHeight: 21, textAlign: 'center' },
   input: { borderWidth: 1, borderColor: ink, borderRadius: 8, minHeight: 48, paddingHorizontal: 14, fontSize: 18, color: ink },
-  submit: { minHeight: 48, borderWidth: 1, borderColor: '#bdbdbd', alignItems: 'center', justifyContent: 'center' },
+  submit: { minHeight: 48, borderWidth: 1, borderColor: faint, alignItems: 'center', justifyContent: 'center' },
   submitReady: { backgroundColor: ink, borderColor: ink },
-  submitText: { color: '#9a9a9a', fontSize: 17 },
+  submitText: { color: faint, fontSize: 17 },
   submitTextReady: { color: paper },
-  error: { color: '#b00020', fontSize: 15, textAlign: 'center' },
+  error: { color: alert, fontSize: 15, textAlign: 'center' },
   shareRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
   code: { color: ink, fontSize: 40, letterSpacing: 4, fontVariant: ['tabular-nums'] },
   copy: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },

@@ -1,11 +1,12 @@
 import { Image, Text, View } from 'react-native';
 import { avatarGlyph, avatarTone } from './people';
+import { useTheme } from './chatTheme';
 
 export const LOGO = require('../assets/logo.jpg');
 
 export function PersonAvatar({ id, name, uri, size = 54, style, testID, dashed }) {
   const disk = dashed ? size - 8 : size;
-  const { bg, fg } = avatarTone(id);
+  const { ink, paper, mode } = useTheme(), { bg, fg } = avatarTone(id, mode === 'dark');
   const face = uri ? (
     <Image testID={testID} source={{ uri }} resizeMode="cover" style={{ width: disk, height: disk, borderRadius: disk / 2 }} />
   ) : (
@@ -15,12 +16,7 @@ export function PersonAvatar({ id, name, uri, size = 54, style, testID, dashed }
   );
   return (
     <View
-      style={[
-        dashed
-          ? { width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderStyle: 'dashed', borderColor: '#1c1c1c', alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' }
-          : { width: size, height: size, borderRadius: size / 2, borderWidth: 1, borderColor: '#1c1c1c', overflow: 'hidden' },
-        style,
-      ]}
+      style={[{ width: size, height: size, borderRadius: size / 2, borderWidth: dashed ? 2 : 1, borderColor: ink, ...(dashed ? { borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', backgroundColor: paper } : { overflow: 'hidden' }) }, style]}
     >
       {face}
     </View>

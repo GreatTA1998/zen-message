@@ -3,7 +3,7 @@ import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, Vi
 import { Feather, MaterialIcons } from '@expo/vector-icons';
 import { TextInputWrapper } from 'expo-paste-input';
 import { INTENTS, choiceLabel, composerPlaceholder, dayPhrase } from './delivery';
-import { ink, paper, web, side } from './chatTheme';
+import { web, side, useTheme } from './chatTheme';
 import { captionTextFromClipboard, imageFilesFromClipboardData, plainTextFromClipboardData, shouldHandleComposerPaste } from './clipboardPhoto';
 
 export function ComposerFooter({
@@ -13,7 +13,7 @@ export function ComposerFooter({
 }) {
   const setTimesOpen = (v) => onTimesOpenChange?.(v);
   const composerRef = useRef(null);
-  const composerArmed = useRef(false);
+  const composerArmed = useRef(false), { ink, paper, faint, mode, styles } = useTheme(makeStyles);
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined' || !onPastePhoto) return undefined;
@@ -54,7 +54,7 @@ export function ComposerFooter({
   };
 
   const input = (
-    <TextInput testID={testID} value={draft} onChangeText={onChangeDraft} onContentSizeChange={onInputSize} placeholder={composerPlaceholder(contactName, intent, selectedAt)} placeholderTextColor="#8a8a8a" multiline numberOfLines={2} style={[styles.input, { height: inputHeight }]} />
+    <TextInput testID={testID} value={draft} onChangeText={onChangeDraft} onContentSizeChange={onInputSize} placeholder={composerPlaceholder(contactName, intent, selectedAt)} placeholderTextColor={faint} keyboardAppearance={mode} multiline numberOfLines={2} style={[styles.input, { height: inputHeight }]} />
   );
   const pasteableInput = Platform.OS === 'web' || !onPastePhoto ? input : (
     <TextInputWrapper onPaste={(payload) => {
@@ -113,7 +113,7 @@ export function ComposerFooter({
             })}
           </View>
           <Pressable testID="send" accessibilityRole="button" accessibilityLabel="Send" disabled={!canSend} onPress={onSend} style={[styles.send, canSend && styles.sendReady]}>
-            <Feather name="send" size={18} color={canSend ? paper : '#9a9a9a'} />
+            <Feather name="send" size={18} color={canSend ? paper : faint} />
           </Pressable>
         </View>
       </View>
@@ -121,7 +121,7 @@ export function ComposerFooter({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = ({ ink, paper, well }) => StyleSheet.create({
   composerWrap: { position: 'relative', zIndex: 2 },
   intentSlot: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   intentWord: { paddingTop: 6, paddingHorizontal: 2, paddingBottom: 4, borderBottomWidth: 2, borderBottomColor: 'transparent' }, intentOn: { borderBottomColor: ink }, intentTime: { flexShrink: 1 },
@@ -133,7 +133,7 @@ const styles = StyleSheet.create({
   choiceColRight: { borderLeftWidth: 1, borderLeftColor: ink },
   choiceRow: { paddingVertical: 11, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: ink },
   choiceRowFirst: { borderTopWidth: 0 },
-  choiceRowOn: { backgroundColor: '#f6f3ee' },
+  choiceRowOn: { backgroundColor: well },
   choiceText: { color: ink, fontSize: 15, lineHeight: 20 },
   choiceTextOn: { fontWeight: '700' },
   composer: { marginHorizontal: 12, marginTop: 10, marginBottom: 10, borderWidth: 1, borderColor: ink, borderRadius: 22, backgroundColor: paper, overflow: 'hidden' },
@@ -145,6 +145,6 @@ const styles = StyleSheet.create({
   input: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4, fontSize: 17, lineHeight: 22, color: ink, borderWidth: 0, outlineStyle: 'none' },
   boxTools: { flexDirection: 'row', alignItems: 'center', paddingLeft: 6, paddingRight: 8, paddingBottom: 8 },
   photoButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  send: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f2f2f2' },
+  send: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: well },
   sendReady: { backgroundColor: ink },
 });
