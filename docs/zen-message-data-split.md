@@ -20,12 +20,10 @@
 | Device and push token (one phone, one owner) | user | `zenUsers/{id}.pushToken` |
 | Contact edge or friend request (`pending-in`, `pending-out`, `active`, `notifyAll`, `readAt`) | each side | `json.contacts[]`; both sides are written in one transaction |
 | Peer card (name, avatar, summary clock) | peer | `zenUsers/{id}.cards[peer]`, a denormalized copy so an inbox never reads another user |
-| Block | blocker | `json.blocked[]` |
 | Conversation (1:1) | none | implicit: `zenMessages where ownerId == me and peerId == peer` |
 | Message plus idempotency key | each mailbox | `zenMessages/{ownerId}_{messageId}`: one copy for the sender and one for the recipient, owned by the explicit `ownerId` field. `messageId` is the client's `clientId`, so a retry is a no-op |
 | Notify queue (summary, receive-by, held) | recipient | `json.digest` today; `json.notify[]` when receive-by ships. `zenUsers/{id}.dueAt` is the earliest pending moment |
 | Push outbox and device effects | recipient | `json.pushOutbox[]` and `json.pendingEffects[]`; retries feed `dueAt` |
-| Report | reporter | `zenReports/{id}` (host only) |
 | Media | uploader | Storage `media/{uid}/…` (unchanged) |
 
 ## 2. Access patterns and target cost
@@ -35,7 +33,7 @@
 | Poll inbox | every 4 s per open app | 1 read: the session key finds the user's own doc. If `rev` is unchanged, return `unchanged`; otherwise also query `zenMessages where ownerId == me and updatedAt > since` |
 | Send | per message | One transaction. Read sender, recipient and `zenMessages/{me}_{clientId}`. Write 2 message docs and 2 user docs. Contention is limited to that pair of users |
 | Lookup by ID | add flow | 1 get of `zenUsers/{code}` |
-| Add, accept, decline, block | rare | One transaction over 2 user docs. Block also deletes both threads with one `peerId == me` query and one `ownerId == me and peerId == them` query |
+| Add, accept, decline | rare | One transaction over 2 user docs |
 | Mark read or open a thread | per open | 1 write to the user's own `contacts[peer].readAt`. This also satisfies receive-by's "seen" |
 | Daily summary, receive-by, push retry | cron, once a minute | 1 query, `zenUsers where dueAt <= now`, then a 1-doc transaction per due user plus the messages it reveals |
 | Sign in | rare | Query `identityKeys array-contains`, falling back to `email ==` |
@@ -58,12 +56,12 @@
 
 **Recommendation: B.** It maps 1:1 onto today's per-user state, so the pure rule and notification code moves unchanged. Every hot path is one doc or one query. The only cost is a second ~226 B copy of each message. A runs into the same size wall it is meant to remove. C pays query and index costs for group chat, which Zen Message does not do.
 
-**Flat collections vs subcollections for B.** Both keep one copy per mailbox, because every per-recipient field (`visible`, `releaseAt`, `rule`, read state, block and delete) differs between the sender's and recipient's copy. One shared message doc would need per-recipient maps plus a `participants array-contains` composite index, and would force a pairing migration. Flat wins on the rest or ties:
+**Flat collections vs subcollections for B.** Both keep one copy per mailbox, because every per-recipient field (`visible`, `releaseAt`, `rule`, read state, and delete) differs between the sender's and recipient's copy. One shared message doc would need per-recipient maps plus a `participants array-contains` composite index, and would force a pairing migration. Flat wins on the rest or ties:
 
 | | `zenUsers/{id}/messages/{msg}` | **`zenMessages/{ownerId}_{msg}` (chosen)** |
 | --- | --- | --- |
 | Delta poll `updatedAt > since` | automatic single-field index | 1 composite index `(ownerId, updatedAt)` |
-| "Copies about me" (block, delete account) | collection-group index on `contactId` | plain `peerId == me` query |
+| "Copies about me" (delete account) | collection-group index on `contactId` | plain `peerId == me` query |
 | Deleting a user | the subcollection survives unless deleted separately | `ownerId == me` query, nothing hidden |
 | Rules | path match | `resource.data.ownerId == request.auth.uid`, an explicit field |
 | Cost, migration | same reads, writes and projection | same; the doc id carries the owner because both copies share the `clientId` (Zen IDs never contain `_`) |
@@ -74,7 +72,7 @@ The `zen` prefix stays because this Firebase project still holds the 2023 web ap
 
 ```text
 zenUsers/{userId}
-  json          user state without messages (profile, mode, dayHour/dayMinute, offsetMinutes, contacts[], blocked[],
+  json          user state without messages (profile, mode, dayHour/dayMinute, offsetMinutes, contacts[],
                 digest | notify[], pendingEffects[], pushOutbox[], ruleSince)
   rev           changes whenever this user's inbox changes (poll short-circuit)
   dueAt         earliest scheduler work for this user; null when idle (cron query)
@@ -82,7 +80,6 @@ zenUsers/{userId}
 zenMessages/{ownerId}_{messageId}
   json          the message as today (direction, contactId, body, zen-media refs, intent, createdAt, visible, releaseAt, rule)
   ownerId, peerId, visible, updatedAt                            derived (mailbox, thread, held set, incremental poll)
-zenReports/{reportId}
 index: zenMessages (ownerId ASC, updatedAt ASC); every other query is equality-only on single-field indexes
 ```
 

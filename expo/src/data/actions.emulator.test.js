@@ -9,8 +9,8 @@ import { connectAuthEmulator, signInWithCustomToken } from 'firebase/auth';
 import { connectFirestoreEmulator, doc, getDoc } from 'firebase/firestore';
 import { firebaseAuth, firestoreDb } from './firebase';
 import {
-  acceptRequest, addContact, blockContact, declineRequest, lookup, openThread, registerPushToken,
-  reportContact, saveNickname, sendMessage, setMode, setNotifyAll, setSchedule, syncOffset, unregisterPushToken,
+  acceptRequest, addContact, declineRequest, lookup, openThread, registerPushToken,
+  saveNickname, sendMessage, setMode, setNotifyAll, setSchedule, syncOffset, unregisterPushToken,
 } from './actions.js';
 import { MESSAGE, PROFILE, USER, settingsDoc } from './schema.js';
 import { firebaseConfig } from './config.js';
@@ -80,7 +80,7 @@ async function seedLetterAlias() {
   await db.doc('zenCodes/62').set({ uid: 'SZB' });
 }
 
-test('actions: lookup, add/accept/decline, send, settings, block, report, push', { skip }, async () => {
+test('actions: lookup, add/accept/decline, send, settings, push', { skip }, async () => {
   connectClient();
   await seedPair();
   const adm = admin().db;
@@ -130,12 +130,6 @@ test('actions: lookup, add/accept/decline, send, settings, block, report, push',
 
   await registerPushToken('ExponentPushToken[abcdefgh]');
   await unregisterPushToken('ExponentPushToken[abcdefgh]');
-  await reportContact('42', 'local-emu-1');
-
-  await blockContact('42');
-  assert.equal((await getDoc(doc(firestoreDb(), USER, '07', 'contacts', '42'))).data().status, 'blocked');
-  assert.equal((await adm.doc(`${USER}/42/contacts/07`).get()).exists, false);
-  assert.equal((await getDoc(doc(firestoreDb(), MESSAGE, 'local-emu-1'))).exists(), false);
 
   for (const app of getApps()) await deleteApp(app);
 });

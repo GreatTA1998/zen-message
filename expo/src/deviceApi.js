@@ -36,7 +36,6 @@ const rmContact = (contacts, id) => (contacts || []).filter((i) => i.id !== id);
 const hasOverride = (contacts, id) => readOverride((contacts || []).find((x) => x.id === id)) === OVERRIDE_ALL;
 const withOverride = (contacts, id, on) => (on ? contacts.map((x) => (x.id === id ? { ...x, notifyAll: true } : x)) : contacts);
 const isBlocked = (u, other) => (u.blocked || []).includes(other);
-const block = (u, other) => { if (!isBlocked(u, other)) u.blocked = [...(u.blocked || []), other]; };
 function purgeThread(u, other) {
   u.contacts = rmContact(u.contacts, other);
   u.messages = (u.messages || []).filter((m) => m.contactId !== other);
@@ -47,10 +46,6 @@ function purgeUser(state, userId) {
   for (const token of Object.keys(state.sessions)) if (state.sessions[token] === userId) delete state.sessions[token];
   for (const p of Object.values(state.users)) { purgeThread(p, userId); p.blocked = (p.blocked || []).filter((id) => id !== userId); }
   state.reports = (state.reports || []).filter((r) => r.reporterId !== userId && r.reportedId !== userId);
-}
-function blockPair(state, user, otherId) {
-  const other = state.users[otherId]; if (!other || otherId === user.id) return false;
-  purgeThread(user, otherId); purgeThread(other, user.id); block(user, otherId); block(other, user.id); return true;
 }
 function becomeFriends(state, a, b) { const L = state.users[a], R = state.users[b]; if (!L || !R) return; L.contacts = upsertContact(L.contacts, b, 'active'); R.contacts = upsertContact(R.contacts, a, 'active'); }
 function sendFriendRequest(state, from, to) {
@@ -286,15 +281,6 @@ export function createDeviceApi(storage, randomBytes = defaultBytes, { mediaTime
     }
     if (method === 'POST' && p === '/v1/shown') return adoptCommitInbox(store, state, user, shown(user));
     if (method === 'POST' && p === '/v1/account/delete') { purgeUser(state, user.id); return commitOk(store, state, []); }
-    if (method === 'POST' && p === '/v1/block') { const id = requirePersonId(body?.contactId); if (!blockPair(state, user, id)) fail('person_not_found'); return commitInbox(store, state, user); }
-    if (method === 'POST' && p === '/v1/report') {
-      const id = requirePersonId(body?.contactId), other = state.users[id];
-      if (!other || other.id === user.id) fail('person_not_found');
-      const messageId = typeof body?.messageId === 'string' ? body.messageId.slice(0, 32) : null;
-      if (messageId && !(user.messages || []).some((m) => m.id === messageId && m.contactId === id)) fail('person_not_found');
-      state.reports = state.reports || []; state.reports.push({ id: await hex(8), reporterId: user.id, reportedId: id, messageId, at: Date.now() });
-      return commitOk(store, state, [user]);
-    }
     fail('not_found');
   }
   /** Scheduler entry point (server cron): release every due digest and collect stale outbox pushes.

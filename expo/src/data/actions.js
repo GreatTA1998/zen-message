@@ -6,7 +6,7 @@ import { createStorageMedia, offloadMedia } from '../mediaStorage.js';
 import { firebaseAuth, firestoreDb } from './firebase';
 import { hostPost } from './host.js';
 import {
-  CODES, MESSAGE, PROFILE, PUSH, REPORT, USER, edgeDoc, isUid, isZenId, messageDoc, normalizeId, profileDoc, pushDoc, reportDoc, settingsDoc,
+  CODES, MESSAGE, PROFILE, PUSH, USER, edgeDoc, isUid, isZenId, messageDoc, normalizeId, profileDoc, pushDoc, settingsDoc,
 } from './schema.js';
 
 const fail = (code) => { const e = new Error(code); e.code = code; throw e; };
@@ -152,25 +152,6 @@ export async function sendMessage(item) {
   if (!data) fail('message_invalid');
   await setDoc(doc(d, MESSAGE, item.id), { ...data, sentAt: serverTimestamp() });
   try { await hostPost('/api/notify/route', { messageId: item.id }, await idToken()); } catch { /* cron retries */ }
-}
-
-export async function blockContact(id) {
-  const me = requireUid(), them = normalizeId(id), d = db();
-  if (!isUid(them) || them === me) fail('person_not_found');
-  const batch = writeBatch(d);
-  batch.set(doc(d, USER, me, 'contacts', them), edgeDoc({ status: 'blocked' }));
-  batch.delete(doc(d, USER, them, 'contacts', me));
-  const snaps = await getDocs(query(collection(d, MESSAGE), where('members', 'array-contains', me), orderBy('createdAt'), limitToLast(500)));
-  for (const row of snaps.docs) {
-    const m = row.data();
-    if (m.members?.includes(them)) batch.delete(row.ref);
-  }
-  await batch.commit();
-}
-
-export async function reportContact(id, messageId) {
-  const me = requireUid();
-  await setDoc(doc(collection(db(), REPORT)), { ...reportDoc({ reporterId: me, reportedId: id, messageId }), at: serverTimestamp() });
 }
 
 export async function registerPushToken(t) {
