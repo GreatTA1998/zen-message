@@ -17,6 +17,3 @@ export function encodedPhoto(webpUrl, jpegUrl) {
   return messagePhoto(jpegUrl);
 }
 
-let nativeShrink = null;
-export function setNativePhotoShrink(fn) { nativeShrink = typeof fn === 'function' ? fn : null; }
-export function nativePhotoShrink(uri, options) { return nativeShrink ? nativeShrink(uri, options) : null; }

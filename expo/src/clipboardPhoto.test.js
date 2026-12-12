@@ -103,13 +103,17 @@ test('url-only or filename-only clipboard text is not treated as a caption', () 
   assert.equal(captionTextFromClipboard('see https://example.com/pic.png please'), 'see https://example.com/pic.png please');
 });
 
-test('expo-image-manipulator stays removed (TF17 dyld ABI)', async () => {
+test('native photos resize with expo-image-manipulator', async () => {
   const { readFileSync, existsSync } = await import('node:fs');
   const { fileURLToPath } = await import('node:url');
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.dependencies['expo-image-manipulator'], undefined);
-  assert.equal(existsSync(fileURLToPath(new URL('../node_modules/expo-image-manipulator', import.meta.url))), false);
-  assert.doesNotMatch(readFileSync(new URL('./clipboardPhoto.js', import.meta.url), 'utf8'), /expo-image-manipulator/);
+  const src = readFileSync(new URL('./clipboardPhoto.js', import.meta.url), 'utf8');
+  assert.equal(typeof pkg.dependencies['expo-image-manipulator'], 'string');
+  assert.equal(existsSync(fileURLToPath(new URL('../node_modules/expo-image-manipulator', import.meta.url))), true);
+  assert.match(src, /expo-image-manipulator/);
+  assert.match(src, /SaveFormat\.WEBP/);
+  assert.match(src, /maxWidth: maxEdge/);
+  assert.doesNotMatch(src, /nativePhotoShrink|PhotoShrinkHost/);
 });
 
 test('a fitting photo is compressed when a compressor is available', async () => {
@@ -131,12 +135,19 @@ test('oversized image without a compressor is not silently accepted', async () =
   assert.equal(await ensureMessagePhoto(huge, { compress: async () => null }), null);
 });
 
-test('R41 an under-cap photo is recompressed, and the original is dropped when compression returns nothing', async () => {
+test('R41 an under-cap photo is recompressed, and a compressor that returns nothing drops it', async () => {
   const original = TINY_PNG;
   assert.ok(dataUrlPayloadLength(original) <= PHOTO_PAYLOAD_LIMIT);
   assert.equal(await ensureMessagePhoto(original, { compress: async () => original }), null);
   assert.equal(await ensureMessagePhoto(original, { compress: async () => null }), null);
   assert.equal(await ensureMessagePhoto(original, { compress: async () => SHRUNK }), SHRUNK);
+});
+
+test('R44 a compressor throw keeps the original when it still fits the payload cap', async () => {
+  const original = TINY_PNG;
+  assert.equal(await ensureMessagePhoto(original, { compress: async () => { throw new Error('manipulate'); } }), messagePhoto(original));
+  const huge = `data:image/png;base64,${'A'.repeat(PHOTO_PAYLOAD_LIMIT + 12)}`;
+  assert.equal(await ensureMessagePhoto(huge, { compress: async () => { throw new Error('manipulate'); } }), null);
 });
 
 test('multiple clipboard images attach the first', async () => {

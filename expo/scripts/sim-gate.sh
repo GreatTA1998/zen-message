@@ -133,6 +133,7 @@ export FIREBASE_STORAGE_EMULATOR_HOST="${FIREBASE_STORAGE_EMULATOR_HOST:-127.0.0
 export GCLOUD_PROJECT="${GCLOUD_PROJECT:-project-z-e00fd}"
 storage_code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "http://${FIREBASE_STORAGE_EMULATOR_HOST}/" || true)"
 [[ "$storage_code" != "000" && -n "$storage_code" ]] || fail "Storage emulator not running on $FIREBASE_STORAGE_EMULATOR_HOST — start auth,firestore,storage with repo storage.rules"
+node scripts/probe-emulator-storage.mjs || fail "Storage emulator rejected an owner image upload"
 start_metro emu
 xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
 xcrun simctl launch "$UDID" "$BUNDLE" >/dev/null

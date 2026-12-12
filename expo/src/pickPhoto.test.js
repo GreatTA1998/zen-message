@@ -37,14 +37,13 @@ test('R39 a camera-size photo over the payload cap is kept, then compressed unde
   assert.equal(await ensureMessagePhoto(picked, { compress: async () => picked }), null);
 });
 
-test('R43 a picked photo that cannot be prepared is not dropped silently', () => {
+test('R44 a failed photo prepare has no special error UI', () => {
   const pick = readFileSync(new URL('./pickPhoto.js', import.meta.url), 'utf8');
   const chat = readFileSync(new URL('./ChatScreen.js', import.meta.url), 'utf8');
-  const host = readFileSync(new URL('./PhotoShrinkHost.native.js', import.meta.url), 'utf8');
-  assert.match(pick, /photo_prepare_failed/);
-  assert.match(chat, /Could not prepare photo/);
-  assert.match(host, /useRenderInContext: true/);
-  assert.doesNotMatch(host, /left: -8000/);
+  const app = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(pick, /photo_prepare_failed/);
+  assert.doesNotMatch(chat, /Could not prepare photo/);
+  assert.doesNotMatch(app, /PhotoShrinkHost/);
 });
 
 test('R39 picker asks for the same lower quality the compressor uses', () => {

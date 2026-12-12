@@ -18,9 +18,7 @@ async function photoFromResult(result) {
   let dataUrl = photoFromPickerAsset(asset);
   if (!dataUrl && Platform.OS === 'web' && typeof asset.uri === 'string') dataUrl = await uriToDataUrl(asset.uri, asset.mimeType);
   if (typeof asset.uri === 'string' && asset.uri.startsWith('blob:')) URL.revokeObjectURL(asset.uri);
-  const photo = dataUrl ? await ensureMessagePhoto(dataUrl, { sourceUri: asset.uri }) : null;
-  if (!photo) { const error = new Error('photo_prepare_failed'); error.code = 'photo_prepare_failed'; throw error; }
-  return photo;
+  return dataUrl ? ensureMessagePhoto(dataUrl, { sourceUri: asset.uri }) : null;
 }
 
 export async function pickLibraryPhoto() {

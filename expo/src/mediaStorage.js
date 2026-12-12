@@ -54,7 +54,7 @@ export function createStorageMedia({ bucket = STORAGE_BUCKET, host = storageHost
   const base = `${host}/v0/b/${bucket}/o`;
   const headers = (token, extra = {}) => (token ? { ...extra, Authorization: `Firebase ${token}` } : extra);
   const urls = new Map();
-  async function json(response) { const payload = await response.json().catch(() => ({})); if (!response.ok) throw storageError(response.status, payload); return payload; }
+  async function json(response) { const payload = await response.json().catch(() => ({})); if (!response.ok) { if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn('storage', response.status, payload?.error?.message || ''); throw storageError(response.status, payload); } return payload; }
   const urlFor = (path, meta) => { const t = String(meta?.downloadTokens || '').split(',')[0]; return t ? `${base}/${encodeURIComponent(path)}?alt=media&token=${t}` : null; };
   return {
     /** Upload one data URI; returns its `zen-media:` ref. Same mediaId → same object (overwrite). */
@@ -64,7 +64,8 @@ export function createStorageMedia({ bucket = STORAGE_BUCKET, host = storageHost
         const decoded = decodeDataUri(dataUri); if (!decoded) throw storageError(400, { error: { message: 'media_invalid' } });
         const who = await auth?.(); if (!who?.uid || !who?.token) throw storageError(401, { error: { message: 'storage_auth_unavailable' } });
         const path = mediaPath(who.uid, mediaId, decoded.mime); if (!path) throw storageError(400, { error: { message: 'media_invalid' } });
-        const meta = await json(await fetchImpl(`${base}?name=${encodeURIComponent(path)}`, { method: 'POST', headers: headers(who.token, { 'Content-Type': decoded.mime }), body: requestBody(decoded.bytes, decoded.mime), signal: ac?.signal }));
+        const response = await fetchImpl(`${base}?name=${encodeURIComponent(path)}`, { method: 'POST', headers: headers(who.token, { 'Content-Type': decoded.mime }), body: requestBody(decoded.bytes, decoded.mime), signal: ac?.signal });
+        const meta = await json(response);
         const url = urlFor(path, meta); if (url) urls.set(path, url);
         return mediaRef(path);
       })();
