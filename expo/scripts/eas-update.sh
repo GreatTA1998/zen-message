@@ -8,6 +8,7 @@ SHA="$(git rev-parse HEAD)"
 STAMP="$ROOT/.ota-gate/$SHA.ok"
 fail() { echo "eas:update FAIL: $*" >&2; exit 1; }
 
+node scripts/fingerprint-guard.mjs --ota || fail "fingerprint differs from native-runtime.json"
 git -C "$TOP" diff --quiet HEAD || fail "working tree dirty — commit first so stamp SHA matches the bundle"
 git -C "$TOP" diff --cached --quiet HEAD || fail "index dirty — commit first"
 if [[ "${OTA_FAST_LANE:-0}" == 1 ]]; then

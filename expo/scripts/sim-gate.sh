@@ -18,6 +18,7 @@ export PATH="$JAVA_HOME/bin:${HOME}/.maestro/bin:$PATH"
 fail() { echo "sim:gate FAIL: $*" >&2; exit 1; }
 log() { echo "sim:gate: $*"; }
 [[ "$(uname -s)" == "Darwin" ]] || fail "requires macOS + iOS Simulator"
+DEBUG_APP="$(node scripts/gate-cost.mjs --app)" || fail "simulator app unavailable (EAS cache; SIM_GATE_FORCE_LOCAL=1 to use a local build)"
 
 mkdir -p "$GATE_DIR" "$ARTIFACTS"
 START_TS=$(date +%s)
