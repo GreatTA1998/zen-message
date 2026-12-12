@@ -16,6 +16,10 @@ function webpSize(buf) {
 }
 const fail = (msg) => { console.error(`assert-emulator-photo FAIL: ${msg}`); process.exit(1); };
 
+const probeUser = await (await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099'}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"returnSecureToken":true}' })).json();
+process.env.EXPO_PUBLIC_FIREBASE_EMULATOR = '1';
+await (await import('../src/mediaStorage.js')).createStorageMedia({ auth: async () => ({ uid: probeUser.localId, token: probeUser.idToken }) }).put('assert-probe-p', 'data:image/webp;base64,UklGRg==').catch((error) => fail(`app upload ${error.status || ''} ${error.message || error}`));
+
 function jpegSize(buf) {
   if (buf[0] !== 0xff || buf[1] !== 0xd8) return null;
   let i = 2;

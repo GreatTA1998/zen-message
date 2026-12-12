@@ -19,6 +19,7 @@ test('isAuthFailure covers session/HTTP/Firebase; not network', () => {
   assert.equal(isAuthFailure(authErr('sign_in_required')), true);
   assert.equal(isAuthFailure(authErr('unauthorized', 401)), true);
   assert.equal(isAuthFailure(authErr('forbidden', 403)), true);
+  assert.equal(isAuthFailure(authErr('storage_403', 403)), false);
   assert.equal(isAuthFailure(authErr('auth/user-token-expired')), true);
   assert.equal(isAuthFailure(authErr('firestore_timeout')), false);
   assert.equal(isAuthFailure(authErr('permission-denied')), false);
@@ -49,6 +50,16 @@ test('auth failure → signedOut; outbox kept for same user only', async () => {
   assert.deepEqual(parseOutbox(raw, '08'), []);
   assert.equal(isPermanentSendError(authErr('sign_in_required')), false);
   assert.equal(isPermanentSendError(authErr('permission-denied')), true);
+  const photoBox = createOutbox({
+    load: async () => [],
+    save: async () => {},
+    media: memoryMedia(),
+    send: async () => { throw authErr('storage_403', 403); },
+  });
+  await photoBox.enqueue(item('photo-403'));
+  await tick();
+  assert.equal(photoBox.snapshot()[0]?.status, 'failed');
+  assert.equal(photoBox.snapshot()[0]?.attempts, 1);
   assert.match(chat, /loadOutbox\(ownerRef\.current\)/);
   assert.match(chat, /saveOutbox\(items, ownerRef\.current\)/);
   assert.match(chat, /sendMessage/);

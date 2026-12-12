@@ -1,8 +1,3 @@
-/**
- * Drawings and photos live in Firebase Storage, not inline in the shared Firestore state doc
- * (one doc for every user, 1 MiB hard limit). Messages keep only a short ref:
- *   zen-media:media/<firebaseUid>/<mediaId>.<png|jpg|webp>
- */
 export const MEDIA_REF_PREFIX = 'zen-media:';
 const PATH_RE = /^media\/([A-Za-z0-9_-]{1,128})\/([A-Za-z0-9_-]{1,120})\.(png|jpg|webp)$/;
 const REF_RE = /^zen-media:(media\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9_-]{1,120}\.(?:png|jpg|webp))$/;
