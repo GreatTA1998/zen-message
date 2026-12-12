@@ -13,6 +13,7 @@ export function UpdateBanner() {
   const banner = seen === undefined ? null : bannerFromNative({
     updateId: id, isEmbeddedLaunch: cr?.isEmbeddedLaunch ?? Updates.isEmbeddedLaunch,
     lastSeenId: seen, label, isChecking: u.isChecking, isDownloading: u.isDownloading, isUpdatePending: u.isUpdatePending,
+    title: String((u.downloadedUpdate || u.availableUpdate)?.manifest?.extra?.expoClient?.extra?.updateTitle || '').trim(),
   });
   useEffect(() => {
     let ok = true;

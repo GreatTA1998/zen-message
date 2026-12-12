@@ -28,11 +28,3 @@ export function initialIndex(values, value, fallback) {
   return f >= 0 ? f : 0;
 }
 
-export function initialOffsets(hour24, minute) {
-  const hour = clampHour24(hour24), m = snapMinute(minute);
-  return {
-    hour: wheelY(initialIndex(HOURS24, hour, 19)),
-    minute: wheelY(initialIndex(MINUTES5, m, 0)),
-    parts: { hour, minute: m },
-  };
-}

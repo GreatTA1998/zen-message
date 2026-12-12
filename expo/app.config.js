@@ -50,6 +50,7 @@ module.exports = () => {
   expo.extra = {
     ...(expo.extra || {}),
     googleIosClientId: GOOGLE_IOS_CLIENT_ID,
+    ...(String(process.env.OTA_TITLE || '').trim() ? { updateTitle: String(process.env.OTA_TITLE).trim() } : {}),
   };
   expo.ios = {
     ...(expo.ios || {}),

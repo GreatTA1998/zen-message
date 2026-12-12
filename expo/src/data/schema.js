@@ -33,14 +33,8 @@ export const isUid = (value) => {
   return ZEN_ID.test(id) || LEGACY_ID.test(id);
 };
 
-export const profilePath = (uid) => `${PROFILE}/${uid}`;
-export const userPath = (uid) => `${USER}/${uid}`;
-export const contactsPath = (uid) => `${USER}/${uid}/contacts`;
 export const edgePath = (uid, peer) => `${USER}/${uid}/contacts/${peer}`;
-export const messagePath = (id) => `${MESSAGE}/${id}`;
-export const pushPath = (token) => `${PUSH}/${token}`;
 
-const str = (v, max) => typeof v === 'string' && v.length <= max;
 const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 
 export function profileDoc({ firstName = '', avatar = null, friendCode } = {}) {
@@ -106,27 +100,4 @@ export function reportDoc({ reporterId, reportedId, messageId }) {
     reportedId: normalizeId(reportedId),
     messageId: String(messageId || ''),
   };
-}
-
-export function validProfile(d) {
-  return d && str(d.firstName, 18) && (d.avatar == null || str(d.avatar, 2048))
-    && (d.friendCode === undefined || (typeof d.friendCode === 'string' && isZenId(d.friendCode)))
-    && Object.keys(d).every((k) => k === 'firstName' || k === 'avatar' || k === 'friendCode');
-}
-
-export function validSettings(d) {
-  return d && MODES.includes(d.mode) && intIn(d.dayHour, 0, 23) && intIn(d.dayMinute, 0, 59)
-    && intIn(d.offsetMinutes, -840, 840) && typeof d.onboarded === 'boolean'
-    && Object.keys(d).every((k) => ['mode', 'dayHour', 'dayMinute', 'offsetMinutes', 'onboarded'].includes(k));
-}
-
-export function validEdge(d) {
-  return d && STATUSES.includes(d.status)
-    && (d.notifyAll === undefined || typeof d.notifyAll === 'boolean')
-    && (d.readAt === undefined || d.readAt == null || typeof d.readAt === 'number')
-    && Object.keys(d).every((k) => ['status', 'notifyAll', 'readAt'].includes(k));
-}
-
-export function validMessage(d) {
-  return !!messageDoc(d) && d.routedAt == null && Array.isArray(d.members) && d.members[0] === d.from && d.members[1] === d.to;
 }

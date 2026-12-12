@@ -50,6 +50,7 @@ has "crashed: Boolean\\(inboxError\\)" App.js || fail "Session must map inboxErr
 has "phase === 'safe'" App.js || fail "Session must render SafeMode for BootPhase safe"
 has "safe-detail|safeDetail" App.js || fail "SafeMode must show inbox error detail"
 has "force-quit" src/appUpdate.js || fail "update copy must say force-quit"
+has "OTA_TITLE" scripts/eas-update.sh || fail "R37 eas:update must require a title"
 has "LC_LOAD_DYLIB|@rpath" scripts/check-native-abi.py || fail "Mach-O @rpath ABI check missing"
 
 node scripts/check-firestore-indexes.mjs || fail "R20 firestore.indexes.json does not cover app query shapes"

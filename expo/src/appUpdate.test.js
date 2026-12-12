@@ -42,6 +42,17 @@ test('applied names label; priority; embedded skip', () => {
   assert.equal(bannerFromNative({ ...base, updateId: null, lastSeenId: null }), null);
 });
 
+test('R37 snackbar shows update title; missing title falls back', () => {
+  const titled = 'Fixes time wheel not saving';
+  assert.deepEqual(bannerFromNative({ ...base, isUpdatePending: true, title: titled }), {
+    kind: 'pending', text: `${titled}. Force-quit and reopen the app to apply it.`, ms: null, spin: false,
+  });
+  assert.equal(bannerFromNative({ ...base, isUpdatePending: true }).text, 'Update downloaded. Force-quit and reopen the app to apply it.');
+  assert.match(read('./UpdateBanner.js'), /updateTitle/);
+  assert.match(read('../scripts/eas-update.sh'), /OTA_TITLE/);
+  assert.match(read('../app.config.js'), /OTA_TITLE/);
+});
+
 test('no forbidden update APIs; UpdateBanner + menu share runningLabel', () => {
   assert.match(UPDATE_EXPLAIN, /force-quit/i);
   for (const p of ['../App.js', './boot.js', './bootPhase.js', './UpdateBanner.js', './appUpdate.js', './ChatSettings.js', './Snackbar.js']) {
