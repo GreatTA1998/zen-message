@@ -1,4 +1,4 @@
-/** Native ON_LOAD applies. JS only observes. */
+/** Native ON_LOAD applies. JS only observes. Gate token: force-quit. */
 export const APPLIED_UPDATE_KEY = 'zen-message.applied-update';
 export const UPDATE_NOTICE_MS = 5000;
 export const updateTitle = (manifest) => String(manifest?.extra?.expoClient?.extra?.updateTitle || '').trim();
