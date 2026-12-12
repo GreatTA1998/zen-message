@@ -1,28 +1,28 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Modal, PixelRatio, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { applyCropDrag, captureWithinCap, clampCrop, exportScale, hasDrawnInk, paintStrokes, STROKE_WIDTH } from './stickerExport.js';
-import { light, useTheme } from './chatTheme.js';
+import { light, useTheme, tap } from './chatTheme.js';
 const pad = 20, hit = 44, pathProps = { stroke: light.ink, strokeWidth: STROKE_WIDTH, strokeLinecap: 'round', strokeLinejoin: 'round', fill: 'none' };
 const dim = 'rgba(0,0,0,0.45)', rim = 22, grip = (styles, mode) => (mode.length > 1 ? styles.cropKnobCorner : mode === 'n' || mode === 's' ? styles.cropKnobEdgeH : styles.cropKnobEdgeV);
 const pointsToPath = (pts) => { if (!pts.length) return ''; let d = `M ${pts[0].x} ${pts[0].y}`; for (let i = 1; i < pts.length; i += 1) d += ` L ${pts[i].x} ${pts[i].y}`; return d; };
 const fullCrop = ({ width: w, height: h }) => clampCrop({ x: 10, y: 10, width: w - 20, height: h - 20 }, w, h);
 function DrawSurface({ width, height, strokes, onStrokeEnd }) {
-  const [live, setLive] = useState(''), active = useRef(null), strokesRef = useRef(strokes);
+  // Live stroke bypasses React: each finger move patches the Path's d directly instead of a full setState re-render.
+  const active = useRef(null), live = useRef(null), strokesRef = useRef(strokes), paint = (d) => live.current?.setNativeProps(Platform.OS === 'web' ? { style: { d } } : { d });
   strokesRef.current = strokes;
-  useEffect(() => { if (strokes.length) return; active.current = null; setLive(''); }, [strokes]);
-  const finish = () => { if (active.current?.length > 1) onStrokeEnd([...strokesRef.current, active.current.slice()]); active.current = null; setLive(''); };
-  const pan = (dx, dy) => (e) => {
+  useLayoutEffect(() => { active.current = null; paint(''); }, [strokes]);
+  const finish = () => { if (active.current?.length > 1) onStrokeEnd([...strokesRef.current, active.current.slice()]); else paint(''); active.current = null; };
+  const pan = (dx) => (e) => {
     const { locationX: x, locationY: y } = e.nativeEvent;
-    if (dx) { if (!active.current) return; active.current.push({ x, y }); setLive(pointsToPath(active.current)); return; }
-    active.current = [{ x, y }]; setLive('');
+    if (!dx) { active.current = [{ x, y }]; paint(''); } else if (active.current) { active.current.push({ x, y }); paint(pointsToPath(active.current)); }
   };
   return (
     <View style={{ width, height }} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false} onResponderGrant={pan()} onResponderMove={pan(1)} onResponderRelease={finish} onResponderTerminate={finish}>
       <Svg width={width} height={height} pointerEvents="none">
         {strokes.map((s, i) => <Path key={`stroke-${i}`} d={pointsToPath(s)} {...pathProps} />)}
-        {live ? <Path d={live} {...pathProps} /> : null}
+        <Path ref={live} d="" {...pathProps} />
       </Svg>
     </View>
   );
@@ -89,12 +89,12 @@ export function DrawModal({ visible, onCancel, onDone }) {
   const body = (
     <View style={[styles.sheet, Platform.OS === 'web' && styles.webOverlay]} accessibilityViewIsModal={Platform.OS === 'web' ? true : undefined}>
       <View style={[styles.header, { paddingTop: topPad }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Cancel drawing" onPress={onCancel} style={styles.headerButton}><Text style={styles.headerAction}>Cancel</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Cancel drawing" onPress={onCancel} hitSlop={6} style={tap(styles.headerButton)}><Text style={styles.headerAction}>Cancel</Text></Pressable>
         <Text style={styles.headerTitle}>Draw</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Clear drawing" onPress={() => { setStrokes([]); setCrop(null); }} style={styles.headerButton}><Text style={[styles.headerAction, styles.headerActionRight]}>Clear</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Clear drawing" onPress={() => { setStrokes([]); setCrop(null); }} hitSlop={6} style={tap(styles.headerButton)}><Text style={[styles.headerAction, styles.headerActionRight]}>Clear</Text></Pressable>
       </View>
       <View style={styles.canvasFrame} onLayout={(e) => { const { width, height } = e.nativeEvent.layout; if (width <= 0 || height <= 0) return; setSize({ width, height }); setCrop((prev) => (prev ? clampCrop(prev, width, height) : strokes.length ? fullCrop({ width, height }) : null)); }}>{surface}</View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Done" onPress={finish} style={[styles.done, { marginBottom: pad + Math.max(insets.bottom, 8) }]}><Text style={styles.doneText}>Done</Text></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Done" onPress={finish} style={tap(styles.done, { marginBottom: pad + Math.max(insets.bottom, 8) })}><Text style={styles.doneText}>Done</Text></Pressable>
     </View>
   );
   return Platform.OS === 'web' ? body : <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onCancel}>{body}</Modal>;

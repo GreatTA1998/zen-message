@@ -1,29 +1,20 @@
 import { useEffect, useState } from 'react';
 import { Keyboard, Platform } from 'react-native';
+import { useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+/** [keyboard overlap px for layout logic, shared value that eases with the keyboard animation]. */
 export function useKeyboardInset() {
-  const [keyboard, setKeyboard] = useState(0);
-  const { bottom: safeBottom } = useSafeAreaInsets();
+  const [keyboard, setKeyboard] = useState(0), eased = useSharedValue(0), { bottom: safeBottom } = useSafeAreaInsets();
   useEffect(() => {
+    const set = (h, duration = 250) => { const px = Math.max(0, Math.round(Platform.OS === 'web' || !h ? h : h - safeBottom)); setKeyboard(px); eased.value = withTiming(px, { duration }); };
     if (Platform.OS === 'web') {
-      const update = () => {
-        const viewport = window.visualViewport;
-        setKeyboard(viewport ? Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop)) : 0);
-      };
-      update();
-      window.visualViewport?.addEventListener('resize', update);
-      window.visualViewport?.addEventListener('scroll', update);
-      return () => {
-        window.visualViewport?.removeEventListener('resize', update);
-        window.visualViewport?.removeEventListener('scroll', update);
-      };
+      const vv = window.visualViewport, update = () => set(vv ? window.innerHeight - vv.height - vv.offsetTop : 0, 0), each = (m) => ['resize', 'scroll'].forEach((n) => vv?.[m](n, update));
+      update(); each('addEventListener');
+      return () => each('removeEventListener');
     }
-    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const show = Keyboard.addListener(showEvent, (event) => setKeyboard(Math.max(0, Math.round(event?.endCoordinates?.height ?? 0))));
-    const hide = Keyboard.addListener(hideEvent, () => setKeyboard(0));
-    return () => { show.remove(); hide.remove(); };
-  }, []);
-  return Platform.OS === 'web' || !keyboard ? keyboard : Math.max(0, keyboard - safeBottom);
+    const ios = Platform.OS === 'ios', subs = [Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => set(e?.endCoordinates?.height ?? 0, e?.duration || 250)), Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', (e) => set(0, e?.duration || 250))];
+    return () => subs.forEach((s) => s.remove());
+  }, [safeBottom, eased]);
+  return [keyboard, eased];
 }

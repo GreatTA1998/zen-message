@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
-import { useTheme } from './chatTheme';
+import { useTheme, tap } from './chatTheme';
 import { LOGO } from './contacts';
 import { firstName } from './people';
 
@@ -34,11 +34,11 @@ export function OnboardingView({ userId, onSaveNickname, onContinue }) {
         <Text style={styles.hint}>Send this to your friend to add you.</Text>
         <View style={styles.shareRow}>
           <Text testID="onboarding-id" selectable style={styles.code}>{userId}</Text>
-          <Pressable testID="onboarding-copy" accessibilityRole="button" accessibilityLabel="Copy your ID" onPress={() => Clipboard.setStringAsync(userId)} style={styles.copy}>
+          <Pressable testID="onboarding-copy" accessibilityRole="button" accessibilityLabel="Copy your ID" onPress={() => Clipboard.setStringAsync(userId)} style={tap(styles.copy)}>
             <Feather name="copy" size={22} color={ink} />
           </Pressable>
         </View>
-        <Pressable testID="onboarding-continue" accessibilityRole="button" accessibilityLabel="Continue" onPress={onContinue} style={styles.continue}>
+        <Pressable testID="onboarding-continue" accessibilityRole="button" accessibilityLabel="Continue" onPress={onContinue} style={tap(styles.continue)}>
           <Text style={styles.continueText}>Continue</Text>
         </Pressable>
       </View>
@@ -52,7 +52,7 @@ export function OnboardingView({ userId, onSaveNickname, onContinue }) {
       <Text style={styles.hint}>This shows under your bird.</Text>
       <TextInput testID="onboarding-nickname" value={value} autoCorrect={false} autoCapitalize="words" maxLength={18} onChangeText={setValue} placeholder="Nickname" placeholderTextColor={faint} keyboardAppearance={mode} style={styles.input} onSubmitEditing={submitNickname} returnKeyType="done" />
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Pressable testID="onboarding-submit" accessibilityRole="button" accessibilityLabel="Submit nickname" accessibilityState={{ disabled: !ready || busy }} disabled={!ready || busy} onPress={submitNickname} style={[styles.submit, ready && styles.submitReady]}>
+      <Pressable testID="onboarding-submit" accessibilityRole="button" accessibilityLabel="Submit nickname" accessibilityState={{ disabled: !ready || busy }} disabled={!ready || busy} onPress={submitNickname} style={tap(styles.submit, ready && styles.submitReady)}>
         <Text style={[styles.submitText, ready && styles.submitTextReady]}>Submit</Text>
       </Pressable>
     </View>

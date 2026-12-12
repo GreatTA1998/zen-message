@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useTheme } from './chatTheme';
+import { useTheme, tap } from './chatTheme';
 import { LOGO } from './contacts';
 import { signInWithGoogle } from './googleSignIn';
 import { signInWithApple } from './appleSignIn';
@@ -36,10 +36,10 @@ export function LoginView({ onSubject, notice, busy: parentBusy = false }) {
       <Image source={LOGO} style={styles.mark} />
       <Text style={styles.title}>Zen Message</Text>
       <View style={styles.stack}>
-        <Pressable testID="google-login" accessibilityRole="button" accessibilityLabel="Sign in with Google" accessibilityState={{ disabled: busy }} disabled={busy} onPress={press('google', signInWithGoogle)} style={[styles.provider, styles.google, busy && styles.dim]}>
+        <Pressable testID="google-login" accessibilityRole="button" accessibilityLabel="Sign in with Google" accessibilityState={{ disabled: busy }} disabled={busy} onPress={press('google', signInWithGoogle)} style={tap(styles.provider, styles.google, busy && styles.dim)}>
           <Text style={styles.providerText}>Sign in with Google</Text>
         </Pressable>
-        <Pressable testID="apple-login" accessibilityRole="button" accessibilityLabel="Sign in with Apple" accessibilityState={{ disabled: busy }} disabled={busy} onPress={press('apple', signInWithApple)} style={[styles.provider, styles.apple, busy && styles.dim]}>
+        <Pressable testID="apple-login" accessibilityRole="button" accessibilityLabel="Sign in with Apple" accessibilityState={{ disabled: busy }} disabled={busy} onPress={press('apple', signInWithApple)} style={tap(styles.provider, styles.apple, busy && styles.dim)}>
           <Text style={[styles.providerText, styles.appleText]}>Sign in with Apple</Text>
         </Pressable>
       </View>

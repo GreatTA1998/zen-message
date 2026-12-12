@@ -1,6 +1,6 @@
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { bubbleTone, messageBubbleParts } from './messageBubble';
-import { web, photoMaxWidth, useTheme } from './chatTheme';
+import { web, photoMaxWidth, useTheme, tap } from './chatTheme';
 import { useMediaUri } from './useMediaUri';
 
 export function ThreadMessage({ message, onRetry, onOpenPhoto }) {
@@ -18,7 +18,7 @@ export function ThreadMessage({ message, onRetry, onOpenPhoto }) {
           <MediaBubble key={`${message.id}-${kind}`} kind={kind} uri={kind === 'sticker' ? message.sticker : message.photo} incoming={incoming} onOpenPhoto={onOpenPhoto} />
         )
       )}
-      {message.failed ? <Pressable accessibilityRole="button" accessibilityLabel="Retry send" onPress={onRetry}>{status}</Pressable> : status}
+      {message.failed ? <Pressable accessibilityRole="button" accessibilityLabel="Retry send" onPress={onRetry} hitSlop={12} style={tap()}>{status}</Pressable> : status}
     </View>
   );
 }
@@ -35,7 +35,7 @@ function TextBubble({ message, incoming }) {
         <View style={[styles.tailJoin, { backgroundColor: fill }]} />
         <View style={styles.tailClip}><View style={styles.tailEdge} /></View>
       </View>
-      <TextInput editable={false} multiline scrollEnabled={false} showSoftInputOnFocus={false} value={message.body} style={styles.bubbleText} />
+      {web ? <Text style={styles.bubbleText}>{message.body}</Text> : <TextInput editable={false} multiline scrollEnabled={false} showSoftInputOnFocus={false} value={message.body} style={styles.bubbleText} />}
     </View>
   );
 }
@@ -44,7 +44,7 @@ function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto }) {
   const sticker = kind === 'sticker';
   const uri = useMediaUri(stored), { faint, styles } = useTheme(makeStyles);
   return (
-    <Pressable testID={incoming ? `${kind}-in` : `${kind}-out`} accessibilityRole="button" accessibilityLabel={sticker ? 'View drawing' : 'View photo'} onPress={() => { if (uri) onOpenPhoto?.(uri); }} style={[styles.mediaBubble, sticker && styles.stickerBubble, incoming ? styles.mediaBubbleIn : styles.mediaBubbleOut]}>
+    <Pressable testID={incoming ? `${kind}-in` : `${kind}-out`} accessibilityRole="button" accessibilityLabel={sticker ? 'View drawing' : 'View photo'} onPress={() => { if (uri) onOpenPhoto?.(uri); }} style={tap(styles.mediaBubble, sticker && styles.stickerBubble, incoming ? styles.mediaBubbleIn : styles.mediaBubbleOut)}>
       {uri ? <Image testID={sticker ? 'bubble-sticker' : 'bubble-photo'} source={{ uri }} resizeMode={sticker ? 'contain' : 'cover'} style={styles.mediaImage} /> : <ActivityIndicator testID="media-loading" style={styles.mediaImage} color={faint} />}
     </Pressable>
   );
