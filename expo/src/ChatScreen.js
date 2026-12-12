@@ -169,7 +169,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
           <View testID="top-bar" style={[styles.header, web && styles.webPad]}>
             <View style={styles.headerMain}>
               <Pressable testID="mode-toggle" accessibilityRole="button" accessibilityLabel="Focus" accessibilityState={{ selected: focused }} hitSlop={8} onPress={onToggleFocus} style={styles.focus}>
-                <View style={[styles.moonDisc, focused && styles.moonOn]}><Ionicons name="moon" size={18} color={focused ? paper : ink} /></View>
+                <View style={[styles.moonDisc, focused && styles.moonOn]}><Ionicons name="moon" size={18} color={paper} /></View>
                 {focused ? <Text style={styles.focusText}>Focus</Text> : null}
               </Pressable>
               <View style={styles.scheduleWrap}>
