@@ -14,15 +14,21 @@ export function runningLabel(expo, createdAt, updateId, nativeBuild) {
   return [`${expo?.version ?? '—'} (${build})`, when, updateId ? String(updateId).slice(0, 8) : 'embedded'].filter(Boolean).join(' · ');
 }
 
+/** Pending update title from the downloaded manifest (expo extra). Missing → ''. */
+export function titleFromManifest(manifest) {
+  const t = manifest?.extra?.expoClient?.extra?.updateTitle;
+  return typeof t === 'string' ? t.trim() : '';
+}
+
 /** Priority: applied > pending > downloading > checking > null (idle). */
 export function bannerFromNative({
-  updateId, isEmbeddedLaunch, lastSeenId, label,
+  updateId, isEmbeddedLaunch, lastSeenId, label, title = '',
   isChecking = false, isDownloading = false, isUpdatePending = false,
 }) {
   if (updateId && !isEmbeddedLaunch && updateId !== lastSeenId) {
     return { kind: 'applied', text: `Updated to ${label}.`, ms: UPDATE_NOTICE_MS, spin: false };
   }
-  if (isUpdatePending) return { kind: 'pending', text: 'Update downloaded. Force-quit and reopen the app to apply it.', ms: null, spin: false };
+  if (isUpdatePending) return { kind: 'pending', text: title ? `${title}. Force-quit and reopen the app to apply it.` : 'Update downloaded. Force-quit and reopen the app to apply it.', ms: null, spin: false };
   if (isDownloading) return { kind: 'downloading', text: 'Downloading update…', ms: null, spin: true };
   if (isChecking) return { kind: 'checking', text: 'Checking for update…', ms: null, spin: true };
   return null;
