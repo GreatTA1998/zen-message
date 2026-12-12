@@ -39,7 +39,7 @@ sequenceDiagram
 
 Read top to bottom; the first row that matches wins.
 
-| # | You set… | zen | receive by T (wire: `scheduled`) | timely |
+| # | You set… | zen | receive by T (wire: `scheduled`) | realtime |
 |---|---|---|---|---|
 | 1 | **Get all notifications** ON for this friend (Focus ON *or* OFF, doesn't matter) | **push now, loud** | **push now, loud** | **push now, loud** |
 | 2 | Override off, **Focus OFF** ("notified by any message") | **push now** | **push now** | **push now** |

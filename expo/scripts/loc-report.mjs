@@ -32,7 +32,7 @@ export function parseNumstat(text) {
   return text.split('\n').filter(Boolean).map((line) => {
     const [a, d, ...rest] = line.split('\t');
     let path = rest.join('\t');
-    if (path.includes(' => ')) path = path.replace(/^.* => /, '').replace(/[{}]/g, '');
+    if (path.includes(' => ')) path = path.replace(/^(.*)\{.* => (.*)\}(.*)$/, '$1$2$3').replace(/^.* => /, '');
     return { path, add: a === '-' ? 0 : +a, del: d === '-' ? 0 : +d };
   });
 }

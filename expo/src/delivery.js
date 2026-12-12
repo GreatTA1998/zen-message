@@ -4,11 +4,8 @@ import { receive } from './notifications/schedule.js';
 import { isMediaRef } from './mediaRef.js';
 export { DAY_HOURS, dailyClock, nextDaily, scheduledChoices, scheduledColumns } from './notifications/time.js';
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-// Labels are what people see; ids are what gets stored and sent. 'realtime' (shown as "timely", formerly
-// "urgent") stays the stored id so every installed build keeps parsing it; 'urgent' is still accepted as input.
-// Note: the stored id 'timely' is a different, legacy intent (quiet push), so the label must not leak into ids.
-// Wire id stays `scheduled` so old builds keep parsing; UI label is "receive by". `receiveBy` is accepted as an alias.
-export const INTENTS = ['anytime', 'scheduled', 'realtime'].map((id) => ({ id, label: id === 'anytime' ? 'zen' : id === 'realtime' ? 'timely' : 'receive by' }));
+// Labels are display-only. Ids stay anytime/scheduled/realtime so old builds keep parsing; urgent→realtime and receiveBy→scheduled are input aliases. Stored `timely` is a legacy quiet push, not this label.
+export const INTENTS = ['anytime', 'scheduled', 'realtime'].map((id) => ({ id, label: id === 'anytime' ? 'zen' : id === 'realtime' ? 'realtime' : 'receive by' }));
 const INTENT_IDS = new Set([...INTENTS.map((i) => i.id), 'timely', 'urgent', 'receiveBy']);
 const toDate = (t) => (t instanceof Date ? t : new Date(t));
 const partsInZone = (date, off) => {
