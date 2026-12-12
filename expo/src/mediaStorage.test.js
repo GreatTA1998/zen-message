@@ -26,6 +26,19 @@ test('put uploads bytes with the user token to media/<uid>/<id>.<ext>; url resol
   assert.equal(await reader.url('data:image/png;base64,AAAA'), 'data:image/png;base64,AAAA');
 });
 
+test('R40 a Storage 403 on photo upload throws and does not produce a media ref', async () => {
+  const denied = createStorageMedia({
+    auth: async () => ({ uid: 'U', token: 'emulator-token' }),
+    fetchImpl: async () => ({ ok: false, status: 403, json: async () => ({ error: { code: 403, message: 'Permission denied.' } }) }),
+  });
+  const photo = `data:image/jpeg;base64,${Buffer.from('jpeg').toString('base64')}`;
+  await assert.rejects(denied.put('c1-p', photo), (e) => e.status === 403 && e.code === 'storage_403');
+  await assert.rejects(
+    offloadMedia({ clientId: 'c1', photo }, { put: (id, data) => denied.put(id, data) }),
+    (e) => e.status === 403,
+  );
+});
+
 test('put fails loudly without an identity or on a Storage error (caller falls back to inline)', async () => {
   const none = createStorageMedia({ auth: async () => null, fetchImpl: async () => { throw new Error('should not fetch'); } });
   await assert.rejects(none.put('a-s', 'data:image/png;base64,AAAA'), (e) => e.status === 401);
