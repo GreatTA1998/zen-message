@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { avatarTone } from './people.js';
 
 let scheme = 'light';
-await mock.module('react-native', { exports: { Platform: { OS: 'ios' }, useColorScheme: () => scheme } });
+await mock.module('react-native', { namedExports: { Platform: { OS: 'ios' }, useColorScheme: () => scheme } });
 const { light, useTheme } = await import('./chatTheme.js');
 
 const lum = (hex) => {
