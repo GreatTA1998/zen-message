@@ -36,7 +36,7 @@ test('snackbar clears the measured composer + keyboard and tracks the finger', (
   const snack = src('./Snackbar.js');
   assert.match(snack, /bottom: composerLift\.value \+ 8 \+ keyboard\.value/);
   assert.match(snack, /onResponderMove=\{\(e\) => \{ dragY\.value = /);
-  assert.match(screen, /composerLift\.value = showComposer \? composerH \+ insets\.bottom : Math\.max\(16, insets\.bottom\)/);
+  assert.match(screen, /composerLift\.value = showComposer \? composerH \+ footBottom : Math\.max\(16, insets\.bottom\)/);
 });
 
 test('haptics are native-only and fire on notify toggle, send, and Focus', () => {
@@ -66,8 +66,8 @@ test('keyboard inset eases on the UI thread; live drawing skips React state per 
 test('edge-to-edge bottom: thread runs behind the composer pill and home indicator; keyboard open/closed share one offset', () => {
   assert.match(src('../App.js'), /edges=\{\['top'\]\}/);
   assert.doesNotMatch(src('../App.js'), /edges=\{\['top', 'bottom'\]\}/);
-  assert.match(screen, /style=\{\[styles\.footer, \{ bottom: insets\.bottom \}\]\}/);
-  assert.match(screen, /paddingBottom: \(showComposer \? composerH : 0\) \+ insets\.bottom \+ 16/);
+  assert.match(screen, /style=\{\[styles\.footer, \{ bottom: footBottom \}\]\}/);
+  assert.match(screen, /paddingBottom: \(showComposer \? composerH : 0\) \+ footBottom \+ 16/);
   assert.doesNotMatch(screen, /footer: \{[^}]*bottom: 0/);
   assert.match(src('./useKeyboardInset.js'), /h - safeBottom/);
 });
