@@ -163,7 +163,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
           <GlassPill pointerEvents="none" style={StyleSheet.absoluteFill} />
           <View testID="top-bar" style={[styles.header, web && styles.webPad]}>
             <View style={styles.headerMain}>
-              <Toggle testID="mode-toggle" label="Open to all messages" value={!focused} onChange={onToggleFocus} icon="star" onColor="#c9a227" text={focused ? null : "Open to all messages"} />
+              <Toggle testID="mode-toggle" label="Open to all messages" value={!focused} onChange={onToggleFocus} icon="star" onColor="#c9a227" text="Open to all messages" />
               <View style={styles.scheduleWrap}>
                 {mode === 'relaxed' ? null : (
                   <Pressable testID="schedule-time" accessibilityRole="button" accessibilityLabel={`Change summary time, ${summaryLabel}`} accessibilityState={{ expanded: scheduleOpen }} hitSlop={12} onPress={toggleSchedule} style={tap(styles.schedulePhrase)}>
