@@ -101,35 +101,35 @@ export function ScheduledChoices({ columns, choiceAt, selectedAt, onChoice, styl
   };
 
   return (
-    <View testID="scheduled-choices" style={[styles.choicePopover, web && styles.webChoices, style]}>
+    <GlassPill testID="scheduled-choices" style={[styles.choicePopover, web && styles.webChoices, style]}>
       <View style={styles.choiceColumns}>
         {[['Today', columns.today, 0], ['Tomorrow', columns.tomorrow, columns.today.length]].map(([title, slots, offset], col) => (
-          <View key={title} style={[{ flex: 1 }, col > 0 && styles.choiceColRight]}>
-            <Text style={[styles.choiceText, styles.choiceTextOn, styles.choiceRow, styles.choiceRowFirst]}>{title}</Text>
+          <View key={title} style={{ flex: 1 }}>
+            <Text style={[styles.choiceText, styles.choiceTextOn, styles.choiceRow]}>{title}</Text>
             <ScrollView style={styles.choiceCol} keyboardShouldPersistTaps="handled">{slots.map((at, i) => choiceCell(at, offset + i))}</ScrollView>
           </View>
         ))}
       </View>
-    </View>
+    </GlassPill>
   );
 }
 
-const makeStyles = ({ ink, paper, well }) => StyleSheet.create({
+const makeStyles = ({ ink, paper, well, band }) => StyleSheet.create({
   intentSlot: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 6, rowGap: 4 },
   intentWord: { minWidth: 38, maxWidth: '100%', alignItems: 'center', paddingTop: 6, paddingHorizontal: 2, paddingBottom: 4, borderBottomWidth: 2, borderBottomColor: 'transparent' }, intentOn: { borderBottomColor: ink },
   intentText: { color: ink, fontSize: 14, lineHeight: 18 }, intentTextSelected: { fontWeight: '700' },
-  choicePopover: { position: 'absolute', left: 24, right: 24, marginBottom: 6, backgroundColor: paper, borderWidth: 1, borderColor: ink },
-  choiceColumns: { flexDirection: 'row' }, choiceCol: { maxHeight: 220 }, choiceColRight: { borderLeftWidth: 1, borderLeftColor: ink },
-  choiceRow: { paddingVertical: 12, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: ink },
-  choiceRowFirst: { borderTopWidth: 0 }, choiceRowOn: { backgroundColor: well },
+  choicePopover: { position: 'absolute', left: 24, right: 24, marginBottom: 6, padding: 8, borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden' },
+  choiceColumns: { flexDirection: 'row', gap: 8 }, choiceCol: { maxHeight: 220 },
+  choiceRow: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, borderCurve: 'continuous' }, choiceRowOn: { backgroundColor: band },
   choiceText: { color: ink, fontSize: 15, lineHeight: 20 }, choiceTextOn: { fontWeight: '700' },
-  composer: { marginHorizontal: 12, marginTop: 10, marginBottom: 10, borderRadius: 26, overflow: 'hidden' },
+  // Concentric with the display corner (~55pt): radius = 55 - inset, inset 12 at the sides and 21 at the bottom, so 55 - 16 = 39.
+  composer: { marginHorizontal: 12, marginTop: 10, marginBottom: 10, borderRadius: 39, borderCurve: 'continuous', overflow: 'hidden' },
   webComposer: { marginHorizontal: side },
   webChoices: { left: side, right: side, maxWidth: 420, marginLeft: 'auto', marginRight: 'auto' },
   previewWrap: { paddingTop: 12, paddingHorizontal: 12 },
   preview: { width: 120, height: 88, borderRadius: 12, backgroundColor: '#f3f3f3' },
-  previewClear: { position: 'absolute', top: 18, left: 104, width: 22, height: 22, borderRadius: 11, borderWidth: 1, borderColor: ink, backgroundColor: paper, alignItems: 'center', justifyContent: 'center' },
-  input: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4, fontSize: 17, lineHeight: 22, color: ink, borderWidth: 0, outlineStyle: 'none' },
+  previewClear: { position: 'absolute', top: 18, left: 104, width: 22, height: 22, borderRadius: 11, backgroundColor: paper, alignItems: 'center', justifyContent: 'center' },
+  input: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4, fontSize: 17, lineHeight: 22, color: ink, outlineStyle: 'none' },
   boxTools: { flexDirection: 'row', alignItems: 'center', paddingLeft: 6, paddingRight: 8, paddingBottom: 8 },
   photoButton: { width: 32, height: 40, alignItems: 'center', justifyContent: 'center' },
   send: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: well },
