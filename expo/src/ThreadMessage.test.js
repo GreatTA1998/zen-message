@@ -67,7 +67,7 @@ test('edge-to-edge bottom: thread runs behind the composer pill and home indicat
   assert.match(src('../App.js'), /edges=\{\['top'\]\}/);
   assert.doesNotMatch(src('../App.js'), /edges=\{\['top', 'bottom'\]\}/);
   assert.match(screen, /style=\{\[styles\.footer, \{ bottom: footBottom \}\]\}/);
-  assert.match(screen, /paddingBottom: \(showComposer \? composerH : 0\) \+ footBottom \+ 16/);
+  assert.match(screen, /paddingTop: \(showComposer \? composerH : 0\) \+ footBottom \+ 16/);
   assert.doesNotMatch(screen, /footer: \{[^}]*bottom: 0/);
   assert.match(src('./useKeyboardInset.js'), /h - safeBottom/);
 });
@@ -77,4 +77,15 @@ test('chat bubbles and tails are borderless and told apart by fill only', () => 
   assert.match(source, /backgroundColor: bubble/);
   assert.match(source, /borderBottomColor: fill/);
   assert.doesNotMatch(src('./chatTheme.js'), /zenLine/);
+});
+
+test('chat switch: inverted per-contact thread starts at the newest message with cached rows (no stale, empty, or top flash)', () => {
+  const hook = src('./data/thread.js');
+  assert.match(screen, /<FlatList key=\{selectedContactId\} testID="thread" inverted data=\{messages\}/);
+  assert.match(screen, /contentOffset\.y \+ layoutMeasurement\.height >= contentSize\.height - 32\) thread\.loadOlder\(\)/);
+  assert.doesNotMatch(screen, /onEndReached/);
+  assert.doesNotMatch(screen, /scrollToEnd|stickBottom|threadOffset/);
+  assert.match(screen, /\[\.\.\.base, \.\.\.pending\]\.reverse\(\)/);
+  assert.match(hook, /store\.current\[key\] \?\? blank\)\.messages/);
+  assert.doesNotMatch(hook, /setMessages\(\[\]\)/);
 });

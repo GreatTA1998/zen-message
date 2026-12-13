@@ -49,56 +49,37 @@ export function mergeThread(prev, rows) {
   return [...map.values()].sort(byTime);
 }
 
+const blank = { messages: [], cursor: null, more: false, paged: false };
+const last = (docs) => docs[docs.length - 1] ?? null;
+
+/** Per-chat cache: a switch renders the picked chat's rows on its first frame (no stale or empty flash) and keeps its pages. */
 export function useThread(uid, peer) {
-  const db = firestoreDb();
-  const [messages, setMessages] = useState([]);
-  const [ready, setReady] = useState(!peer);
-  const [error, setError] = useState(null);
-  const [hasMore, setHasMore] = useState(false);
-  const cursor = useRef(null);
-  const loading = useRef(false);
-  const paged = useRef(false);
-  const gen = useRef(0);
+  const db = firestoreDb(), store = useRef({}), loading = useRef(false), [, bump] = useState(0);
+  const key = db && uid && peer ? uid + '/' + peer : '';
+  const put = (k, rows, next) => { store.current[k] = { ...next, messages: mergeThread(next.messages, rows) }; bump((n) => n + 1); };
 
   useEffect(() => {
-    const mine = ++gen.current;
-    cursor.current = null;
-    loading.current = false;
-    paged.current = false;
-    setMessages([]);
-    setHasMore(false);
-    setError(null);
-    if (!db || !uid || !peer) { setReady(true); return undefined; }
-    setReady(false);
-    return onSnapshot(
-      threadQuery(db, uid, peer),
-      (snap) => {
-        if (gen.current !== mine) return;
-        setMessages((prev) => mergeThread(prev, snap.docs.map(row)));
-        if (!cursor.current && snap.docs.length) cursor.current = snap.docs[snap.docs.length - 1];
-        if (!paged.current) setHasMore(snap.docs.length === THREAD_PAGE);
-        setReady(true);
-        setError(null);
-      },
-      (err) => { if (gen.current === mine) { setError(err); setReady(true); } },
-    );
-  }, [db, uid, peer]);
+    if (!key) return undefined;
+    let first = true;
+    return onSnapshot(threadQuery(db, uid, peer), (snap) => {
+      const rows = snap.docs.map(row), cur = store.current[key] ?? blank;
+      if (snap.metadata.fromCache && !cur.messages.length && rows.length < THREAD_PAGE) return; // a partial local hit (e.g. the unread-halo doc), not this chat's page
+      // Back after a full page arrived while away: the cache would have a hole, so start over.
+      const base = first && rows.length === THREAD_PAGE && !cur.messages.some((m) => m.id === rows[rows.length - 1].id) ? blank : cur;
+      first = false;
+      put(key, rows, { ...base, cursor: base.cursor ?? last(snap.docs), more: base.paged ? base.more : rows.length === THREAD_PAGE });
+    }, console.warn);
+  }, [db, uid, peer, key]);
 
   const loadOlder = async () => {
-    if (!db || !uid || !peer || !hasMore || loading.current || !cursor.current) return;
-    const mine = gen.current;
+    const k = key, cur = store.current[k];
+    if (!cur?.more || !cur.cursor || loading.current) return;
     loading.current = true;
-    paged.current = true;
     try {
-      const snap = await getDocs(threadQuery(db, uid, peer, cursor.current));
-      if (gen.current !== mine) return;
-      setMessages((prev) => mergeThread(prev, snap.docs.map(row)));
-      if (snap.docs.length) cursor.current = snap.docs[snap.docs.length - 1];
-      setHasMore(snap.docs.length === THREAD_PAGE);
-    } finally {
-      if (gen.current === mine) loading.current = false;
-    }
+      const snap = await getDocs(threadQuery(db, uid, peer, cur.cursor)), now = store.current[k];
+      put(k, snap.docs.map(row), { ...now, paged: true, cursor: last(snap.docs) ?? now.cursor, more: snap.docs.length === THREAD_PAGE });
+    } finally { loading.current = false; }
   };
 
-  return { messages, ready, error, hasMore, loadOlder };
+  return { messages: (store.current[key] ?? blank).messages, loadOlder };
 }
