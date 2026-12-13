@@ -13,7 +13,7 @@ export async function deliverReport({ body, shot, me, contacts, resolve, connect
   if (elton === normalizeCode(me)) { await copy(body); return 'You are Elton — report copied'; }
   const edge = contacts.find((c) => normalizeCode(c.id) === elton);
   if (edge?.status !== 'active') {
-    try { await connect(); } catch { await add(FEEDBACK_CODE); return 'Asked Elton to connect — send again once he accepts'; }
+    try { await connect(); } catch (error) { console.debug(error); await add(FEEDBACK_CODE); return 'Asked Elton to connect — send again once he accepts'; }
   }
   await enqueue({ id: `local-${Date.now()}-report`, contactId: edge?.id || elton, contactName: edge?.firstName || 'Elton', body, photo: shot ? await photo(shot) : null, sticker: null, intent: 'anytime', createdAt: Date.now(), visible: true, releaseAt: null, direction: 'out' });
   return 'Thanks — sent to Elton';
