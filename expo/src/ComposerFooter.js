@@ -121,8 +121,7 @@ const makeStyles = ({ ink, paper, well, band }) => StyleSheet.create({
   choiceColumns: { flexDirection: 'row', gap: 8 }, choiceCol: { maxHeight: 220 },
   choiceRow: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, borderCurve: 'continuous' }, choiceRowOn: { backgroundColor: band },
   choiceText: { color: ink, fontSize: 15, lineHeight: 20 }, choiceTextOn: { fontWeight: '700' },
-  // Concentric with the display corner (~55pt): radius = 55 - inset, inset 12 at the sides and 21 at the bottom, so 55 - 16 = 39.
-  composer: { marginHorizontal: 12, marginTop: 10, marginBottom: 10, borderRadius: 39, borderCurve: 'continuous', overflow: 'hidden' },
+  composer: { marginHorizontal: 16, marginTop: 10, marginBottom: 10, borderRadius: 26, borderCurve: 'continuous', overflow: 'hidden' },
   webComposer: { marginHorizontal: side },
   webChoices: { left: side, right: side, maxWidth: 420, marginLeft: 'auto', marginRight: 'auto' },
   previewWrap: { paddingTop: 12, paddingHorizontal: 12 },
