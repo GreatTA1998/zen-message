@@ -107,7 +107,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
             );
           })}
         </View>
-        <Pressable testID={compact ? testID + "-send" : "send"} accessibilityRole="button" accessibilityLabel="Send" disabled={!canSend} onPress={send} hitSlop={4} style={tap(styles.send, canSend && styles.sendReady)}>
+        <Pressable testID={`send${compact ? '-' + testID : ''}`} accessibilityRole="button" accessibilityLabel="Send" disabled={!canSend} onPress={send} hitSlop={4} style={tap(styles.send, canSend && styles.sendReady)}>
           <Feather name="send" size={18} color={canSend ? paper : faint} />
         </Pressable>
       </View>
