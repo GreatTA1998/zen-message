@@ -17,6 +17,8 @@ test('messageDoc requires a peer, content, and a zen-media ref (no inline data U
   });
   assert.equal(messageDoc({ from: '07', to: '42', body: '', intent: 'realtime', photo: 'data:image/png;base64,AA==' }), null);
   assert.equal(messageDoc({ from: '07', to: '07', body: 'x', intent: 'anytime' }), null);
+  assert.equal(messageDoc({ from: '07', to: '42', body: 'r', intent: 'anytime', createdAt: 1, parentId: 'local-1-a' }).parentId, 'local-1-a');
+  assert.equal('parentId' in messageDoc({ from: '07', to: '42', body: 'r', intent: 'anytime', createdAt: 1, parentId: '' }), false);
 });
 
 test('isUid accepts numeric Zen IDs at widths 2, 3 and 4, plus legacy letter codes', () => {

@@ -116,6 +116,8 @@ test('authed friends can request, accept, send; server-only docs stay closed', {
   assert.equal(await commit('zenMessages/local-rules-1', msg, a, serverTime('sentAt')), 200);
   assert.equal(await status('/zenMessages/local-rules-1', { auth: b }), 200);
   assert.equal(await commit('zenMessages/local-rules-2', { ...msg, photo: s('data:image/png;base64,AA==') }, a, serverTime('sentAt')), 403);
+  assert.equal(await commit('zenMessages/local-rules-3', { ...msg, parentId: s('local-rules-1') }, a, serverTime('sentAt')), 200);
+  assert.equal(await commit('zenMessages/local-rules-4', { ...msg, parentId: n(1) }, a, serverTime('sentAt')), 403);
   assert.equal(await commit('zenNotify/07', { digest: nul }, a), 403);
   assert.equal(await commit('zenIdentities/apple:x', { uid: s('07') }, a), 403);
   assert.equal(await commit('zenMeta/cutover', { at: { timestampValue: new Date().toISOString() } }, a), 403);

@@ -1,0 +1,41 @@
+import { useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PersonAvatar } from './contacts';
+import { GlassPill } from './GlassPill';
+import { useTheme, tap } from './chatTheme';
+import { popoverFrame, replyLabel, replyWidth } from './replies';
+
+/** Inline trigger under every message: "↩ reply", or the repliers' faces + "N replies". Opens the popover anchored to itself. */
+export function ReplyTrigger({ messageId, replies = [], who, onOpen, style }) {
+  const ref = useRef(null), { quiet, styles } = useTheme(makeStyles), n = replies.length;
+  const faces = [...new Map(replies.map((r) => [r.direction, who?.(r)])).values()].filter(Boolean).slice(-3);
+  const open = () => ref.current?.measureInWindow((x, y, width, height) => onOpen({ x, y, width, height }));
+  return (
+    <Pressable ref={ref} testID={'reply-' + messageId} accessibilityRole="button" accessibilityLabel={n ? replyLabel(n) : 'Reply'} hitSlop={10} onPress={open} style={tap(styles.trigger, n && styles.triggerOn, style)}>
+      {n ? faces.map((p, i) => <PersonAvatar key={p.id} id={p.id} name={p.name} uri={p.uri} size={18} style={i ? styles.overlap : null} />) : <Feather name="corner-up-left" size={13} color={quiet} />}
+      <Text style={[styles.label, n && styles.labelOn]}>{replyLabel(n)}</Text>
+    </Pressable>
+  );
+}
+
+/** One depth of the fractal thread: the parent's replies (each with its own trigger) and the shared composer, anchored to the trigger. */
+export function ReplyPopover({ depth, anchor, origin, keyboard, replies, renderMessage, composer }) {
+  const screen = useWindowDimensions(), insets = useSafeAreaInsets(), [height, setHeight] = useState(0), width = replyWidth(depth), { styles } = useTheme(makeStyles);
+  const f = popoverFrame({ anchor, width, height, screen, keyboard, top: insets.top, bottom: insets.bottom });
+  return (
+    <GlassPill testID={'reply-popover-' + depth} onLayout={(e) => setHeight(Math.ceil(e.nativeEvent.layout.height))} style={[styles.popover, { width, maxHeight: f.maxHeight, left: f.left - origin.x, top: f.top - origin.y, opacity: height ? 1 : 0 }]}>
+      {replies.length ? <ScrollView style={styles.list} contentContainerStyle={styles.listIn} keyboardShouldPersistTaps="handled">{replies.map(renderMessage)}</ScrollView> : null}
+      {composer}
+    </GlassPill>
+  );
+}
+
+const makeStyles = ({ quiet, ink, well }) => StyleSheet.create({
+  trigger: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10 },
+  triggerOn: { backgroundColor: well }, overlap: { marginLeft: -9 },
+  label: { color: quiet, fontSize: 13, lineHeight: 17 }, labelOn: { color: ink, fontWeight: '600' },
+  popover: { position: 'absolute', padding: 8, gap: 8, borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden', boxShadow: '0 8px 28px rgba(0,0,0,0.18)' },
+  list: { flexGrow: 0, flexShrink: 1 }, listIn: { gap: 10, paddingHorizontal: 4, paddingTop: 4 },
+});

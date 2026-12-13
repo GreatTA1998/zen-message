@@ -71,7 +71,7 @@ export function wireIntent(intent) {
   return INTENTS.includes(intent) ? intent : null;
 }
 
-export function messageDoc({ from, to, body = '', photo = null, sticker = null, intent, receiveBy = null, createdAt }) {
+export function messageDoc({ from, to, body = '', photo = null, sticker = null, intent, receiveBy = null, createdAt, parentId = null }) {
   const idFrom = normalizeId(from), idTo = normalizeId(to);
   const wire = wireIntent(intent);
   if (!isUid(idFrom) || !isUid(idTo) || idFrom === idTo || !wire) return null;
@@ -90,6 +90,7 @@ export function messageDoc({ from, to, body = '', photo = null, sticker = null, 
     receiveBy: receiveBy == null || typeof receiveBy === 'number' ? receiveBy : null,
     createdAt: typeof createdAt === 'number' ? createdAt : Date.now(),
     routedAt: null,
+    ...(typeof parentId === 'string' && parentId && parentId.length <= 200 ? { parentId } : {}),
   };
 }
 

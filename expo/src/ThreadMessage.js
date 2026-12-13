@@ -3,8 +3,10 @@ import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View 
 import { bubbleTone, messageBubbleParts } from './messageBubble';
 import { Redact, web, photoMaxWidth, useTheme, tap } from './chatTheme';
 import { useMediaUri } from './useMediaUri';
+import { ReplyTrigger } from './RecursiveMessage';
 
-export function ThreadMessage({ message, onRetry, onOpenPhoto }) {
+/** Same view at every depth: a root in the chat list or a reply in a popover, each with its own reply trigger. */
+export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onReplies }) {
   const incoming = message.direction === 'in', { styles } = useTheme(makeStyles);
   const parts = messageBubbleParts(message);
   if (parts.length === 0) return null;
@@ -20,6 +22,7 @@ export function ThreadMessage({ message, onRetry, onOpenPhoto }) {
         )
       )}
       {message.failed ? <Pressable accessibilityRole="button" accessibilityLabel="Retry send" onPress={onRetry} hitSlop={12} style={tap()}>{status}</Pressable> : status}
+      {onReplies ? <ReplyTrigger messageId={message.id} replies={replies} who={who} onOpen={onReplies} style={{ alignSelf: incoming ? 'flex-start' : 'flex-end' }} /> : null}
     </View>
   );
 }

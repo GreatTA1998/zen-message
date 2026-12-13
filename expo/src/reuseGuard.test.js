@@ -60,3 +60,26 @@ test('one toggle design: only Toggle.js renders a switch (no raw <Switch>, no ad
   assert.equal(toggleHits('X.js', 'export const C = () => <Toggle value />;').length, 0);
   assert.equal(toggleHits('Toggle.js', 'export const D = () => <Pressable accessibilityRole="switch" />;').length, 0);
 });
+
+/** Babel scan: the one composer core lives in ComposerFooter.js; root and every reply popover render it instead of re-making it. */
+export function composerHits(file, source) {
+  if (file === 'ComposerFooter.js') return [];
+  const hits = [];
+  traverse(parse(source, { sourceType: 'module', plugins: ['jsx'] }), {
+    ImportSpecifier(path) { if (/^(INTENTS|composerPlaceholder|shouldHandleComposerPaste|photoFromPastePayload)$/.test(path.node.imported.name)) hits.push(path.node.loc.start.line); },
+    JSXAttribute(path) { if (path.node.name.name === 'testID' && /^(send|intent-|attach-(draw|camera|photo))/.test(path.node.value?.value || '')) hits.push(path.node.loc.start.line); },
+    FunctionDeclaration(path) { if (/^[A-Z]\w*Composer/.test(path.node.id?.name || '')) hits.push(path.node.loc.start.line); },
+  });
+  return hits.map((line) => ({ file, line }));
+}
+
+test('one composer: only ComposerFooter.js implements it; ChatScreen renders it for the root and every reply depth', () => {
+  const dir = new URL('./', import.meta.url), files = readdirSync(dir).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js'));
+  const hits = files.flatMap((f) => composerHits(f, readFileSync(new URL(f, dir), 'utf8')));
+  assert.deepEqual(hits, [], hits.map((h) => h.file + ':' + h.line + ' re-makes the composer: render <ComposerFooter>').join('\n'));
+  const chat = readFileSync(new URL('ChatScreen.js', dir), 'utf8');
+  assert.equal((chat.match(/<ComposerFooter /g) || []).length, 2);
+  assert.equal(composerHits('X.js', "import { INTENTS } from './delivery'; export const A = () => INTENTS.map((i) => i.id);").length, 1);
+  assert.equal(composerHits('X.js', 'export function ReplyComposer() { return <Pressable testID="send" />; }').length, 2);
+  assert.equal(composerHits('X.js', 'export const B = () => <ComposerFooter compact onSend={send} />;').length, 0);
+});

@@ -43,7 +43,7 @@ test('haptics are native-only and fire on notify toggle, send, and Focus', () =>
   assert.match(src('./feedback.js'), /if \(!web\) Haptics\.impactAsync/);
   assert.match(screen, /tick\('Medium'\); onNotifyAll/);
   assert.match(screen, /focusRequest\.current = req; tick\(\);/);
-  assert.match(screen, /tick\(\); setDraft\(''\)/);
+  assert.match(src('./ComposerFooter.js'), /tick\(\); setDraft\(''\)/);
 });
 
 test('composer controls get >=44pt hit areas and pressed feedback; intents wrap instead of overlapping', () => {
@@ -85,7 +85,7 @@ test('chat switch: inverted per-contact thread starts at the newest message with
   assert.match(screen, /contentOffset\.y \+ layoutMeasurement\.height >= contentSize\.height - 32\) thread\.loadOlder\(\)/);
   assert.doesNotMatch(screen, /onEndReached/);
   assert.doesNotMatch(screen, /scrollToEnd|stickBottom|threadOffset/);
-  assert.match(screen, /\[\.\.\.base, \.\.\.pending\]\.reverse\(\)/);
+  assert.match(screen, /const all = \[\.\.\.base, \.\.\.pending\];\n\s*return \{ messages: all\.filter\(isRoot\)\.reverse\(\)/);
   assert.match(hook, /store\.current\[key\] \?\? blank\)\.messages/);
   assert.doesNotMatch(hook, /setMessages\(\[\]\)/);
 });
