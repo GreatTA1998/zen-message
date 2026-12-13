@@ -86,6 +86,10 @@ test('not attached: note + diagnostics go as plain text, no image is uploaded', 
 test('bug-report show/hide uses the shared Toggle; list remounts when the font scale changes (stale TextInput measure)', () => {
   assert.match(src('./BugReportSheet.js'), /<Toggle testID="bug-unmask"[^\n]*Messages visible/);
   assert.match(src('./ChatScreen.js'), /<Toggle testID="mode-toggle" label="Open to all messages" value=\{!focused\}[^\n]*icon="star" onColor="#E5A00D"/);
-  assert.match(src('./ChatScreen.js'), /if \(next === 'relaxed'\) flashNotice/);
+  assert.doesNotMatch(src('./ChatScreen.js'), /next === 'relaxed'\) flashNotice/);
+  const pick = src('./ChatScreen.js');
+  const tap = pick.slice(pick.indexOf('const pickContact'), pick.indexOf('const clearNotice'));
+  assert.match(tap, /onNotifyAll\(!notifyOn\); if \(!notifyOn\) flashNotice\(/);
+  assert.equal((pick.match(/will notify you/g) || []).length, 1);
   assert.match(src('./ChatScreen.js'), /<FlatList key=\{selectedContactId \+ ':' \+ fontScale\}/);
 });
