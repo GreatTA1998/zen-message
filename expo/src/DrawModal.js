@@ -8,7 +8,7 @@ const pad = 20, hit = 44, pathProps = { stroke: light.ink, strokeWidth: STROKE_W
 const dim = 'rgba(0,0,0,0.45)', rim = 22, grip = (styles, mode) => (mode.length > 1 ? styles.cropKnobCorner : mode === 'n' || mode === 's' ? styles.cropKnobEdgeH : styles.cropKnobEdgeV);
 const pointsToPath = (pts) => { if (!pts.length) return ''; let d = `M ${pts[0].x} ${pts[0].y}`; for (let i = 1; i < pts.length; i += 1) d += ` L ${pts[i].x} ${pts[i].y}`; return d; };
 const fullCrop = ({ width: w, height: h }) => clampCrop({ x: 10, y: 10, width: w - 20, height: h - 20 }, w, h);
-function DrawSurface({ width, height, strokes, onStrokeEnd }) {
+function DrawSurface({ width, height, strokes, onStrokeEnd, color }) {
   // Live stroke bypasses React: each finger move patches the Path's d directly instead of a full setState re-render.
   const active = useRef(null), live = useRef(null), strokesRef = useRef(strokes), paint = (d) => live.current?.setNativeProps(Platform.OS === 'web' ? { style: { d } } : { d });
   strokesRef.current = strokes;
@@ -21,8 +21,8 @@ function DrawSurface({ width, height, strokes, onStrokeEnd }) {
   return (
     <View style={{ width, height }} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false} onResponderGrant={pan()} onResponderMove={pan(1)} onResponderRelease={finish} onResponderTerminate={finish}>
       <Svg width={width} height={height} pointerEvents="none">
-        {strokes.map((s, i) => <Path key={`stroke-${i}`} d={pointsToPath(s)} {...pathProps} />)}
-        <Path ref={live} d="" {...pathProps} />
+        {strokes.map((s, i) => <Path key={`stroke-${i}`} d={pointsToPath(s)} {...pathProps} stroke={color ?? pathProps.stroke} />)}
+        <Path ref={live} d="" {...pathProps} stroke={color ?? pathProps.stroke} />
       </Svg>
     </View>
   );
@@ -69,11 +69,11 @@ async function exportOverImage(uri, strokes, view, size) {
   if (!hasDrawnInk(strokes)) return uri;
   if (Platform.OS !== 'web') return (await import('react-native-view-shot')).captureRef(view, { format: 'jpg', quality: 0.85, result: 'data-uri' });
   const img = new window.Image(), out = document.createElement('canvas'), ink = document.createElement('canvas'), { width: w, height: h } = size;
-  img.src = uri; await img.decode(); out.width = ink.width = w; out.height = ink.height = h; paintStrokes(ink.getContext('2d'), strokes, w, h);
+  img.src = uri; await img.decode(); out.width = ink.width = w; out.height = ink.height = h; paintStrokes(ink.getContext('2d'), strokes, w, h, null, '#FF3B30');
   const k = Math.min(w / img.width, h / img.height), ctx = out.getContext('2d');
   ctx.drawImage(img, (w - img.width * k) / 2, (h - img.height * k) / 2, img.width * k, img.height * k); ctx.drawImage(ink, 0, 0); return out.toDataURL('image/jpeg', 0.85);
 }
-export function DrawModal({ visible, onCancel, onDone, backgroundUri }) {
+export function DrawModal({ visible, onCancel, onDone, backgroundUri, color = backgroundUri ? '#FF3B30' : undefined }) {
   const insets = useSafeAreaInsets(), [strokes, setStrokes] = useState([]), [size, setSize] = useState({ width: 0, height: 0 }), [crop, setCrop] = useState(null), { styles } = useTheme(makeStyles);
   const captureRefView = useRef(null), canvasView = useRef(null), saving = useRef(false);
   const commitStrokes = useCallback((next) => { setStrokes(next); if (!backgroundUri) setCrop((prev) => prev ?? fullCrop(size)); }, [size, backgroundUri]);
@@ -85,12 +85,12 @@ export function DrawModal({ visible, onCancel, onDone, backgroundUri }) {
   const surface = size.width > 0 && size.height > 0 ? (
     <View ref={canvasView} collapsable={false} style={styles.canvasInner}>
       {backgroundUri ? <Image source={{ uri: backgroundUri }} resizeMode="contain" style={StyleSheet.absoluteFill} /> : null}
-      <DrawSurface width={size.width} height={size.height} strokes={strokes} onStrokeEnd={commitStrokes} />
+      <DrawSurface width={size.width} height={size.height} strokes={strokes} onStrokeEnd={commitStrokes} color={color} />
       <CropOverlay crop={crop} canvas={size} onChange={setCrop} />
       {Platform.OS !== 'web' && crop ? (
         <View ref={captureRefView} collapsable={false} pointerEvents="none" style={[styles.exportCapture, { width: Math.max(1, Math.round(crop.width * k)), height: Math.max(1, Math.round(crop.height * k)) }]}>
           <Svg width={Math.max(1, Math.round(crop.width * k))} height={Math.max(1, Math.round(crop.height * k))}>
-            {strokes.map((s, i) => <Path key={`export-${i}`} d={pointsToPath(s.map((p) => ({ x: (p.x - crop.x) * k, y: (p.y - crop.y) * k })))} {...pathProps} strokeWidth={STROKE_WIDTH * k} />)}
+            {strokes.map((s, i) => <Path key={`export-${i}`} d={pointsToPath(s.map((p) => ({ x: (p.x - crop.x) * k, y: (p.y - crop.y) * k })))} {...pathProps} stroke={color ?? pathProps.stroke} strokeWidth={STROKE_WIDTH * k} />)}
           </Svg>
         </View>
       ) : null}

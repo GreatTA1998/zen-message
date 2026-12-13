@@ -121,3 +121,19 @@ test('masked capture swaps live Liquid Glass for an opaque paper surface and wai
   assert.match(chat, /<Redact\.Provider value=\{redacted\}>/);
   assert.doesNotMatch(src('./ComposerFooter.js'), /GlassView/);
 });
+
+test('screenshot drawing defaults to bright iOS red so ink is legible on dark-mode screenshots; sticker drawing stays ink', async () => {
+  const draw = src('./DrawModal.js'), exportSrc = src('./stickerExport.js');
+  assert.equal(draw.match(/stroke=\{color \?\? pathProps\.stroke\}/g).length, 3);
+  assert.match(draw, /color = backgroundUri \? '#FF3B30' : undefined \}\) \{/);
+  assert.match(draw, /<DrawSurface[^\n]*color=\{color\} \/>/);
+  assert.match(draw, /stroke=\{color \?\? pathProps\.stroke\}/);
+  assert.match(draw, /paintStrokes\(ink\.getContext\('2d'\), strokes, w, h, null, '#FF3B30'\)/);
+  assert.match(draw, /pathProps = \{ stroke: light\.ink,/);
+  assert.match(src('./ComposerFooter.js'), /<DrawModal visible=\{drawOpen\} onCancel/);
+  const { paintStrokes } = await import('./stickerExport.js');
+  const seen = [], ctx = { clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, set strokeStyle(v) { seen.push(v); } };
+  paintStrokes(ctx, [], 10, 10); paintStrokes(ctx, [], 10, 10, null, '#FF3B30');
+  assert.deepEqual(seen, ['#1c1c1c', '#FF3B30']);
+  assert.match(exportSrc, /color = ink\) \{/);
+});
