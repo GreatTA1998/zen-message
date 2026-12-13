@@ -8,7 +8,7 @@ const createdAt = new Date('2026-12-10T08:54:00.000Z'); // Asia/Taipei 16:54
 const label = runningLabel(expo, createdAt, 'ffffffff-1111-2222-3333-444444444444');
 const base = {
   updateId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', isEmbeddedLaunch: false,
-  lastSeenId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', label,
+  lastSeenId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
   isChecking: false, isDownloading: false, isUpdatePending: false,
 };
 const FORBIDDEN = /\b(reloadAsync|fetchUpdateAsync|checkForUpdateAsync|applyReadyUpdate)\s*\(/;
@@ -31,9 +31,9 @@ test('checking / downloading / pending copy unchanged', () => {
   assert.deepEqual(bannerFromNative({ ...base, isUpdatePending: true }), { kind: 'pending', text: 'Update downloaded. Force-quit and reopen the app to apply it.', ms: null, spin: false });
 });
 
-test('applied names label; priority; embedded skip', () => {
+test('applied is plain words (no build, date or hash); priority; embedded skip', () => {
   const b = bannerFromNative({ ...base, updateId: 'ffffffff-1111-2222-3333-444444444444', lastSeenId: 'old' });
-  assert.deepEqual(b, { kind: 'applied', text: `Updated to ${label}.`, ms: UPDATE_NOTICE_MS, spin: false });
+  assert.deepEqual(b, { kind: 'applied', text: 'App updated.', ms: UPDATE_NOTICE_MS, spin: false });
   assert.doesNotMatch(b.text, /You're on the|on the lat/);
   assert.equal(bannerFromNative({ ...base, updateId: 'new', lastSeenId: 'old', isUpdatePending: true, isDownloading: true, isChecking: true }).kind, 'applied');
   assert.equal(bannerFromNative({ ...base, isUpdatePending: true, isDownloading: true, isChecking: true }).kind, 'pending');
@@ -54,7 +54,9 @@ test('snackbar title on download, pending, and applied; checking stays generic',
     kind: 'pending', text: `${titled}. Force-quit and reopen the app to apply it.`, ms: null, spin: false,
   });
   const applied = bannerFromNative({ ...base, updateId: 'ffffffff-1111-2222-3333-444444444444', lastSeenId: 'old', title: titled });
-  assert.equal(applied.text, `${titled}. Updated to ${label}.`);
+  assert.equal(applied.text, `Updated: ${titled}`);
+  const plain = bannerFromNative({ ...base, updateId: 'ffffffff-1111', lastSeenId: 'old' });
+  for (const part of ['1.0.0', '(13)', 'Dec 10', 'ffffffff', ' · ']) assert.ok(!applied.text.includes(part) && !plain.text.includes(part), part);
   assert.equal(bannerFromNative({ ...base, isChecking: true, title: titled }).text, 'Checking for update…');
   assert.equal(bannerFromNative({ ...base, isDownloading: true }).text, 'Downloading update…');
   assert.equal(bannerFromNative({ ...base, isUpdatePending: true }).text, 'Update downloaded. Force-quit and reopen the app to apply it.');
@@ -75,7 +77,7 @@ test('no forbidden update APIs; UpdateBanner + menu share runningLabel', () => {
     assert.doesNotMatch(read(p), FORBIDDEN);
   }
   assert.match(read('./UpdateBanner.js'), /Updates\.useUpdates\(/);
-  assert.match(read('./UpdateBanner.js'), /runningLabel\(/);
+  assert.doesNotMatch(read('./UpdateBanner.js'), /runningLabel/);
   assert.match(read('./ChatSettings.js'), /runningLabel\(/);
   assert.doesNotMatch(read('./UpdateBanner.js'), /stickyApplied|setUpdateNotice|noticeForLaunch/);
   assert.doesNotMatch(read('../App.js'), /noticeForLaunch|updateNotice|APPLIED_UPDATE_KEY/);
