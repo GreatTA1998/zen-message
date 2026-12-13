@@ -71,6 +71,20 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
     </TextInputWrapper>
   );
 
+  const intents = (
+    <View style={[styles.intentSlot, compact && styles.intentRow]}>
+      {INTENTS.map((item) => {
+        const selected = item.id === intent;
+        return (
+          <Pressable key={item.id} testID={`intent-${item.id}`} accessibilityRole="button" accessibilityState={{ selected, expanded: item.id === 'scheduled' ? timesOpen : undefined }} onPress={() => chooseIntent(item.id)} hitSlop={slop} style={tap(styles.intentWord, selected && styles.intentOn)}>
+            <Text numberOfLines={1} style={[styles.intentText, selected && styles.intentTextSelected]}>
+              {item.id === 'scheduled' && selected ? choiceLabel(selectedAt, now) : item.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
   const Shell = compact ? View : GlassPill;
   return (
     <Shell ref={composerRef} testID={compact ? undefined : 'composer-bar'} style={compact ? styles.compact : [styles.composer, web && styles.webComposer]}>
@@ -84,6 +98,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
         </View>
       ) : null}
       {pasteableInput}
+      {compact ? intents : null}
       <View style={styles.boxTools}>
         {drawEnabled ? (
           <Pressable testID="attach-draw" accessibilityRole="button" accessibilityLabel="Draw" onPress={() => { Keyboard.dismiss(); setDrawOpen(true); }} hitSlop={6} style={tap(styles.photoButton)}>
@@ -95,19 +110,8 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
             <Feather name={icon} size={22} color={ink} />
           </Pressable>
         ))}
-        <View style={[styles.intentSlot, compact && styles.intentWrap]}>
-          {INTENTS.map((item) => {
-            const selected = item.id === intent;
-            return (
-              <Pressable key={item.id} testID={`intent-${item.id}`} accessibilityRole="button" accessibilityState={{ selected, expanded: item.id === 'scheduled' ? timesOpen : undefined }} onPress={() => chooseIntent(item.id)} hitSlop={slop} style={tap(styles.intentWord, selected && styles.intentOn)}>
-                <Text numberOfLines={1} style={[styles.intentText, selected && styles.intentTextSelected]}>
-                  {item.id === 'scheduled' && selected ? choiceLabel(selectedAt, now) : item.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <Pressable testID={`send${compact ? '-' + testID : ''}`} accessibilityRole="button" accessibilityLabel="Send" disabled={!canSend} onPress={send} hitSlop={4} style={tap(styles.send, canSend && styles.sendReady)}>
+        {compact ? null : intents}
+        <Pressable testID={`send${compact ? '-' + testID : ''}`} accessibilityRole="button" accessibilityLabel="Send" disabled={!canSend} onPress={send} hitSlop={4} style={tap(styles.send, canSend && styles.sendReady, compact && styles.sendEnd)}>
           <Feather name="send" size={18} color={canSend ? paper : faint} />
         </Pressable>
       </View>
@@ -146,7 +150,7 @@ const makeStyles = ({ ink, paper, well, band }) => StyleSheet.create({
   intentSlot: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 6, rowGap: 4 },
   intentWord: { minWidth: 38, maxWidth: '100%', alignItems: 'center', paddingTop: 6, paddingHorizontal: 2, paddingBottom: 4, borderBottomWidth: 2, borderBottomColor: 'transparent' }, intentOn: { borderBottomColor: ink },
   intentText: { color: ink, fontSize: 14, lineHeight: 18 }, intentTextSelected: { fontWeight: '700' },
-  choices: { padding: 8, paddingBottom: 0 }, intentWrap: { minWidth: 140 },
+  choices: { padding: 8, paddingBottom: 0 }, intentRow: { flex: 0, justifyContent: 'flex-start', paddingHorizontal: 12 }, sendEnd: { marginLeft: 'auto' },
   choiceColumns: { flexDirection: 'row', gap: 8 }, choiceCol: { maxHeight: 220 },
   choiceRow: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, borderCurve: 'continuous' }, choiceRowOn: { backgroundColor: band },
   choiceText: { color: ink, fontSize: 15, lineHeight: 20 }, choiceTextOn: { fontWeight: '700' },
@@ -157,7 +161,7 @@ const makeStyles = ({ ink, paper, well, band }) => StyleSheet.create({
   preview: { width: 120, height: 88, borderRadius: 12, backgroundColor: '#f3f3f3' },
   previewClear: { position: 'absolute', top: 18, left: 104, width: 22, height: 22, borderRadius: 11, backgroundColor: paper, alignItems: 'center', justifyContent: 'center' },
   input: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4, fontSize: 17, lineHeight: 22, color: ink, outlineStyle: 'none' },
-  boxTools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', paddingLeft: 6, paddingRight: 8, paddingBottom: 8 },
+  boxTools: { flexDirection: 'row', alignItems: 'center', paddingLeft: 6, paddingRight: 8, paddingBottom: 8 },
   photoButton: { width: 32, height: 40, alignItems: 'center', justifyContent: 'center' },
   send: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: well },
   sendReady: { backgroundColor: ink },

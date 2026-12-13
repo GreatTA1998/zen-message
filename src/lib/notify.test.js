@@ -93,12 +93,12 @@ test('notifyFields dueAt tracks digest; idle → null', () => {
   }, null, 1000).dueAt, 5000);
 });
 
-test('routeMessage: zen holds; realtime pushes; second call skips; authz', async () => {
+test('routeMessage: zen holds; a realtime reply (parentId) pushes like any message; second call skips; authz', async () => {
   const now = wall(2026, 12, 10, 22, 59);
   const db = memoryDb({
     'zenUsers/PPX': settings(), 'zenUsers/PPX/contacts/07': { status: 'active', notifyAll: false }, 'zenProfiles/07': { firstName: 'Elton', avatar: null },
     'zenMessages/m-zen': { from: '07', to: 'PPX', members: ['07', 'PPX'], body: 'night', intent: 'anytime', createdAt: now, receiveBy: null, routedAt: null },
-    'zenMessages/m-rt': { from: '07', to: 'PPX', members: ['07', 'PPX'], body: 'now', intent: 'realtime', createdAt: now, receiveBy: null, routedAt: null },
+    'zenMessages/m-rt': { from: '07', to: 'PPX', members: ['07', 'PPX'], body: 'now', intent: 'realtime', createdAt: now, receiveBy: null, routedAt: null, parentId: 'm-zen' },
     'zenPushTokens/ExponentPushToken[abcdefgh]': { uid: 'PPX' },
   });
   const sent = [];
@@ -109,6 +109,7 @@ test('routeMessage: zen holds; realtime pushes; second call skips; authz', async
   assert.equal(sent.length, 0);
   assert.equal((await routeMessage({ db, messageId: 'm-rt', callerUid: '07', now: now + 1, send })).routed, true);
   assert.ok(sent.length >= 1);
+  assert.equal(db.docs.get('zenMessages/m-rt').parentId, 'm-zen');
   assert.equal((await routeMessage({ db, messageId: 'm-rt', callerUid: '07', now: now + 2, send })).skipped, true);
   await assert.rejects(() => routeMessage({ db, messageId: 'm-rt', callerUid: 'PPX' }), (e) => e.status === 403);
   await assert.rejects(() => routeMessage({ db, messageId: 'nope', callerUid: '07' }), (e) => e.status === 404);

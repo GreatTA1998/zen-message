@@ -36,6 +36,6 @@ const makeStyles = ({ quiet, ink, well }) => StyleSheet.create({
   trigger: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10 },
   triggerOn: { backgroundColor: well }, overlap: { marginLeft: -9 },
   label: { color: quiet, fontSize: 13, lineHeight: 17 }, labelOn: { color: ink, fontWeight: '600' },
-  popover: { position: 'absolute', padding: 8, gap: 8, borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden' },
+  popover: { position: 'absolute', padding: 8, gap: 8, borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden', boxShadow: '0 8px 28px rgba(0,0,0,0.18)' },
   list: { flexGrow: 0, flexShrink: 1 }, listIn: { gap: 10, paddingHorizontal: 4, paddingTop: 4 },
 });
