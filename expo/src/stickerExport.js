@@ -41,11 +41,11 @@ function strokePath(ctx, stroke) {
   ctx.stroke();
 }
 
-export function paintStrokes(ctx, strokes, width, height, origin = null) {
+export function paintStrokes(ctx, strokes, width, height, origin = null, color = ink) {
   ctx.clearRect(0, 0, width, height);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = ink;
+  ctx.strokeStyle = color;
   ctx.lineWidth = STROKE_WIDTH;
   if (origin) {
     ctx.save();
