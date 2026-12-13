@@ -10,9 +10,9 @@ export function repliesByParent(messages) {
   for (const m of messages || []) if (m?.parentId && m.parentId !== m.id) (map.get(m.parentId) || map.set(m.parentId, []).get(m.parentId)).push(m);
   return map;
 }
-/** Window-space frame anchored to the trigger: below if it fits, else above, else clamped (the list scrolls). The keyboard only nudges it up by what it covers, never re-places it. */
-export function popoverFrame({ anchor, width, height, screen, keyboard = 0, top = 0, bottom = 0, gap = 6, margin = 8 }) {
-  const minY = top + margin, restY = screen.height - bottom - margin, keyY = keyboard > 0 ? screen.height - keyboard - bottom - margin : restY;
+/** Window-space frame anchored to the trigger: below if it fits, else above, else clamped (the list scrolls). The root composer (floor) is kept clear while the keyboard is down. The keyboard only nudges it up by what it covers, never re-places it. */
+export function popoverFrame({ anchor, width, height, screen, keyboard = 0, top = 0, bottom = 0, floor = 0, gap = 6, margin = 8 }) {
+  const minY = top + margin, restY = screen.height - Math.max(bottom, floor) - margin, keyY = keyboard > 0 ? screen.height - keyboard - bottom - margin : restY;
   const maxHeight = Math.max(0, keyY - minY), h = Math.min(height, maxHeight);
   const below = anchor.y + anchor.height + gap, above = anchor.y - gap - Math.min(height, Math.max(0, restY - minY));
   const placement = below + Math.min(height, restY - minY) <= restY ? 'below' : above >= minY ? 'above' : 'clamped';

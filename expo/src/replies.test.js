@@ -113,3 +113,13 @@ test('reply popover is an opaque card (actions.life PopoverMenu): no glass bleed
   assert.match(src('./ChatScreen.js'), /flat=\{depth > 0\}/);
   assert.match(src('./ComposerFooter.js'), /compact: \{ borderRadius: 20/);
 });
+
+test('the root composer stays clear of a resting popover; the keyboard still wins when it is up', () => {
+  const screen = { width: 402, height: 874 }, base = { screen, top: 62, bottom: 34, width: 300, height: 150, floor: 130 };
+  const near = popoverFrame({ anchor: { x: 300, y: 650, width: 80, height: 20 }, ...base });
+  assert.equal(near.placement, 'above');
+  assert.ok(near.top + 150 <= 874 - 130 - 8);
+  const open = popoverFrame({ anchor: { x: 300, y: 500, width: 80, height: 20 }, ...base });
+  assert.deepEqual([open.placement, open.top], ['below', 526]);
+  assert.match(src('./ChatScreen.js'), /floor=\{showComposer \? composerH \+ footBottom : 0\}/);
+});
