@@ -10,10 +10,10 @@ import { UPDATE_NOTICE_MS, swipeDismisses } from './appUpdate';
 /** Measured height of the floating composer pill (ChatScreen keeps it current) so every snackbar clears it. */
 export const composerLift = makeMutable(96);
 
-/** Bottom snackbar above keyboard + composer: close tap, finger-tracking swipe-down dismiss, optional auto-hide. */
-export function Snackbar({ testID = 'snackbar', text, onDismiss, durationMs = UPDATE_NOTICE_MS, showSpinner = false }) {
-  const [, keyboard] = useKeyboardInset(), startY = useRef(0), dragY = useSharedValue(0), { ink, faint, styles: s } = useTheme(makeStyles);
-  const lift = useAnimatedStyle(() => ({ bottom: composerLift.value + 8 + keyboard.value, transform: [{ translateY: dragY.value }] }));
+/** Snackbar above keyboard + composer, or pinned at `top` (below the header) for header-triggered feedback: close tap, finger-tracking swipe dismiss, optional auto-hide. */
+export function Snackbar({ testID = 'snackbar', text, onDismiss, durationMs = UPDATE_NOTICE_MS, showSpinner = false, top }) {
+  const [, keyboard] = useKeyboardInset(), startY = useRef(0), dragY = useSharedValue(0), dir = top == null ? 1 : -1, pull = (e) => dir * (e.nativeEvent.pageY - startY.current), { ink, faint, styles: s } = useTheme(makeStyles);
+  const lift = useAnimatedStyle(() => ({ ...(top == null ? { bottom: composerLift.value + 8 + keyboard.value } : { top }), transform: [{ translateY: dragY.value }] }));
   const release = (dy) => { if (swipeDismisses(dy)) onDismiss?.(); else dragY.value = withSpring(0); };
   useEffect(() => {
     dragY.value = 0;
@@ -22,7 +22,7 @@ export function Snackbar({ testID = 'snackbar', text, onDismiss, durationMs = UP
   }, [text, onDismiss, durationMs, dragY]);
   if (!text) return null;
   return (
-    <Animated.View testID={testID} entering={FadeIn.duration(160)} exiting={FadeOut.duration(160)} style={[s.wrap, lift]} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={(e) => { startY.current = e.nativeEvent.pageY; }} onResponderMove={(e) => { dragY.value = Math.max(0, e.nativeEvent.pageY - startY.current); }} onResponderRelease={(e) => release(e.nativeEvent.pageY - startY.current)} onResponderTerminate={() => release(0)}>
+    <Animated.View testID={testID} entering={FadeIn.duration(160)} exiting={FadeOut.duration(160)} style={[s.wrap, lift]} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={(e) => { startY.current = e.nativeEvent.pageY; }} onResponderMove={(e) => { dragY.value = dir * Math.max(0, pull(e)); }} onResponderRelease={(e) => release(pull(e))} onResponderTerminate={() => release(0)}>
       <GlassPill style={s.bar}>
         {showSpinner ? <ActivityIndicator testID={`${testID}-spinner`} color={ink} /> : null}
         <Text style={s.text}>{text}</Text>
