@@ -61,3 +61,11 @@ test('the app opts in to automatic appearance on iOS and Android', () => {
   assert.equal(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).dependencies['expo-system-ui'] != null, true);
   assert.match(readFileSync(new URL('../App.js', import.meta.url), 'utf8'), /<StatusBar style="auto" \/>/);
 });
+
+test('dark mode is Midnight Slate & Twilight Blue, with no forest-green zen', () => {
+  scheme = 'dark';
+  const { ink, paper, well, bubble, zen, scheduled, quiet, faint } = useTheme();
+  assert.deepEqual({ ink, paper, well, bubble, zen, scheduled, quiet, faint }, { ink: '#F2F4F8', paper: '#0E1117', well: '#1A1F2B', bubble: '#1F2430', zen: '#1B2B44', scheduled: '#2A233A', quiet: '#9AA3B5', faint: '#6B7486' });
+  scheme = 'light';
+  assert.equal(useTheme().zen, '#d8eee2');
+});
