@@ -23,6 +23,8 @@ const idToken = async () => {
   return user.getIdToken();
 };
 const settle = async () => { try { await hostPost('/api/notify/settle', {}, await idToken()); } catch { /* kick best-effort */ } };
+/** Host auto-accepts the caller's connection to Elton (ID 55) so in-app bug reports land on the first tap. */
+export const connectFounder = async () => hostPost('/api/feedback/connect', {}, await idToken(), { timeoutMs: 10000 });
 const media = () => createStorageMedia({ auth: mediaAuth });
 
 /** Profile id first; else zenCodes/{numeric} → Auth uid (edges/messages stay on Auth uid). */
