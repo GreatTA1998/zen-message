@@ -28,3 +28,9 @@ test('reuse guard flags a second owner', () => {
   assert.equal(reuseHits('X.js', '<Pressable testID="menu-backdrop" />').length, 1);
   assert.equal(reuseHits('GlassPill.js', "import { GlassView } from 'expo-glass-effect';").length, 0);
 });
+
+test('no StyleSheet.absoluteFillObject: RN 0.88 removed it, so a spread is {} on iOS and the menu layer collapsed to 0px', () => {
+  const dir = new URL('./', import.meta.url);
+  const hits = readdirSync(dir).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js')).filter((f) => /absoluteFillObject/.test(readFileSync(new URL(f, dir), 'utf8')));
+  assert.deepEqual(hits, [], 'use StyleSheet.absoluteFill instead');
+});

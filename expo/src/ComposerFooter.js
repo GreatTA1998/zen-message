@@ -13,7 +13,6 @@ export function ComposerFooter({
   draft, onChangeDraft, onInputSize, inputHeight, contactName, selectedAt, canSend, onSend, onAttach, onAttachCamera, onPastePhoto,
   timesOpen = false, onTimesOpenChange,
 }) {
-  const setTimesOpen = (v) => onTimesOpenChange?.(v);
   const composerRef = useRef(null);
   const composerArmed = useRef(false), { ink, paper, faint, mode, styles } = useTheme(makeStyles);
 
@@ -33,7 +32,7 @@ export function ComposerFooter({
     return () => subs.forEach(([name, fn, capture]) => document.removeEventListener(name, fn, capture));
   }, [onPastePhoto]);
   const drawEnabled = Platform.OS === 'web' || Platform.OS === 'ios';
-  const chooseIntent = (id) => { onIntent(id); setTimesOpen(id === 'scheduled'); };
+  const chooseIntent = (id) => { onIntent(id); onTimesOpenChange?.(id === 'scheduled'); };
   const input = (
     <TextInput testID={testID} value={draft} onChangeText={onChangeDraft} onContentSizeChange={onInputSize} placeholder={composerPlaceholder(contactName, intent, selectedAt)} placeholderTextColor={faint} keyboardAppearance={mode} multiline numberOfLines={2} style={[styles.input, { height: inputHeight }]} />
   );

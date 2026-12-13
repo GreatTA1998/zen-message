@@ -62,7 +62,7 @@ test('R34: outside tap / Escape closes menus; receive-by shares screen backdrop'
 
 test('menus share one root layer above header and thread; backdrop catches every outside tap', () => {
   const layer = chat.slice(chat.indexOf('testID="menu-layer"'));
-  assert.match(chat, /layer: \{ \.\.\.StyleSheet\.absoluteFillObject, zIndex: 10 \}/);
+  assert.match(chat, /layer: \{ \.\.\.StyleSheet\.absoluteFill, zIndex: 10 \}/);
   assert.ok(chat.indexOf('testID="menu-layer"') > chat.indexOf('testID="thread"'));
   for (const id of ['menu-backdrop', 'schedule-popover', 'account-popover', '<ScheduledChoices']) assert.ok(layer.includes(id), id);
   assert.doesNotMatch(composer, /\{timesOpen \? \(/);
