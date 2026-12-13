@@ -6,7 +6,7 @@ import { FEEDBACK_CODE, deliverReport, reportBody } from './bugReport.js';
 const src = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const deps = (over = {}) => {
   const log = [];
-  return { log, body: 'b', shot: null, me: 'abc', contacts: [], resolve: async () => 'PPX', add: async (c) => log.push(['add', c]), copy: async (t) => log.push(['copy', t]), photo: async (s) => 'p:' + s, enqueue: async (i) => log.push(['send', i]), ...over };
+  return { log, body: 'b', shot: null, me: 'abc', contacts: [], resolve: async () => 'PPX', connect: async () => log.push(['connect']), add: async (c) => log.push(['add', c]), copy: async (t) => log.push(['copy', t]), photo: async (s) => 'p:' + s, enqueue: async (i) => log.push(['send', i]), ...over };
 };
 
 test('report body: note first, then non-empty diagnostics', () => {
@@ -25,13 +25,21 @@ test('reports go to Elton (ID 55): active edge sends through the outbox with the
   assert.equal(item.body, 'b');
 });
 
-test('not connected: reuse add-friend, do not send yet; pending-in is accepted then sent', async () => {
-  const fresh = deps();
-  assert.match(await deliverReport(fresh), /Asked Elton to connect/);
-  assert.deepEqual(fresh.log, [['add', '55']]);
-  const invited = deps({ contacts: [{ id: 'PPX', status: 'pending-in' }] });
-  assert.equal(await deliverReport(invited), 'Thanks — sent to Elton');
-  assert.deepEqual(invited.log.map((l) => l[0]), ['add', 'send']);
+test('not connected: the host auto-accepts, then the report sends on the same tap (pending-in too)', async () => {
+  for (const contacts of [[], [{ id: 'PPX', status: 'pending-in' }], [{ id: 'PPX', status: 'pending-out' }]]) {
+    const d = deps({ contacts });
+    assert.equal(await deliverReport(d), 'Thanks — sent to Elton');
+    assert.deepEqual(d.log.map((l) => l[0]), ['connect', 'send']);
+  }
+  const active = deps({ contacts: [{ id: 'PPX', status: 'active' }] });
+  await deliverReport(active);
+  assert.deepEqual(active.log.map((l) => l[0]), ['send']);
+});
+
+test('host connect fails: fall back to a normal friend request and do not send', async () => {
+  const d = deps({ connect: async () => { throw new Error('host_unreachable'); } });
+  assert.match(await deliverReport(d), /Asked Elton to connect/);
+  assert.deepEqual(d.log, [['add', '55']]);
 });
 
 test('Elton reporting from his own account copies the report instead of messaging himself', async () => {

@@ -4,7 +4,7 @@ import { Feather, Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import {
-  acceptRequest, addContact, declineRequest, openThread, resolveUid,
+  acceptRequest, addContact, connectFounder, declineRequest, openThread, resolveUid,
   sendMessage, setMode, setNotifyAll, setSchedule, syncOffset,
 } from './data/actions';
 import { PersonAvatar } from './contacts';
@@ -128,7 +128,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const toggleSchedule = () => { setAccountOpen(false); setTimesOpen(false); setScheduleOpen((v) => !v); }, toggleAccount = () => { setScheduleOpen(false); setTimesOpen(false); setAccountOpen((v) => !v); };
   const sendReport = async ({ note, shot }) => {
     const body = reportBody(note, { diagnostics: diagnosticsText(), os: Platform.OS + ' ' + Platform.Version, panel, mode, intent });
-    flashNotice(await deliverReport({ body, shot, me: accountId, contacts, resolve: resolveUid, add: addContact, copy: Clipboard.setStringAsync, photo: async (s) => (await ensureMessagePhoto(s)) || s, enqueue: outbox.enqueue }).catch(() => 'Could not send the report. Try again.'), true);
+    flashNotice(await deliverReport({ body, shot, me: accountId, contacts, resolve: resolveUid, connect: connectFounder, add: addContact, copy: Clipboard.setStringAsync, photo: async (s) => (await ensureMessagePhoto(s)) || s, enqueue: outbox.enqueue }).catch(() => 'Could not send the report. Try again.'), true);
     setReport(null);
   };
   const openPhoto = (uri) => { Keyboard.dismiss(); closeMenus(); setPhotoViewerUri(uri); };
