@@ -72,7 +72,7 @@ test('masking keeps shape and line breaks but leaks no characters', () => {
 test('screenshot is opt-in: nothing until attached, masked by default, show-text and drawing pick the version', () => {
   const shots = { raw: 'R', masked: 'M' };
   assert.equal(reportShot(shots), null);
-  assert.equal(reportShot(undefined), null);
+  assert.equal(reportShot(null), null);
   assert.equal(reportShot({ ...shots, attached: true }), 'M');
   assert.equal(reportShot({ ...shots, attached: true, plain: true }), 'R');
   assert.equal(reportShot({ ...shots, attached: true, plain: true, drawn: 'D' }), 'D');
