@@ -30,7 +30,7 @@ test('idle → null', () => assert.equal(bannerFromNative(base), null));
 test('checking / downloading / pending copy unchanged', () => {
   assert.deepEqual(bannerFromNative({ ...base, isChecking: true }), { kind: 'checking', text: 'Checking for update…', ms: null, spin: true });
   assert.deepEqual(bannerFromNative({ ...base, isDownloading: true }), { kind: 'downloading', text: 'Downloading update…', ms: null, spin: true });
-  assert.deepEqual(bannerFromNative({ ...base, isUpdatePending: true }), { kind: 'pending', text: 'Update downloaded. Force-quit and reopen the app to apply it.', ms: null, spin: false });
+  assert.deepEqual(bannerFromNative({ ...base, isUpdatePending: true }), { kind: 'pending', text: 'Force-quit and reopen the app to apply the update', ms: null, spin: false });
 });
 
 test('applied is plain words (no build, date or hash); priority; embedded skip', () => {
@@ -53,7 +53,7 @@ test('snackbar title on download, pending, and applied; checking stays generic',
     kind: 'downloading', text: `${titled}. Downloading update…`, ms: null, spin: true,
   });
   assert.deepEqual(bannerFromNative({ ...base, isUpdatePending: true, title: titled }), {
-    kind: 'pending', text: `${titled}. Force-quit and reopen the app to apply it.`, ms: null, spin: false,
+    kind: 'pending', text: 'Force-quit and reopen the app to apply the update', ms: null, spin: false,
   });
   const applied = bannerFromNative({ ...base, updateId: 'ffffffff-1111-2222-3333-444444444444', lastSeenId: 'old', title: titled });
   assert.equal(applied.text, `Updated: ${titled}`);
@@ -61,7 +61,7 @@ test('snackbar title on download, pending, and applied; checking stays generic',
   for (const part of ['1.0.0', '(13)', 'Dec 10', 'ffffffff', ' · ']) assert.ok(!applied.text.includes(part) && !plain.text.includes(part), part);
   assert.equal(bannerFromNative({ ...base, isChecking: true, title: titled }).text, 'Checking for update…');
   assert.equal(bannerFromNative({ ...base, isDownloading: true }).text, 'Downloading update…');
-  assert.equal(bannerFromNative({ ...base, isUpdatePending: true }).text, 'Update downloaded. Force-quit and reopen the app to apply it.');
+  assert.equal(bannerFromNative({ ...base, isUpdatePending: true }).text, 'Force-quit and reopen the app to apply the update');
   const banner = read('./UpdateBanner.js');
   assert.match(banner, /u\.isDownloading \|\| u\.isUpdatePending/);
   assert.match(banner, /downloadedUpdate \|\| u\.availableUpdate/);

@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createRequire } from 'node:module';
 import { readdirSync, readFileSync } from 'node:fs';
+
+const require = createRequire(import.meta.url);
+const { parse } = require('@babel/parser');
+const traverse = require('@babel/traverse').default;
 
 // One owner per shared surface, so new UI reuses it instead of re-implementing it.
 const OWNERS = [
@@ -33,4 +38,25 @@ test('no StyleSheet.absoluteFillObject: RN 0.88 removed it, so a spread is {} on
   const dir = new URL('./', import.meta.url);
   const hits = readdirSync(dir).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js')).filter((f) => /absoluteFillObject/.test(readFileSync(new URL(f, dir), 'utf8')));
   assert.deepEqual(hits, [], 'use StyleSheet.absoluteFill instead');
+});
+
+/** Babel scan: a raw <Switch> or any accessibilityRole="switch" control outside Toggle.js re-makes the one shared toggle. */
+export function toggleHits(file, source) {
+  if (file === 'Toggle.js') return [];
+  const hits = [];
+  traverse(parse(source, { sourceType: 'module', plugins: ['jsx'] }), {
+    JSXOpeningElement(path) { if (path.node.name.name === 'Switch') hits.push(path.node.loc.start.line); },
+    JSXAttribute(path) { if (path.node.name.name === 'accessibilityRole' && path.node.value?.value === 'switch') hits.push(path.node.loc.start.line); },
+  });
+  return hits.map((line) => ({ file, line }));
+}
+
+test('one toggle design: only Toggle.js renders a switch (no raw <Switch>, no ad-hoc accessibilityRole="switch")', () => {
+  const dir = new URL('./', import.meta.url);
+  const hits = readdirSync(dir).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js')).flatMap((f) => toggleHits(f, readFileSync(new URL(f, dir), 'utf8')));
+  assert.deepEqual(hits, [], hits.map((h) => h.file + ':' + h.line + ' re-makes the toggle: render <Toggle> from Toggle.js').join('\n'));
+  assert.equal(toggleHits('X.js', "import { Switch } from 'react-native'; export const A = () => <Switch value />;").length, 1);
+  assert.equal(toggleHits('X.js', 'export const B = () => <Pressable accessibilityRole="switch" />;').length, 1);
+  assert.equal(toggleHits('X.js', 'export const C = () => <Toggle value />;').length, 0);
+  assert.equal(toggleHits('Toggle.js', 'export const D = () => <Pressable accessibilityRole="switch" />;').length, 0);
 });

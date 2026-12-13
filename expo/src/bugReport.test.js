@@ -82,3 +82,9 @@ test('not attached: note + diagnostics go as plain text, no image is uploaded', 
   assert.equal(d.log[0][1].photo, null);
   assert.equal(uploaded, 0);
 });
+
+test('bug-report show/hide uses the shared Toggle; list remounts when the font scale changes (stale TextInput measure)', () => {
+  assert.match(src('./BugReportSheet.js'), /<Toggle testID="bug-unmask"[^\n]*Messages visible/);
+  assert.match(src('./ChatScreen.js'), /<Toggle testID="mode-toggle" label="Focus"/);
+  assert.match(src('./ChatScreen.js'), /<FlatList key=\{selectedContactId \+ ':' \+ fontScale\}/);
+});
