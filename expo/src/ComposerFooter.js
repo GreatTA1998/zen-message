@@ -13,7 +13,7 @@ import { tick } from './feedback';
 const slop = { top: 8, bottom: 8, left: 3, right: 3 };
 
 /** The one composer: root chat and every reply popover render this, so replies keep text, photos, camera, drawing, paste and intents. */
-export function ComposerFooter({ testID, onSend, disabled = false, persistDraft = false, compact = false, autoFocus = false }) {
+export function ComposerFooter({ testID, onSend, disabled = false, persistDraft = false, compact = false }) {
   const [draft, setDraftState] = useState(''), [photo, setPhoto] = useState(null), [sticker, setSticker] = useState(null), [drawOpen, setDrawOpen] = useState(false);
   const [intent, setIntent] = useState('anytime'), [choiceAt, setChoiceAt] = useState(null), [timesOpen, setTimesOpen] = useState(false), [inputHeight, setInputHeight] = useState(44);
   const composerRef = useRef(null), attachBusy = useRef(false);
@@ -60,7 +60,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   const drawEnabled = Platform.OS === 'web' || Platform.OS === 'ios';
   const chooseIntent = (id) => { setIntent(id); setTimesOpen(id === 'scheduled' && !(timesOpen && intent === id)); };
   const input = (
-    <TextInput testID={testID} value={draft} onChangeText={setDraft} onContentSizeChange={(e) => setInputHeight(Math.max(44, Math.min(Math.ceil(e.nativeEvent.contentSize.height), 176)))} autoFocus={autoFocus} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={faint} keyboardAppearance={mode} multiline numberOfLines={2} style={[styles.input, { height: inputHeight }]} />
+    <TextInput testID={testID} value={draft} onChangeText={setDraft} onContentSizeChange={(e) => setInputHeight(Math.max(44, Math.min(Math.ceil(e.nativeEvent.contentSize.height), 176)))} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={faint} keyboardAppearance={mode} multiline numberOfLines={2} style={[styles.input, { height: inputHeight }]} />
   );
   const pasteableInput = Platform.OS === 'web' ? input : (
     <TextInputWrapper onPaste={(payload) => {

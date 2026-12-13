@@ -32,19 +32,45 @@ test('arbitrary depth: width = 300 − depth × 60 with a legible floor, no dept
   assert.doesNotMatch(src('./replies.js') + src('./RecursiveMessage.js') + src('./ChatScreen.js'), /MAX_DEPTH|maxDepth/);
 });
 
-test('popover anchors to its trigger: below, flips above near the keyboard, clamps on screen', () => {
-  const screen = { width: 402, height: 874 }, anchor = { x: 300, y: 300, width: 80, height: 20 };
-  const below = popoverFrame({ anchor, width: 300, height: 200, screen, top: 62, bottom: 34 });
-  assert.equal(below.placement, 'below');
-  assert.equal(below.top, 326);
-  assert.equal(below.left, 402 - 8 - 300);
-  const above = popoverFrame({ anchor: { ...anchor, y: 600 }, width: 240, height: 200, screen, keyboard: 336, top: 62 });
-  assert.equal(above.placement, 'above');
-  assert.equal(above.top, 600 - 6 - 200);
-  const tall = popoverFrame({ anchor: { ...anchor, x: 0 }, width: 240, height: 2000, screen, keyboard: 336, top: 62 });
-  assert.equal(tall.placement, 'clamped');
-  assert.equal(tall.left, 8);
-  assert.ok(tall.top >= 70 && tall.top + tall.maxHeight <= 874 - 336 - 8);
+test('popover anchors to its trigger (below, or above near the bottom) and clamps on screen', () => {
+  const screen = { width: 402, height: 874 }, anchor = { x: 300, y: 300, width: 80, height: 20 }, base = { screen, top: 62, bottom: 34 };
+  const below = popoverFrame({ anchor, width: 300, height: 200, ...base });
+  assert.deepEqual([below.placement, below.top, below.left, below.nudged], ['below', 326, 402 - 8 - 300, false]);
+  const top = popoverFrame({ anchor: { ...anchor, y: 80 }, width: 240, height: 200, ...base });
+  assert.equal(top.top, 106);
+  const bottom = popoverFrame({ anchor: { ...anchor, y: 780 }, width: 240, height: 200, ...base });
+  assert.deepEqual([bottom.placement, bottom.top], ['above', 780 - 6 - 200]);
+  const tall = popoverFrame({ anchor: { ...anchor, x: 0 }, width: 240, height: 2000, ...base });
+  assert.deepEqual([tall.placement, tall.left, tall.top], ['clamped', 8, 70]);
+  assert.ok(tall.top + tall.maxHeight <= 874 - 34 - 8);
+});
+
+test('the keyboard only nudges a popover up by what it covers; it never re-places or pins it', () => {
+  const screen = { width: 402, height: 874 }, anchor = { x: 100, y: 300, width: 80, height: 20 }, base = { screen, top: 62, bottom: 34, width: 300, height: 200 };
+  const kb = 291, keyTop = 874 - kb - 34;
+  const clear = popoverFrame({ anchor, keyboard: kb, ...base });
+  assert.deepEqual([clear.top, clear.nudged], [326, false]);
+  const low = { ...anchor, y: 500 };
+  const rest = popoverFrame({ anchor: low, ...base }), shown = popoverFrame({ anchor: low, keyboard: kb, ...base });
+  assert.equal(rest.top, 526);
+  assert.equal(shown.placement, rest.placement);
+  assert.equal(shown.nudged, true);
+  assert.equal(shown.top, keyTop - 8 - 200);
+  assert.equal(shown.top + 200 + 8, keyTop);
+  const huge = popoverFrame({ anchor: low, keyboard: kb, ...base, height: 2000 });
+  assert.ok(huge.top >= 70 && huge.top + huge.maxHeight <= keyTop - 8);
+});
+
+test('reply popovers freeze the thread: no header collapse, no keyboard resize, no autofocus; root typing keeps the fullscreen keyboard layout', () => {
+  const chat = src('./ChatScreen.js'), rec = src('./RecursiveMessage.js');
+  assert.match(chat, /frozen = replyStack\.length > 0 \|\| \(kbHeld\.current && keyboardInset > 0\), lifted = keyboardInset > 0 && !frozen/);
+  assert.match(chat, /hideChrome = Platform\.OS !== 'web' && lifted && panel === 'chat'/);
+  assert.match(chat, /footBottom = lifted \|\| !insets\.bottom/);
+  assert.match(chat, /paddingBottom: freeze\.value \? 0 : keyboardEased\.value/);
+  assert.match(chat, /keyboard=\{keyboardInset\}/);
+  assert.doesNotMatch(chat + src('./ComposerFooter.js'), /autoFocus/);
+  assert.doesNotMatch(chat, /scrollToEnd|scrollToOffset|scrollToIndex/);
+  assert.match(rec, /Keyboard\.isVisible\(\)[^\n]*keyboardDidHide[^\n]*Keyboard\.dismiss\(\)/);
 });
 
 test('replies reuse the same view and composer at every depth and persist parentId', () => {

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PersonAvatar } from './contacts';
@@ -11,7 +11,8 @@ import { popoverFrame, replyLabel, replyWidth } from './replies';
 export function ReplyTrigger({ messageId, replies = [], who, onOpen, style }) {
   const ref = useRef(null), { quiet, styles } = useTheme(makeStyles), n = replies.length;
   const faces = [...new Map(replies.map((r) => [r.direction, who?.(r)])).values()].filter(Boolean).slice(-3);
-  const open = () => ref.current?.measureInWindow((x, y, width, height) => onOpen({ x, y, width, height }));
+  const measure = () => ref.current?.measureInWindow((x, y, width, height) => onOpen({ x, y, width, height }));
+  const open = () => { if (!Keyboard.isVisible()) return measure(); const sub = Keyboard.addListener('keyboardDidHide', go), t = setTimeout(go, 600); function go() { sub.remove(); clearTimeout(t); requestAnimationFrame(measure); } Keyboard.dismiss(); };
   return (
     <Pressable ref={ref} testID={'reply-' + messageId} accessibilityRole="button" accessibilityLabel={n ? replyLabel(n) : 'Reply'} hitSlop={10} onPress={open} style={tap(styles.trigger, n && styles.triggerOn, style)}>
       {n ? faces.map((p, i) => <PersonAvatar key={p.id} id={p.id} name={p.name} uri={p.uri} size={18} style={i ? styles.overlap : null} />) : <Feather name="corner-up-left" size={13} color={quiet} />}
