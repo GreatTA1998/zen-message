@@ -132,7 +132,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     setNotifyAll(contact.id, on).catch(() => {}).finally(() => setPendingNotify(null));
   };
   const who = (m) => (m.direction === 'in' ? { id: contact?.id, name: contact?.firstName, uri: contact?.avatar } : { id: accountId, name: inbox?.user?.firstName, uri: inbox?.user?.avatar });
-  const renderMessage = (item, depth) => <ThreadMessage key={item.id} message={item} replies={replies.get(item.id)} who={who} onReplies={(anchor) => openReplies(depth, item.id, anchor)} onRetry={item.failed ? () => outbox.retry(item.id) : undefined} onOpenPhoto={openPhoto} />;
+  const renderMessage = (item, depth) => <ThreadMessage key={item.id} message={item} replies={replies.get(item.id)} who={who} onReplies={(anchor) => openReplies(depth, item.id, anchor)} onRetry={item.failed ? () => outbox.retry(item.id) : undefined} onOpenPhoto={openPhoto} flat={depth > 0} />;
   const menuOpen = scheduleOpen || accountOpen, layerOpen = menuOpen || replyStack.length > 0, showComposer = panel === 'chat' && !contactPendingOut && contactActive;
   useEffect(() => { composerLift.value = showComposer ? composerH + footBottom : Math.max(16, insets.bottom); }, [showComposer, composerH, footBottom, insets.bottom]);
   useEffect(() => {

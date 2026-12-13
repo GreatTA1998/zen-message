@@ -101,3 +101,15 @@ test('timestamp: relative under 30 days, a date from 30 days on (year only when 
   assert.match(rec, /<MaterialIcons name="reply" size=\{16\}/);
   assert.match(src('./ThreadMessage.js'), /at=\{message\.createdAt\}/);
 });
+
+test('reply popover is an opaque card (actions.life PopoverMenu): no glass bleed, rows and composer share one inner width', () => {
+  const rec = src('./RecursiveMessage.js'), tm = src('./ThreadMessage.js');
+  assert.doesNotMatch(rec, /GlassPill|expo-glass-effect|opacity: 0\.[0-9]/);
+  assert.match(rec, /popover: \{[^}]*backgroundColor: paper[^}]*boxShadow/);
+  assert.match(rec, /listIn: \{ gap: 12 \}/);
+  assert.match(rec, /popover: \{ position: 'absolute', padding: 8/);
+  assert.match(tm, /bubbleFlat: \{ alignSelf: 'stretch', maxWidth: '100%'/);
+  assert.match(tm, /mediaFlat: \{ alignSelf: 'stretch', width: '100%'/);
+  assert.match(src('./ChatScreen.js'), /flat=\{depth > 0\}/);
+  assert.match(src('./ComposerFooter.js'), /compact: \{ borderRadius: 20/);
+});

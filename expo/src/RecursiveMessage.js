@@ -3,7 +3,6 @@ import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimen
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PersonAvatar } from './contacts';
-import { GlassPill } from './GlassPill';
 import { useTheme, tap } from './chatTheme';
 import { messageTime, popoverFrame, replyLabel, replyWidth } from './replies';
 
@@ -24,23 +23,23 @@ export function ReplyTrigger({ messageId, at, replies = [], who, onOpen, style }
   );
 }
 
-/** One depth of the fractal thread: the parent's replies (each with its own trigger) and the shared composer, anchored to the trigger. */
+/** One depth of the fractal thread (actions.life PopoverMenu): an opaque card anchored to the trigger holding the replies and the shared composer at one inner width. No glass, so nothing underneath bleeds through. */
 export function ReplyPopover({ depth, anchor, origin, keyboard, replies, renderMessage, composer }) {
   const screen = useWindowDimensions(), insets = useSafeAreaInsets(), [height, setHeight] = useState(0), width = replyWidth(depth), { styles } = useTheme(makeStyles);
   const f = popoverFrame({ anchor, width, height, screen, keyboard, top: insets.top, bottom: insets.bottom });
   return (
-    <GlassPill testID={'reply-popover-' + depth} onLayout={(e) => setHeight(Math.ceil(e.nativeEvent.layout.height))} style={[styles.popover, { width, maxHeight: f.maxHeight, left: f.left - origin.x, top: f.top - origin.y, opacity: height ? 1 : 0 }]}>
+    <View testID={'reply-popover-' + depth} onLayout={(e) => setHeight(Math.ceil(e.nativeEvent.layout.height))} style={[styles.popover, { width, maxHeight: f.maxHeight, left: f.left - origin.x, top: f.top - origin.y, opacity: height ? 1 : 0 }]}>
       {replies.length ? <ScrollView style={styles.list} contentContainerStyle={styles.listIn} keyboardShouldPersistTaps="handled">{replies.map(renderMessage)}</ScrollView> : null}
       {composer}
-    </GlassPill>
+    </View>
   );
 }
 
-const makeStyles = ({ quiet, ink, well }) => StyleSheet.create({
+const makeStyles = ({ quiet, ink, well, paper }) => StyleSheet.create({
   meta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   trigger: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10 },
   triggerOn: { backgroundColor: well }, overlap: { marginLeft: -9 },
   label: { color: quiet, fontSize: 13, lineHeight: 17 }, labelOn: { color: ink, fontWeight: '600' },
-  popover: { position: 'absolute', padding: 8, gap: 8, borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden', boxShadow: '0 8px 28px rgba(0,0,0,0.18)' },
-  list: { flexGrow: 0, flexShrink: 1 }, listIn: { gap: 10, paddingHorizontal: 4, paddingTop: 4 },
+  popover: { position: 'absolute', padding: 8, gap: 8, borderRadius: 24, borderCurve: 'continuous', backgroundColor: paper, boxShadow: '0 10px 32px rgba(0,0,0,0.22)' },
+  list: { flexGrow: 0, flexShrink: 1 }, listIn: { gap: 12 },
 });
