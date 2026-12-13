@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 
 // Borders are a design smell here: surfaces are told apart by fill, Liquid Glass and spacing. Only the uses below may stay.
 // A whole-file entry is a legacy screen that has not been restyled yet; shrink this list, never grow it.
-const LEGACY = ['LoginView.js', 'OnboardingView.js', 'PlusView.js', 'FriendRequestView.js', 'boot.js', 'DrawModal.js'];
+const LEGACY = ['LoginView.js', 'OnboardingView.js', 'FriendRequestView.js', 'boot.js', 'DrawModal.js'];
 // Per-line entries: [file, line pattern, why].
 const STRUCTURAL = [
   ['ChatScreen.js', /borderBottomWidth: StyleSheet\.hairlineWidth/, 'single hairline under the glass header'],
