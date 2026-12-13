@@ -185,7 +185,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
             const parent = byId.get(level.id), open = replyStack.slice(0, depth + 1).map((l) => l.id), kids = (replies.get(level.id) || []).filter((m) => !open.includes(m.id));
             return parent ? [
               <Pressable key={'shade-' + depth} testID={'reply-backdrop-' + depth} accessibilityLabel="Close replies" onPress={() => closeReplies(depth)} style={StyleSheet.absoluteFill} />,
-              <ReplyPopover key={'pop-' + level.id} depth={depth} anchor={level.anchor} origin={layerAt} keyboard={keyboardInset} floor={showComposer ? composerH + footBottom : 0} replies={kids} renderMessage={(m) => renderMessage(m, depth + 1)} composer={<ComposerFooter testID={'reply-composer-' + depth} compact disabled={!contactActive} onSend={(p) => send(p, level.id)} />} />,
+              <ReplyPopover key={'pop-' + level.id} depth={depth} anchor={level.anchor} origin={layerAt} keyboard={keyboardInset} top={hideChrome ? insets.top : layerAt.y + headerH} floor={showComposer ? composerH + footBottom : 0} replies={kids} renderMessage={(m) => renderMessage(m, depth + 1)} composer={<ComposerFooter testID={'reply-composer-' + depth} compact disabled={!contactActive} onSend={(p) => send(p, level.id)} />} />,
             ] : null;
           })}</View> : null}
         <Modal visible={Boolean(photoViewerUri)} transparent animationType="fade" onRequestClose={() => setPhotoViewerUri(null)}>

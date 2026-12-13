@@ -24,9 +24,9 @@ export function ReplyTrigger({ messageId, at, replies = [], who, onOpen, style }
 }
 
 /** One depth of the fractal thread (actions.life PopoverMenu): an opaque card anchored to the trigger holding the replies and the shared composer at one inner width. No glass, so nothing underneath bleeds through. */
-export function ReplyPopover({ depth, anchor, origin, keyboard, floor, replies, renderMessage, composer }) {
+export function ReplyPopover({ depth, anchor, origin, keyboard, top, floor, replies, renderMessage, composer }) {
   const screen = useWindowDimensions(), insets = useSafeAreaInsets(), [height, setHeight] = useState(0), width = replyWidth(depth), { styles } = useTheme(makeStyles);
-  const f = popoverFrame({ anchor, width, height, screen, keyboard, top: insets.top, bottom: insets.bottom, floor });
+  const f = popoverFrame({ anchor, width, height, screen, keyboard, top, bottom: insets.bottom, floor });
   return (
     <View testID={'reply-popover-' + depth} onLayout={(e) => setHeight(Math.ceil(e.nativeEvent.layout.height))} style={[styles.popover, { width, maxHeight: f.maxHeight, left: f.left - origin.x, top: f.top - origin.y, opacity: height ? 1 : 0 }]}>
       {replies.length ? <ScrollView style={styles.list} contentContainerStyle={styles.listIn} keyboardShouldPersistTaps="handled">{replies.map(renderMessage)}</ScrollView> : null}

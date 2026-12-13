@@ -121,5 +121,5 @@ test('the root composer stays clear of a resting popover; the keyboard still win
   assert.ok(near.top + 150 <= 874 - 130 - 8);
   const open = popoverFrame({ anchor: { x: 300, y: 500, width: 80, height: 20 }, ...base });
   assert.deepEqual([open.placement, open.top], ['below', 526]);
-  assert.match(src('./ChatScreen.js'), /floor=\{showComposer \? composerH \+ footBottom : 0\}/);
+  assert.match(src('./ChatScreen.js'), /top=\{hideChrome \? insets\.top : layerAt\.y \+ headerH\} floor=\{showComposer \? composerH \+ footBottom : 0\}/);
 });
