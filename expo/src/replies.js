@@ -21,3 +21,17 @@ export function popoverFrame({ anchor, width, height, screen, keyboard = 0, top 
   const x = Math.min(Math.max(margin, anchor.x + anchor.width / 2 - width / 2), Math.max(margin, screen.width - margin - width));
   return { left: x, top: y, maxHeight, placement, nudged: y < base };
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** just now / 5m ago / 2h ago / 3d ago / 2w ago under 30 days; from 30 days on the date: "Nov 12", plus the year when it is not this year. */
+export function messageTime(at, now = Date.now()) {
+  const t = Number(at);
+  if (!Number.isFinite(t) || t <= 0) return '';
+  const sec = Math.max(0, Math.floor((now - t) / 1000)), min = Math.floor(sec / 60), hour = Math.floor(min / 60), day = Math.floor(hour / 24);
+  if (day >= 30) { const d = new Date(t); return MONTHS[d.getMonth()] + ' ' + d.getDate() + (d.getFullYear() === new Date(now).getFullYear() ? '' : ', ' + d.getFullYear()); }
+  if (day >= 7) return Math.floor(day / 7) + 'w ago';
+  if (day >= 1) return day + 'd ago';
+  if (hour >= 1) return hour + 'h ago';
+  if (min >= 1) return min + 'm ago';
+  return 'just now';
+}

@@ -22,7 +22,7 @@ export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onR
         )
       )}
       {message.failed ? <Pressable accessibilityRole="button" accessibilityLabel="Retry send" onPress={onRetry} hitSlop={12} style={tap()}>{status}</Pressable> : status}
-      {onReplies ? <ReplyTrigger messageId={message.id} replies={replies} who={who} onOpen={onReplies} style={{ alignSelf: incoming ? 'flex-start' : 'flex-end' }} /> : null}
+      {onReplies ? <ReplyTrigger messageId={message.id} at={message.createdAt} replies={replies} who={who} onOpen={onReplies} style={{ alignSelf: incoming ? 'flex-start' : 'flex-end' }} /> : null}
     </View>
   );
 }

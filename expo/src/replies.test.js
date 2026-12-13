@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { isRoot, popoverFrame, repliesByParent, replyLabel, replyWidth, REPLY_MIN_WIDTH } from './replies.js';
+import { isRoot, messageTime, popoverFrame, repliesByParent, replyLabel, replyWidth, REPLY_MIN_WIDTH } from './replies.js';
 
 const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
 const thread = [
@@ -82,4 +82,22 @@ test('replies reuse the same view and composer at every depth and persist parent
   assert.match(src('./data/actions.js'), /parentId: item\.parentId/);
   assert.match(src('../../firestore.rules'), /'routedAt', 'parentId'\]/);
   assert.doesNotMatch(src('./RecursiveMessage.js'), /tap outside|to close/i);
+});
+
+test('timestamp: relative under 30 days, a date from 30 days on (year only when not this year)', () => {
+  const now = new Date(2026, 11, 13, 12, 0, 0).getTime(), ago = (ms) => now - ms, M = 60e3, H = 60 * M, D = 24 * H;
+  assert.deepEqual([0, 30e3, 59e3].map((x) => messageTime(ago(x), now)), ['just now', 'just now', 'just now']);
+  assert.deepEqual([M, 5 * M, 59 * M].map((x) => messageTime(ago(x), now)), ['1m ago', '5m ago', '59m ago']);
+  assert.deepEqual([H, 2 * H, 23 * H].map((x) => messageTime(ago(x), now)), ['1h ago', '2h ago', '23h ago']);
+  assert.deepEqual([D, 3 * D, 6 * D].map((x) => messageTime(ago(x), now)), ['1d ago', '3d ago', '6d ago']);
+  assert.deepEqual([7 * D, 14 * D, 29 * D].map((x) => messageTime(ago(x), now)), ['1w ago', '2w ago', '4w ago']);
+  assert.equal(messageTime(ago(30 * D), now), 'Nov 13');
+  assert.equal(messageTime(new Date(2026, 10, 12, 9).getTime(), now), 'Nov 12');
+  assert.equal(messageTime(new Date(2025, 10, 12, 9).getTime(), now), 'Nov 12, 2025');
+  assert.equal(messageTime(now + 5 * M, now), 'just now');
+  assert.equal(messageTime(undefined, now), '');
+  const rec = src('./RecursiveMessage.js');
+  assert.match(rec, /<Text testID=\{'time-' \+ messageId\}[^\n]*\{messageTime\(at\)\}<\/Text>\n\s*<Pressable ref=\{ref\}/);
+  assert.match(rec, /<MaterialIcons name="reply" size=\{16\}/);
+  assert.match(src('./ThreadMessage.js'), /at=\{message\.createdAt\}/);
 });

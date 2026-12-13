@@ -1,23 +1,26 @@
 import { useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PersonAvatar } from './contacts';
 import { GlassPill } from './GlassPill';
 import { useTheme, tap } from './chatTheme';
-import { popoverFrame, replyLabel, replyWidth } from './replies';
+import { messageTime, popoverFrame, replyLabel, replyWidth } from './replies';
 
 /** Inline trigger under every message: "↩ reply", or the repliers' faces + "N replies". Opens the popover anchored to itself. */
-export function ReplyTrigger({ messageId, replies = [], who, onOpen, style }) {
+export function ReplyTrigger({ messageId, at, replies = [], who, onOpen, style }) {
   const ref = useRef(null), { quiet, styles } = useTheme(makeStyles), n = replies.length;
   const faces = [...new Map(replies.map((r) => [r.direction, who?.(r)])).values()].filter(Boolean).slice(-3);
   const measure = () => ref.current?.measureInWindow((x, y, width, height) => onOpen({ x, y, width, height }));
   const open = () => { if (!Keyboard.isVisible()) return measure(); const sub = Keyboard.addListener('keyboardDidHide', go), t = setTimeout(go, 600); function go() { sub.remove(); clearTimeout(t); requestAnimationFrame(measure); } Keyboard.dismiss(); };
   return (
-    <Pressable ref={ref} testID={'reply-' + messageId} accessibilityRole="button" accessibilityLabel={n ? replyLabel(n) : 'Reply'} hitSlop={10} onPress={open} style={tap(styles.trigger, n && styles.triggerOn, style)}>
-      {n ? faces.map((p, i) => <PersonAvatar key={p.id} id={p.id} name={p.name} uri={p.uri} size={18} style={i ? styles.overlap : null} />) : <Feather name="corner-up-left" size={13} color={quiet} />}
-      <Text style={[styles.label, n && styles.labelOn]}>{replyLabel(n)}</Text>
-    </Pressable>
+    <View style={[styles.meta, style]}>
+      <Text testID={'time-' + messageId} style={styles.label}>{messageTime(at)}</Text>
+      <Pressable ref={ref} testID={'reply-' + messageId} accessibilityRole="button" accessibilityLabel={n ? replyLabel(n) : 'Reply'} hitSlop={10} onPress={open} style={tap(styles.trigger, n && styles.triggerOn)}>
+        {n ? faces.map((p, i) => <PersonAvatar key={p.id} id={p.id} name={p.name} uri={p.uri} size={18} style={i ? styles.overlap : null} />) : <MaterialIcons name="reply" size={16} color={quiet} />}
+        <Text style={[styles.label, n && styles.labelOn]}>{replyLabel(n)}</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -34,6 +37,7 @@ export function ReplyPopover({ depth, anchor, origin, keyboard, replies, renderM
 }
 
 const makeStyles = ({ quiet, ink, well }) => StyleSheet.create({
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   trigger: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10 },
   triggerOn: { backgroundColor: well }, overlap: { marginLeft: -9 },
   label: { color: quiet, fontSize: 13, lineHeight: 17 }, labelOn: { color: ink, fontWeight: '600' },
