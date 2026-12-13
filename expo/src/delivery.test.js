@@ -326,7 +326,7 @@ test('an outgoing message is visible and tells the sender nothing', () => {
 });
 
 test('realtime label is display-only; wire ids and aliases stay stable (R-P4 / old builds)', () => {
-  assert.deepEqual(INTENTS.map((item) => item.label), ['zen', 'receive by', 'realtime']);
+  assert.deepEqual(INTENTS.map((item) => item.label), ['zen', 'flexible', 'realtime']);
   assert.deepEqual(INTENTS.map((item) => item.id), ['anytime', 'scheduled', 'realtime'], 'stored/sent ids unchanged for old builds');
   const urgent = send(createState(), { id: 'u', body: 'Now', intent: 'urgent' }, at(10, 15));
   assert.equal(urgent.state.messages[0].intent, 'realtime');
@@ -349,8 +349,8 @@ test('composer placeholder follows the delivery mode and reuses the receive-by c
   assert.equal(composerPlaceholder('anytime', at, now), 'Send a zen message');
   assert.equal(composerPlaceholder('realtime', at, now), 'Notify immediately');
   assert.equal(composerPlaceholder('urgent', at, now), 'Notify immediately');
-  assert.equal(composerPlaceholder('scheduled', at, now), `They'll be notified at the best time before ${choiceLabel(at, now)}`);
-  assert.equal(composerPlaceholder('scheduled', at, now), "They'll be notified at the best time before 10am");
-  assert.equal(composerPlaceholder('receiveBy', tmr, now), `They'll be notified at the best time before ${choiceLabel(tmr, now)}`);
-  assert.equal(composerPlaceholder('scheduled', null, now), "They'll be notified at the best time");
+  assert.equal(composerPlaceholder('scheduled', at, now), `Notify before ${choiceLabel(at, now)}`);
+  assert.equal(composerPlaceholder('scheduled', at, now), "Notify before 10am");
+  assert.equal(composerPlaceholder('receiveBy', tmr, now), `Notify before ${choiceLabel(tmr, now)}`);
+  assert.equal(composerPlaceholder('scheduled', null, now), 'Notify at the best time');
 });

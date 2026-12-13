@@ -2,8 +2,11 @@ import { useEffect, useState } from 'react';
 import { loadFontPref, saveFontPref } from './session.js';
 
 export const FONT_SCALES = [0.75, 0.875, 1, 1.125, 1.25];
-let scale = 1, bold = false, sheet;
-const listeners = new Set(), emit = () => { for (const fn of listeners) fn(); }, idle = () => scale === 1 && !bold;
+let scale = 1, sheet;
+const listeners = new Set(), emit = () => { for (const fn of listeners) fn(); }, idle = () => scale === 1;
+/** Slider geometry: stops sit INSET from each end (thumb radius); x → nearest stop index. */
+export const INSET = 11;
+export const snapStep = (x, width, n) => Math.max(0, Math.min(n, Math.round(((x - INSET) / Math.max(1, width - 2 * INSET)) * n)));
 
 function flatten(style) {
   if (style == null || style === false) return {};
@@ -18,12 +21,11 @@ function scaledStyle(style) {
     out.fontSize = flat.fontSize * scale;
     if (typeof flat.lineHeight === 'number') out.lineHeight = flat.lineHeight * scale;
   }
-  if (bold) out.fontWeight = '700';
   return out;
 }
 export async function loadFont() {
   const raw = await loadFontPref();
-  if (raw) { scale = FONT_SCALES.includes(raw.scale) ? raw.scale : 1; bold = raw.bold === true; }
+  if (raw) scale = FONT_SCALES.includes(raw.scale) ? raw.scale : 1;
   emit();
 }
 export function useFont() {
@@ -33,12 +35,11 @@ export function useFont() {
     listeners.add(fn); loadFont().catch(() => {});
     return () => listeners.delete(fn);
   }, []);
-  return { scale, bold };
+  return { scale };
 }
 export function setFont(patch) {
   if (FONT_SCALES.includes(patch.scale)) scale = patch.scale;
-  if (patch.bold != null) bold = patch.bold === true;
-  emit(); saveFontPref({ scale, bold }).catch(() => {});
+  emit(); saveFontPref({ scale }).catch(() => {});
 }
 export const bindFontSheet = (flattenStyle) => { sheet = flattenStyle; };
 export function installFontScale(jsxRuntime, types) {

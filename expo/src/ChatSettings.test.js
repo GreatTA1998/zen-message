@@ -68,3 +68,30 @@ test('menus share one root layer above header and thread; backdrop catches every
   assert.doesNotMatch(composer, /\{timesOpen \? \(/);
   assert.match(chat, /bottom: composerH \+ footBottom \+ keyboardInset/);
 });
+
+test('ZMB-35 account menu: ⋮ hides Delete, typed-name confirm, stepped slider, diagnostics panel; bold and OTA line gone', async () => {
+  const { nameMatches } = await import('./people.js');
+  assert.ok(nameMatches('  Elton ', 'Elton'));
+  assert.ok(nameMatches('Mary  Ann', 'Mary Ann'));
+  assert.ok(!nameMatches('elton', 'Elton'));
+  assert.ok(!nameMatches('', ''));
+  assert.match(settings, /testID="account-more"[^\n]*more-vertical/);
+  assert.match(settings, /\{more \? <Pressable testID="delete-account-button"[^\n]*onPress=\{onDeleteAccount\}/);
+  assert.match(settings, /disabled=\{!ok\}/);
+  assert.match(settings, /Type <Text style=\{\{ fontWeight: '700' \}\}>\{name\}<\/Text> to confirm\./);
+  assert.match(settings, /PanResponder\.create/);
+  assert.match(settings, /track: \{[^}]*height: 3/);
+  assert.match(settings, /tick: \{[^}]*width: 2, height: 10/);
+  assert.match(settings, /thumb: \{[^}]*width: 22, height: 22[^}]*boxShadow/);
+  assert.match(settings, /fontSmall: \{ color: ink, fontSize: 14/);
+  assert.match(settings, /fontBig: \{ color: ink, fontSize: 22/);
+  assert.match(settings, /testID="show-diagnostics"|'show-diagnostics'/);
+  assert.match(settings, /Clipboard\.setStringAsync\(diagText\)/);
+  assert.doesNotMatch(settings, /bold-font|Bold font|boldBox|app-build-line|updateTitle/);
+  assert.doesNotMatch(readFileSync(new URL('./fontPrefs.js', import.meta.url), 'utf8'), /bold/);
+  assert.doesNotMatch(pkg, /slider/i);
+  assert.match(chat, /onDeleteAccount=\{\(\) => \{ setAccountOpen\(false\); setDeleting\(true\); \}\}/);
+  assert.match(chat, /<DeleteAccountSheet visible=\{deleting\} name=\{String\(inbox\?\.user\?\.firstName \|\| myCode/);
+  assert.match(chat, /testID="photo-viewer-close"[^\n]*<GlassPill colorScheme="dark" style=\{styles\.photoViewerGlass\}><Feather name="x"/);
+  assert.match(chat, /testID="photo-viewer" accessibilityRole="button" accessibilityLabel="Close photo" onPress=\{\(\) => setPhotoViewerUri\(null\)\}/);
+});

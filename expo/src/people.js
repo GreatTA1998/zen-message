@@ -38,6 +38,9 @@ export function avatarTone(id, dark = false) {
   return dark ? { bg: fg, fg: bg } : { bg, fg };
 }
 
+/** Delete-account confirmation: trimmed, inner spaces collapsed, case-sensitive. */
+export const nameMatches = (typed, name) => { const t = (v) => String(v || '').trim().replace(/\s+/g, ' '); return Boolean(t(name)) && t(typed) === t(name); };
+
 export function avatarGlyph(name, id) {
   const nick = firstName(name);
   return nick ? nick.slice(0, 2).toUpperCase() : (normalizeCode(id) || String(id || '?')).slice(0, 2);
