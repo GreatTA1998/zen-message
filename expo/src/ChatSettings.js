@@ -24,8 +24,8 @@ const menuPress = (styles, testID, label, onPress, style) => (
   </Pressable>
 );
 
-export function AccountMenu({ userId, name, onLogout, onDeleteAccount }) {
-  const [more, setMore] = useState(false), [confirming, setConfirming] = useState(false), [diag, setDiag] = useState(false);
+export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
+  const [more, setMore] = useState(false), [diag, setDiag] = useState(false);
   const { scale } = useFont(), { styles, quiet } = useTheme(makeStyles);
   const f = releaseFacts(expo, Updates.createdAt, Updates.updateId, Constants.nativeBuildVersion);
   const diagText = diag ? [`Build ${f.version} (${f.build})`, `Update ${f.hash}`, f.when && `Updated ${f.when}`, ...diagnosticsText().split('\n').slice(2)].filter(Boolean).join('\n') : '';
@@ -37,7 +37,7 @@ export function AccountMenu({ userId, name, onLogout, onDeleteAccount }) {
         </Pressable>
         <Pressable testID="account-more" accessibilityRole="button" accessibilityLabel="More" accessibilityState={{ expanded: more }} onPress={() => setMore((v) => !v)} hitSlop={8} style={tap(styles.more)}><Feather name="more-vertical" size={18} color={quiet} /></Pressable>
       </View>
-      {more ? <Pressable testID="delete-account-button" accessibilityRole="button" accessibilityLabel="Delete account" onPress={() => setConfirming(true)} style={tap(styles.menuRow)}><Text style={[styles.menuText, styles.menuTextAlert]}>Delete account</Text></Pressable> : null}
+      {more ? <Pressable testID="delete-account-button" accessibilityRole="button" accessibilityLabel="Delete account" onPress={onDeleteAccount} style={tap(styles.menuRow)}><Text style={[styles.menuText, styles.menuTextAlert]}>Delete account</Text></Pressable> : null}
       <View style={styles.menuRowQuiet}><FontSlider value={scale} onChange={(step) => setFont({ scale: step })} /></View>
       {menuPress(styles, 'show-diagnostics', diag ? 'Hide diagnostics' : 'Show diagnostics', () => setDiag((v) => !v), styles.menuRow)}
       {diag ? (
@@ -47,7 +47,6 @@ export function AccountMenu({ userId, name, onLogout, onDeleteAccount }) {
         </View>
       ) : null}
       {menuPress(styles, 'logout-button', 'Log out', onLogout, styles.menuRow)}
-      <DeleteAccountSheet visible={confirming} name={String(name || userId || '').trim()} onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); onDeleteAccount(); }} />
     </View>
   );
 }
@@ -77,8 +76,8 @@ function FontSlider({ value, onChange }) {
   );
 }
 
-/** Typed-name confirmation: Delete enables only when the trimmed input matches the shown name. */
-function DeleteAccountSheet({ visible, name, onCancel, onConfirm }) {
+/** Typed-name confirmation (rendered by ChatScreen so the keyboard closing menus can't unmount it). */
+export function DeleteAccountSheet({ visible, name, onCancel, onConfirm }) {
   const [typed, setTyped] = useState(''), { styles, faint, mode } = useTheme(makeStyles), ok = Boolean(name) && nameMatches(typed, name);
   const close = (fn) => () => { setTyped(''); fn(); };
   return (

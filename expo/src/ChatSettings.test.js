@@ -76,7 +76,7 @@ test('ZMB-35 account menu: ⋮ hides Delete, typed-name confirm, stepped slider,
   assert.ok(!nameMatches('elton', 'Elton'));
   assert.ok(!nameMatches('', ''));
   assert.match(settings, /testID="account-more"[^\n]*more-vertical/);
-  assert.match(settings, /\{more \? <Pressable testID="delete-account-button"/);
+  assert.match(settings, /\{more \? <Pressable testID="delete-account-button"[^\n]*onPress=\{onDeleteAccount\}/);
   assert.match(settings, /disabled=\{!ok\}/);
   assert.match(settings, /Type <Text style=\{\{ fontWeight: '700' \}\}>\{name\}<\/Text> to confirm\./);
   assert.match(settings, /PanResponder\.create/);
@@ -90,7 +90,8 @@ test('ZMB-35 account menu: ⋮ hides Delete, typed-name confirm, stepped slider,
   assert.doesNotMatch(settings, /bold-font|Bold font|boldBox|app-build-line|updateTitle/);
   assert.doesNotMatch(readFileSync(new URL('./fontPrefs.js', import.meta.url), 'utf8'), /bold/);
   assert.doesNotMatch(pkg, /slider/i);
-  assert.match(chat, /<AccountMenu userId=\{myCode\} name=\{inbox\?\.user\?\.firstName\}/);
+  assert.match(chat, /onDeleteAccount=\{\(\) => \{ setAccountOpen\(false\); setDeleting\(true\); \}\}/);
+  assert.match(chat, /<DeleteAccountSheet visible=\{deleting\} name=\{String\(inbox\?\.user\?\.firstName \|\| myCode/);
   assert.match(chat, /testID="photo-viewer-close"[^\n]*<GlassPill colorScheme="dark" style=\{styles\.photoViewerGlass\}><Feather name="x"/);
   assert.match(chat, /testID="photo-viewer" accessibilityRole="button" accessibilityLabel="Close photo" onPress=\{\(\) => setPhotoViewerUri\(null\)\}/);
 });
