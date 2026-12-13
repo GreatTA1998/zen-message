@@ -31,11 +31,10 @@ export function receiptPhrase(at, now = new Date(), offsetMinutes) {
   return `Received at ${dayPhrase(a.hour, a.minute, true)} ${when}`;
 }
 export function choiceLabel(at, now) { const day = receiptPhrase(at, now).split(' ').pop(); const clock = dayPhrase(at.getHours(), at.getMinutes()).replace(' ', ''); return day === 'today' ? clock : `${clock} ${day}`; }
-export function composerPlaceholder(name, intent, at) {
-  const who = String(name || '').trim(); if (!who) return 'Message';
-  if (intent === 'realtime' || intent === 'urgent') return `Message ${who}`;
-  if ((intent !== 'scheduled' && intent !== 'receiveBy') || !at) return `Message ${who} without a notification`;
-  return `Message ${who}, receive by ${dayPhrase(at.getHours(), at.getMinutes())}`;
+export function composerPlaceholder(intent, at, now) {
+  if (intent === 'realtime' || intent === 'urgent' || intent === 'timely') return 'Notify immediately';
+  if (intent !== 'scheduled' && intent !== 'receiveBy') return 'Send a zen message';
+  return at ? `They'll be notified at the best time before ${choiceLabel(at, now)}` : "They'll be notified at the best time";
 }
 export function threadMessages(messages, contactId) { const id = normalizeCode(contactId); return id ? (messages || []).filter((i) => normalizeCode(i.contactId) === id) : []; }
 function latestInboundAt(messages, contactId) {
