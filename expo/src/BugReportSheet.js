@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Image, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useTheme, tap } from './chatTheme';
 import { DrawModal } from './DrawModal';
@@ -7,9 +7,9 @@ import { pickLibraryPhoto } from './pickPhoto';
 import { reportShot } from './bugReport';
 import { Toggle } from './Toggle';
 
-/** Bug report page sheet: opt-in screenshot (masked by default, tap to draw, show text), a note, and Send. */
+/** Bug report page sheet: one attachment card (portrait screenshot + its control rail), a compact note, and Send. */
 export function BugReportSheet({ visible, report, onChange, onClose, onSend }) {
-  const [note, setNote] = useState(''), [busy, setBusy] = useState(false), [drawing, setDrawing] = useState(false), { ink, paper, faint, mode, styles } = useTheme(makeStyles);
+  const [note, setNote] = useState(''), [busy, setBusy] = useState(false), [drawing, setDrawing] = useState(false), { ink, paper, faint, quiet, mode, styles } = useTheme(makeStyles);
   const { raw, masked, plain } = report || {}, base = plain ? raw : masked, shot = reportShot(report), ready = !busy && Boolean(note.trim() || shot);
   const send = async () => { setBusy(true); try { await onSend({ note, shot }); setNote(''); } finally { setBusy(false); } };
   return (
@@ -20,15 +20,18 @@ export function BugReportSheet({ visible, report, onChange, onClose, onSend }) {
           <Text style={styles.title}>Report a bug</Text>
           <View style={styles.side} />
         </View>
+        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
         {shot ? (
-          <>
-          <Pressable testID="bug-shot" accessibilityRole="button" accessibilityLabel="Draw on screenshot" onPress={() => setDrawing(true)} style={tap(styles.card)}>
-            <Image source={{ uri: shot }} resizeMode="contain" style={styles.shot} />
-            <View style={[styles.badge, { bottom: 10 }]}><Feather name="edit-2" size={13} color="#fff" /><Text style={styles.badgeText}>Tap to draw</Text></View>
-            <Pressable testID="bug-shot-clear" accessibilityRole="button" accessibilityLabel="Remove screenshot" onPress={() => onChange({ attached: false, drawn: null })} hitSlop={8} style={tap(styles.clear)}><Feather name="x" size={14} color="#fff" /></Pressable>
-          </Pressable>
-          {raw !== masked ? <Toggle testID="bug-unmask" label="Show messages" icon="eye" value={Boolean(plain)} onChange={(v) => onChange({ plain: v, drawn: null })} text={plain ? 'Messages visible' : 'Messages hidden'} /> : null}
-          </>
+          <View testID="bug-card" style={styles.card}>
+            <Pressable testID="bug-shot" accessibilityRole="button" accessibilityLabel="Draw on screenshot" onPress={() => setDrawing(true)} style={tap(styles.thumbWrap)}>
+              <Image source={{ uri: shot }} resizeMode="cover" style={styles.shot} />
+            </Pressable>
+            <View style={styles.rail}>
+              {raw !== masked ? <Toggle testID="bug-unmask" label={plain ? 'Reveal messages' : 'Mask all messages'} icon="eye" value={!plain} onChange={(masking) => onChange({ plain: !masking, drawn: null })} text={plain ? 'Reveal messages' : 'Mask all messages'} style={styles.toggle} textStyle={styles.toggleText} /> : null}
+              <Pressable testID="bug-draw" accessibilityRole="button" onPress={() => setDrawing(true)} style={tap(styles.pill)}><Feather name="edit-2" size={15} color={ink} /><Text style={styles.pillText}>Tap to draw</Text></Pressable>
+              <Pressable testID="bug-shot-clear" accessibilityRole="button" accessibilityLabel="Remove screenshot" onPress={() => onChange({ attached: false, drawn: null })} style={tap(styles.pill)}><Feather name="trash-2" size={15} color={quiet} /><Text style={[styles.pillText, { color: quiet }]}>Remove</Text></Pressable>
+            </View>
+          </View>
         ) : base ? (
           <Pressable testID="bug-attach" accessibilityRole="button" onPress={() => onChange({ attached: true })} style={tap(styles.attach)}>
             <Image source={{ uri: base }} resizeMode="cover" style={styles.thumb} /><Text style={[styles.action, { flex: 1 }]}>Attach screenshot</Text><Feather name="plus" size={18} color={ink} />
@@ -42,23 +45,25 @@ export function BugReportSheet({ visible, report, onChange, onClose, onSend }) {
         <Pressable testID="bug-send" accessibilityRole="button" accessibilityState={{ disabled: !ready }} disabled={!ready} onPress={send} style={tap(styles.send, ready && styles.sendReady)}>
           {busy ? <ActivityIndicator color={paper} /> : <Text style={[styles.sendText, ready && styles.sendTextReady]}>Send report</Text>}
         </Pressable>
+        </ScrollView>
       </View>
       <DrawModal visible={drawing} backgroundUri={shot} onCancel={() => setDrawing(false)} onDone={(uri) => { setDrawing(false); onChange({ drawn: uri }); }} />
     </Modal>
   );
 }
 
-const makeStyles = ({ ink, paper, well, faint }) => StyleSheet.create({
-  sheet: { flex: 1, backgroundColor: paper, padding: 16, gap: 14 },
+const makeStyles = ({ ink, paper, well, faint, band }) => StyleSheet.create({
+  sheet: { flex: 1, backgroundColor: paper, padding: 16, gap: 14 }, body: { gap: 14 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, side: { minWidth: 64 },
   title: { color: ink, fontSize: 17, fontWeight: '600' }, action: { color: ink, fontSize: 16 },
-  card: { height: 300, borderRadius: 18, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: well }, shot: { flex: 1 },
+  card: { flexDirection: 'row', gap: 14, padding: 12, borderRadius: 20, borderCurve: 'continuous', backgroundColor: well },
+  thumbWrap: { width: 140, aspectRatio: 9 / 19.5, borderRadius: 14, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: paper }, shot: { flex: 1 },
+  rail: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 14 },
+  toggle: { flexShrink: 1, alignItems: 'center' }, toggleText: { flexShrink: 1, fontSize: 15, lineHeight: 19 },
+  pill: { height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 22, backgroundColor: band }, pillText: { color: ink, fontSize: 15, fontWeight: '600' },
   attach: { height: 72, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, borderRadius: 18, borderCurve: 'continuous', backgroundColor: well },
   pick: { justifyContent: 'center', gap: 8 }, thumb: { width: 36, height: 52, borderRadius: 6 },
-  badge: { position: 'absolute', left: 10, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.55)' },
-  badgeText: { color: '#fff', fontSize: 13, fontWeight: '600' },
-  clear: { position: 'absolute', top: 10, right: 10, width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.55)' },
-  note: { minHeight: 110, padding: 14, borderRadius: 14, borderCurve: 'continuous', backgroundColor: well, color: ink, fontSize: 16, lineHeight: 22, textAlignVertical: 'top' },
+  note: { height: 112, padding: 14, borderRadius: 14, borderCurve: 'continuous', backgroundColor: well, color: ink, fontSize: 16, lineHeight: 22, textAlignVertical: 'top' },
   send: { height: 52, borderRadius: 14, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: well },
   sendReady: { backgroundColor: ink }, sendText: { color: faint, fontSize: 17, fontWeight: '600' }, sendTextReady: { color: paper },
 });
