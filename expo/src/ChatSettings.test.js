@@ -51,9 +51,9 @@ test('R34: outside tap / Escape closes menus; receive-by shares screen backdrop'
   assert.match(chat, /testID="menu-backdrop"/);
   assert.match(chat, /Escape/);
   assert.match(chat, /BackHandler/);
-  assert.match(chat, /scheduleOpen \|\| accountOpen \|\| timesOpen/);
-  assert.match(chat, /onTimesOpenChange/);
-  assert.match(composer, /timesOpen = false, onTimesOpenChange/);
+  assert.match(chat, /menuOpen = scheduleOpen \|\| accountOpen, layerOpen = menuOpen \|\| replyStack\.length > 0/);
+  assert.doesNotMatch(chat, /timesOpen|ScheduledChoices/);
+  assert.match(composer, /\{timesOpen \? <ScheduledChoices[^\n]*setTimesOpen\(false\)/);
   assert.match(composer, /testID="scheduled-choices"/);
   assert.match(chat, /schedule-popover/);
   assert.doesNotMatch(chat, /zIndex: 5/);
@@ -64,9 +64,7 @@ test('menus share one root layer above header and thread; backdrop catches every
   const layer = chat.slice(chat.indexOf('testID="menu-layer"'));
   assert.match(chat, /layer: \{ \.\.\.StyleSheet\.absoluteFill, zIndex: 10 \}/);
   assert.ok(chat.indexOf('testID="menu-layer"') > chat.indexOf('testID="thread"'));
-  for (const id of ['menu-backdrop', 'schedule-popover', 'account-popover', '<ScheduledChoices']) assert.ok(layer.includes(id), id);
-  assert.doesNotMatch(composer, /\{timesOpen \? \(/);
-  assert.match(chat, /bottom: composerH \+ footBottom \+ keyboardInset/);
+  for (const id of ['menu-backdrop', 'schedule-popover', 'account-popover', 'reply-backdrop-', '<ReplyPopover']) assert.ok(layer.includes(id), id);
 });
 
 test('ZMB-35 account menu: ⋮ hides Delete, typed-name confirm, stepped slider, diagnostics panel; bold and OTA line gone', async () => {

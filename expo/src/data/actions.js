@@ -147,6 +147,7 @@ export async function sendMessage(item) {
     intent: item.intent,
     receiveBy: item.releaseAt ?? null,
     createdAt: item.createdAt,
+    parentId: item.parentId,
   });
   if (!data) fail('message_invalid');
   await setDoc(doc(d, MESSAGE, item.id), { ...data, sentAt: serverTimestamp() });
