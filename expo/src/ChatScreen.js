@@ -88,7 +88,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const pickContact = (item) => {
     const id = normalizeCode(item.id);
     if (!id) return;
-    if (panel === 'chat' && id === selectedContactId && contactActive && contact) { tick('Medium'); onNotifyAll(!notifyOn); flashNotice(notifyOn ? `Messages from ${contact.firstName || contact.id} will notify you as usual` : `Every message from ${contact.firstName || contact.id} will notify you`, true); return; }
+    if (panel === 'chat' && id === selectedContactId && contactActive && contact) { tick('Medium'); onNotifyAll(!notifyOn); if (!notifyOn) flashNotice(`Every message from ${contact.firstName || contact.id} will notify you`, true); return; }
     setPickedId(id);
     savePickedContact(id).catch(() => {});
     setPanel(item.status === 'pending-in' ? 'request' : 'chat');
