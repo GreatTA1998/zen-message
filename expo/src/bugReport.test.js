@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { FEEDBACK_CODE, deliverReport, maskText, reportBody, reportShot } from './bugReport.js';
+import { FEEDBACK_CODE, deliverReport, reportBody, reportShot } from './bugReport.js';
 
 const src = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const deps = (over = {}) => {
@@ -57,16 +57,12 @@ test('header wiring: bug icon captures the screen, AccountMenu shows the same ID
   assert.match(chat, /testID="bug-report-button"[^\n]*onPress=\{openReport\}[^\n]*backgroundColor: well[^\n]*message-circle/);
   assert.match(chat, /const raw = await snap\(\); setRedacted\(Boolean\(raw\)\); await frame\(\); const masked = raw && \(await snap\(\)\); setRedacted\(false\)/);
   assert.match(chat, /captureScreen\(\{ format: 'jpg', quality: 0\.85/);
-  assert.match(src('./ThreadMessage.js'), /useContext\(Redact\) \? maskText\(message\.body\)/);
+  assert.match(src('./ThreadMessage.js'), /\{redact \? <Text style=\{styles\.bubbleText\}><Text style=\{styles\.masked\}>\{message\.body\}<\/Text><\/Text> : web \?/);
+  assert.match(src('./ThreadMessage.js'), /masked: \{ color: 'transparent'/);
   assert.match(src('./ThreadMessage.js'), /\{redact \? null : uri \? <Image/);
   assert.match(src('./ContactStrip.js'), /name = redact \? '••'/);
   assert.match(src('./BugReportSheet.js'), /<DrawModal visible=\{drawing\} backgroundUri=\{shot\}/);
   assert.doesNotMatch(src('./PlusView.js'), /returnKeyType/);
-});
-
-test('masking keeps shape and line breaks but leaks no characters', () => {
-  assert.equal(maskText('Hi Elton,\nsee you  at 7'), '•• ••••••\n••• •••  •• •');
-  assert.equal(maskText(null), '');
 });
 
 test('screenshot is opt-in: nothing until attached, masked by default, show-text and drawing pick the version', () => {

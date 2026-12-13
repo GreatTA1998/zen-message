@@ -1,6 +1,6 @@
 import { createContext } from 'react';
 import { Platform, useColorScheme } from 'react-native';
-/** True for the one masked bug-report frame: message text → •, photos and contact names hidden. */
+/** True for the one masked bug-report frame: message text → soft bars, photos and contact names hidden. */
 export const Redact = createContext(false);
 export const moon = '#5E5CE6';
 export const web = Platform.OS === 'web';
