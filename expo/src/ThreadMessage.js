@@ -1,6 +1,6 @@
 import { useContext } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { bubbleTone, messageBubbleParts } from './messageBubble';
+import { bubbleTone, maskText, messageBubbleParts } from './messageBubble';
 import { Redact, web, photoMaxWidth, useTheme, tap } from './chatTheme';
 import { useMediaUri } from './useMediaUri';
 import { ReplyTrigger } from './RecursiveMessage';
@@ -37,7 +37,7 @@ function TextBubble({ message, incoming, flat }) {
         <View style={[styles.tailFill, { borderBottomColor: fill }]} />
         <View style={[styles.tailJoin, { backgroundColor: fill }]} />
       </View>}
-      {redact ? <Text style={styles.bubbleText}><Text style={styles.masked}>{message.body}</Text></Text> : <>{web ? <Text style={styles.bubbleText}>{message.body}</Text> : <TextInput editable={false} multiline scrollEnabled={false} showSoftInputOnFocus={false} value={message.body} style={styles.bubbleText} />}</>}
+      {redact ? <Text testID="masked-text" style={[styles.bubbleText, styles.masked]}>{maskText(message.body)}</Text> : <>{web ? <Text style={styles.bubbleText}>{message.body}</Text> : <TextInput editable={false} multiline scrollEnabled={false} showSoftInputOnFocus={false} value={message.body} style={styles.bubbleText} />}</>}
     </View>
   );
 }
@@ -52,7 +52,7 @@ function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto, flat }) {
   );
 }
 
-const makeStyles = ({ mode, ink, quiet, bubble, scheduled, zen }) => StyleSheet.create({
+const makeStyles = ({ ink, quiet, bubble, scheduled, zen }) => StyleSheet.create({
   messageStack: { gap: 6, maxWidth: '100%' },
   stackFlat: { alignSelf: 'stretch', marginTop: 0, gap: 4 },
   bubbleFlat: { alignSelf: 'stretch', maxWidth: '100%', marginTop: 0, marginBottom: 0, borderRadius: 16, borderTopLeftRadius: 16, borderBottomRightRadius: 16 },
@@ -77,6 +77,6 @@ const makeStyles = ({ mode, ink, quiet, bubble, scheduled, zen }) => StyleSheet.
   tailFill: { position: 'absolute', left: 0, top: 0, width: 0, height: 0, borderRightWidth: 16, borderBottomWidth: 13, borderRightColor: 'transparent' },
   tailJoin: { position: 'absolute', left: 0, top: 11, width: 16, height: 8 },
   bubbleText: { color: ink, fontSize: 17, lineHeight: 22, padding: 0 },
-  /** Bug-report mask: same glyph metrics, ink hidden, each line becomes a soft bar. */
-  masked: { color: 'transparent', backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.12)' },
+  /** Bug-report mask: password-style dots in the quiet colour (sized so a masked line wraps like the real text). */
+  masked: { color: quiet, fontSize: 12, letterSpacing: 0.5 },
 });
