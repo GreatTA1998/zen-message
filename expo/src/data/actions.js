@@ -26,7 +26,7 @@ const settle = async () => { try { await hostPost('/api/notify/settle', {}, awai
 const media = () => createStorageMedia({ auth: mediaAuth });
 
 /** Profile id first; else zenCodes/{numeric} → Auth uid (edges/messages stay on Auth uid). */
-async function resolveUid(code) {
+export async function resolveUid(code) {
   const id = normalizeId(code);
   if (!isUid(id)) return null;
   const d = db();

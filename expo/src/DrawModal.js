@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Modal, PixelRatio, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Modal, PixelRatio, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { applyCropDrag, captureWithinCap, clampCrop, exportScale, hasDrawnInk, paintStrokes, STROKE_WIDTH } from './stickerExport.js';
@@ -64,17 +64,27 @@ async function exportDrawnSticker(strokes, captureView, size, crop) {
   const { captureRef } = await import('react-native-view-shot');
   return captureWithinCap((options) => captureRef(captureView, options));
 }
-export function DrawModal({ visible, onCancel, onDone }) {
+/** Screenshot + strokes as one JPEG: captureRef of the visible canvas on native, a two-layer canvas on web. */
+async function exportOverImage(uri, strokes, view, size) {
+  if (!hasDrawnInk(strokes)) return uri;
+  if (Platform.OS !== 'web') return (await import('react-native-view-shot')).captureRef(view, { format: 'jpg', quality: 0.85, result: 'data-uri' });
+  const img = new window.Image(), out = document.createElement('canvas'), ink = document.createElement('canvas'), { width: w, height: h } = size;
+  img.src = uri; await img.decode(); out.width = ink.width = w; out.height = ink.height = h; paintStrokes(ink.getContext('2d'), strokes, w, h);
+  const k = Math.min(w / img.width, h / img.height), ctx = out.getContext('2d');
+  ctx.drawImage(img, (w - img.width * k) / 2, (h - img.height * k) / 2, img.width * k, img.height * k); ctx.drawImage(ink, 0, 0); return out.toDataURL('image/jpeg', 0.85);
+}
+export function DrawModal({ visible, onCancel, onDone, backgroundUri }) {
   const insets = useSafeAreaInsets(), [strokes, setStrokes] = useState([]), [size, setSize] = useState({ width: 0, height: 0 }), [crop, setCrop] = useState(null), { styles } = useTheme(makeStyles);
-  const captureRefView = useRef(null), saving = useRef(false);
-  const commitStrokes = useCallback((next) => { setStrokes(next); setCrop((prev) => prev ?? fullCrop(size)); }, [size]);
+  const captureRefView = useRef(null), canvasView = useRef(null), saving = useRef(false);
+  const commitStrokes = useCallback((next) => { setStrokes(next); if (!backgroundUri) setCrop((prev) => prev ?? fullCrop(size)); }, [size, backgroundUri]);
   useEffect(() => { if (!visible) { setStrokes([]); setCrop(null); saving.current = false; } }, [visible]);
   useEffect(() => { if (!visible || Platform.OS !== 'web') return undefined; const onKeyDown = (e) => { if (e.key === 'Escape') onCancel?.(); }; window.addEventListener('keydown', onKeyDown); return () => window.removeEventListener('keydown', onKeyDown); }, [visible, onCancel]);
-  const finish = useCallback(async () => { if (saving.current) return; saving.current = true; try { const dataUri = await exportDrawnSticker(strokes, captureRefView, size, crop); if (dataUri) onDone?.(dataUri); } finally { saving.current = false; } }, [crop, onDone, size, strokes]);
+  const finish = useCallback(async () => { if (saving.current) return; saving.current = true; try { const dataUri = backgroundUri ? await exportOverImage(backgroundUri, strokes, canvasView, size) : await exportDrawnSticker(strokes, captureRefView, size, crop); if (dataUri) onDone?.(dataUri); } finally { saving.current = false; } }, [crop, onDone, size, strokes, backgroundUri]);
   if (!visible) return null;
   const topPad = Math.max(insets.top, Platform.OS === 'web' ? 16 : 8), k = exportScale(PixelRatio.get());
   const surface = size.width > 0 && size.height > 0 ? (
-    <View style={styles.canvasInner}>
+    <View ref={canvasView} collapsable={false} style={styles.canvasInner}>
+      {backgroundUri ? <Image source={{ uri: backgroundUri }} resizeMode="contain" style={StyleSheet.absoluteFill} /> : null}
       <DrawSurface width={size.width} height={size.height} strokes={strokes} onStrokeEnd={commitStrokes} />
       <CropOverlay crop={crop} canvas={size} onChange={setCrop} />
       {Platform.OS !== 'web' && crop ? (
@@ -93,7 +103,7 @@ export function DrawModal({ visible, onCancel, onDone }) {
         <Text style={styles.headerTitle}>Draw</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Clear drawing" onPress={() => { setStrokes([]); setCrop(null); }} hitSlop={6} style={tap(styles.headerButton)}><Text style={[styles.headerAction, styles.headerActionRight]}>Clear</Text></Pressable>
       </View>
-      <View style={styles.canvasFrame} onLayout={(e) => { const { width, height } = e.nativeEvent.layout; if (width <= 0 || height <= 0) return; setSize({ width, height }); setCrop((prev) => (prev ? clampCrop(prev, width, height) : strokes.length ? fullCrop({ width, height }) : null)); }}>{surface}</View>
+      <View style={styles.canvasFrame} onLayout={(e) => { const { width, height } = e.nativeEvent.layout; if (width <= 0 || height <= 0) return; setSize({ width, height }); setCrop((prev) => (prev ? clampCrop(prev, width, height) : strokes.length && !backgroundUri ? fullCrop({ width, height }) : null)); }}>{surface}</View>
       <Pressable accessibilityRole="button" accessibilityLabel="Done" onPress={finish} style={tap(styles.done, { marginBottom: pad + Math.max(insets.bottom, 8) })}><Text style={styles.doneText}>Done</Text></Pressable>
     </View>
   );
