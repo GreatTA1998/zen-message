@@ -165,7 +165,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
             <View style={styles.headerMain}>
               <Toggle testID="mode-toggle" label="Open to all messages" value={!focused} onChange={onToggleFocus} icon="star" onColor="#c9a227" text={focused ? null : "Open to all messages"} />
               <View style={styles.scheduleWrap}>
-                {mode === 'relaxed' ? <Text testID="schedule-label" numberOfLines={1} ellipsizeMode="tail" style={styles.scheduleLine}>notified by any message</Text> : (
+                {mode === 'relaxed' ? null : (
                   <Pressable testID="schedule-time" accessibilityRole="button" accessibilityLabel={`Change summary time, ${summaryLabel}`} accessibilityState={{ expanded: scheduleOpen }} hitSlop={12} onPress={toggleSchedule} style={tap(styles.schedulePhrase)}>
                     <Text testID="schedule-label" numberOfLines={1} ellipsizeMode="tail" style={styles.scheduleLine}>Summary at <Text style={styles.scheduleTime}>{clockLabel(clock.hour, clock.minute)}</Text></Text>
                   </Pressable>
