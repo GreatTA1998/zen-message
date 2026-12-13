@@ -3,16 +3,15 @@ import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Snackbar } from './Snackbar';
-import { APPLIED_UPDATE_KEY, bannerFromNative, runningLabel, updateTitle } from './appUpdate';
+import { APPLIED_UPDATE_KEY, bannerFromNative, updateTitle } from './appUpdate';
 
 /** Read-only useUpdates observer for native ON_LOAD. Persists applied id only on dismiss. */
 export function UpdateBanner() {
   const u = Updates.useUpdates(), cr = u.currentlyRunning, id = cr?.updateId ?? Updates.updateId;
-  const label = runningLabel(Constants.expoConfig, cr?.createdAt ?? Updates.createdAt, id, Constants.nativeBuildVersion);
   const [seen, setSeen] = useState(undefined), [hide, setHide] = useState(false);
   const banner = seen === undefined ? null : bannerFromNative({
     updateId: id, isEmbeddedLaunch: cr?.isEmbeddedLaunch ?? Updates.isEmbeddedLaunch,
-    lastSeenId: seen, label, isChecking: u.isChecking, isDownloading: u.isDownloading, isUpdatePending: u.isUpdatePending,
+    lastSeenId: seen, isChecking: u.isChecking, isDownloading: u.isDownloading, isUpdatePending: u.isUpdatePending,
     title: (u.isDownloading || u.isUpdatePending) ? updateTitle((u.downloadedUpdate || u.availableUpdate)?.manifest) : (updateTitle(cr?.manifest) || String(Constants.expoConfig?.extra?.updateTitle || '').trim()),
   });
   useEffect(() => {
