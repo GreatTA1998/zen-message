@@ -10,7 +10,7 @@ import {
 import { PersonAvatar } from './contacts';
 import { clockLabel, dailyClock, messageSticker, scheduledColumns, summaryAt, syncOpenedAt, threadMessages } from './delivery';
 import { FriendRequestView } from './FriendRequestView';
-import { moon, web, side, useTheme, tap } from './chatTheme';
+import { Redact, moon, web, side, useTheme, tap } from './chatTheme';
 import { ComposerFooter, ScheduledChoices } from './ComposerFooter';
 import { ThreadMessage } from './ThreadMessage';
 import { ContactStrip } from './ContactStrip';
@@ -37,10 +37,10 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const [draft, setDraft] = useState(''), [photo, setPhoto] = useState(null), [sticker, setSticker] = useState(null), [drawOpen, setDrawOpen] = useState(false);
   const [inputHeight, setInputHeight] = useState(44), [intent, setIntent] = useState('anytime'), [choiceAt, setChoiceAt] = useState(null), [panel, setPanel] = useState('chat');
   const [requestBusy, setRequestBusy] = useState(false), [pendingMode, setPendingMode] = useState(null), [pendingNotify, setPendingNotify] = useState(null), [pendingClock, setPendingClock] = useState(null);
-  const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [timesOpen, setTimesOpen] = useState(false), [notice, setNotice] = useState({ text: '' }), [report, setReport] = useState(null);
+  const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [timesOpen, setTimesOpen] = useState(false), [notice, setNotice] = useState({ text: '' }), [report, setReport] = useState(null), [redacted, setRedacted] = useState(false);
   const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [openedAt, setOpenedAt] = useState(null), [headerH, setHeaderH] = useState(176), [composerH, setComposerH] = useState(128);
   const focusRequest = useRef(0), attachBusy = useRef(false), outboxRef = useRef(null), ownerRef = useRef('');
-  const [keyboardInset, keyboardEased] = useKeyboardInset(), insets = useSafeAreaInsets(), footBottom = keyboardInset > 0 || !insets.bottom ? insets.bottom : Math.max(insets.bottom - 23, 8), hideChrome = Platform.OS !== 'web' && keyboardInset > 0 && panel === 'chat', { styles, ink, mode: scheme } = useTheme(makeStyles), stripPad = hideChrome ? 0 : headerH;
+  const [keyboardInset, keyboardEased] = useKeyboardInset(), insets = useSafeAreaInsets(), footBottom = keyboardInset > 0 || !insets.bottom ? insets.bottom : Math.max(insets.bottom - 23, 8), hideChrome = Platform.OS !== 'web' && keyboardInset > 0 && panel === 'chat', { styles, well, quiet, mode: scheme } = useTheme(makeStyles), stripPad = hideChrome ? 0 : headerH;
   useEffect(() => { loadPickedContact().then((id) => { if (id) setPickedId(id); }); loadDraft().then(setDraft); loadOpenedAt().then(setOpenedAt); }, []);
   const chrome = useSharedValue(0), padKb = useAnimatedStyle(() => ({ paddingBottom: keyboardEased.value })), topFx = useAnimatedStyle(() => ({ transform: [{ translateY: -headerH * chrome.value }] }));
   useEffect(() => { chrome.value = withTiming(hideChrome ? 1 : 0, { duration: 250 }); if (hideChrome) closeMenus(); }, [hideChrome, chrome]);
@@ -131,6 +131,10 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     flashNotice(await deliverReport({ body, shot, me: accountId, contacts, resolve: resolveUid, connect: connectFounder, add: addContact, copy: Clipboard.setStringAsync, photo: async (s) => (await ensureMessagePhoto(s)) || s, enqueue: outbox.enqueue }).catch(() => 'Could not send the report. Try again.'), true);
     setReport(null);
   };
+  const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  const snap = async () => (web ? null : import('react-native-view-shot').then((m) => m.captureScreen({ format: 'jpg', quality: 0.85, result: 'data-uri' })).catch(console.debug));
+  /** Unmasked frame, then one masked frame (Redact): both versions ready before the sheet opens; masked is the default. */
+  const openReport = async () => { closeMenus(); await frame(); const raw = await snap(); setRedacted(Boolean(raw)); await frame(); const masked = raw && (await snap()); setRedacted(false); setReport({ raw: masked && raw, masked }); };
   const openPhoto = (uri) => { Keyboard.dismiss(); closeMenus(); setPhotoViewerUri(uri); };
   const notifyOn = pendingNotify && pendingNotify.id === contact?.id ? pendingNotify.on : contact?.notifyAll === true;
   const onNotifyAll = (on) => {
@@ -152,7 +156,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     return () => sub.remove();
   }, [menuOpen]);
   return (
-    <View style={[styles.root, { marginTop: -insets.top }]}>
+    <Redact.Provider value={redacted}><View style={[styles.root, { marginTop: -insets.top }]}>
       <Animated.View style={[styles.phone, web && styles.webScreen, padKb]}>
         <Animated.View testID="schedule-panel" onLayout={(e) => setHeaderH(Math.ceil(e.nativeEvent.layout.height))} style={[styles.top, topFx, { paddingTop: insets.top }]}>
           <GlassPill pointerEvents="none" style={StyleSheet.absoluteFill} />
@@ -170,7 +174,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
                 )}
               </View>
             </View>
-            <Pressable testID="bug-report-button" accessibilityRole="button" accessibilityLabel="Report a bug" hitSlop={6} onPress={async () => { closeMenus(); setReport({ shot: web ? null : await import('react-native-view-shot').then((m) => m.captureScreen({ format: 'jpg', quality: 0.85, result: 'data-uri' })).catch(() => null) }); }} style={tap()}><Feather name="help-circle" size={24} color={ink} /></Pressable>
+            <Pressable testID="bug-report-button" accessibilityRole="button" accessibilityLabel="Report a bug" hitSlop={6} onPress={openReport} style={tap({ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: well })}><Feather name="message-circle" size={16} color={quiet} /></Pressable>
             <Pressable testID="account-settings-button" accessibilityRole="button" accessibilityLabel="Account settings" accessibilityState={{ expanded: accountOpen }} hitSlop={6} onPress={toggleAccount} style={tap()}>
               <PersonAvatar id={accountId} name={inbox?.user?.firstName} uri={inbox?.user?.avatar} size={32} />
             </Pressable>
@@ -180,7 +184,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
         <View style={styles.stage}>
           {panel === 'add' ? <View style={[styles.stage, { paddingTop: stripPad }]}><PlusView code={myCode} onLookup={onLookup} onAdd={async (code) => { const result = await onAdd(code); if (!result) setPanel('chat'); return result; }} /></View> : null}
           {panel === 'request' && contactPendingIn && contact ? <View style={[styles.stage, { paddingTop: stripPad }]}><FriendRequestView contact={contact} busy={requestBusy} onAccept={() => withRequestBusy(async () => { await acceptRequest(contact.id); setPanel('chat'); })} onDecline={() => withRequestBusy(async () => { const declinedId = contact.id; await declineRequest(declinedId); syncPickedAfterRemoval(declinedId); setPanel('chat'); })} /></View> : null}
-          {panel === 'chat' && (contactPendingOut || !contact) ? <View testID="thread-empty" style={[styles.pendingMain, { paddingTop: stripPad }]}><Text style={styles.pendingText}>{contact ? `Waiting for ${contact.firstName || contact.id} to accept.` : 'Tap + new contact to add someone.'}</Text></View> : null}
+          {panel === 'chat' && (contactPendingOut || !contact) ? <View testID="thread-empty" style={[styles.pendingMain, { paddingTop: stripPad }]}><Text style={styles.pendingText}>{contact ? `Waiting for ${redacted ? '••' : contact.firstName || contact.id} to accept.` : 'Tap + new contact to add someone.'}</Text></View> : null}
           {panel === 'chat' && contact && !contactPendingOut ? (
             <FlatList key={selectedContactId} testID="thread" inverted data={messages} keyExtractor={(m) => m.id} renderItem={({ item }) => <ThreadMessage message={item} onRetry={item.failed ? () => outbox.retry(item.id) : undefined} onOpenPhoto={openPhoto} />} style={styles.stage} contentContainerStyle={[styles.threadContent, web && styles.webThread, { paddingBottom: stripPad + 22, paddingTop: (showComposer ? composerH : 0) + footBottom + 16 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false} contentInsetAdjustmentBehavior="never" scrollEventThrottle={16} onScroll={(e) => { const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent; if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 32) thread.loadOlder(); }} />
           ) : null}
@@ -197,10 +201,10 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
             <Pressable testID="photo-viewer-close" accessibilityRole="button" accessibilityLabel="Close" onPress={() => setPhotoViewerUri(null)} style={tap(styles.photoViewerClose, { top: insets.top + 8 })} hitSlop={8}><Feather name="x" size={28} color="#fff" /></Pressable>
           </Pressable>
         </Modal>
-        <BugReportSheet visible={Boolean(report)} shot={report?.shot} onShot={(shot) => setReport({ shot })} onClose={() => setReport(null)} onSend={sendReport} />
+        <BugReportSheet visible={Boolean(report)} report={report} onChange={(patch) => setReport((cur) => ({ ...cur, ...patch }))} onClose={() => setReport(null)} onSend={sendReport} />
         <Snackbar testID="chat-notice" text={notice.text} top={notice.top ? headerH + 8 : undefined} onDismiss={clearNotice} />
       </Animated.View>
-    </View>
+    </View></Redact.Provider>
   );
 }
 const makeStyles = ({ ink, paper, edge }) => StyleSheet.create({

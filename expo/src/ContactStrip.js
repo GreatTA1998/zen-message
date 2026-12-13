@@ -1,13 +1,14 @@
+import { useContext } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { PersonAvatar } from './contacts';
 import { starColor, starKind } from './notifications/policy';
 import { contactUnread } from './delivery';
 import { normalizeCode } from './people';
-import { useTheme, tap } from './chatTheme';
+import { Redact, useTheme, tap } from './chatTheme';
 
 export function ContactStrip({ contacts, selectedContactId, panel, mode, pendingNotify, openedAt, messages, onPick, onToggleAdd }) {
-  const { styles } = useTheme(makeStyles);
+  const { styles } = useTheme(makeStyles), redact = useContext(Redact);
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.contacts} testID="contact-strip">
       {contacts.map((item) => {
@@ -16,12 +17,12 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, pending
         const pending = item.status === 'pending-in' || item.status === 'pending-out';
         const override = pendingNotify?.id === item.id ? pendingNotify.on : !!item.notifyAll;
         const star = starKind({ mode, override, pending });
-        const toggles = panel === 'chat' && selected && !pending, name = item.firstName || item.id;
+        const toggles = panel === 'chat' && selected && !pending, name = redact ? '••' : item.firstName || item.id;
         const glow = openedAt && !pending && !selected && contactUnread(messages, id, openedAt[id]) ? styles.avatarHalo : null;
         return (
           <Pressable key={item.id} testID={`contact-${item.id}`} accessibilityRole="button" accessibilityLabel={override ? `${name}, getting all notifications` : name} accessibilityHint={toggles ? `Turns all notifications ${override ? 'off' : 'on'}` : undefined} accessibilityState={{ selected: (panel === 'chat' || panel === 'request') && selected }} onPress={() => onPick(item)} style={tap([styles.contact, on && styles.contactOn])}>
             <View>
-              <PersonAvatar id={id} name={item.firstName} uri={item.avatar} size={54} dashed={pending} style={glow} />
+              <PersonAvatar id={id} name={redact ? '•' : item.firstName} uri={redact ? null : item.avatar} size={54} dashed={pending} style={glow} />
               {star ? <Ionicons testID={`notify-star-${item.id}`} name="star" size={22} color={starColor(star)} style={styles.contactStar} importantForAccessibility="no" /> : null}
             </View>
             <Text numberOfLines={1} style={[styles.contactLabel, !on && styles.contactLabelOff]}>{name}</Text>

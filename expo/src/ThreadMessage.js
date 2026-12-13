@@ -1,6 +1,7 @@
+import { useContext } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { bubbleTone, messageBubbleParts } from './messageBubble';
-import { web, photoMaxWidth, useTheme, tap } from './chatTheme';
+import { Redact, web, photoMaxWidth, useTheme, tap } from './chatTheme';
 import { useMediaUri } from './useMediaUri';
 
 export function ThreadMessage({ message, onRetry, onOpenPhoto }) {
@@ -26,29 +27,29 @@ export function ThreadMessage({ message, onRetry, onOpenPhoto }) {
 function TextBubble({ message, incoming }) {
   const tone = bubbleTone(message.intent);
   const zen = tone === 'zen', { bubble, zen: zenFill, scheduled, styles } = useTheme(makeStyles);
-  const fill = zen ? zenFill : tone === 'scheduled' ? scheduled : bubble;
+  const fill = zen ? zenFill : tone === 'scheduled' ? scheduled : bubble, redact = useContext(Redact);
   return (
     <View testID={incoming ? 'bubble-in' : 'bubble-out'} style={[styles.bubble, incoming ? styles.bubbleIn : styles.bubbleOut, zen && styles.bubbleZen, tone === 'scheduled' && styles.bubbleScheduled, web && styles.bubbleRead]}>
       <View pointerEvents="none" testID={incoming ? 'tail-in' : 'tail-own'} style={[styles.tail, incoming ? styles.tailIn : styles.tailOut]}>
         <View style={[styles.tailFill, { borderBottomColor: fill }]} />
         <View style={[styles.tailJoin, { backgroundColor: fill }]} />
       </View>
-      {web ? <Text style={styles.bubbleText}>{message.body}</Text> : <TextInput editable={false} multiline scrollEnabled={false} showSoftInputOnFocus={false} value={message.body} style={styles.bubbleText} />}
+      {redact ? <Text style={styles.bubbleText}><Text style={styles.masked}>{message.body}</Text></Text> : <>{web ? <Text style={styles.bubbleText}>{message.body}</Text> : <TextInput editable={false} multiline scrollEnabled={false} showSoftInputOnFocus={false} value={message.body} style={styles.bubbleText} />}</>}
     </View>
   );
 }
 
 function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto }) {
   const sticker = kind === 'sticker';
-  const uri = useMediaUri(stored), { faint, styles } = useTheme(makeStyles);
+  const uri = useMediaUri(stored), { faint, styles } = useTheme(makeStyles), redact = useContext(Redact);
   return (
     <Pressable testID={incoming ? `${kind}-in` : `${kind}-out`} accessibilityRole="button" accessibilityLabel={sticker ? 'View drawing' : 'View photo'} onPress={() => { if (uri) onOpenPhoto?.(uri); }} style={tap(styles.mediaBubble, sticker && styles.stickerBubble, incoming ? styles.mediaBubbleIn : styles.mediaBubbleOut)}>
-      {uri ? <Image testID={sticker ? 'bubble-sticker' : 'bubble-photo'} source={{ uri }} resizeMode={sticker ? 'contain' : 'cover'} style={styles.mediaImage} /> : <ActivityIndicator testID="media-loading" style={styles.mediaImage} color={faint} />}
+      {redact ? null : uri ? <Image testID={sticker ? 'bubble-sticker' : 'bubble-photo'} source={{ uri }} resizeMode={sticker ? 'contain' : 'cover'} style={styles.mediaImage} /> : <ActivityIndicator testID="media-loading" style={styles.mediaImage} color={faint} />}
     </Pressable>
   );
 }
 
-const makeStyles = ({ ink, quiet, bubble, scheduled, zen }) => StyleSheet.create({
+const makeStyles = ({ mode, ink, quiet, bubble, scheduled, zen }) => StyleSheet.create({
   messageStack: { gap: 6, maxWidth: '100%' },
   messageStackIn: { alignSelf: 'flex-start', marginTop: 10 },
   messageStackOut: { alignSelf: 'flex-end' },
@@ -70,4 +71,6 @@ const makeStyles = ({ ink, quiet, bubble, scheduled, zen }) => StyleSheet.create
   tailFill: { position: 'absolute', left: 0, top: 0, width: 0, height: 0, borderRightWidth: 16, borderBottomWidth: 13, borderRightColor: 'transparent' },
   tailJoin: { position: 'absolute', left: 0, top: 11, width: 16, height: 8 },
   bubbleText: { color: ink, fontSize: 17, lineHeight: 22, padding: 0 },
+  /** Bug-report mask: same glyph metrics, ink hidden, each line becomes a soft bar. */
+  masked: { color: 'transparent', backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.12)' },
 });

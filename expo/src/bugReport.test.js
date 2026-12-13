@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { FEEDBACK_CODE, deliverReport, reportBody } from './bugReport.js';
+import { FEEDBACK_CODE, deliverReport, reportBody, reportShot } from './bugReport.js';
 
 const src = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const deps = (over = {}) => {
@@ -54,7 +54,31 @@ test('header wiring: bug icon captures the screen, AccountMenu shows the same ID
   assert.match(chat, /myCode = inbox\?\.user\?\.friendCode \|\| accountId/);
   assert.match(chat, /<AccountMenu userId=\{myCode\}/);
   assert.match(chat, /<PlusView code=\{myCode\}/);
-  assert.match(chat, /testID="bug-report-button"[^\n]*captureScreen\(\{ format: 'jpg', quality: 0\.85/);
+  assert.match(chat, /testID="bug-report-button"[^\n]*onPress=\{openReport\}[^\n]*backgroundColor: well[^\n]*message-circle/);
+  assert.match(chat, /const raw = await snap\(\); setRedacted\(Boolean\(raw\)\); await frame\(\); const masked = raw && \(await snap\(\)\); setRedacted\(false\)/);
+  assert.match(chat, /captureScreen\(\{ format: 'jpg', quality: 0\.85/);
+  assert.match(src('./ThreadMessage.js'), /\{redact \? <Text style=\{styles\.bubbleText\}><Text style=\{styles\.masked\}>\{message\.body\}<\/Text><\/Text> : <>\{web \?/);
+  assert.match(src('./ThreadMessage.js'), /masked: \{ color: 'transparent'/);
+  assert.match(src('./ThreadMessage.js'), /\{redact \? null : uri \? <Image/);
+  assert.match(src('./ContactStrip.js'), /name = redact \? '••'/);
   assert.match(src('./BugReportSheet.js'), /<DrawModal visible=\{drawing\} backgroundUri=\{shot\}/);
   assert.doesNotMatch(src('./PlusView.js'), /returnKeyType/);
+});
+
+test('screenshot is opt-in: nothing until attached, masked by default, show-text and drawing pick the version', () => {
+  const shots = { raw: 'R', masked: 'M' };
+  assert.equal(reportShot(shots), null);
+  assert.equal(reportShot(null), null);
+  assert.equal(reportShot({ ...shots, attached: true }), 'M');
+  assert.equal(reportShot({ ...shots, attached: true, plain: true }), 'R');
+  assert.equal(reportShot({ ...shots, attached: true, plain: true, drawn: 'D' }), 'D');
+  assert.equal(reportShot({ ...shots, attached: false, drawn: 'D' }), null);
+});
+
+test('not attached: note + diagnostics go as plain text, no image is uploaded', async () => {
+  let uploaded = 0;
+  const d = deps({ shot: reportShot({ raw: 'R', masked: 'M' }), photo: async () => { uploaded += 1; return 'p'; }, contacts: [{ id: 'PPX', status: 'active' }] });
+  assert.equal(await deliverReport(d), 'Thanks — sent to Elton');
+  assert.equal(d.log[0][1].photo, null);
+  assert.equal(uploaded, 0);
 });

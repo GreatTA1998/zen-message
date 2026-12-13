@@ -3,6 +3,9 @@ import { normalizeCode } from './people.js';
 /** Elton's shareable ID: in-app bug reports land in his DM thread. */
 export const FEEDBACK_CODE = '55';
 
+/** Screenshot to send: only once attached; the drawing, else masked unless the tester chose to show text. */
+export const reportShot = (r) => (r?.attached ? r.drawn || (r.plain ? r.raw : r.masked) || null : null);
+
 /** Tester's note, then the silent diagnostics block (one "key: value" per line, blanks dropped). */
 export const reportBody = (note, diag) => [String(note || '').trim(), '—', ...Object.entries(diag).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}: ${v}`)].filter(Boolean).join('\n');
 
