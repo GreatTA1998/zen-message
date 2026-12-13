@@ -38,6 +38,7 @@ test('Elton reporting from his own account copies the report instead of messagin
   const self = deps({ me: 'PPX' });
   assert.match(await deliverReport(self), /copied/);
   assert.deepEqual(self.log, [['copy', 'b']]);
+  await assert.rejects(deliverReport(deps({ resolve: async () => null })), /feedback_unresolved/);
 });
 
 test('header wiring: bug icon captures the screen, AccountMenu shows the same ID as PlusView, sheet draws over the shot', () => {

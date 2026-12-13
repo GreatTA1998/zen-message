@@ -9,7 +9,8 @@ export const reportBody = (note, diag) => [String(note || '').trim(), '—', ...
 /** Resolve Elton, connect if needed (add-friend API), send through the outbox; returns the snackbar line. */
 export async function deliverReport({ body, shot, me, contacts, resolve, add, copy, photo, enqueue }) {
   const elton = normalizeCode(await resolve(FEEDBACK_CODE));
-  if (!elton || elton === normalizeCode(me)) { await copy(body); return 'You are Elton — report copied'; }
+  if (!elton) throw new Error('feedback_unresolved');
+  if (elton === normalizeCode(me)) { await copy(body); return 'You are Elton — report copied'; }
   const edge = contacts.find((c) => normalizeCode(c.id) === elton);
   if (edge?.status !== 'active') {
     await add(FEEDBACK_CODE);
