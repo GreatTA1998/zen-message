@@ -83,11 +83,12 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     focusRequest.current = req; tick();
     setPendingMode(next);
     setMode(next).catch(() => {}).finally(() => { if (focusRequest.current === req) setPendingMode(null); });
+    if (next === 'relaxed') flashNotice(`Every message from ${contact?.firstName || contact?.id || 'everyone'} will notify you`, true);
   };
   const pickContact = (item) => {
     const id = normalizeCode(item.id);
     if (!id) return;
-    if (panel === 'chat' && id === selectedContactId && contactActive && contact) { tick('Medium'); onNotifyAll(!notifyOn); flashNotice(notifyOn ? `Messages from ${contact.firstName || contact.id} will notify you as usual` : `Every message from ${contact.firstName || contact.id} will notify you`, true); return; }
+    if (panel === 'chat' && id === selectedContactId && contactActive && contact) { tick('Medium'); onNotifyAll(!notifyOn); if (!notifyOn) flashNotice(`Every message from ${contact.firstName || contact.id} will notify you`, true); return; }
     setPickedId(id);
     savePickedContact(id).catch(() => {});
     setPanel(item.status === 'pending-in' ? 'request' : 'chat');
@@ -162,9 +163,9 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
           <GlassPill pointerEvents="none" style={StyleSheet.absoluteFill} />
           <View testID="top-bar" style={[styles.header, web && styles.webPad]}>
             <View style={styles.headerMain}>
-              <Toggle testID="mode-toggle" label="Focus" value={focused} onChange={onToggleFocus} text={focused ? 'Focus' : null} />
+              <Toggle testID="mode-toggle" label="Open to all messages" value={!focused} onChange={onToggleFocus} icon="star" onColor="#E5A00D" text={focused ? null : "Open to all messages"} />
               <View style={styles.scheduleWrap}>
-                {mode === 'relaxed' ? <Text testID="schedule-label" numberOfLines={1} ellipsizeMode="tail" style={styles.scheduleLine}>notified by any message</Text> : (
+                {mode === 'relaxed' ? null : (
                   <Pressable testID="schedule-time" accessibilityRole="button" accessibilityLabel={`Change summary time, ${summaryLabel}`} accessibilityState={{ expanded: scheduleOpen }} hitSlop={12} onPress={toggleSchedule} style={tap(styles.schedulePhrase)}>
                     <Text testID="schedule-label" numberOfLines={1} ellipsizeMode="tail" style={styles.scheduleLine}>Summary at <Text style={styles.scheduleTime}>{clockLabel(clock.hour, clock.minute)}</Text></Text>
                   </Pressable>
