@@ -40,7 +40,7 @@ export function PlusView({ code, onLookup, onAdd }) {
         <View style={styles.row}>
           <TextInput
             testID="person-code" value={value} onChangeText={(next) => setValue(typeCode(next))} maxLength={LOOKUP_MAX} style={styles.input}
-            autoCapitalize="characters" autoCorrect={false} keyboardType="number-pad" returnKeyType="done" textContentType="none" clearButtonMode="while-editing"
+            autoCapitalize="characters" autoCorrect={false} keyboardType="number-pad" textContentType="none" clearButtonMode="while-editing"
             placeholder="ID" placeholderTextColor={faint} keyboardAppearance={mode}
           />
           <Pressable testID="add-code" accessibilityRole="button" accessibilityLabel="ADD" accessibilityState={{ disabled: !ready }} disabled={!ready} onPress={async () => {
