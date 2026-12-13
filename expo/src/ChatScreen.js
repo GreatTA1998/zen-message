@@ -82,7 +82,6 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     focusRequest.current = req; tick();
     setPendingMode(next);
     setMode(next).catch(() => {}).finally(() => { if (focusRequest.current === req) setPendingMode(null); });
-    if (next === 'relaxed') flashNotice(`Every message from ${contact?.firstName || contact?.id || 'everyone'} will notify you`, true);
   };
   const pickContact = (item) => {
     const id = normalizeCode(item.id);
