@@ -36,30 +36,23 @@ export function PlusView({ code, onLookup, onAdd }) {
   return (
     <View style={styles.screen}>
       <View style={styles.body}>
-        <Text style={styles.title}>Add someone by their 2-digit ID</Text>
+        <Text style={styles.title}>Add someone by their ID</Text>
         <View style={styles.row}>
           <TextInput
-            testID="person-code"
-            value={value}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            keyboardType="number-pad"
-            maxLength={LOOKUP_MAX}
-            onChangeText={(next) => setValue(typeCode(next))}
-            placeholder="ID"
-            placeholderTextColor={faint} keyboardAppearance={mode}
-            style={styles.input}
+            testID="person-code" value={value} onChangeText={(next) => setValue(typeCode(next))} maxLength={LOOKUP_MAX} style={styles.input}
+            autoCapitalize="characters" autoCorrect={false} keyboardType="number-pad" returnKeyType="done" textContentType="none" clearButtonMode="while-editing"
+            placeholder="ID" placeholderTextColor={faint} keyboardAppearance={mode}
           />
-          <Text testID="person-lookup" numberOfLines={1} style={styles.lookup}>{status}</Text>
+          <Pressable testID="add-code" accessibilityRole="button" accessibilityLabel="ADD" accessibilityState={{ disabled: !ready }} disabled={!ready} onPress={async () => {
+            if (!ready) return;
+            setStatus('…');
+            const err = await onAdd(normalized);
+            if (err) setStatus(err);
+          }} style={tap(styles.add, ready && styles.addReady)}>
+            <Text style={[styles.addText, ready && styles.addTextReady]}>Add</Text>
+          </Pressable>
         </View>
-        <Pressable testID="add-code" accessibilityRole="button" accessibilityLabel="ADD" accessibilityState={{ disabled: !ready }} disabled={!ready} onPress={async () => {
-          if (!ready) return;
-          setStatus('…');
-          const err = await onAdd(normalized);
-          if (err) setStatus(err);
-        }} style={tap(styles.add, ready && styles.addReady)}>
-          <Text style={[styles.addText, ready && styles.addTextReady]}>ADD</Text>
-        </Pressable>
+        <Text testID="person-lookup" numberOfLines={1} style={styles.lookup}>{status}</Text>
         <View style={styles.own}>
           <Text style={styles.title}>Your ID</Text>
           <View style={styles.share}>
@@ -74,16 +67,16 @@ export function PlusView({ code, onLookup, onAdd }) {
   );
 }
 
-const makeStyles = ({ ink, paper, faint }) => StyleSheet.create({
+const makeStyles = ({ ink, paper, faint, quiet, well }) => StyleSheet.create({
   screen: { flex: 1, width: '100%', backgroundColor: paper },
   body: { padding: 20, gap: 12 },
   title: { color: ink, fontSize: 18, lineHeight: 24, fontWeight: '600' },
-  row: { height: 44, flexDirection: 'row', alignItems: 'stretch', gap: 12 },
-  input: { flex: 1, borderWidth: 1, borderColor: ink, borderRadius: 8, paddingHorizontal: 14, fontSize: 24, letterSpacing: 3, color: ink },
-  lookup: { flex: 1, color: ink, fontSize: 18, lineHeight: 24 },
-  add: { minHeight: 48, borderWidth: 1, borderColor: faint, alignItems: 'center', justifyContent: 'center' },
-  addReady: { backgroundColor: ink, borderColor: ink },
-  addText: { color: faint, fontSize: 17, letterSpacing: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  input: { width: 168, height: 52, paddingHorizontal: 16, paddingVertical: 0, borderRadius: 14, borderCurve: 'continuous', backgroundColor: well, fontSize: 22, letterSpacing: 2, color: ink, fontVariant: ['tabular-nums'], textAlignVertical: 'center' },
+  lookup: { minHeight: 22, color: quiet, fontSize: 16, lineHeight: 22 },
+  add: { minWidth: 84, height: 52, paddingHorizontal: 20, borderRadius: 14, borderCurve: 'continuous', backgroundColor: well, alignItems: 'center', justifyContent: 'center' },
+  addReady: { backgroundColor: ink },
+  addText: { color: faint, fontSize: 17, fontWeight: '600' },
   addTextReady: { color: paper },
   own: { marginTop: 36, gap: 8 },
   share: { flexDirection: 'row', alignItems: 'center', gap: 12 },
