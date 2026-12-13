@@ -34,7 +34,7 @@ function TextBubble({ message, incoming }) {
         <View style={[styles.tailFill, { borderBottomColor: fill }]} />
         <View style={[styles.tailJoin, { backgroundColor: fill }]} />
       </View>
-      {redact ? <Text style={styles.bubbleText}><Text style={styles.masked}>{message.body}</Text></Text> : web ? <Text style={styles.bubbleText}>{message.body}</Text> : <TextInput editable={false} multiline scrollEnabled={false} showSoftInputOnFocus={false} value={message.body} style={styles.bubbleText} />}
+      {redact ? <Text style={styles.bubbleText}><Text style={styles.masked}>{message.body}</Text></Text> : <>{web ? <Text style={styles.bubbleText}>{message.body}</Text> : <TextInput editable={false} multiline scrollEnabled={false} showSoftInputOnFocus={false} value={message.body} style={styles.bubbleText} />}</>}
     </View>
   );
 }

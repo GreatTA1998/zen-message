@@ -57,7 +57,7 @@ test('header wiring: bug icon captures the screen, AccountMenu shows the same ID
   assert.match(chat, /testID="bug-report-button"[^\n]*onPress=\{openReport\}[^\n]*backgroundColor: well[^\n]*message-circle/);
   assert.match(chat, /const raw = await snap\(\); setRedacted\(Boolean\(raw\)\); await frame\(\); const masked = raw && \(await snap\(\)\); setRedacted\(false\)/);
   assert.match(chat, /captureScreen\(\{ format: 'jpg', quality: 0\.85/);
-  assert.match(src('./ThreadMessage.js'), /\{redact \? <Text style=\{styles\.bubbleText\}><Text style=\{styles\.masked\}>\{message\.body\}<\/Text><\/Text> : web \?/);
+  assert.match(src('./ThreadMessage.js'), /\{redact \? <Text style=\{styles\.bubbleText\}><Text style=\{styles\.masked\}>\{message\.body\}<\/Text><\/Text> : <>\{web \?/);
   assert.match(src('./ThreadMessage.js'), /masked: \{ color: 'transparent'/);
   assert.match(src('./ThreadMessage.js'), /\{redact \? null : uri \? <Image/);
   assert.match(src('./ContactStrip.js'), /name = redact \? '••'/);
