@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  INTENTS,
+  INTENTS, choiceLabel, composerPlaceholder,
   clockLabel,
   createState,
   dailyClock,
@@ -342,4 +342,15 @@ test('thread lists Focus-held GHV rows; pick is independent of poll contactId', 
   ];
   const selected = 'GHV';
   assert.deepEqual(threadMessages(messages, selected).map((item) => item.id), ['2']);
+});
+
+test('composer placeholder follows the delivery mode and reuses the receive-by choice label', () => {
+  const now = new Date(2026, 11, 13, 9, 0), at = new Date(2026, 11, 13, 10, 0), tmr = new Date(2026, 11, 14, 8, 0);
+  assert.equal(composerPlaceholder('anytime', at, now), 'Send a zen message');
+  assert.equal(composerPlaceholder('realtime', at, now), 'Notify immediately');
+  assert.equal(composerPlaceholder('urgent', at, now), 'Notify immediately');
+  assert.equal(composerPlaceholder('scheduled', at, now), `They'll be notified at the best time before ${choiceLabel(at, now)}`);
+  assert.equal(composerPlaceholder('scheduled', at, now), "They'll be notified at the best time before 10am");
+  assert.equal(composerPlaceholder('receiveBy', tmr, now), `They'll be notified at the best time before ${choiceLabel(tmr, now)}`);
+  assert.equal(composerPlaceholder('scheduled', null, now), "They'll be notified at the best time");
 });

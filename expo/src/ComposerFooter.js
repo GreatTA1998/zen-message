@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather, MaterialIcons } from '@expo/vector-icons';
 import { TextInputWrapper } from 'expo-paste-input';
-import { INTENTS, choiceLabel, composerPlaceholder, dayPhrase } from './delivery';
+import { INTENTS, choiceLabel, composerPlaceholder } from './delivery';
 import { web, side, useTheme, tap } from './chatTheme';
 import { GlassPill } from './GlassPill';
 import { captionTextFromClipboard, imageFilesFromClipboardData, plainTextFromClipboardData, shouldHandleComposerPaste } from './clipboardPhoto';
@@ -10,7 +10,7 @@ const slop = { top: 8, bottom: 8, left: 3, right: 3 };
 
 export function ComposerFooter({
   testID, intent, onIntent, now, photo, onClearPhoto, sticker, onClearSticker, onDraw,
-  draft, onChangeDraft, onInputSize, inputHeight, contactName, selectedAt, canSend, onSend, onAttach, onAttachCamera, onPastePhoto,
+  draft, onChangeDraft, onInputSize, inputHeight, selectedAt, canSend, onSend, onAttach, onAttachCamera, onPastePhoto,
   timesOpen = false, onTimesOpenChange,
 }) {
   const composerRef = useRef(null);
@@ -34,7 +34,7 @@ export function ComposerFooter({
   const drawEnabled = Platform.OS === 'web' || Platform.OS === 'ios';
   const chooseIntent = (id) => { onIntent(id); onTimesOpenChange?.(id === 'scheduled'); };
   const input = (
-    <TextInput testID={testID} value={draft} onChangeText={onChangeDraft} onContentSizeChange={onInputSize} placeholder={composerPlaceholder(contactName, intent, selectedAt)} placeholderTextColor={faint} keyboardAppearance={mode} multiline numberOfLines={2} style={[styles.input, { height: inputHeight }]} />
+    <TextInput testID={testID} value={draft} onChangeText={onChangeDraft} onContentSizeChange={onInputSize} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={faint} keyboardAppearance={mode} multiline numberOfLines={2} style={[styles.input, { height: inputHeight }]} />
   );
   const pasteableInput = Platform.OS === 'web' || !onPastePhoto ? input : (
     <TextInputWrapper onPaste={(payload) => {
