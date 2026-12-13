@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather, MaterialIcons } from '@expo/vector-icons';
 import { TextInputWrapper } from 'expo-paste-input';
-import { INTENTS, choiceLabel, composerPlaceholder } from './delivery';
+import { INTENTS, choiceLabel, composerPlaceholder, dayPhrase } from './delivery';
 import { web, side, useTheme, tap } from './chatTheme';
 import { GlassPill } from './GlassPill';
 import { captionTextFromClipboard, imageFilesFromClipboardData, plainTextFromClipboardData, shouldHandleComposerPaste } from './clipboardPhoto';
