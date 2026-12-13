@@ -27,7 +27,7 @@ export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
   const { scale, bold } = useFont(), { styles } = useTheme(makeStyles);
   const title = String(expo?.extra?.updateTitle || '').trim();
   return (
-    <View testID="account-menu" style={armingDelete ? styles.accountMenuWide : null}>
+    <View testID="account-menu" style={{ width: armingDelete ? 248 : 200 }}>
       <Pressable testID="account-id" accessibilityRole="text" accessibilityLabel={`ID ${userId}`} onLongPress={crashTestEnabled ? () => { try { crashTest(); } catch { /* no native SDK */ } } : undefined} delayLongPress={1200} style={styles.menuRow}>
         <Text style={styles.menuText}>ID {userId}</Text>
       </Pressable>
@@ -103,14 +103,13 @@ export function ScheduleSettings({ hour: selectedHour, minute: selectedMinute, o
   );
 }
 
-const makeStyles = ({ ink, rule, quiet, alert, band, faint }) => StyleSheet.create({
-  accountMenuWide: { width: 248 },
-  menuFooter: { borderTopWidth: 1, borderTopColor: rule },
+const makeStyles = ({ ink, quiet, alert, band, faint }) => StyleSheet.create({
+  menuFooter: { marginTop: 6 },
   menuRowQuiet: { paddingVertical: 10, paddingHorizontal: 18 },
   menuTextQuiet: { color: quiet, fontSize: 13, lineHeight: 17 },
   menuConsequence: { color: ink, fontSize: 13, lineHeight: 18, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 6 },
   menuTextAlert: { color: alert },
-  menuRow: { paddingVertical: 13, paddingHorizontal: 18, borderTopWidth: 1, borderTopColor: ink },
+  menuRow: { paddingVertical: 13, paddingHorizontal: 18 },
   menuText: { color: ink, fontSize: 16, lineHeight: 21 },
   wheelCol: { flex: 1, overflow: 'hidden' },
   wheelBand: { position: 'absolute', left: 4, right: 4, borderRadius: 8, backgroundColor: band },
@@ -121,9 +120,9 @@ const makeStyles = ({ ink, rule, quiet, alert, band, faint }) => StyleSheet.crea
   fontSmall: { color: ink, fontSize: 12, lineHeight: 16 },
   fontBig: { color: ink, fontSize: 20, lineHeight: 24 },
   fontSteps: { flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  fontTick: { width: 14, height: 14, borderRadius: 7, borderWidth: 1, borderColor: ink },
+  fontTick: { width: 14, height: 14, borderRadius: 7, backgroundColor: band },
   fontTickOn: { backgroundColor: ink },
   boldRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
-  boldBox: { width: 16, height: 16, borderWidth: 1, borderColor: ink },
+  boldBox: { width: 16, height: 16, borderRadius: 4, backgroundColor: band },
   boldBoxOn: { backgroundColor: ink },
 });

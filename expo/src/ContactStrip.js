@@ -21,7 +21,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, pending
         return (
           <Pressable key={item.id} testID={`contact-${item.id}`} accessibilityRole="button" accessibilityLabel={override ? `${name}, getting all notifications` : name} accessibilityHint={toggles ? `Turns all notifications ${override ? 'off' : 'on'}` : undefined} accessibilityState={{ selected: (panel === 'chat' || panel === 'request') && selected }} onPress={() => onPick(item)} style={tap([styles.contact, on && styles.contactOn])}>
             <View>
-              <PersonAvatar id={id} name={item.firstName} uri={item.avatar} size={54} dashed={pending} style={[styles.bare, glow]} />
+              <PersonAvatar id={id} name={item.firstName} uri={item.avatar} size={54} dashed={pending} style={glow} />
               {star ? <Ionicons testID={`notify-star-${item.id}`} name="star" size={22} color={starColor(star)} style={styles.contactStar} importantForAccessibility="no" /> : null}
             </View>
             <Text numberOfLines={1} style={[styles.contactLabel, !on && styles.contactLabelOff]}>{name}</Text>
@@ -40,9 +40,9 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, pending
 const makeStyles = ({ ink, quiet, band }) => StyleSheet.create({
   contacts: { paddingHorizontal: 14, paddingTop: 2, gap: 12 },
   contact: { alignItems: 'center', minWidth: 56, paddingHorizontal: 2, paddingBottom: 8, borderBottomWidth: 2, borderBottomColor: 'transparent' },
-  contactOn: { borderBottomColor: ink }, bare: { borderWidth: 0 },
+  contactOn: { borderBottomColor: ink },
   contactStar: { position: 'absolute', top: -6, right: -6 },
-  avatarHalo: { borderColor: 'rgba(72, 158, 118, 0.7)', shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
+  avatarHalo: { shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
   contactLabel: { marginTop: 4, color: ink, fontSize: 11, lineHeight: 14, fontWeight: '600', textAlign: 'center' }, contactLabelOff: { color: quiet, fontWeight: '400' },
   plus: { width: 54, height: 54, borderRadius: 27, backgroundColor: band, alignItems: 'center', justifyContent: 'center' },
   plusMark: { color: ink, fontSize: 32, lineHeight: 34 },
