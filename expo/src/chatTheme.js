@@ -1,4 +1,7 @@
+import { createContext } from 'react';
 import { Platform, useColorScheme } from 'react-native';
+/** True for the one masked bug-report frame: message text → •, photos and contact names hidden. */
+export const Redact = createContext(false);
 export const moon = '#5E5CE6';
 export const web = Platform.OS === 'web';
 export const side = web ? 'clamp(12px, 4vw, 32px)' : 32;
