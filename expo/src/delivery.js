@@ -5,7 +5,7 @@ import { isMediaRef } from './mediaRef.js';
 export { DAY_HOURS, dailyClock, nextDaily, scheduledChoices, scheduledColumns } from './notifications/time.js';
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 // Labels are display-only. Ids stay anytime/scheduled/realtime so old builds keep parsing; urgent→realtime and receiveBy→scheduled are input aliases. Stored `timely` is a legacy quiet push, not this label.
-export const INTENTS = ['anytime', 'scheduled', 'realtime'].map((id) => ({ id, label: id === 'anytime' ? 'zen' : id === 'realtime' ? 'realtime' : 'receive by' }));
+export const INTENTS = ['anytime', 'scheduled', 'realtime'].map((id) => ({ id, label: id === 'anytime' ? 'zen' : id === 'realtime' ? 'realtime' : 'flexible' }));
 const INTENT_IDS = new Set([...INTENTS.map((i) => i.id), 'timely', 'urgent', 'receiveBy']);
 const toDate = (t) => (t instanceof Date ? t : new Date(t));
 const partsInZone = (date, off) => {
@@ -34,7 +34,7 @@ export function choiceLabel(at, now) { const day = receiptPhrase(at, now).split(
 export function composerPlaceholder(intent, at, now) {
   if (intent === 'realtime' || intent === 'urgent' || intent === 'timely') return 'Notify immediately';
   if (intent !== 'scheduled' && intent !== 'receiveBy') return 'Send a zen message';
-  return at ? `They'll be notified at the best time before ${choiceLabel(at, now)}` : "They'll be notified at the best time";
+  return at ? `Notify before ${choiceLabel(at, now)}` : 'Notify at the best time';
 }
 export function threadMessages(messages, contactId) { const id = normalizeCode(contactId); return id ? (messages || []).filter((i) => normalizeCode(i.contactId) === id) : []; }
 function latestInboundAt(messages, contactId) {

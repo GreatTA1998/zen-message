@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { UPDATE_NOTICE_MS, bannerFromNative, runningLabel, updateTitle } from './appUpdate.js';
+import { UPDATE_NOTICE_MS, bannerFromNative, releaseFacts, runningLabel, updateTitle } from './appUpdate.js';
 
 const expo = { version: '1.0.0', ios: { buildNumber: '13' } };
 const createdAt = new Date('2026-12-10T08:54:00.000Z'); // Asia/Taipei 16:54
@@ -14,7 +14,9 @@ const base = {
 const FORBIDDEN = /\b(reloadAsync|fetchUpdateAsync|checkForUpdateAsync|applyReadyUpdate)\s*\(/;
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
-test('runningLabel matches banner/menu id', () => {
+test('runningLabel matches banner/menu id; releaseFacts feeds the menu diagnostics', () => {
+  assert.deepEqual(releaseFacts(expo, createdAt, 'ffffffff-x', '22'), { version: '1.0.0', build: '22', when: 'Dec 10 16:54', hash: 'ffffffff' });
+  assert.deepEqual(releaseFacts(expo, null, null), { version: '1.0.0', build: '13', when: null, hash: 'embedded' });
   assert.equal(label, '1.0.0 (13) · Dec 10 16:54 · ffffffff');
   assert.equal(runningLabel(expo, null, null), '1.0.0 (13) · embedded');
   assert.equal(runningLabel({ version: '1.0.0', android: { versionCode: 7 } }, createdAt, '40191bf8-x'), '1.0.0 (7) · Dec 10 16:54 · 40191bf8');
@@ -72,13 +74,13 @@ test('snackbar title on download, pending, and applied; checking stays generic',
 test('no forbidden update APIs; UpdateBanner + menu share runningLabel', () => {
   assert.match(bannerFromNative({ ...base, isUpdatePending: true }).text, /Force-quit/i);
   assert.doesNotMatch(read('./ChatSettings.js'), /UPDATE_EXPLAIN|app-build-explain/);
-  assert.match(read('./ChatSettings.js'), /updateTitle/);
+  assert.doesNotMatch(read('./ChatSettings.js'), /updateTitle|app-build-line|app-build-title/);
   for (const p of ['../App.js', './boot.js', './bootPhase.js', './UpdateBanner.js', './appUpdate.js', './ChatSettings.js', './Snackbar.js']) {
     assert.doesNotMatch(read(p), FORBIDDEN);
   }
   assert.match(read('./UpdateBanner.js'), /Updates\.useUpdates\(/);
   assert.doesNotMatch(read('./UpdateBanner.js'), /runningLabel/);
-  assert.match(read('./ChatSettings.js'), /runningLabel\(/);
+  assert.match(read('./ChatSettings.js'), /releaseFacts\(expo, Updates\.createdAt, Updates\.updateId, Constants\.nativeBuildVersion\)/);
   assert.doesNotMatch(read('./UpdateBanner.js'), /stickyApplied|setUpdateNotice|noticeForLaunch/);
   assert.doesNotMatch(read('../App.js'), /noticeForLaunch|updateNotice|APPLIED_UPDATE_KEY/);
   assert.doesNotMatch(read('./appUpdate.js'), /You're on the|on the lat/);
