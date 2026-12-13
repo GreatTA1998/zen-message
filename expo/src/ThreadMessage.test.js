@@ -56,7 +56,7 @@ test('composer controls get >=44pt hit areas and pressed feedback; intents wrap 
 
 test('keyboard inset eases on the UI thread; live drawing skips React state per point', () => {
   assert.match(src('./useKeyboardInset.js'), /withTiming\(px, \{ duration \}\)/);
-  assert.match(screen, /paddingBottom: keyboardEased\.value/);
+  assert.match(screen, /paddingBottom: freeze\.value \? 0 : keyboardEased\.value/);
   const draw = src('./DrawModal.js');
   assert.doesNotMatch(draw, /setLive/);
   assert.match(draw, /setNativeProps/);
@@ -88,4 +88,12 @@ test('chat switch: inverted per-contact thread starts at the newest message with
   assert.match(screen, /const all = \[\.\.\.base, \.\.\.pending\];\n\s*return \{ messages: all\.filter\(isRoot\)\.reverse\(\)/);
   assert.match(hook, /store\.current\[key\] \?\? blank\)\.messages/);
   assert.doesNotMatch(hook, /setMessages\(\[\]\)/);
+});
+
+test('contact star is the plain StarIcon (gold, red override): no circle, no white ring, and never clipped by the strip', () => {
+  const strip = src('./ContactStrip.js');
+  assert.match(strip, /<StarIcon size=\{22\} color=\{star === 'override' \? '#b3261e' : STAR_GOLD\} \/>/);
+  assert.doesNotMatch(strip, /starRing|starBadge|backgroundColor: '#fff'/);
+  assert.match(strip, /contactStar: \{ position: 'absolute', top: 0, right: -5 \}/);
+  assert.match(strip, /paddingTop: 4/);
 });
