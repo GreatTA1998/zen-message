@@ -5,6 +5,7 @@ import { useTheme, tap } from './chatTheme';
 import { DrawModal } from './DrawModal';
 import { pickLibraryPhoto } from './pickPhoto';
 import { reportShot } from './bugReport';
+import { Toggle } from './Toggle';
 
 /** Bug report page sheet: opt-in screenshot (masked by default, tap to draw, show text), a note, and Send. */
 export function BugReportSheet({ visible, report, onChange, onClose, onSend }) {
@@ -20,12 +21,14 @@ export function BugReportSheet({ visible, report, onChange, onClose, onSend }) {
           <View style={styles.side} />
         </View>
         {shot ? (
+          <>
           <Pressable testID="bug-shot" accessibilityRole="button" accessibilityLabel="Draw on screenshot" onPress={() => setDrawing(true)} style={tap(styles.card)}>
             <Image source={{ uri: shot }} resizeMode="contain" style={styles.shot} />
             <View style={[styles.badge, { bottom: 10 }]}><Feather name="edit-2" size={13} color="#fff" /><Text style={styles.badgeText}>Tap to draw</Text></View>
-            {raw !== masked ? <Pressable testID="bug-unmask" accessibilityRole="switch" accessibilityState={{ checked: Boolean(plain) }} onPress={() => onChange({ plain: !plain, drawn: null })} hitSlop={6} style={tap(styles.badge, { top: 10 })}><Feather name={plain ? 'eye' : 'eye-off'} size={13} color="#fff" /><Text style={styles.badgeText}>{plain ? 'Messages visible · Hide' : 'Messages hidden · Show'}</Text></Pressable> : null}
             <Pressable testID="bug-shot-clear" accessibilityRole="button" accessibilityLabel="Remove screenshot" onPress={() => onChange({ attached: false, drawn: null })} hitSlop={8} style={tap(styles.clear)}><Feather name="x" size={14} color="#fff" /></Pressable>
           </Pressable>
+          {raw !== masked ? <Toggle testID="bug-unmask" label="Show messages" icon="eye" value={Boolean(plain)} onChange={(v) => onChange({ plain: v, drawn: null })} text={plain ? 'Messages visible' : 'Messages hidden'} /> : null}
+          </>
         ) : base ? (
           <Pressable testID="bug-attach" accessibilityRole="button" onPress={() => onChange({ attached: true })} style={tap(styles.attach)}>
             <Image source={{ uri: base }} resizeMode="cover" style={styles.thumb} /><Text style={[styles.action, { flex: 1 }]}>Attach screenshot</Text><Feather name="plus" size={18} color={ink} />

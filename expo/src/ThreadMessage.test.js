@@ -81,7 +81,7 @@ test('chat bubbles and tails are borderless and told apart by fill only', () => 
 
 test('chat switch: inverted per-contact thread starts at the newest message with cached rows (no stale, empty, or top flash)', () => {
   const hook = src('./data/thread.js');
-  assert.match(screen, /<FlatList key=\{selectedContactId\} testID="thread" inverted data=\{messages\}/);
+  assert.match(screen, /<FlatList key=\{selectedContactId \+ ':' \+ fontScale\} testID="thread" inverted data=\{messages\}/);
   assert.match(screen, /contentOffset\.y \+ layoutMeasurement\.height >= contentSize\.height - 32\) thread\.loadOlder\(\)/);
   assert.doesNotMatch(screen, /onEndReached/);
   assert.doesNotMatch(screen, /scrollToEnd|stickBottom|threadOffset/);
