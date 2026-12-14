@@ -1,5 +1,5 @@
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, writeBatch,
+  collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc, writeBatch,
 } from 'firebase/firestore';
 import { mediaAuth } from '../mediaAuth.js';
 import { createStorageMedia, offloadMedia } from '../mediaStorage.js';
@@ -153,6 +153,17 @@ export async function sendMessage(item) {
   await setDoc(doc(d, MESSAGE, item.id), { ...data, sentAt: serverTimestamp() });
   try { await hostPost('/api/notify/route', { messageId: item.id }, await idToken()); } catch { /* cron retries */ }
 }
+
+/** Sender-only (rules): body changes in place, nothing marks it as edited. A still-pending summary reads the new body when it is built. */
+export async function editMessage(id, body) {
+  requireUid();
+  const text = String(body ?? '').trim().slice(0, 8000);
+  if (!text) fail('message_invalid');
+  await updateDoc(doc(db(), MESSAGE, id), { body: text });
+}
+
+/** Sender-only hard delete via the host (it also clears the recipient's pending notify/summary and moves replies up one level). */
+export const deleteMessage = async (id) => hostPost('/api/notify/unsend', { messageId: id }, await idToken(), { timeoutMs: 10000 });
 
 export async function registerPushToken(t) {
   const me = requireUid();

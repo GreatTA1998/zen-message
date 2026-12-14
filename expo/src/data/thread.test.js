@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mergeThread } from './thread.js';
+import { deletedIds, mergeThread } from './thread.js';
 
 test('R38 merge keeps one row per id when a live page and an older page overlap', () => {
   const live = [
@@ -23,4 +23,14 @@ test('R38 a later live snapshot updates a row and does not drop older ids', () =
   ]);
   const next = mergeThread(shown, [{ id: 'b', createdAt: 2, body: 'b2' }, { id: 'c', createdAt: 3, body: 'c' }]);
   assert.deepEqual(next.map((m) => m.body), ['a', 'b2', 'c']);
+});
+
+const change = (type, id, createdAt) => ({ type, doc: { id, data: () => ({ createdAt }) } });
+
+test('a deleted doc leaves the thread; a doc merely pushed out of a full window does not', () => {
+  const full = Array.from({ length: 10 }, (_, i) => ({ id: 'm' + (20 - i), createdAt: 20 - i })); // newest first, oldest = 11
+  assert.deepEqual(deletedIds([change('removed', 'm5', 5)], full), [], 'older than the whole window: pushed out by a newer message');
+  assert.deepEqual(deletedIds([change('removed', 'm15', 15)], full), ['m15'], 'inside the window: deleted (an older doc slid in)');
+  assert.deepEqual(deletedIds([change('removed', 'm5', 5)], full.slice(0, 4)), ['m5'], 'window not full: any removal is a delete');
+  assert.deepEqual(deletedIds([change('added', 'm9', 9), change('modified', 'm12', 12)], full), []);
 });

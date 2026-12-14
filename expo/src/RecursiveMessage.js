@@ -6,11 +6,12 @@ import { PersonAvatar } from './contacts';
 import { useTheme, tap } from './chatTheme';
 import { messageTime, popoverFrame, replyLabel, replyWidth } from './replies';
 
-/** Inline trigger under every message: "↩ reply", or the repliers' faces + "N replies". Opens the popover anchored to itself. */
-export function ReplyTrigger({ messageId, at, replies = [], who, onOpen, style }) {
-  const ref = useRef(null), { quiet, styles } = useTheme(makeStyles), n = replies.length;
+/** Inline trigger under every message: "↩ reply", or the repliers' faces + "N replies", plus "⋯" on your own. Each opens its popover anchored to itself. */
+export function ReplyTrigger({ messageId, at, replies = [], who, onOpen, onMore, style }) {
+  const ref = useRef(null), moreRef = useRef(null), { quiet, styles } = useTheme(makeStyles), n = replies.length;
   const faces = [...new Map(replies.map((r) => [r.direction, who?.(r)])).values()].filter(Boolean).slice(-3);
   const measure = () => ref.current?.measureInWindow((x, y, width, height) => onOpen({ x, y, width, height }));
+  const openMore = () => moreRef.current?.measureInWindow((x, y, width, height) => onMore({ x, y, width, height }));
   const open = () => { if (!Keyboard.isVisible()) return measure(); const sub = Keyboard.addListener('keyboardDidHide', go), t = setTimeout(go, 600); function go() { sub.remove(); clearTimeout(t); requestAnimationFrame(measure); } Keyboard.dismiss(); };
   return (
     <View style={[styles.meta, style]}>
@@ -19,6 +20,7 @@ export function ReplyTrigger({ messageId, at, replies = [], who, onOpen, style }
         {n ? faces.map((p, i) => <PersonAvatar key={p.id} id={p.id} name={p.name} uri={p.uri} size={18} style={i ? styles.overlap : null} />) : <MaterialIcons name="reply" size={16} color={quiet} />}
         <Text style={[styles.label, n && styles.labelOn]}>{replyLabel(n)}</Text>
       </Pressable>
+      {onMore ? <Pressable ref={moreRef} testID={'more-' + messageId} accessibilityRole="button" accessibilityLabel="More" hitSlop={10} onPress={openMore} style={tap(styles.trigger)}><MaterialIcons name="more-horiz" size={16} color={quiet} /></Pressable> : null}
     </View>
   );
 }

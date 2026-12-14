@@ -49,6 +49,12 @@ export function mergeThread(prev, rows) {
   return [...map.values()].sort(byTime);
 }
 
+/** Ids deleted at the source. A full window also reports docs pushed out by newer ones as removed; those are older than everything still in the window. */
+export function deletedIds(changes, rows, limit = THREAD_PAGE) {
+  const oldest = rows.length >= limit ? rows[rows.length - 1].createdAt : -Infinity;
+  return changes.filter((c) => c.type === 'removed' && !(Number(c.doc.data().createdAt) < oldest)).map((c) => c.doc.id);
+}
+
 const blank = { messages: [], cursor: null, more: false, paged: false };
 const last = (docs) => docs[docs.length - 1] ?? null;
 
@@ -67,7 +73,8 @@ export function useThread(uid, peer) {
       // Back after a full page arrived while away: the cache would have a hole, so start over.
       const base = first && rows.length === THREAD_PAGE && !cur.messages.some((m) => m.id === rows[rows.length - 1].id) ? blank : cur;
       first = false;
-      put(key, rows, { ...base, cursor: base.cursor ?? last(snap.docs), more: base.paged ? base.more : rows.length === THREAD_PAGE });
+      const gone = deletedIds(snap.docChanges(), rows);
+      put(key, rows, { ...base, messages: base.messages.filter((m) => !gone.includes(m.id)), cursor: base.cursor ?? last(snap.docs), more: base.paged ? base.more : rows.length === THREAD_PAGE });
     }, console.warn);
   }, [db, uid, peer, key]);
 

@@ -28,7 +28,7 @@ export function memoryDb(seed = {}) {
         get: async () => ({ docs: kids(path).map(snap) }),
       };
     },
-    runTransaction: async (fn) => fn({ get: (r) => r.get(), set: (r, d, o) => r.set(d, o), update: (r, d) => r.update(d) }),
+    runTransaction: async (fn) => fn({ get: (r) => r.get(), set: (r, d, o) => r.set(d, o), update: (r, d) => r.update(d), delete: (r) => r.delete() }),
   };
 }
 
