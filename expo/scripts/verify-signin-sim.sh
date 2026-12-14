@@ -33,9 +33,9 @@ appId: com.greatta1998.zenmessage
 ---
 - launchApp
 - extendedWaitUntil:
-    visible: "Sign in with Google"
+    visible: "Continue with Google"
     timeout: 30000
-- tapOn: "Sign in with Google"
+- tapOn: "Continue with Google"
 - extendedWaitUntil:
     visible: ".*accounts.google.com.*|.*Could not finish.*"
     timeout: 20000
@@ -45,9 +45,9 @@ appId: com.greatta1998.zenmessage
       visible: "Cancel"
     commands:
       - tapOn: "Cancel"
-- tapOn: "Sign in with Apple"
+- tapOn: "Continue with Apple"
 - extendedWaitUntil:
-    visible: ".*Apple Account.*|.*Could not finish.*|.*Sign in with Apple.*"
+    visible: ".*Apple Account.*|.*Could not finish.*|.*Continue with Apple.*"
     timeout: 20000
 - takeScreenshot: apple-after-tap
 YAML
