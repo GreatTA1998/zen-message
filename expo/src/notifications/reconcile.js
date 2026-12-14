@@ -1,7 +1,7 @@
 import { normalizeCode } from '../people.js';
 import { effectiveDelivery, isUrgent, OVERRIDE_ALL, OVERRIDE_DEFAULT, overridesOf } from './policy.js';
 import { isReceiveByIntent } from './policy.js';
-import { clearNotify, heldMessages, immediatePlan, pendingNotifyIds, release } from './schedule.js';
+import { clearNotify, heldMessages, holdDigest, immediatePlan, pendingNotifyIds, release } from './schedule.js';
 
 /** Re-apply THE rule with the recipient's CURRENT settings (beats old sender builds and late overrides):
  *  held but now "push now" → reveal + push once; shown silently by an old build in Focus OFF → push once
@@ -35,7 +35,10 @@ export function reconcile(state, overrides, now) {
 export function settle(user, now) {
   const reconciled = reconcile(user, overridesOf(user), now);
   const released = release(reconciled.state, now);
-  return { state: released.state, effects: [...reconciled.effects, ...released.effects] };
+  // Focus ON always has a next summary scheduled, even for a user whose queue was empty.
+  const idle = released.state.dailySummary && released.state.mode !== 'relaxed' && (!released.state.digest || released.state.digest.presented);
+  const state = idle ? holdDigest(released.state, now).state : released.state;
+  return { state, effects: [...reconciled.effects, ...released.effects] };
 }
 
 /** True when settle would change anything other than a future digest (the cron must run now). */

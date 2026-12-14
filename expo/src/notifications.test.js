@@ -302,3 +302,23 @@ test('nextDueAt: earliest unpresented digest or outbox retry; null when idle; ig
   state.users.B.pushOutbox = [];
   assert.equal(nextDueAt(state, 0), 500);
 });
+
+test('opening a thread keeps zen in the summary (only receive-by is satisfied by seeing it)', () => {
+  const held = sendTo(elton(), { intent: 'anytime', now: wall(2026, 11, 29, 10, 0) }).state;
+  const seen = reduce(held, { type: 'seen', contactId: 'GHV' }).state;
+  assert.equal(seen.notify[0].status, 'pending');
+  assert.equal(iso(seen.digest.at), iso(wall(2026, 11, 29, 23, 5)));
+});
+
+test('dailySummary: an empty queue still schedules the next summary, and releasing it rolls to tomorrow', async () => {
+  const { holdDigest, release } = await import('./notifications/schedule.js');
+  const now = wall(2026, 11, 29, 10, 0), state = { ...elton(), dailySummary: true, offsetMinutes: JST, notify: [], messages: [] };
+  assert.equal(holdDigest({ ...state, dailySummary: false }, now).state.digest, null);
+  const held = holdDigest(state, now).state;
+  assert.deepEqual(held.digest, { at: wall(2026, 11, 29, 23, 5), messageIds: [], presented: false, summary: true });
+  const fired = release(held, wall(2026, 11, 29, 23, 5));
+  assert.equal(fired.effects[0].plan.body, 'No new messages today');
+  assert.equal(fired.state.digest.at, wall(2026, 11, 30, 23, 5));
+  assert.equal(release(fired.state, wall(2026, 11, 29, 23, 6)).effects.length, 0);
+  assert.equal(holdDigest({ ...state, mode: 'relaxed' }, now).state.digest, null);
+});

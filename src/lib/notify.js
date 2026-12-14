@@ -47,7 +47,7 @@ export function toView({ uid, settings, edges = [], notifyDoc = emptyNotify(), m
   const pending = new Map((notifyDoc.notify || []).filter((i) => i?.status === 'pending').map((i) => [String(i.messageId), i]));
   const s = settingsOf(settings);
   return {
-    id: uid, ...s,
+    id: uid, ...s, dailySummary: true,
     contacts: edges.map((e) => ({ id: e.id, notifyAll: e.notifyAll === true, status: e.status })),
     messages: messages.map((m) => {
       const item = pending.get(String(m.id));
@@ -72,11 +72,11 @@ export function settleView(view, { settings, edges, applied }, now) {
   let user = view, effects = [];
   const live = settingsOf(settings), prev = applied?.settings, run = (r) => { user = r.state; effects = effects.concat(r.effects); };
   if (prev) {
-    if (prev.mode !== live.mode) run(setMode(user, live.mode));
+    if (prev.mode !== live.mode) run(setMode(user, live.mode, now));
     if (prev.dayHour !== live.dayHour || prev.dayMinute !== live.dayMinute) run(setSchedule(user, live.dayHour, live.dayMinute, now, live.offsetMinutes));
-    if (prev.offsetMinutes !== live.offsetMinutes) run(rezone(user, live.offsetMinutes));
+    if (prev.offsetMinutes !== live.offsetMinutes) run(rezone(user, live.offsetMinutes, now));
     const was = applied.readAt || {};
-    for (const e of edges) if (e.status === 'active' && typeof e.readAt === 'number' && e.readAt > (was[e.id] || 0)) run(seenContact(user, e.id));
+    for (const e of edges) if (e.status === 'active' && typeof e.readAt === 'number' && e.readAt > (was[e.id] || 0)) run(seenContact(user, e.id, now));
   }
   user = { ...user, ...live };
   run(settle(user, now));
@@ -188,7 +188,10 @@ export async function settleUid({ db, uid, now = Date.now(), send } = {}) {
   const msgs = await loadMessages(db, pendingMessageIds(notifyDoc)), names = await loadNames(db, msgs.map((m) => m.from));
   const view = toView({ uid: id, settings: notifyDoc.applied?.settings || settings, edges, notifyDoc, messages: msgs, names });
   const { user, effects, applied } = settleView(view, { settings, edges, applied: notifyDoc.applied }, now);
-  const queued = queuePresents(user, effects, now), fields = notifyFields(queued.user, applied, now);
+  // A quiet-day summary for someone with no registered phone has nowhere to go; don't park it in the retry outbox.
+  const quietDay = (e) => e?.type === 'present' && e.plan?.data?.kind === 'digest' && !e.plan.data.messageIds?.length;
+  const sendable = effects.some(quietDay) && !(await listPushTokens(db, id)).length ? effects.filter((e) => !quietDay(e)) : effects;
+  const queued = queuePresents(user, sendable, now), fields = notifyFields(queued.user, applied, now);
   await db.doc(`${NOTIFY}/${id}`).set(fields, { merge: true });
   const addedIds = new Set(queued.added.map((a) => a.id));
   const stale = (queued.user.pushOutbox || []).filter((x) => !addedIds.has(x.id) && now >= Math.max(x.createdAt || 0, x.lastTriedAt || 0) + 90_000);
