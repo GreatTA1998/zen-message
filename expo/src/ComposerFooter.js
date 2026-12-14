@@ -15,7 +15,7 @@ const slop = { top: 8, bottom: 8, left: 3, right: 3 };
 /** The one composer: root chat and every reply popover render this, so replies keep text, photos, camera, drawing, paste and intents. */
 export function ComposerFooter({ testID, onSend, disabled = false, persistDraft = false, compact = false }) {
   const [draft, setDraftState] = useState(''), [photo, setPhoto] = useState(null), [sticker, setSticker] = useState(null), [drawOpen, setDrawOpen] = useState(false);
-  const [intent, setIntent] = useState('anytime'), [choiceAt, setChoiceAt] = useState(null), [timesOpen, setTimesOpen] = useState(false), [inputHeight, setInputHeight] = useState(44);
+  const [intent, setIntent] = useState('anytime'), [choiceAt, setChoiceAt] = useState(null), [timesOpen, setTimesOpen] = useState(false);
   const composerRef = useRef(null), attachBusy = useRef(false);
   const composerArmed = useRef(false), { ink, paper, faint, mode, styles } = useTheme(makeStyles);
   useEffect(() => { if (persistDraft) loadDraft().then(setDraftState); }, [persistDraft]);
@@ -26,7 +26,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
     if (!canSend) return;
     const sent = await onSend({ body: draft.trim(), photo: sticker ? null : photo, sticker, intent, releaseAt: intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() : null });
     if (sent === false) return;
-    tick(); setDraft(''); setPhoto(null); setSticker(null); setInputHeight(44);
+    tick(); setDraft(''); setPhoto(null); setSticker(null);
   };
   const attach = async (source) => { if (attachBusy.current) return; attachBusy.current = true; try { const next = source === 'camera' ? await pickCameraPhoto() : await pickLibraryPhoto(); if (next) { setSticker(null); setPhoto(next); } } catch (error) { console.warn(error); } finally { attachBusy.current = false; } };
   const onPastePhoto = async (payload) => {
@@ -60,7 +60,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   const drawEnabled = Platform.OS === 'web' || Platform.OS === 'ios';
   const chooseIntent = (id) => { setIntent(id); setTimesOpen(id === 'scheduled' && !(timesOpen && intent === id)); };
   const input = (
-    <TextInput testID={testID} value={draft} onChangeText={setDraft} onContentSizeChange={(e) => setInputHeight(Math.max(44, Math.min(Math.ceil(e.nativeEvent.contentSize.height), 176)))} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={faint} keyboardAppearance={mode} multiline numberOfLines={2} style={[styles.input, { height: inputHeight }]} />
+    <TextInput testID={testID} value={draft} onChangeText={setDraft} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={faint} keyboardAppearance={mode} multiline style={styles.input} />
   );
   const pasteableInput = Platform.OS === 'web' ? input : (
     <TextInputWrapper onPaste={(payload) => {
@@ -160,7 +160,7 @@ const makeStyles = ({ ink, paper, well, band }) => StyleSheet.create({
   previewWrap: { paddingTop: 12, paddingHorizontal: 12 },
   preview: { width: 120, height: 88, borderRadius: 12, backgroundColor: '#f3f3f3' },
   previewClear: { position: 'absolute', top: 18, left: 104, width: 22, height: 22, borderRadius: 11, backgroundColor: paper, alignItems: 'center', justifyContent: 'center' },
-  input: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4, fontSize: 17, lineHeight: 22, color: ink, outlineStyle: 'none' },
+  input: { minHeight: 44, maxHeight: 176, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4, fontSize: 17, lineHeight: 22, color: ink, outlineStyle: 'none' },
   boxTools: { flexDirection: 'row', alignItems: 'center', paddingLeft: 6, paddingRight: 8, paddingBottom: 8 },
   photoButton: { width: 32, height: 40, alignItems: 'center', justifyContent: 'center' },
   send: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: well },
