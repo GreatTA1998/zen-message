@@ -8,7 +8,7 @@ const nativeFont = readFileSync(new URL('./fontInstall.js', import.meta.url), 'u
 const webFont = readFileSync(new URL('./fontInstall.web.js', import.meta.url), 'utf8');
 
 test('bubble body is a read-only TextInput so iOS can range-select', () => {
-  assert.match(source, /<TextInput editable=\{false\} multiline scrollEnabled=\{false\} showSoftInputOnFocus=\{false\} value=\{message\.body\} style=\{styles\.bubbleText\} \/>/);
+  assert.match(source, /<TextInput key={message.body} editable=\{false\} multiline scrollEnabled=\{false\} showSoftInputOnFocus=\{false\} value=\{message\.body\} style=\{styles\.bubbleText\} \/>/);
   assert.doesNotMatch(source, /<Text selectable/);
   assert.doesNotMatch(source, /onLongPress/);
   assert.doesNotMatch(source, /delayLongPress/);
@@ -22,7 +22,7 @@ test('bubble body is a read-only TextInput so iOS can range-select', () => {
 const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
 
 test('web bubbles render plain Text (no 2-row textarea); native keeps the selectable TextInput', () => {
-  assert.match(source, /\{web \? <Text style=\{styles\.bubbleText\}>\{message\.body\}<\/Text> : <TextInput editable=\{false\}/);
+  assert.match(source, /\{web \? <Text style=\{styles\.bubbleText\}>\{message\.body\}<\/Text> : <TextInput key={message.body} editable=\{false\}/);
 });
 
 test('empty contacts ignore a stale saved pick: no composer, clean add prompt', () => {
