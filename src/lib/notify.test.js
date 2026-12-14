@@ -5,44 +5,11 @@ import {
   emptyNotify, handleNotifyCron, handleNotifyRoute, handleNotifySettle, notifyFields, pendingMessageIds,
   routeMessage, runNotifyCron, settleUid, settleView, toView, trimNotify, waitingLostKick,
 } from './notify.js';
+import { memoryDb } from './testing/memoryDb.js';
 
 const JST = -540;
 const wall = (y, mo, d, h, mi, off = JST) => Date.UTC(y, mo - 1, d, h, mi) + off * 60000;
 const settings = (patch = {}) => ({ mode: 'batched', dayHour: 23, dayMinute: 5, offsetMinutes: JST, onboarded: true, ...patch });
-
-/** Minimal admin-shaped Firestore (no emulator required). */
-function memoryDb(seed = {}) {
-  const docs = new Map(Object.entries(seed).map(([k, v]) => [k, structuredClone(v)]));
-  const snap = (path) => ({ exists: docs.has(path), id: path.split('/').pop(), data: () => (docs.has(path) ? structuredClone(docs.get(path)) : undefined) });
-  const match = (path, field, op, value) => {
-    const d = docs.get(path); if (!d) return false;
-    const v = d[field];
-    return op === '==' ? v === value || (value === null && v == null) : op === '<=' && typeof v === 'number' && v <= value;
-  };
-  const kids = (path) => {
-    const p = `${path}/`;
-    return [...docs.keys()].filter((k) => k.startsWith(p) && !k.slice(p.length).includes('/'));
-  };
-  return {
-    docs,
-    doc(path) {
-      return {
-        path,
-        get: async () => snap(path),
-        set: async (data, opts) => { docs.set(path, opts?.merge ? { ...(docs.get(path) || {}), ...structuredClone(data) } : structuredClone(data)); },
-        update: async (data) => { if (!docs.has(path)) throw Object.assign(new Error('not-found'), { code: 'not-found' }); docs.set(path, { ...docs.get(path), ...structuredClone(data) }); },
-        delete: async () => { docs.delete(path); },
-      };
-    },
-    collection(path) {
-      return {
-        where(field, op, value) { return { get: async () => ({ docs: kids(path).filter((k) => match(k, field, op, value)).map(snap) }) }; },
-        get: async () => ({ docs: kids(path).map(snap) }),
-      };
-    },
-    runTransaction: async (fn) => fn({ get: (r) => r.get(), set: (r, d, o) => r.set(d, o), update: (r, d) => r.update(d) }),
-  };
-}
 
 const sendOk = async (msgs) => ({ ok: true, sent: msgs.length, results: msgs.map(() => ({ status: 'ok' })) });
 const req = (path, { auth, body } = {}) => new Request(`https://zen-message.com${path}`, {

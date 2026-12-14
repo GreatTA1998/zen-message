@@ -7,7 +7,7 @@ const OUTBOX_CAP = 100, OUTBOX_MAX_ATTEMPTS = 8, PENDING_CAP = 50;
 
 const isDigestEffect = (e) => e?.type === 'schedule-digest' || e?.type === 'cancel-digest';
 const effectKey = (e) => (e?.type === 'present' ? `present:${e.plan?.data?.messageIds?.[0] ?? ''}:${e.plan?.data?.kind ?? ''}` : JSON.stringify(e));
-const outboxId = (plan) => `${plan.data?.kind === 'digest' ? 'digest' : 'msg'}-${plan.data?.messageIds?.[0] ?? ''}`;
+const outboxId = (plan) => `${plan.data?.kind === 'digest' ? 'digest' : 'msg'}-${plan.data?.messageIds?.[0] ?? plan.data?.at ?? ''}`;
 const retryAt = (entry) => Math.max(entry.createdAt || 0, entry.lastTriedAt || 0) + OUTBOX_RETRY_AFTER_MS;
 
 /** The newest digest instruction supersedes older ones; presents accumulate (deduped). */
