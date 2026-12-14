@@ -118,6 +118,14 @@ test('authed friends can request, accept, send; server-only docs stay closed', {
   assert.equal(await commit('zenMessages/local-rules-2', { ...msg, photo: s('data:image/png;base64,AA==') }, a, serverTime('sentAt')), 403);
   assert.equal(await commit('zenMessages/local-rules-3', { ...msg, parentId: s('local-rules-1') }, a, serverTime('sentAt')), 200);
   assert.equal(await commit('zenMessages/local-rules-4', { ...msg, parentId: n(1) }, a, serverTime('sentAt')), 403);
+  const patch = (id, fields, auth) => status(`/zenMessages/${id}?${Object.keys(fields).map((k) => 'updateMask.fieldPaths=' + k).join('&')}`, { method: 'PATCH', auth, body: { fields } });
+  assert.equal(await patch('local-rules-1', { body: s('edited by recipient') }, b), 403, 'recipient cannot edit');
+  assert.equal(await patch('local-rules-1', { intent: s('anytime') }, a), 403, 'sender cannot change anything but body');
+  assert.equal(await patch('local-rules-1', { body: s('') }, a), 403);
+  assert.equal(await patch('local-rules-1', { body: s('edited') }, a), 200, 'sender edits body');
+  assert.equal(await status('/zenMessages/local-rules-1', { method: 'DELETE', auth: b }), 403, 'recipient cannot delete');
+  assert.equal(await status('/zenMessages/local-rules-1', { method: 'DELETE', auth: a }), 200, 'sender deletes');
+  assert.equal(await status('/zenMessages/local-rules-1', { auth: a }), 404);
   assert.equal(await commit('zenNotify/07', { digest: nul }, a), 403);
   assert.equal(await commit('zenIdentities/apple:x', { uid: s('07') }, a), 403);
   assert.equal(await commit('zenMeta/cutover', { at: { timestampValue: new Date().toISOString() } }, a), 403);

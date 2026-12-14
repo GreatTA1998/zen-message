@@ -5,12 +5,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import {
   acceptRequest, addContact, connectFounder, declineRequest, openThread, resolveUid,
-  sendMessage, setMode, setNotifyAll, setSchedule, syncOffset,
+  deleteMessage, editMessage, sendMessage, setMode, setNotifyAll, setSchedule, syncOffset,
 } from './data/actions';
 import { PersonAvatar } from './contacts';
 import { clockLabel, dailyClock, summaryAt, syncOpenedAt, threadMessages } from './delivery';
 import { isRoot, repliesByParent } from './replies';
 import { ReplyPopover } from './RecursiveMessage';
+import { MessageMenu, MessageSheet } from './MessageActions';
 import { FriendRequestView } from './FriendRequestView';
 import { Redact, web, side, useTheme, tap } from './chatTheme';
 import { ComposerFooter } from './ComposerFooter';
@@ -37,7 +38,7 @@ import { tick } from './feedback';
 export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }) {
   const [panel, setPanel] = useState('chat'), [replyStack, setReplyStack] = useState([]), [layerAt, setLayerAt] = useState({ x: 0, y: 0 });
   const [requestBusy, setRequestBusy] = useState(false), [pendingMode, setPendingMode] = useState(null), [pendingNotify, setPendingNotify] = useState(null), [pendingClock, setPendingClock] = useState(null);
-  const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [notice, setNotice] = useState({ text: '' }), [report, setReport] = useState(null), [redacted, setRedacted] = useState(false), [deleting, setDeleting] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [notice, setNotice] = useState({ text: '' }), [report, setReport] = useState(null), [redacted, setRedacted] = useState(false), [deleting, setDeleting] = useState(false), [msgMenu, setMsgMenu] = useState(null), [msgSheet, setMsgSheet] = useState(null);
   const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [openedAt, setOpenedAt] = useState(null), [headerH, setHeaderH] = useState(176), [composerH, setComposerH] = useState(128);
   const focusRequest = useRef(0), outboxRef = useRef(null), ownerRef = useRef(''), layerRef = useRef(null), kbHeld = useRef(false);
   const [keyboardInset, keyboardEased] = useKeyboardInset(), insets = useSafeAreaInsets(), frozen = replyStack.length > 0 || (kbHeld.current && keyboardInset > 0), lifted = keyboardInset > 0 && !frozen, footBottom = lifted || !insets.bottom ? insets.bottom : Math.max(insets.bottom - 23, 8), hideChrome = Platform.OS !== 'web' && lifted && panel === 'chat', { styles, well, quiet } = useTheme(makeStyles), { scale: fontScale } = useFont(), stripPad = hideChrome ? 0 : headerH;
@@ -93,7 +94,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     openThread(id).catch(() => {});
   };
   const clearNotice = useCallback(() => setNotice({ text: '' }), []), flashNotice = (text, top) => setNotice({ text, top });
-  const closeMenus = () => { setScheduleOpen(false); setAccountOpen(false); };
+  const closeMenus = () => { setScheduleOpen(false); setAccountOpen(false); setMsgMenu(null); };
   const closeReplies = (depth = 0) => { Keyboard.dismiss(); setReplyStack((s) => s.slice(0, depth)); };
   const openReplies = (depth, id, anchor) => { closeMenus(); setReplyStack((s) => [...s.slice(0, depth), { id, anchor }]); };
   useEffect(() => setReplyStack([]), [selectedContactId, panel]);
@@ -132,12 +133,12 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     setNotifyAll(contact.id, on).catch(() => {}).finally(() => setPendingNotify(null));
   };
   const who = (m) => (m.direction === 'in' ? { id: contact?.id, name: contact?.firstName, uri: contact?.avatar } : { id: accountId, name: inbox?.user?.firstName, uri: inbox?.user?.avatar });
-  const renderMessage = (item, depth) => <ThreadMessage key={item.id} message={item} replies={replies.get(item.id)} who={who} onReplies={(anchor) => openReplies(depth, item.id, anchor)} onRetry={item.failed ? () => outbox.retry(item.id) : undefined} onOpenPhoto={openPhoto} flat={depth > 0} />;
-  const menuOpen = scheduleOpen || accountOpen, layerOpen = menuOpen || replyStack.length > 0, showComposer = panel === 'chat' && !contactPendingOut && contactActive;
+  const renderMessage = (item, depth) => <ThreadMessage key={item.id} message={item} replies={replies.get(item.id)} who={who} onReplies={(anchor) => openReplies(depth, item.id, anchor)} onMore={item.direction === 'out' && !item._out && !item.failed ? (anchor) => setMsgMenu({ id: item.id, anchor }) : undefined} onRetry={item.failed ? () => outbox.retry(item.id) : undefined} onOpenPhoto={openPhoto} flat={depth > 0} />;
+  const menuOpen = scheduleOpen || accountOpen, layerOpen = menuOpen || replyStack.length > 0 || Boolean(msgMenu), menuTarget = msgMenu && byId.get(msgMenu.id), showComposer = panel === 'chat' && !contactPendingOut && contactActive;
   useEffect(() => { composerLift.value = showComposer ? composerH + footBottom : Math.max(16, insets.bottom); }, [showComposer, composerH, footBottom, insets.bottom]);
   useEffect(() => {
     if (!layerOpen) return undefined;
-    const close = () => (menuOpen ? closeMenus() : closeReplies(replyStack.length - 1));
+    const close = () => (menuOpen || msgMenu ? closeMenus() : closeReplies(replyStack.length - 1));
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       const onKey = (e) => { if (e.key === 'Escape') close(); };
       window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
@@ -145,7 +146,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     if (Platform.OS !== 'android') return undefined;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { close(); return true; });
     return () => sub.remove();
-  }, [layerOpen, menuOpen, replyStack.length]);
+  }, [layerOpen, menuOpen, msgMenu, replyStack.length]);
   return (
     <Redact.Provider value={redacted}><View style={[styles.root, { marginTop: -insets.top }]}>
       <Animated.View style={[styles.phone, web && styles.webScreen, padKb]}>
@@ -187,13 +188,15 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
               <Pressable key={'shade-' + depth} testID={'reply-backdrop-' + depth} accessibilityLabel="Close replies" onPress={() => closeReplies(depth)} style={StyleSheet.absoluteFill} />,
               <ReplyPopover key={'pop-' + level.id} depth={depth} anchor={level.anchor} origin={layerAt} keyboard={keyboardInset} top={hideChrome ? insets.top : layerAt.y + headerH} floor={showComposer ? composerH + footBottom : 0} replies={kids} renderMessage={(m) => renderMessage(m, depth + 1)} composer={<ComposerFooter testID={'reply-composer-' + depth} compact disabled={!contactActive} onSend={(p) => send(p, level.id)} />} />,
             ] : null;
-          })}</View> : null}
+          })}
+          {menuTarget ? [<Pressable key="message-menu-shade" testID="message-menu-shade" accessibilityLabel="Close menu" onPress={() => setMsgMenu(null)} style={StyleSheet.absoluteFill} />, <MessageMenu key="message-menu" anchor={msgMenu.anchor} origin={layerAt} canEdit={Boolean(menuTarget.body)} onEdit={() => { setMsgMenu(null); setMsgSheet({ mode: 'edit', message: menuTarget }); }} onDelete={() => { setMsgMenu(null); setMsgSheet({ mode: 'delete', message: menuTarget }); }} />] : null}</View> : null}
         <Modal visible={Boolean(photoViewerUri)} transparent animationType="fade" onRequestClose={() => setPhotoViewerUri(null)}>
           <Pressable testID="photo-viewer" accessibilityRole="button" accessibilityLabel="Close photo" onPress={() => setPhotoViewerUri(null)} style={styles.photoViewer}>
             {photoViewerUri ? <Image testID="photo-viewer-image" source={{ uri: photoViewerUri }} resizeMode="contain" style={styles.photoViewerImage} pointerEvents="none" /> : null}
             <Pressable testID="photo-viewer-close" accessibilityRole="button" accessibilityLabel="Close" onPress={() => setPhotoViewerUri(null)} style={tap(styles.photoViewerClose, { top: insets.top + 8 })} hitSlop={8}><GlassPill colorScheme="dark" style={styles.photoViewerGlass}><Feather name="x" size={22} color="#fff" /></GlassPill></Pressable>
           </Pressable>
         </Modal>
+        {msgSheet ? <MessageSheet key={msgSheet.mode + msgSheet.message.id} {...msgSheet} onCancel={() => setMsgSheet(null)} onConfirm={(text) => { const { mode: how, message } = msgSheet; setMsgSheet(null); if (how === 'edit') editMessage(message.id, text).catch(() => flashNotice('Could not save the edit. Try again.')); else { setReplyStack((s) => { const i = s.findIndex((l) => l.id === message.id); return i < 0 ? s : s.slice(0, i); }); deleteMessage(message.id).catch(() => flashNotice('Could not delete the message. Try again.')); } }} /> : null}
         <DeleteAccountSheet visible={deleting} name={String(inbox?.user?.firstName || myCode || '').trim()} onCancel={() => setDeleting(false)} onConfirm={async () => { setDeleting(false); const message = await onDeleteAccount(); if (message) flashNotice(message, true); }} />
         <BugReportSheet visible={Boolean(report)} report={report} onChange={(patch) => setReport((cur) => ({ ...cur, ...patch }))} onClose={() => setReport(null)} onSend={sendReport} />
         <Snackbar testID="chat-notice" text={notice.text} top={notice.top ? headerH + 8 : undefined} onDismiss={clearNotice} />

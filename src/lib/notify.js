@@ -8,7 +8,7 @@ import { nextDueAt } from '../../expo/src/notifications/gate.js';
 import { applyPushOutcome, enqueuePushes } from '../../expo/src/notifications/outbox.js';
 import { overrideFor } from '../../expo/src/notifications/policy.js';
 import { settle } from '../../expo/src/notifications/reconcile.js';
-import { receive, rezone, seenContact, setMode, setSchedule } from '../../expo/src/notifications/schedule.js';
+import { holdDigest, receive, rezone, seenContact, setMode, setSchedule } from '../../expo/src/notifications/schedule.js';
 import { adminAuth, adminDb } from './admin.js';
 
 export const NOTIFY = 'zenNotify', META = 'zenMeta', CUTOVER = 'cutover', LOST_KICK_MS = 30_000;
@@ -179,6 +179,35 @@ export async function routeMessage({ db, messageId, callerUid, now = Date.now(),
   return { routed: !pack?.skipped, skipped: Boolean(pack?.skipped), uid: pack?.uid };
 }
 
+/** Sender hard-deletes a message (no tombstone). Its replies move up to its parent; the recipient's notify queue, digest and owed pushes forget it. */
+export async function unsendMessage({ db, messageId, callerUid, now = Date.now() } = {}) {
+  const id = String(messageId || '');
+  if (!id) throw fail('message_required', 400);
+  let deleted = false;
+  await db.runTransaction(async (tx) => {
+    const ref = db.doc(`${MESSAGE}/${id}`), snap = await tx.get(ref);
+    if (!snap.exists) return;
+    const msg = snap.data();
+    if (normalizeId(msg.from) !== normalizeId(callerUid)) throw fail('forbidden', 403);
+    const to = normalizeId(msg.to), notifyRef = db.doc(`${NOTIFY}/${to}`), pair = new Set([msg.from, msg.to].map(normalizeId));
+    const [notifySnap, userSnap, kids] = await Promise.all([tx.get(notifyRef), tx.get(db.doc(`${USER}/${to}`)), tx.get(db.collection(MESSAGE).where('parentId', '==', id))]);
+    const nd = notifySnap.exists ? coerce(notifySnap.data()) : emptyNotify(), owes = (x) => (x?.plan?.data?.messageIds || []).includes(id);
+    for (const k of kids.docs) if (pair.has(normalizeId(k.data().from)) && pair.has(normalizeId(k.data().to))) tx.update(db.doc(`${MESSAGE}/${k.id}`), { parentId: msg.parentId ?? null });
+    if ((nd.notify || []).some((i) => String(i?.messageId) === id) || (nd.digest?.messageIds || []).includes(id) || (nd.pushOutbox || []).some(owes)) {
+      const notifyDoc = {
+        ...nd, notify: (nd.notify || []).filter((i) => String(i?.messageId) !== id),
+        digest: nd.digest && { ...nd.digest, messageIds: (nd.digest.messageIds || []).filter((m) => m !== id) },
+        pushOutbox: (nd.pushOutbox || []).filter((x) => !(owes(x) && x.plan.data.messageIds.length === 1)),
+      };
+      const view = toView({ uid: to, settings: userSnap.exists ? userSnap.data() : null, notifyDoc });
+      tx.set(notifyRef, notifyFields(holdDigest(view, now, view.offsetMinutes).state, nd.applied, now), { merge: true });
+    }
+    tx.delete(ref);
+    deleted = true;
+  });
+  return { deleted };
+}
+
 /** Settle one user from live settings/edges vs zenNotify.applied; retries stale outbox. */
 export async function settleUid({ db, uid, now = Date.now(), send } = {}) {
   const id = normalizeId(uid);
@@ -226,6 +255,15 @@ export async function handleNotifyRoute(request, { db, auth, send } = {}) {
     if (!uid) return json({ error: 'unauthorized' }, 401);
     const body = await request.json().catch(() => ({}));
     return json({ ok: true, ...await routeMessage({ db: db || adminDb(), messageId: body?.messageId, callerUid: uid, send }) }, 200);
+  } catch (e) { return json({ error: e.code || String(e.message || e) }, e.status || 500); }
+}
+
+export async function handleNotifyUnsend(request, { db, auth } = {}) {
+  try {
+    const uid = await bearerUid(request, auth || adminAuth());
+    if (!uid) return json({ error: 'unauthorized' }, 401);
+    const body = await request.json().catch(() => ({}));
+    return json({ ok: true, ...await unsendMessage({ db: db || adminDb(), messageId: body?.messageId, callerUid: uid }) }, 200);
   } catch (e) { return json({ error: e.code || String(e.message || e) }, e.status || 500); }
 }
 

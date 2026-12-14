@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   CUTOVER, LOST_KICK_MS, META, NOTIFY, PENDING_CAP, PUSH_BATCH, TOKEN_CAP, authorizedCron, cutoverExists,
-  emptyNotify, handleNotifyCron, handleNotifyRoute, handleNotifySettle, notifyFields, pendingMessageIds,
+  emptyNotify, handleNotifyCron, handleNotifyRoute, handleNotifySettle, handleNotifyUnsend, unsendMessage, notifyFields, pendingMessageIds,
   routeMessage, runNotifyCron, settleUid, settleView, toView, trimNotify, waitingLostKick,
 } from './notify.js';
 import { memoryDb } from './testing/memoryDb.js';
@@ -148,6 +148,92 @@ test('HTTP: bearer required; cron auth + injectable run; cutoverExists', async (
   assert.equal(await cutoverExists(memoryDb({ [`${META}/${CUTOVER}`]: { at: 1 } })), true);
   assert.equal(emptyNotify().dueAt, null);
   assert.ok(NOTIFY);
+});
+
+const zenRow = (patch = {}) => ({ from: '07', to: 'PPX', members: ['07', 'PPX'], body: 'night', intent: 'anytime', createdAt: 1, receiveBy: null, routedAt: 1, ...patch });
+const heldDb = async (now, rows) => {
+  const db = memoryDb({
+    'zenUsers/PPX': settings(), 'zenUsers/PPX/contacts/07': { status: 'active', notifyAll: false }, 'zenProfiles/07': { firstName: 'Elton' },
+    'zenPushTokens/ExponentPushToken[abcdefgh]': { uid: 'PPX' },
+    ...Object.fromEntries(Object.entries(rows).map(([id, r]) => [`zenMessages/${id}`, zenRow({ ...r, routedAt: null, createdAt: now })])),
+  });
+  for (const id of Object.keys(rows)) await routeMessage({ db, messageId: id, callerUid: '07', now, send: sendOk });
+  return db;
+};
+
+test('unsendMessage: only the sender may delete; a stranger or the recipient is refused and nothing changes', async () => {
+  const now = wall(2026, 12, 10, 12, 0), db = await heldDb(now, { z1: {} });
+  for (const who of ['PPX', '99']) await assert.rejects(() => unsendMessage({ db, messageId: 'z1', callerUid: who, now }), (e) => e.status === 403);
+  assert.ok(db.docs.has('zenMessages/z1'));
+  assert.equal(db.docs.get('zenNotify/PPX').notify.length, 1);
+  assert.deepEqual(await unsendMessage({ db, messageId: 'gone', callerUid: '07', now }), { deleted: false });
+});
+
+test('unsendMessage: a deleted pending zen message leaves no doc, no notify item and no digest id; the daily summary stays; others stay queued', async () => {
+  const now = wall(2026, 12, 10, 12, 0), db = await heldDb(now, { z1: {}, z2: { body: 'second' } });
+  assert.deepEqual(db.docs.get('zenNotify/PPX').digest.messageIds.sort(), ['z1', 'z2']);
+  assert.deepEqual(await unsendMessage({ db, messageId: 'z1', callerUid: '07', now: now + 1 }), { deleted: true });
+  assert.equal(db.docs.has('zenMessages/z1'), false);
+  let nd = db.docs.get('zenNotify/PPX');
+  assert.deepEqual(nd.notify.map((i) => i.messageId), ['z2']);
+  assert.deepEqual(nd.digest.messageIds, ['z2']);
+  await unsendMessage({ db, messageId: 'z2', callerUid: '07', now: now + 2 });
+  nd = db.docs.get('zenNotify/PPX');
+  assert.deepEqual(nd.notify, []);
+  assert.deepEqual(nd.digest.messageIds, []);
+  assert.equal(nd.digest.summary, true);
+  assert.ok(nd.dueAt > now);
+});
+
+test('unsendMessage: works for flexible (receive-by) and realtime too; an owed realtime push for it is dropped', async () => {
+  const now = wall(2026, 12, 10, 12, 0), by = now + 5 * 3_600_000, db = await heldDb(now, { r1: { intent: 'scheduled', receiveBy: by } });
+  assert.equal(db.docs.get('zenNotify/PPX').notify[0].dueAt, by);
+  await unsendMessage({ db, messageId: 'r1', callerUid: '07', now: now + 1 });
+  assert.deepEqual(db.docs.get('zenNotify/PPX').notify, []);
+  const rt = memoryDb({
+    'zenMessages/n1': zenRow({ intent: 'realtime' }),
+    'zenNotify/PPX': { notify: [], digest: null, pushOutbox: [{ id: 'msg-n1', plan: { data: { kind: 'realtime', messageIds: ['n1'] } } }, { id: 'msg-n2', plan: { data: { kind: 'realtime', messageIds: ['n2'] } } }] },
+  });
+  await unsendMessage({ db: rt, messageId: 'n1', callerUid: '07', now });
+  assert.deepEqual(rt.docs.get('zenNotify/PPX').pushOutbox.map((x) => x.id), ['msg-n2']);
+  assert.equal(rt.docs.has('zenMessages/n1'), false);
+});
+
+test('unsendMessage: replies are kept and move up one level (to the deleted message\'s parent, or to the root)', async () => {
+  const now = wall(2026, 12, 10, 12, 0);
+  const db = memoryDb({
+    'zenMessages/root': zenRow({ body: 'root' }),
+    'zenMessages/mid': zenRow({ body: 'mid', parentId: 'root' }),
+    'zenMessages/leaf': zenRow({ from: 'PPX', to: '07', members: ['PPX', '07'], body: 'theirs', parentId: 'mid' }),
+    'zenMessages/other': zenRow({ from: '55', to: '56', members: ['55', '56'], body: 'someone else', parentId: 'mid' }),
+  });
+  await unsendMessage({ db, messageId: 'mid', callerUid: '07', now });
+  assert.equal(db.docs.get('zenMessages/leaf').parentId, 'root');
+  assert.equal(db.docs.get('zenMessages/leaf').body, 'theirs');
+  assert.equal(db.docs.get('zenMessages/other').parentId, 'mid', 'a doc from another pair is never touched');
+  await unsendMessage({ db, messageId: 'root', callerUid: '07', now });
+  assert.equal(db.docs.get('zenMessages/leaf').parentId, null);
+  assert.ok(db.docs.has('zenMessages/leaf'));
+});
+
+test('an edited message that is still pending shows its new body in the later summary push', async () => {
+  const now = wall(2026, 12, 10, 12, 0), db = await heldDb(now, { z1: { body: 'old text' } });
+  const due = db.docs.get('zenNotify/PPX').dueAt;
+  db.docs.set('zenMessages/z1', { ...db.docs.get('zenMessages/z1'), body: 'new text' });
+  const sent = [];
+  await settleUid({ db, uid: 'PPX', now: due + 1000, send: async (msgs) => { sent.push(...msgs); return sendOk(msgs); } });
+  const digest = sent.find((m) => m.data?.kind === 'digest');
+  assert.match(digest.body, /new text/);
+  assert.doesNotMatch(digest.body, /old text/);
+});
+
+test('HTTP unsend: bearer required, sender only', async () => {
+  const db = memoryDb({ 'zenMessages/m': zenRow() });
+  assert.equal((await handleNotifyUnsend(req('/api/notify/unsend', { body: { messageId: 'm' } }), { auth: { verifyIdToken: async () => { throw new Error('bad'); } }, db })).status, 401);
+  const as = (uid) => ({ verifyIdToken: async () => ({ uid }) });
+  assert.equal((await handleNotifyUnsend(req('/api/notify/unsend', { auth: 'Bearer t', body: { messageId: 'm' } }), { auth: as('PPX'), db })).status, 403);
+  assert.equal((await handleNotifyUnsend(req('/api/notify/unsend', { auth: 'Bearer t', body: { messageId: 'm' } }), { auth: as('07'), db })).status, 200);
+  assert.equal(db.docs.has('zenMessages/m'), false);
 });
 
 const FS = process.env.FIRESTORE_EMULATOR_HOST;

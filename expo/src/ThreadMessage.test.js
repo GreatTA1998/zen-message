@@ -97,3 +97,14 @@ test('contact star is the plain StarIcon (gold, red override): no circle, no whi
   assert.match(strip, /contactStar: \{ position: 'absolute', top: 0, right: -5 \}/);
   assert.match(strip, /paddingTop: 4/);
 });
+
+test('own messages get a "⋯" menu beside the timestamp (never a long-press, which stays free for text selection)', () => {
+  const trigger = src('./RecursiveMessage.js'), menu = src('./MessageActions.js');
+  assert.match(trigger, /\{onMore \? <Pressable ref=\{moreRef\} testID=\{'more-' \+ messageId\}[^\n]*<MaterialIcons name="more-horiz" size=\{16\}/);
+  assert.match(source, /onOpen=\{onReplies\} onMore=\{onMore\}/);
+  assert.match(screen, /onMore=\{item\.direction === 'out' && !item\._out && !item\.failed \?/);
+  for (const file of [trigger, menu, source]) assert.doesNotMatch(file, /onLongPress/);
+  assert.match(menu, /'message-edit', 'Edit'/);
+  assert.match(menu, /'message-delete', 'Delete'/);
+  assert.doesNotMatch(menu + source + trigger, /edited|unsent|deleted/i, 'no edited/unsent/deleted marks');
+});
