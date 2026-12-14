@@ -11,7 +11,7 @@ function ensureConfigured() {
   configured = true;
 }
 
-export async function signInWithGoogle() {
+export async function signInWithGoogle(onCredential) {
   // The user-facing "Google sign-in is not available right now." string is ONLY for missing: google_unavailable.
   // On iOS that must mean a real prerequisite failure — never a swallowed SDK/Firebase error (that was the #109 bug).
   if (!GOOGLE_IOS_CLIENT_ID) return { provider: 'google', missing: 'google_unavailable' };
@@ -24,6 +24,7 @@ export async function signInWithGoogle() {
     if (result?.type === 'cancelled') return { provider: 'google', cancelled: true };
     const idToken = result?.data?.idToken || result?.idToken;
     if (!idToken) return { provider: 'google', error: 'google_no_id_token' };
+    onCredential?.();
     const subject = await signedInSubject((await signInWithCredential(auth, GoogleAuthProvider.credential(idToken)))?.user, googleSubjectFromUser);
     if (!subject) return { provider: 'google', error: 'google_no_subject' };
     return subject;

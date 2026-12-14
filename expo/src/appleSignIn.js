@@ -1,7 +1,7 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { Platform } from 'react-native';
 
-export async function signInWithApple() {
+export async function signInWithApple(onCredential) {
   try {
     if (Platform.OS !== 'ios') return { provider: 'apple', missing: 'apple_unavailable' };
     if (!(await AppleAuthentication.isAvailableAsync())) return { provider: 'apple', missing: 'apple_unavailable' };
@@ -12,6 +12,7 @@ export async function signInWithApple() {
     if (!credential.identityToken) {
       return { provider: 'apple', subject: credential.user, error: 'apple_no_identity_token' };
     }
+    onCredential?.();
     return { provider: 'apple', subject: credential.user, idToken: credential.identityToken, firstName: credential.fullName?.givenName || '' };
   } catch (error) {
     if (error?.code === 'ERR_REQUEST_CANCELED') return { provider: 'apple', cancelled: true };
