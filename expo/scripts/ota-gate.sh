@@ -56,6 +56,8 @@ has "LC_LOAD_DYLIB|@rpath" scripts/check-native-abi.py || fail "Mach-O @rpath AB
 node scripts/check-firestore-indexes.mjs || fail "R20 firestore.indexes.json does not cover app query shapes"
 
 npm test
+# Daily-summary handler test (injected clock, in-memory Firestore, captured Expo push); needs the root deps.
+(cd .. && { [[ "$MODE" != ci ]] || npm ci --ignore-scripts --no-audit --no-fund >/dev/null; } && node --test src/lib/dailySummary.test.js src/lib/notify.test.js)
 
 if [[ "$MODE" == "full" ]]; then
   export FIRESTORE_EMULATOR_HOST="${FIRESTORE_EMULATOR_HOST:-127.0.0.1:8085}"
