@@ -117,9 +117,9 @@ appId: $BUNDLE
     commands:
       - tapOn: "Open"
 - extendedWaitUntil:
-    visible: "Sign in with Google"
+    visible: "Continue with Google"
     timeout: 30000
-- assertVisible: "Sign in with Apple"
+- assertVisible: "Continue with Apple"
 - assertNotVisible: "Couldn't load"
 YAML
 )"
@@ -157,7 +157,7 @@ appId: $BUNDLE
     timeout: 45000
 - assertVisible: "notified by any message"
 - assertNotVisible: "Couldn't load"
-- assertNotVisible: "Sign in with Google"
+- assertNotVisible: "Continue with Google"
 YAML
 )"
 log "phase B PASS — seeded inbox chrome"

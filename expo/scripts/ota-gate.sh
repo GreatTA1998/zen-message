@@ -70,7 +70,7 @@ CI=1 npx expo export --platform ios --output-dir "$EXPORT_DIR" >/dev/null
 HBC="$(find "$EXPORT_DIR" -name '*.hbc' | head -1)"
 [[ -n "$HBC" ]] || fail "expo export produced no iOS HBC bundle"
 grep -a -E -q "zen-messenger\\.vercel\\.app" "$HBC" || fail "export missing PROD_API_HOST zen-messenger.vercel.app"
-grep -a -F -q "Sign in with Google" "$HBC" || fail "export missing Sign-in chrome marker"
+grep -a -F -q "Continue with Google" "$HBC" || fail "export missing Sign-in chrome marker"
 grep -a -E -q "EXPO_PUBLIC_FIREBASE_EMULATOR.=.1|EXPO_PUBLIC_FIREBASE_EMULATOR=1" "$HBC" && fail "export appears to bake Firebase emulator flag"
 if [[ "$MODE" == "ci" ]]; then
   echo "ota:gate:ci PASS sha=$SHA (deps+unit+export; no .ok — need Mac sim:gate + r26:gate)"

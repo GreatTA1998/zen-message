@@ -76,9 +76,9 @@ appId: $BUNDLE
     commands:
       - tapOn: "Open"
 - extendedWaitUntil:
-    visible: "Sign in with Google"
+    visible: "Continue with Google"
     timeout: 45000
-- assertVisible: "Sign in with Apple"
+- assertVisible: "Continue with Apple"
 - assertNotVisible: "Couldn't load"
 YAML
   maestro --device "$UDID" test "$FLOW" || {
