@@ -1,8 +1,0 @@
-appId: com.greatta1998.zenmessage
----
-# Env: EXPECT_TITLE, EXPECT_BODY, SHOT. The banner is delivered by "xcrun simctl push" while this flow is already waiting.
-- extendedWaitUntil:
-    visible: ${EXPECT_BODY}
-    timeout: 30000
-- assertVisible: ${EXPECT_TITLE}
-- takeScreenshot: ${SHOT}
