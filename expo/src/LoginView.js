@@ -5,6 +5,7 @@ import { useTheme, tap } from './chatTheme';
 import { LOGO } from './contacts';
 import { signInWithGoogle } from './googleSignIn';
 import { signInWithApple } from './appleSignIn';
+import { nextSignInPhase } from './signInPhase';
 
 const routeSubject = async (onSubject, result) => {
   if (result?.cancelled) return;
@@ -36,30 +37,32 @@ const PRIMARY = Platform.OS === 'ios' ? ['apple', 'google'] : ['google', 'apple'
 const SECONDARY = [];
 
 export function LoginView({ onSubject, notice, busy: parentBusy = false }) {
-  const [pending, setPending] = useState(false);
-  const busy = parentBusy || pending, { ink, paper, styles } = useTheme(makeStyles);
+  const [phase, setPhase] = useState('idle');
+  const send = (event) => setPhase((current) => nextSignInPhase(current, event));
+  // "Signing in…" only once the provider handed back a credential (or the parent is exchanging it), never while its sheet is open.
+  const signing = parentBusy || phase === 'signing', locked = parentBusy || phase !== 'idle', { ink, paper, styles } = useTheme(makeStyles);
 
   const press = (provider, run) => async () => {
-    if (busy) return;
-    setPending(true);
+    if (locked) return;
+    send('press');
     try {
-      await routeSubject(onSubject, await run());
+      await routeSubject(onSubject, await run(() => send('credential')));
     } catch (error) {
       const code = typeof error?.code === 'string' && error.code
         ? error.code
         : typeof error?.code === 'number' && Number.isFinite(error.code)
           ? String(error.code)
-          : `${provider}_sign_in_failed`;
+          : provider + '_sign_in_failed';
       await onSubject({ provider, error: code });
     } finally {
-      setPending(false);
+      send('settled');
     }
   };
 
   const pill = (id, small) => {
     const p = PROVIDERS[id];
     return (
-      <Pressable key={id} testID={`${id}-login`} accessibilityRole="button" accessibilityLabel={p.label} accessibilityState={{ disabled: busy }} disabled={busy} onPress={press(id, p.run)} style={tap(styles.pill, small ? styles.small : styles.half, p.solid ? styles.solid : styles.outlined, busy && styles.dim)}>
+      <Pressable key={id} testID={`${id}-login`} accessibilityRole="button" accessibilityLabel={p.label} accessibilityState={{ disabled: locked, busy: signing }} disabled={locked} onPress={press(id, p.run)} style={tap(styles.pill, small ? styles.small : styles.half, p.solid ? styles.solid : styles.outlined, signing && styles.dim)}>
         <ProviderLogo id={id} color={p.solid ? paper : ink} />
         <Text style={[styles.pillText, small && styles.smallText, p.solid && styles.solidText]}>{p.name}</Text>
       </Pressable>
@@ -73,13 +76,13 @@ export function LoginView({ onSubject, notice, busy: parentBusy = false }) {
       <View style={styles.row}>{PRIMARY.map((id) => pill(id))}</View>
       {SECONDARY.length ? <View style={styles.or}><View style={styles.orLine} /><Text style={styles.orText}>or</Text><View style={styles.orLine} /></View> : null}
       {SECONDARY.length ? <View style={styles.row}>{SECONDARY.map((id) => pill(id, true))}</View> : null}
-      {busy ? (
+      {signing ? (
         <View testID="login-busy" style={styles.busy}>
           <ActivityIndicator color={ink} />
           <Text style={styles.busyText}>Signing you in…</Text>
         </View>
       ) : null}
-      {!busy && notice ? <Text testID="login-notice" style={styles.notice}>{notice}</Text> : null}
+      {!signing && notice ? <Text testID="login-notice" style={styles.notice}>{notice}</Text> : null}
     </View>
   );
 }

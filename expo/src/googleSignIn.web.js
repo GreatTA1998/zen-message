@@ -1,8 +1,8 @@
 import { GoogleAuthProvider } from 'firebase/auth';
 import { popupFirebaseSignIn } from './popupFirebaseSignIn.js';
 
-export async function signInWithGoogle() {
-  const result = await popupFirebaseSignIn(() => new GoogleAuthProvider());
+export async function signInWithGoogle(onCredential) {
+  const result = await popupFirebaseSignIn(() => new GoogleAuthProvider(), onCredential);
   if (result?.cancelled) return { provider: 'google', cancelled: true };
   if (result?.provider) return result;
   return { provider: 'google', missing: 'google_unavailable' };
