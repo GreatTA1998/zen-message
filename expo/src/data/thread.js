@@ -7,15 +7,15 @@ import { firestoreDb } from './firebase';
 
 export const THREAD_PAGE = 10;
 
-/** One chat: caller is a member, and both ends are this pair. Desc + limit, never offset. */
-export function threadQuery(db, uid, peer, cursor) {
+/** One chat: caller is a member, and both ends are this pair. Desc + limit, never offset. `count` is the live listener's reach: the newest 10, widened to every loaded message once older pages are in. */
+export function threadQuery(db, uid, peer, cursor, count = THREAD_PAGE) {
   const base = query(
     collection(db, MESSAGE),
     where('members', 'array-contains', uid),
     where('from', 'in', [uid, peer]),
     where('to', 'in', [uid, peer]),
     orderBy('createdAt', 'desc'),
-    limit(THREAD_PAGE),
+    limit(count),
   );
   return cursor ? query(
     collection(db, MESSAGE),
@@ -55,28 +55,39 @@ export function deletedIds(changes, rows, limit = THREAD_PAGE) {
   return changes.filter((c) => c.type === 'removed' && !(Number(c.doc.data().createdAt) < oldest)).map((c) => c.doc.id);
 }
 
+/** How many newest messages the live listener covers: the newest page, or everything loaded so far. */
+export const liveCount = (loaded) => Math.max(THREAD_PAGE, loaded || 0);
+
+/** The sender's own edit (data) or delete (null), applied at once. */
+export function patchThread(messages, id, data) {
+  return data ? messages.map((m) => (m.id === id ? { ...m, ...data } : m)) : messages.filter((m) => m.id !== id);
+}
+
 const blank = { messages: [], cursor: null, more: false, paged: false };
 const last = (docs) => docs[docs.length - 1] ?? null;
 
 /** Per-chat cache: a switch renders the picked chat's rows on its first frame (no stale or empty flash) and keeps its pages. */
 export function useThread(uid, peer) {
   const db = firestoreDb(), store = useRef({}), loading = useRef(false), [, bump] = useState(0);
+  // Older pages loaded by loadOlder sit outside the newest-10 listener, so the listener widens to cover every loaded message.
+  const [reach, setReach] = useState({ key: '', count: THREAD_PAGE });
   const key = db && uid && peer ? uid + '/' + peer : '';
+  const count = reach.key === key ? reach.count : THREAD_PAGE;
   const put = (k, rows, next) => { store.current[k] = { ...next, messages: mergeThread(next.messages, rows) }; bump((n) => n + 1); };
 
   useEffect(() => {
     if (!key) return undefined;
     let first = true;
-    return onSnapshot(threadQuery(db, uid, peer), (snap) => {
+    return onSnapshot(threadQuery(db, uid, peer, undefined, count), (snap) => {
       const rows = snap.docs.map(row), cur = store.current[key] ?? blank;
       if (snap.metadata.fromCache && !cur.messages.length && rows.length < THREAD_PAGE) return; // a partial local hit (e.g. the unread-halo doc), not this chat's page
       // Back after a full page arrived while away: the cache would have a hole, so start over.
-      const base = first && rows.length === THREAD_PAGE && !cur.messages.some((m) => m.id === rows[rows.length - 1].id) ? blank : cur;
+      const base = first && rows.length === count && !cur.messages.some((m) => m.id === rows[rows.length - 1].id) ? blank : cur;
       first = false;
-      const gone = deletedIds(snap.docChanges(), rows);
-      put(key, rows, { ...base, messages: base.messages.filter((m) => !gone.includes(m.id)), cursor: base.cursor ?? last(snap.docs), more: base.paged ? base.more : rows.length === THREAD_PAGE });
+      const gone = deletedIds(snap.docChanges(), rows, count);
+      put(key, rows, { ...base, messages: base.messages.filter((m) => !gone.includes(m.id)), cursor: base.cursor ?? last(snap.docs), more: base.paged ? base.more : rows.length === count });
     }, console.warn);
-  }, [db, uid, peer, key]);
+  }, [db, uid, peer, key, count]);
 
   const loadOlder = async () => {
     const k = key, cur = store.current[k];
@@ -88,5 +99,11 @@ export function useThread(uid, peer) {
     } finally { loading.current = false; }
   };
 
-  return { messages: (store.current[key] ?? blank).messages, loadOlder };
+  const loaded = (store.current[key] ?? blank).messages.length;
+  useEffect(() => { if (key && loaded > count) setReach({ key, count: liveCount(loaded) }); }, [key, loaded, count]);
+
+  /** The sender sees its own edit or delete at once; the listener keeps everyone in sync. */
+  const patch = (id, data) => { const cur = store.current[key]; if (cur) { store.current[key] = { ...cur, messages: patchThread(cur.messages, id, data) }; bump((n) => n + 1); } };
+
+  return { messages: (store.current[key] ?? blank).messages, loadOlder, patch };
 }
