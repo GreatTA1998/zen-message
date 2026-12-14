@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { deletedIds, mergeThread } from './thread.js';
+import { deletedIds, liveCount, mergeThread, patchThread } from './thread.js';
 
 test('R38 merge keeps one row per id when a live page and an older page overlap', () => {
   const live = [
@@ -33,4 +33,17 @@ test('a deleted doc leaves the thread; a doc merely pushed out of a full window 
   assert.deepEqual(deletedIds([change('removed', 'm15', 15)], full), ['m15'], 'inside the window: deleted (an older doc slid in)');
   assert.deepEqual(deletedIds([change('removed', 'm5', 5)], full.slice(0, 4)), ['m5'], 'window not full: any removal is a delete');
   assert.deepEqual(deletedIds([change('added', 'm9', 9), change('modified', 'm12', 12)], full), []);
+});
+
+test('the live listener covers every loaded message, not only the newest page', () => {
+  assert.equal(liveCount(0), 10);
+  assert.equal(liveCount(6), 10);
+  assert.equal(liveCount(20), 20);
+  assert.equal(liveCount(35), 35);
+});
+
+test('the sender sees its own edit or delete at once', () => {
+  const list = [{ id: 'a', body: 'old' }, { id: 'b', body: 'b' }];
+  assert.deepEqual(patchThread(list, 'a', { body: 'new' }), [{ id: 'a', body: 'new' }, { id: 'b', body: 'b' }]);
+  assert.deepEqual(patchThread(list, 'a', null), [{ id: 'b', body: 'b' }]);
 });
