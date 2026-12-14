@@ -50,7 +50,8 @@ test('composer controls get >=44pt hit areas and pressed feedback; intents wrap 
   const composer = src('./ComposerFooter.js');
   assert.match(composer, /flexWrap: 'wrap'/);
   assert.doesNotMatch(/<TextInput\b[\s\S]*?\/>/.exec(composer)?.[0] ?? '', /numberOfLines/, 'numberOfLines caps the multiline composer so it cannot grow');
-  assert.match(composer, /onContentSizeChange=\{\(e\) => setInputHeight\(Math\.max\(44, Math\.min\(.*176\)\)\)\}/);
+  assert.doesNotMatch(composer, /inputHeight|height: inputHeight/, 'a JS-driven fixed height stays stuck: iOS only reports content size on layout');
+  assert.match(composer, /input: \{ minHeight: 44, maxHeight: 176, /);
   assert.doesNotMatch(composer, /intentTime/);
   for (const id of ['send', 'attach-draw', 'intent-']) assert.match(composer, new RegExp('testID=[{"\x60]*' + id + '.*hitSlop=\\{'));
   assert.match(src('./chatTheme.js'), /export const tap = /);
