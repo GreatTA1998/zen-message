@@ -123,7 +123,7 @@ service cloud.firestore {
 
     // Host writes (create / add member); members read.
     match /zenGroups/{g} {
-      allow read: if signedIn() && groupId(g) && uid() in resource.data.members;
+      allow read: if signedIn() && uid() in resource.data.members; // get, and the array-contains list (useInbox)
     }
 
     match /zenPushTokens/{t} {

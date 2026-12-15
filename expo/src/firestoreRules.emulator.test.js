@@ -175,3 +175,14 @@ test('group messages: members send and read; strangers, forged lists and client 
   assert.equal(await patch('g-ok', { body: s('nope') }, gus), 403, 'another member cannot edit');
 });
 
+
+test('members can list their groups (array-contains query)', { skip: skipAuth }, async () => {
+  const a = await idToken('07'), x = await idToken('99');
+  assert.equal(await commit('zenGroups/G2001', { members: arr([s('07'), s('42')]) }, 'Bearer owner'), 200);
+  const mine = (auth, uid) => runQuery({ collection: 'zenGroups', filter: { fieldFilter: { field: { fieldPath: 'members' }, op: 'ARRAY_CONTAINS', value: s(uid) } } }, auth);
+  const listed = await mine(a, '07');
+  assert.equal(listed.status, 200);
+  assert.ok(listed.body.some((r) => r.document?.name.endsWith('/G2001')));
+  assert.equal((await mine(x, '07')).status, 403, 'cannot list someone else\'s groups');
+});
+
