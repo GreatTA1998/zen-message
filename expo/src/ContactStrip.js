@@ -6,7 +6,7 @@ import { contactUnread } from './delivery';
 import { normalizeCode } from './people';
 import { Redact, useTheme, tap } from './chatTheme';
 
-export function ContactStrip({ contacts, selectedContactId, panel, mode, pendingNotify, openedAt, messages, onPick, onGroup, onToggleAdd }) {
+export function ContactStrip({ contacts, selectedContactId, panel, mode, openedAt, messages, onPick, onGroup, onToggleAdd }) {
   const { styles } = useTheme(makeStyles), redact = useContext(Redact);
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.contacts} testID="contact-strip">
@@ -14,7 +14,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, pending
         const id = normalizeCode(item.id);
         const selected = id === selectedContactId, on = panel !== 'add' && panel !== 'group' && selected;
         const pending = item.status === 'pending-in' || item.status === 'pending-out';
-        const override = pendingNotify?.id === item.id ? pendingNotify.on : !!item.notifyAll;
+        const override = !!item.notifyAll;
         const star = starKind({ mode, override, pending });
         const toggles = panel === 'chat' && selected && !pending, name = redact ? '••' : item.firstName || item.id;
         const glow = openedAt && !pending && !selected && contactUnread(messages, id, openedAt[id]) ? styles.avatarHalo : null;

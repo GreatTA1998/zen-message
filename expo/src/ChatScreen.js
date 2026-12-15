@@ -39,7 +39,7 @@ import { tick } from './feedback';
 
 export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }) {
   const [panel, setPanel] = useState('chat'), [replyStack, setReplyStack] = useState([]), [layerAt, setLayerAt] = useState({ x: 0, y: 0 });
-  const [requestBusy, setRequestBusy] = useState(false), [pendingMode, setPendingMode] = useState(null), [pendingNotify, setPendingNotify] = useState(null), [pendingClock, setPendingClock] = useState(null);
+  const [requestBusy, setRequestBusy] = useState(false), [pendingMode, setPendingMode] = useState(null), [pendingClock, setPendingClock] = useState(null);
   const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [notice, setNotice] = useState({ text: '' }), [report, setReport] = useState(null), [redacted, setRedacted] = useState(false), [deleting, setDeleting] = useState(false), [msgMenu, setMsgMenu] = useState(null), [msgSheet, setMsgSheet] = useState(null);
   const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [openedAt, setOpenedAt] = useState(null), [headerH, setHeaderH] = useState(176), [composerH, setComposerH] = useState(128);
   const [groupSheet, setGroupSheet] = useState(null);
@@ -77,11 +77,6 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     if (!pendingClock) return;
     if (serverClock.hour === pendingClock.hour && serverClock.minute === pendingClock.minute) setPendingClock(null);
   }, [serverClock.hour, serverClock.minute, pendingClock]);
-  useEffect(() => {
-    if (!pendingNotify) return;
-    const edge = contacts.find((c) => normalizeCode(c.id) === normalizeCode(pendingNotify.id));
-    if (edge && (edge.notifyAll === true) === pendingNotify.on) setPendingNotify(null);
-  }, [contacts, pendingNotify]);
   const onToggleFocus = () => {
     const next = focused ? 'relaxed' : 'batched', req = focusRequest.current + 1;
     focusRequest.current = req; tick();
@@ -130,11 +125,10 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   /** Unmasked frame, then one masked frame (Redact): both versions ready before the sheet opens; masked is the default. */
   const openReport = async () => { closeMenus(); setReplyStack([]); await frame(); const raw = await snap(); setRedacted(Boolean(raw)); await settle(); const masked = raw && (await snap()); setRedacted(false); setReport({ raw: masked && raw, masked }); };
   const openPhoto = (uri) => { Keyboard.dismiss(); closeMenus(); setPhotoViewerUri(uri); };
-  const notifyFor = (c) => (pendingNotify && pendingNotify.id === c?.id ? pendingNotify.on : c?.notifyAll === true), notifyOn = notifyFor(contact);
+  const notifyFor = (c) => c?.notifyAll === true, notifyOn = notifyFor(contact);
   const onNotifyAll = (on, target = contact) => {
     if (!target) return;
-    setPendingNotify({ id: target.id, on });
-    setNotifyAll(target.id, on).catch((e) => console.warn('[notify] override', e)).finally(() => setPendingNotify(null));
+    setNotifyAll(target.id, on).catch((e) => console.warn('[notify] override', e));
   };
   const openGroup = async ({ name, add }) => { const { groupId } = await saveGroup({ name, add }); setPickedId(groupId); savePickedContact(groupId).catch((e) => console.warn('[groups] pick', e)); setPanel('chat'); };
   const who = (m) => (m.speaker ? { id: m.speaker, name: people[m.speaker]?.firstName, uri: people[m.speaker]?.avatar || null } : m.direction === 'in' ? { id: contact?.id, name: contact?.firstName, uri: contact?.avatar } : { id: accountId, name: inbox?.user?.firstName, uri: inbox?.user?.avatar });
@@ -173,7 +167,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
               <PersonAvatar id={accountId} name={inbox?.user?.firstName} uri={inbox?.user?.avatar} size={32} />
             </Pressable>
           </View>
-          <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} pendingNotify={pendingNotify} openedAt={openedAt} messages={state?.messages} onPick={pickContact} onGroup={(item) => { tick('Medium'); setGroupSheet(item.id); }} onToggleAdd={() => setPanel((cur) => (cur === 'add' ? 'chat' : 'add'))} />
+          <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} openedAt={openedAt} messages={state?.messages} onPick={pickContact} onGroup={(item) => { tick('Medium'); setGroupSheet(item.id); }} onToggleAdd={() => setPanel((cur) => (cur === 'add' ? 'chat' : 'add'))} />
         </Animated.View>
         <View style={styles.stage}>
           {panel === 'add' ? <View style={[styles.stage, { paddingTop: stripPad }]}><PlusView code={myCode} onLookup={onLookup} onNewGroup={() => setPanel('group')} onAdd={async (code) => { const result = await onAdd(code); if (!result) setPanel('chat'); return result; }} /></View> : null}
