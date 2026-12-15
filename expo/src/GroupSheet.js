@@ -54,9 +54,9 @@ export function GroupCreate({ contacts, onCreate }) {
 }
 
 /** Long-press a group in the strip: who is in it, the notify override, and Add member (from your active contacts). */
-export function GroupProfile({ group, people, contacts, notifyOn, onNotify, onAdd, onClose }) {
+export function GroupProfile({ group, people, me, contacts, notifyOn, onNotify, onAdd, onClose }) {
   const [adding, setAdding] = useState(false), [picked, setPicked] = useState([]), [status, setStatus] = useState(''), [busy, setBusy] = useState(false), { styles, faint } = useTheme(makeStyles), redact = useContext(Redact);
-  const members = group.members || [], candidates = contacts.filter((c) => !members.includes(c.id)), room = GROUP_CAP - members.length, ok = !busy && picked.length > 0;
+  const members = [...(group.members || [])].sort((a, b) => (b === me) - (a === me)), candidates = contacts.filter((c) => !members.includes(c.id)), room = GROUP_CAP - members.length, ok = !busy && picked.length > 0;
   const add = async () => {
     if (!ok) return;
     setBusy(true); setStatus('…');
