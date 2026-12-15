@@ -51,3 +51,16 @@ test('R39 picker asks for the same lower quality the compressor uses', () => {
   assert.match(src, /quality: PHOTO_QUALITY/);
   assert.equal(PHOTO_QUALITY < 0.92, true);
 });
+
+test('library picker opens as a multi-select system sheet, and the camera stays single', () => {
+  const src = readFileSync(new URL('./pickPhoto.js', import.meta.url), 'utf8');
+  assert.match(src, /allowsMultipleSelection: true, selectionLimit: 10, orderedSelection: true, presentationStyle: 'pageSheet'/);
+  assert.doesNotMatch(src.slice(src.indexOf('export async function pickCameraPhoto')), /allowsMultipleSelection/);
+});
+
+test('several picked photos each go out as their own message through the composer send path, in order', () => {
+  const composer = readFileSync(new URL('./ComposerFooter.js', import.meta.url), 'utf8');
+  assert.match(composer, /await pickLibraryPhoto\(true\)/);
+  assert.match(composer, /if \(rest\.length\) \{ for \(const extra of \[next, \.\.\.rest\]\) if \(extra\) await onSend\(\{ body: '', photo: extra/);
+});
+
