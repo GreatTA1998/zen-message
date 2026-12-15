@@ -41,8 +41,18 @@ export async function clearHarnessToken() {
 }
 export const loadPickedContact = async () => normalizeCode(await get(P, '')) || null;
 export const savePickedContact = (id) => put(P, normalizeCode(id) || null);
-export const loadDraft = async () => (await get(D, '')) || '';
-export const saveDraft = (text) => put(D, text || null);
+const draftKey = (scope) => (typeof scope === 'string' && scope ? D + '.' + scope : D);
+export const loadDraft = async (scope) => (await get(draftKey(scope), '')) || '';
+export const saveDraft = (text, scope) => put(draftKey(scope), text || null);
+/** Auth teardown: drop the main draft and every reply draft (zen-message.draft.<messageId>). */
+export async function clearDrafts() {
+  try {
+    const keys = (await AsyncStorage.getAllKeys()).filter((key) => key === D || key.startsWith(D + '.'));
+    if (keys.length) await AsyncStorage.multiRemove(keys);
+  } catch {
+    /* storage unavailable */
+  }
+}
 export const saveOutbox = (items, ownerId) => put(X, serializeOutbox(items, ownerId));
 export async function loadOutbox(ownerId) {
   return parseOutbox(await get(X, null), ownerId);

@@ -20,7 +20,7 @@ import { ErrorBoundary, SafeMode, resolveBootPhase, safeDetail } from './src/boo
 import { ChatScreen } from './src/ChatScreen';
 import { installRelease, recordCrashError, setCrashUserId, withDiag } from './src/telemetry';
 import { isLookupCode, normalizeCode } from './src/people';
-import { clearHarnessToken, clearOutbox, loadHarness, saveDraft, savePickedContact } from './src/session';
+import { clearHarnessToken, clearOutbox, loadHarness, clearDrafts, savePickedContact } from './src/session';
 import { addPushTokenListener, readExpoPushToken } from './src/push';
 import { UpdateBanner } from './src/UpdateBanner';
 import { runningLabel } from './src/appUpdate';
@@ -65,7 +65,7 @@ function Root() {
   useEffect(() => {
     if (prevUid.current && !uid) {
       savePickedContact(null).catch(() => {});
-      saveDraft('').catch(() => {});
+      clearDrafts().catch(() => {});
     }
     prevUid.current = uid;
   }, [uid]);
@@ -126,7 +126,7 @@ function Root() {
   // Clear chrome immediately; revoke push while still authenticated, then sign out.
   const onLogout = () => {
     savePickedContact(null).catch(() => {});
-    saveDraft('').catch(() => {});
+    clearDrafts().catch(() => {});
     void (async () => {
       try {
         const t = await readExpoPushToken();
@@ -141,7 +141,7 @@ function Root() {
     if (message) return message;
     await clearOutbox();
     savePickedContact(null).catch(() => {});
-    saveDraft('').catch(() => {});
+    clearDrafts().catch(() => {});
     return '';
   };
 
