@@ -1,4 +1,4 @@
-import { connectAuthEmulator, getAuth, indexedDBLocalPersistence, initializeAuth } from 'firebase/auth';
+import { browserPopupRedirectResolver, connectAuthEmulator, getAuth, indexedDBLocalPersistence, initializeAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore, initializeFirestore } from 'firebase/firestore';
 import { firebaseApp } from './firebaseApp.js';
 
@@ -10,7 +10,7 @@ export function firebaseAuth() {
   if (!app) return null;
   let auth;
   try {
-    auth = initializeAuth(app, { persistence: indexedDBLocalPersistence });
+    auth = initializeAuth(app, { persistence: indexedDBLocalPersistence, popupRedirectResolver: browserPopupRedirectResolver });
   } catch {
     auth = getAuth(app);
   }

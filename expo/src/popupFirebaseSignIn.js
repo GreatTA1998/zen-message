@@ -3,14 +3,15 @@ import { firebaseAuth, signedInSubject } from './firebaseAuth.js';
 
 const POPUP_CANCEL = new Set(['auth/popup-closed-by-user', 'auth/cancelled-popup-request']);
 
-export async function popupFirebaseSignIn(createProvider, onCredential) {
+/** Web sign-in through Firebase's popup. Only a missing Firebase app is "unavailable"; any other failure keeps its Firebase code. */
+export async function popupFirebaseSignIn(provider, createProvider, onCredential) {
   const auth = firebaseAuth();
-  if (!auth) return null;
+  if (!auth) return { provider, missing: `${provider}_unavailable` };
   try {
     const credential = await signInWithPopup(auth, createProvider());
     onCredential?.();
-    return await signedInSubject(credential?.user);
+    return (await signedInSubject(credential?.user)) || { provider, error: `${provider}_no_subject` };
   } catch (error) {
-    return POPUP_CANCEL.has(error?.code) ? { cancelled: true } : null;
+    return POPUP_CANCEL.has(error?.code) ? { provider, cancelled: true } : { provider, error: error?.code || 'popup_sign_in_failed' };
   }
 }

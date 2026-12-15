@@ -16,15 +16,9 @@ test('session subject prefers Apple when Google is also linked; phone auth remov
   assert.doesNotMatch(source, /phoneSubjectFromUser/);
 });
 
-test('hosted web origins use the site authDomain so /__/auth stays first-party', () => {
-  assert.match(config, /zen-messenger\.vercel\.app/);
-  assert.match(config, /project-z-e00fd\.firebaseapp\.com/);
-  assert.match(config, /function resolveAuthDomain/);
-});
-
-test('authDomain tolerates window without location (RN/iOS)', () => {
-  assert.match(config, /window\.location\?\.hostname/);
-  assert.doesNotMatch(config, /window\.location\.hostname/);
+test('every platform signs in through the project handler (Google only trusts its redirect URI)', () => {
+  assert.match(config, /authDomain: 'project-z-e00fd\.firebaseapp\.com'/);
+  assert.doesNotMatch(config, /window\.location/);
 });
 
 test('an anonymous Firebase user (media access only) never becomes a Google app account', () => {
