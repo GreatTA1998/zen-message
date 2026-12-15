@@ -236,6 +236,37 @@ test('HTTP unsend: bearer required, sender only', async () => {
   assert.equal(db.docs.has('zenMessages/m'), false);
 });
 
+test('group: route runs receive once per member except the speaker, titled by the group; a retry or a resume never notifies twice', async () => {
+  const now = wall(2026, 12, 10, 12, 0), tok = (u) => `zenPushTokens/ExponentPushToken[member${u}x]`;
+  const msg = (id, intent, extra = {}) => ({ from: '22', to: 'G1000', members: ['11', '22', '33', '44'], body: 'dinner?', intent, createdAt: now, receiveBy: null, routedAt: null, ...extra });
+  const db = memoryDb({
+    'zenUsers/11': settings(), 'zenUsers/33': settings(), 'zenUsers/44': settings(), 'zenUsers/33/contacts/G1000': { status: 'active', notifyAll: true },
+    'zenProfiles/G1000': { firstName: 'Weekend', avatar: null }, 'zenProfiles/22': { firstName: 'Mina', avatar: null },
+    [tok(11)]: { uid: '11' }, [tok(22)]: { uid: '22' }, [tok(33)]: { uid: '33' }, [tok(44)]: { uid: '44' },
+    'zenMessages/g-rt': msg('g-rt', 'realtime'), 'zenMessages/g-zen': msg('g-zen', 'anytime'), 'zenMessages/g-half': msg('g-half', 'realtime', { routedTo: ['11'] }),
+  });
+  const sent = [], send = async (m) => { sent.push(...m); return sendOk(m); };
+  await assert.rejects(routeMessage({ db, messageId: 'g-rt', callerUid: '11', now, send }), { code: 'forbidden' });
+  assert.equal((await routeMessage({ db, messageId: 'g-rt', callerUid: '22', now, send })).routed, true);
+  assert.deepEqual(sent.map((m) => m.to.slice(18, 26)).sort(), ['member11', 'member33', 'member44']);
+  assert.ok(sent.every((m) => m.title === 'Weekend' && m.body === 'Mina: dinner?'));
+  assert.equal(db.docs.has('zenNotify/22'), false, 'the speaker gets no copy');
+  assert.deepEqual(db.docs.get('zenMessages/g-rt').routedTo, ['11', '33', '44']);
+  assert.equal(db.docs.get('zenMessages/g-rt').routedAt, now);
+  assert.equal((await routeMessage({ db, messageId: 'g-rt', callerUid: '22', now: now + 1, send })).skipped, true);
+  assert.equal(sent.length, 3, 'retry adds nothing');
+  sent.length = 0;
+  await routeMessage({ db, messageId: 'g-half', callerUid: '22', now, send });
+  assert.deepEqual(sent.map((m) => m.to.slice(18, 26)).sort(), ['member33', 'member44'], 'resume skips the member already routed');
+  sent.length = 0;
+  await routeMessage({ db, messageId: 'g-zen', callerUid: '22', now, send });
+  assert.deepEqual(sent.map((m) => m.to.slice(18, 26)), ['member33'], 'zen: only the member whose star is on for the group is pushed');
+  const held = db.docs.get('zenNotify/11').notify.find((i) => i.messageId === 'g-zen');
+  assert.equal(held.contactId, 'G1000');
+  assert.equal((await unsendMessage({ db, messageId: 'g-zen', callerUid: '22', now })).deleted, true);
+  for (const u of ['11', '44']) assert.equal(db.docs.get(`zenNotify/${u}`).notify.some((i) => i.messageId === 'g-zen'), false);
+});
+
 const FS = process.env.FIRESTORE_EMULATOR_HOST;
 test('emulator: route + settle against Admin SDK', { skip: !FS && 'Firestore emulator not set' }, async () => {
   process.env.FIRESTORE_EMULATOR_HOST = FS;

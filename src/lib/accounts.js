@@ -1,4 +1,4 @@
-import { CODES, PROFILE, USER, MESSAGE, PUSH, REPORT, profileDoc, settingsDoc } from '../../expo/src/data/schema.js';
+import { CODES, GROUP, PROFILE, USER, MESSAGE, PUSH, REPORT, isGroupId, profileDoc, settingsDoc } from '../../expo/src/data/schema.js';
 import { accountCodeCandidates } from './accountCodes.js';
 import { adminAuth, adminDb } from './admin.js';
 import { createTokenVerifier } from './signInToken.js';
@@ -86,7 +86,10 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
         await b.commit();
       }
       await deleteQuery(db, db.collection(CODES).where('uid', '==', uid));
-      await deleteQuery(db, db.collection(MESSAGE).where('members', 'array-contains', uid));
+      // Leave every group; other people's group messages stay (only this account's own messages go).
+      for (const g of (await db.collection(GROUP).where('members', 'array-contains', uid).get()).docs) await g.ref.update({ members: g.data().members.filter((m) => m !== uid) });
+      const mine = (await db.collection(MESSAGE).where('members', 'array-contains', uid).get()).docs.filter((d) => !isGroupId(d.data().to) || d.data().from === uid);
+      for (let i = 0; i < mine.length; i += 400) { const b = db.batch(); mine.slice(i, i + 400).forEach((d) => b.delete(d.ref)); await b.commit(); }
       await deleteQuery(db, db.collection(PUSH).where('uid', '==', uid));
       await deleteQuery(db, db.collection(REPORT).where('reporterId', '==', uid));
       await deleteQuery(db, db.collection(REPORT).where('reportedId', '==', uid));
