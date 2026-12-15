@@ -186,3 +186,17 @@ test('members can list their groups (array-contains query)', { skip: skipAuth },
   assert.equal((await mine(x, '07')).status, 403, 'cannot list someone else\'s groups');
 });
 
+
+test('group thread query: members read their group, others cannot', { skip: skipAuth }, async () => {
+  const a = await idToken('07'), x = await idToken('99');
+  assert.equal(await commit('zenMessages/gq1', { from: s('42'), to: s('G2002'), members: arr([s('07'), s('42')]), body: s('hi'), intent: s('anytime'), createdAt: { integerValue: '5' } }, 'Bearer owner'), 200);
+  const q = (auth, uid) => runQuery({ collection: 'zenMessages', filter: { compositeFilter: { op: 'AND', filters: [
+    { fieldFilter: { field: { fieldPath: 'members' }, op: 'ARRAY_CONTAINS', value: s(uid) } },
+    { fieldFilter: { field: { fieldPath: 'to' }, op: 'EQUAL', value: s('G2002') } },
+  ] } }, orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }], limit: 10 }, auth);
+  const mine = await q(a, '07');
+  assert.equal(mine.status, 200);
+  assert.ok(mine.body.some((r) => r.document?.name.endsWith('/gq1')));
+  assert.equal((await q(x, '99')).body.filter((r) => r.document).length, 0, 'outsider sees nothing');
+});
+

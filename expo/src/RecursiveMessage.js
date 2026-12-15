@@ -1,20 +1,21 @@
-import { useRef, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PersonAvatar } from './contacts';
-import { useTheme, tap } from './chatTheme';
+import { Redact, useTheme, tap } from './chatTheme';
 import { messageTime, popoverFrame, replyLabel, replyWidth } from './replies';
 
-/** Inline trigger under every message: "↩ reply", or the repliers' faces + "N replies", plus "⋯" on your own. Each opens its popover anchored to itself. */
-export function ReplyTrigger({ messageId, at, replies = [], who, onOpen, onMore, style }) {
-  const ref = useRef(null), moreRef = useRef(null), { quiet, styles } = useTheme(makeStyles), n = replies.length;
-  const faces = [...new Map(replies.map((r) => [r.direction, who?.(r)])).values()].filter(Boolean).slice(-3);
+/** Inline trigger under every message: "↩ reply", or the repliers' faces + "N replies", plus "⋯" on your own. Each opens its popover anchored to itself. In a group, someone else's message leads with its speaker. */
+export function ReplyTrigger({ messageId, at, replies = [], who, speaker, onOpen, onMore, style }) {
+  const ref = useRef(null), moreRef = useRef(null), { quiet, styles } = useTheme(makeStyles), n = replies.length, redact = useContext(Redact);
+  const faces = [...new Map(replies.map((r) => [who?.(r)?.id ?? r.direction, who?.(r)])).values()].filter(Boolean).slice(-3);
   const measure = () => ref.current?.measureInWindow((x, y, width, height) => onOpen({ x, y, width, height }));
   const openMore = () => moreRef.current?.measureInWindow((x, y, width, height) => onMore({ x, y, width, height }));
   const open = () => { if (!Keyboard.isVisible()) return measure(); const sub = Keyboard.addListener('keyboardDidHide', go), t = setTimeout(go, 600); function go() { sub.remove(); clearTimeout(t); requestAnimationFrame(measure); } Keyboard.dismiss(); };
   return (
     <View style={[styles.meta, style]}>
+      {speaker ? <View testID={'speaker-' + messageId} style={styles.speaker}><PersonAvatar id={speaker.id} name={redact ? '•' : speaker.name} uri={redact ? null : speaker.uri} size={18} /><Text numberOfLines={1} style={[styles.label, styles.labelOn]}>{redact ? '••' : speaker.name || speaker.id}</Text></View> : null}
       <Text testID={'time-' + messageId} style={styles.label}>{messageTime(at)}</Text>
       <Pressable ref={ref} testID={'reply-' + messageId} accessibilityRole="button" accessibilityLabel={n ? replyLabel(n) : 'Reply'} hitSlop={10} onPress={open} style={tap(styles.trigger, n && styles.triggerOn)}>
         {n ? faces.map((p, i) => <PersonAvatar key={p.id} id={p.id} name={p.name} uri={p.uri} size={18} style={i ? styles.overlap : null} />) : <MaterialIcons name="reply" size={16} color={quiet} />}
@@ -38,7 +39,7 @@ export function ReplyPopover({ depth, anchor, origin, keyboard, top, floor, repl
 }
 
 const makeStyles = ({ quiet, ink, well, paper }) => StyleSheet.create({
-  meta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 8 }, speaker: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: 160 },
   trigger: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10 },
   triggerOn: { backgroundColor: well }, overlap: { marginLeft: -9 },
   label: { color: quiet, fontSize: 13, lineHeight: 17 }, labelOn: { color: ink, fontWeight: '600' },
