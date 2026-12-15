@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather, MaterialIcons } from '@expo/vector-icons';
 import { TextInputWrapper } from 'expo-paste-input';
+import { composerInputMax } from './replies';
+import { useComposerGrow } from './composerGrow';
 import { INTENTS, choiceLabel, composerPlaceholder, dayPhrase, messageSticker, scheduledColumns } from './delivery';
 import { web, side, useTheme, tap } from './chatTheme';
 import { GlassPill } from './GlassPill';
@@ -13,10 +15,13 @@ import { tick } from './feedback';
 const slop = { top: 8, bottom: 8, left: 3, right: 3 };
 
 /** The one composer: root chat and every reply popover render this, so replies keep text, photos, camera, drawing, paste and intents. */
-export function ComposerFooter({ testID, onSend, disabled = false, persistDraft = false, compact = false }) {
+export function ComposerFooter({ testID, onSend, disabled = false, persistDraft = false, compact = false, room = 0 }) {
   const [draft, setDraftState] = useState(''), [photo, setPhoto] = useState(null), [sticker, setSticker] = useState(null), [drawOpen, setDrawOpen] = useState(false);
   const [intent, setIntent] = useState('anytime'), [choiceAt, setChoiceAt] = useState(null), [timesOpen, setTimesOpen] = useState(false);
-  const composerRef = useRef(null), attachBusy = useRef(false);
+  const composerRef = useRef(null), inputRef = useRef(null), attachBusy = useRef(false);
+  const [chrome, setChrome] = useState(0), boxH = useRef(0), inH = useRef(0);
+  const growH = useComposerGrow(inputRef, draft);
+  const syncChrome = () => setChrome(Math.max(0, boxH.current - inH.current));
   const composerArmed = useRef(false), { ink, paper, faint, mode, styles } = useTheme(makeStyles);
   useEffect(() => { if (!persistDraft) return undefined; let live = true; setDraftState(''); loadDraft(persistDraft).then((t) => { if (live) setDraftState(t); }); return () => { live = false; }; }, [persistDraft]);
   const setDraft = (next) => setDraftState((cur) => { const v = typeof next === 'function' ? next(cur) : next; if (persistDraft) saveDraft(v, persistDraft).catch(() => {}); return v; });
@@ -60,7 +65,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   const drawEnabled = Platform.OS === 'web' || Platform.OS === 'ios';
   const chooseIntent = (id) => { setIntent(id); setTimesOpen(id === 'scheduled' && !(timesOpen && intent === id)); };
   const input = (
-    <TextInput testID={testID} value={draft} onChangeText={setDraft} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={faint} keyboardAppearance={mode} multiline style={styles.input} />
+    <TextInput ref={inputRef} testID={testID} value={draft} onChangeText={setDraft} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={faint} keyboardAppearance={mode} multiline onLayout={(e) => { inH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} style={[styles.input, { height: growH, maxHeight: composerInputMax(room, chrome) }]} />
   );
   const pasteableInput = Platform.OS === 'web' ? input : (
     <TextInputWrapper onPaste={(payload) => {
@@ -87,7 +92,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   );
   const Shell = compact ? View : GlassPill;
   return (
-    <Shell ref={composerRef} testID={compact ? undefined : 'composer-bar'} style={compact ? styles.compact : [styles.composer, web && styles.webComposer]}>
+    <Shell ref={composerRef} onLayout={(e) => { boxH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} testID={compact ? undefined : 'composer-bar'} style={compact ? styles.compact : [styles.composer, web && styles.webComposer]}>
       {timesOpen ? <ScheduledChoices columns={columns} choiceAt={choiceAt} selectedAt={selectedAt} onChoice={(at) => { setChoiceAt(at); setTimesOpen(false); }} /> : null}
       {photo || sticker ? (
         <View style={styles.previewWrap}>
@@ -160,7 +165,7 @@ const makeStyles = ({ ink, paper, well, band }) => StyleSheet.create({
   previewWrap: { paddingTop: 12, paddingHorizontal: 12 },
   preview: { width: 120, height: 88, borderRadius: 12, backgroundColor: '#f3f3f3' },
   previewClear: { position: 'absolute', top: 18, left: 104, width: 22, height: 22, borderRadius: 11, backgroundColor: paper, alignItems: 'center', justifyContent: 'center' },
-  input: { minHeight: 44, maxHeight: 176, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4, fontSize: 17, lineHeight: 22, color: ink, outlineStyle: 'none' },
+  input: { minHeight: 44, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4, fontSize: 17, lineHeight: 22, color: ink, outlineStyle: 'none' },
   boxTools: { flexDirection: 'row', alignItems: 'center', paddingLeft: 6, paddingRight: 8, paddingBottom: 8 },
   photoButton: { width: 32, height: 40, alignItems: 'center', justifyContent: 'center' },
   send: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: well },

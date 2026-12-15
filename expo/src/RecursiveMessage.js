@@ -1,4 +1,4 @@
-import { useContext, useRef, useState } from 'react';
+import { cloneElement, useContext, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -33,7 +33,7 @@ export function ReplyPopover({ depth, anchor, origin, keyboard, top, floor, repl
   return (
     <View testID={'reply-popover-' + depth} onLayout={(e) => setHeight(Math.ceil(e.nativeEvent.layout.height))} style={[styles.popover, { width, maxHeight: f.maxHeight, left: f.left - origin.x, top: f.top - origin.y, opacity: height ? 1 : 0 }]}>
       {replies.length ? <ScrollView style={styles.list} contentContainerStyle={styles.listIn} keyboardShouldPersistTaps="handled">{replies.map(renderMessage)}</ScrollView> : null}
-      {composer}
+      {composer ? cloneElement(composer, { room: f.maxHeight - 16 - (replies.length ? 36 : 0) }) : null}
     </View>
   );
 }
