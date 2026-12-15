@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { isRoot, messageTime, popoverFrame, repliesByParent, replyLabel, replyWidth, REPLY_MIN_WIDTH } from './replies.js';
+import { composerInputMax, composerRoom, isRoot, messageTime, popoverFrame, repliesByParent, replyLabel, replyWidth, REPLY_MIN_WIDTH } from './replies.js';
 
 const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
 const thread = [
@@ -122,4 +122,15 @@ test('the root composer stays clear of a resting popover; the keyboard still win
   const open = popoverFrame({ anchor: { x: 300, y: 500, width: 80, height: 20 }, ...base });
   assert.deepEqual([open.placement, open.top], ['below', 526]);
   assert.match(src('./ChatScreen.js'), /top=\{hideChrome \? insets\.top : layerAt\.y \+ headerH\} floor=\{showComposer \? composerH \+ footBottom : 0\}/);
+});
+
+test('composer cap: input may fill the room left for the composer minus its chrome, never below one line, and no cap before measuring', () => {
+  assert.equal(composerRoom(800, 176, 54), 800 - 176 - 54 - 32);
+  assert.equal(composerRoom(100, 176, 54), 0);
+  assert.equal(composerInputMax(538, 68), 470);
+  assert.equal(composerInputMax(60, 68), 44);
+  assert.equal(composerInputMax(0, 68), undefined);
+  assert.equal(composerInputMax(538, 0), undefined);
+  assert.match(src('./RecursiveMessage.js'), /cloneElement\(composer, \{ room: f\.maxHeight - 16/);
+  assert.match(src('./ChatScreen.js'), /room=\{composerRoom\(stageH, hideChrome \? insets\.top : headerH, footBottom \+ 20\)\}/);
 });

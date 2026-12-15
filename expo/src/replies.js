@@ -22,6 +22,11 @@ export function popoverFrame({ anchor, width, height, screen, keyboard = 0, top 
   return { left: x, top: y, maxHeight, placement, nudged: y < base };
 }
 
+/** Composer input cap: the room left for the whole composer box minus its chrome (margins, tool row, previews, intents), never below one line. */
+export const composerInputMax = (room, chrome, min = 44) => (room > 0 && chrome > 0 ? Math.max(min, Math.floor(room - chrome)) : undefined);
+/** Room for the root composer: the stage between the visible top (header, or status bar when it slid away) and the foot, less a sliver of the last message. */
+export const composerRoom = (stageH, top, bottom, sliver = 32) => Math.max(0, stageH - top - bottom - sliver);
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** just now / 5m ago / 2h ago / 3d ago / 2w ago under 30 days; from 30 days on the date: "Nov 12", plus the year when it is not this year. */
 export function messageTime(at, now = Date.now()) {
