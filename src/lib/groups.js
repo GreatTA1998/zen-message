@@ -44,5 +44,8 @@ export async function handleGroups(request, { db, auth } = {}) {
     if (!uid) return json({ error: 'unauthorized' }, 401);
     const body = await request.json().catch(() => ({}));
     return json({ ok: true, ...await saveGroup({ db: db || adminDb(), callerUid: uid, groupId: body?.groupId, name: body?.name, add: body?.add }) }, 200);
-  } catch (e) { return json({ error: e.code || String(e.message || e) }, e.status || 500); }
+  } catch (e) {
+    if (!e.status) console.error('[groups]', e?.code || e?.message || e);
+    return json({ error: e.code || String(e.message || e) }, e.status || 500);
+  }
 }
