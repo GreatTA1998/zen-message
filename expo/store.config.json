@@ -1,0 +1,82 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "version": "1.0",
+    "copyright": "2026 Elton Lin",
+    "release": {
+      "automaticRelease": true
+    },
+    "info": {
+      "en-US": {
+        "description": "Zen Message is a messenger that respects your attention.\n\nMost chat apps buzz for every message. In Zen Message the sender says how soon a message matters, and you decide how much to hear about.\n\nHOW IT WORKS\n\u2022 Zen messages wait for your daily summary, at a time you choose, such as 7 pm.\n\u2022 Flexible messages arrive at a time the sender picks, such as this evening or tomorrow morning.\n\u2022 Realtime messages come through right away, for the things that can't wait.\n\u2022 Turn on Open to all messages whenever you want everything as it happens.\n\u2022 Tap the star on a person or a group to get every message from them right away.\n\nAND THE BASICS\n\u2022 Add people with a short ID. Nobody can message you until you accept.\n\u2022 Group chats, with a notification setting for each group.\n\u2022 Reply threads, so a side conversation stays tidy.\n\u2022 Send photos and drawings. Edit or delete a message after you send it.\n\u2022 Links open in your browser.\n\u2022 Your typed draft is kept for each chat.\n\u2022 Light and dark mode, and adjustable text size.\n\u2022 Sign in with Apple or Google. Zen Message does not save your email address, shows no ads and does not track you.\n\u2022 Delete your account and its data from inside the app at any time.\n\nZen Message is made by one person. Questions or ideas? Tap the speech-bubble icon in the app, or email eltondeanlin@me.com.",
+        "keywords": [
+          "chat",
+          "focus",
+          "calm",
+          "quiet",
+          "notifications",
+          "group chat",
+          "messenger",
+          "summary",
+          "mindful",
+          "distraction free",
+          "private"
+        ],
+        "supportUrl": "https://zen-messenger.vercel.app/support",
+        "title": "Zen Message",
+        "subtitle": "Calm messages, on your time",
+        "privacyPolicyUrl": "https://zen-messenger.vercel.app/privacy",
+        "screenshots": {
+          "APP_IPHONE_67": [
+            "store/apple/screenshot/en-US/APP_IPHONE_67/iphone-thread.png"
+          ],
+          "APP_IPAD_PRO_3GEN_129": [
+            "store/apple/screenshot/en-US/APP_IPAD_PRO_3GEN_129/ipad-thread.png"
+          ]
+        },
+        "promoText": "Messages that wait for you instead of buzzing at you. Pick your daily summary time, and let only what can't wait come through right away."
+      }
+    },
+    "categories": [
+      "SOCIAL_NETWORKING",
+      "PRODUCTIVITY"
+    ],
+    "advisory": {
+      "ageRatingOverride": "NONE",
+      "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+      "contests": "NONE",
+      "gambling": false,
+      "gamblingSimulated": "NONE",
+      "horrorOrFearThemes": "NONE",
+      "kidsAgeBand": null,
+      "koreaAgeRatingOverride": "NONE",
+      "lootBox": false,
+      "matureOrSuggestiveThemes": "NONE",
+      "medicalOrTreatmentInformation": "NONE",
+      "profanityOrCrudeHumor": "NONE",
+      "sexualContentGraphicAndNudity": "NONE",
+      "sexualContentOrNudity": "NONE",
+      "unrestrictedWebAccess": false,
+      "violenceCartoonOrFantasy": "NONE",
+      "violenceRealistic": "NONE",
+      "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+      "advertising": false,
+      "ageAssurance": false,
+      "ageRatingOverrideV2": "NONE",
+      "developerAgeRatingInfoUrl": null,
+      "gunsOrOtherWeapons": "NONE",
+      "healthOrWellnessTopics": false,
+      "messagingAndChat": true,
+      "parentalControls": false,
+      "userGeneratedContent": true
+    },
+    "review": {
+      "firstName": "Elton",
+      "lastName": "Lin",
+      "email": "eltonlin1998@gmail.com",
+      "phone": "+15032503868",
+      "demoRequired": false,
+      "notes": "No demo account is needed: sign in with Sign in with Apple (any Apple ID) or Google. A new account is created on first sign-in. There is no password.\n\n1. After sign-in, pick a nickname. Your short ID is shown.\n2. To see a conversation: tap the speech-bubble icon in the top bar (Report a bug) and send a short note. This connects you automatically to the developer (ID 55), who will reply while the app is in review. You can also tap new contact (+) and add ID 55.\n3. The header shows Focus (\"Summary at 7:00\"). In Focus, messages marked zen wait for the daily summary time, flexible ones arrive at the time the sender picks, and realtime ones arrive immediately. The developer will send you a realtime message. Turn on \"Open to all messages\" (star switch) to receive everything immediately.\n4. Accounts can only be messaged by people they accept (Accept / Decline on a request). To delete your account: tap your profile circle (top right), tap the three dots, then Delete account.\n5. Users can report problems or abuse to the developer from the in-app Report a bug button, or by email at eltondeanlin@me.com (also on the support page)."
+    }
+  }
+}
