@@ -1,6 +1,7 @@
 import { CODES, GROUP, PROFILE, USER, MESSAGE, PUSH, REPORT, isGroupId, profileDoc, settingsDoc } from '../../expo/src/data/schema.js';
 import { accountCodeCandidates } from './accountCodes.js';
 import { adminAuth, adminDb } from './admin.js';
+import { createAppleRevoker } from './appleRevoke.js';
 import { createTokenVerifier } from './signInToken.js';
 
 const IDENTS = 'zenIdentities';
@@ -18,7 +19,7 @@ async function deleteQuery(db, query) {
 }
 
 /** Identity → uid, create (auto-widen), mint custom token, delete. Guards on `zenMeta/cutover`. */
-export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = createTokenVerifier() } = {}) {
+export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = createTokenVerifier(), apple = createAppleRevoker() } = {}) {
   const profiles = db.collection(PROFILE);
   const users = db.collection(USER);
   const idents = db.collection(IDENTS);
@@ -26,6 +27,28 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
 
   async function requireCutover() {
     if (!(await db.doc('zenMeta/cutover').get()).exists) throw expected('not_migrated');
+  }
+
+  /**
+   * Sign in with Apple accounts must revoke Apple's tokens before deletion (guideline 5.1.1(v)).
+   * Missing code -> ask the client to re-authenticate with Apple (nothing is deleted yet); another Apple ID -> refuse.
+   * Apple/network/config failures are logged but never trap someone in an account they asked to delete.
+   */
+  async function revokeApple(subjects, { appleCode, appleUnavailable }) {
+    if (!subjects.length || !apple.configured) return;
+    if (!appleCode) {
+      if (appleUnavailable) return;
+      throw expected('apple_reauth_required');
+    }
+    try {
+      const { subject, refreshToken } = await apple.exchange(appleCode);
+      if (!subjects.includes(subject)) throw expected('apple_account_mismatch');
+      await apple.revoke(refreshToken);
+    } catch (error) {
+      if (error?.expected) throw error;
+      if (error?.code === 'apple_invalid_grant') throw expected('apple_reauth_required');
+      console.error('[account/delete] apple revoke', error?.code || error?.message || error, error?.apple || '');
+    }
   }
 
   async function uidFor(keys) {
@@ -65,10 +88,11 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
       return { customToken: await auth.createCustomToken(uid), uid };
     },
 
-    async deleteAccount(uid) {
+    async deleteAccount(uid, { appleCode = '', appleUnavailable = false } = {}) {
       if (!uid) throw expected('sign_in_required');
       const googleSubjects = [];
       const idSnap = await idents.where('uid', '==', uid).get();
+      await revokeApple(idSnap.docs.filter((doc) => doc.id.startsWith('apple:')).map((doc) => doc.id.slice(6)), { appleCode, appleUnavailable });
       const batch = db.batch();
       idSnap.docs.forEach((doc) => {
         if (doc.id.startsWith('google:')) googleSubjects.push(doc.id.slice(7));
