@@ -28,10 +28,18 @@
         "privacyPolicyUrl": "https://zen-messenger.vercel.app/privacy",
         "screenshots": {
           "APP_IPHONE_67": [
-            "store/apple/screenshot/en-US/APP_IPHONE_67/iphone-thread.png"
+            "store/apple/screenshot/en-US/APP_IPHONE_67/iphone-1-chat.png",
+            "store/apple/screenshot/en-US/APP_IPHONE_67/iphone-2-group.png",
+            "store/apple/screenshot/en-US/APP_IPHONE_67/iphone-3-composer.png",
+            "store/apple/screenshot/en-US/APP_IPHONE_67/iphone-4-group-sheet.png",
+            "store/apple/screenshot/en-US/APP_IPHONE_67/iphone-5-dark.png"
           ],
           "APP_IPAD_PRO_3GEN_129": [
-            "store/apple/screenshot/en-US/APP_IPAD_PRO_3GEN_129/ipad-thread.png"
+            "store/apple/screenshot/en-US/APP_IPAD_PRO_3GEN_129/ipad-1-chat.png",
+            "store/apple/screenshot/en-US/APP_IPAD_PRO_3GEN_129/ipad-2-group.png",
+            "store/apple/screenshot/en-US/APP_IPAD_PRO_3GEN_129/ipad-3-composer.png",
+            "store/apple/screenshot/en-US/APP_IPAD_PRO_3GEN_129/ipad-4-group-sheet.png",
+            "store/apple/screenshot/en-US/APP_IPAD_PRO_3GEN_129/ipad-5-dark.png"
           ]
         },
         "promoText": "Messages that wait for you instead of buzzing at you. Pick your daily summary time, and let only what can't wait come through right away."
