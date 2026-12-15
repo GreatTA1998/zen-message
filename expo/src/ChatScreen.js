@@ -5,8 +5,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import {
   acceptRequest, addContact, connectFounder, declineRequest, openThread, resolveUid,
-  deleteMessage, editMessage, sendMessage, setMode, setNotifyAll, setSchedule, syncOffset,
+  deleteMessage, editMessage, saveGroup, sendMessage, setMode, setNotifyAll, setSchedule, syncOffset,
 } from './data/actions';
+import { isGroupId } from './data/schema';
+import { GroupCreate, GroupProfile } from './GroupSheet';
 import { PersonAvatar } from './contacts';
 import { clockLabel, dailyClock, summaryAt, syncOpenedAt, threadMessages } from './delivery';
 import { isRoot, repliesByParent } from './replies';
@@ -40,6 +42,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const [requestBusy, setRequestBusy] = useState(false), [pendingMode, setPendingMode] = useState(null), [pendingNotify, setPendingNotify] = useState(null), [pendingClock, setPendingClock] = useState(null);
   const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [notice, setNotice] = useState({ text: '' }), [report, setReport] = useState(null), [redacted, setRedacted] = useState(false), [deleting, setDeleting] = useState(false), [msgMenu, setMsgMenu] = useState(null), [msgSheet, setMsgSheet] = useState(null);
   const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [openedAt, setOpenedAt] = useState(null), [headerH, setHeaderH] = useState(176), [composerH, setComposerH] = useState(128);
+  const [groupSheet, setGroupSheet] = useState(null);
   const focusRequest = useRef(0), outboxRef = useRef(null), ownerRef = useRef(''), layerRef = useRef(null), kbHeld = useRef(false);
   const [keyboardInset, keyboardEased] = useKeyboardInset(), insets = useSafeAreaInsets(), frozen = replyStack.length > 0 || (kbHeld.current && keyboardInset > 0), lifted = keyboardInset > 0 && !frozen, footBottom = lifted || !insets.bottom ? insets.bottom : Math.max(insets.bottom - 23, 8), hideChrome = Platform.OS !== 'web' && lifted && panel === 'chat', { styles, well, quiet } = useTheme(makeStyles), { scale: fontScale } = useFont(), stripPad = hideChrome ? 0 : headerH;
   useEffect(() => { loadPickedContact().then((id) => { if (id) setPickedId(id); }); loadOpenedAt().then(setOpenedAt); }, []);
@@ -49,6 +52,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   useEffect(() => { chrome.value = withTiming(hideChrome ? 1 : 0, { duration: 250 }); if (hideChrome) closeMenus(); }, [hideChrome, chrome]);
   const state = inbox?.state, contacts = inbox?.contacts ?? [], selectedContactId = normalizeCode(contacts.find((c) => normalizeCode(c.id) === normalizeCode(pickedId))?.id || contacts[0]?.id) || null, openedLoaded = openedAt != null;
   const thread = useThread(inbox?.user?.id, selectedContactId);
+  const people = inbox?.people ?? {}, directs = contacts.filter((c) => !isGroupId(c.id) && (c.status === 'active' || !c.status)), group = contacts.find((c) => c.id === groupSheet && isGroupId(c.id));
   useEffect(() => {
     if (!openedLoaded) return;
     setOpenedAt((cur) => { const next = syncOpenedAt(cur || {}, contacts, state?.messages, panel === 'chat' ? selectedContactId : null); if (next !== cur) saveOpenedAt(next).catch(() => {}); return next; });
@@ -56,7 +60,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const contact = contacts.find((i) => normalizeCode(i.id) === selectedContactId) ?? null, contactActive = Boolean(contact) && (contact.status === 'active' || !contact.status), contactPendingIn = contact?.status === 'pending-in', contactPendingOut = contact?.status === 'pending-out';
   const { messages, replies, byId } = useMemo(() => {
     if (!contactActive) return { messages: [], replies: new Map(), byId: new Map() };
-    const base = threadMessages(thread.messages.map((m) => ({ ...m, contactId: selectedContactId, direction: m.from === inbox?.user?.id ? 'out' : 'in', contactName: contact?.firstName || selectedContactId, releaseAt: m.receiveBy ?? null, visible: true })), selectedContactId), seen = new Set(base.map((i) => i.id));
+    const base = threadMessages(thread.messages.map((m) => ({ ...m, contactId: selectedContactId, direction: m.from === inbox?.user?.id ? 'out' : 'in', ...(isGroupId(selectedContactId) && m.from !== inbox?.user?.id ? { speaker: m.from } : {}), contactName: contact?.firstName || selectedContactId, releaseAt: m.receiveBy ?? null, visible: true })), selectedContactId), seen = new Set(base.map((i) => i.id));
     const pending = pendingOutbound.filter((i) => normalizeCode(i.contactId) === selectedContactId && !seen.has(i.id)).map((i) => ({ ...i, _out: true }));
     const all = [...base, ...pending];
     return { messages: all.filter(isRoot).reverse(), replies: repliesByParent(all), byId: new Map(all.map((m) => [m.id, m])) };
@@ -126,13 +130,14 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   /** Unmasked frame, then one masked frame (Redact): both versions ready before the sheet opens; masked is the default. */
   const openReport = async () => { closeMenus(); setReplyStack([]); await frame(); const raw = await snap(); setRedacted(Boolean(raw)); await settle(); const masked = raw && (await snap()); setRedacted(false); setReport({ raw: masked && raw, masked }); };
   const openPhoto = (uri) => { Keyboard.dismiss(); closeMenus(); setPhotoViewerUri(uri); };
-  const notifyOn = pendingNotify && pendingNotify.id === contact?.id ? pendingNotify.on : contact?.notifyAll === true;
-  const onNotifyAll = (on) => {
-    if (!contact) return;
-    setPendingNotify({ id: contact.id, on });
-    setNotifyAll(contact.id, on).catch(() => {}).finally(() => setPendingNotify(null));
+  const notifyFor = (c) => (pendingNotify && pendingNotify.id === c?.id ? pendingNotify.on : c?.notifyAll === true), notifyOn = notifyFor(contact);
+  const onNotifyAll = (on, target = contact) => {
+    if (!target) return;
+    setPendingNotify({ id: target.id, on });
+    setNotifyAll(target.id, on).catch((e) => console.warn('[notify] override', e)).finally(() => setPendingNotify(null));
   };
-  const who = (m) => (m.direction === 'in' ? { id: contact?.id, name: contact?.firstName, uri: contact?.avatar } : { id: accountId, name: inbox?.user?.firstName, uri: inbox?.user?.avatar });
+  const openGroup = async ({ name, add }) => { const { groupId } = await saveGroup({ name, add }); setPickedId(groupId); savePickedContact(groupId).catch((e) => console.warn('[groups] pick', e)); setPanel('chat'); };
+  const who = (m) => (m.speaker ? { id: m.speaker, name: people[m.speaker]?.firstName, uri: people[m.speaker]?.avatar || null } : m.direction === 'in' ? { id: contact?.id, name: contact?.firstName, uri: contact?.avatar } : { id: accountId, name: inbox?.user?.firstName, uri: inbox?.user?.avatar });
   const renderMessage = (item, depth) => <ThreadMessage key={item.id} message={item} replies={replies.get(item.id)} who={who} onReplies={(anchor) => openReplies(depth, item.id, anchor)} onMore={item.direction === 'out' && !item._out && !item.failed ? (anchor) => setMsgMenu({ id: item.id, anchor }) : undefined} onRetry={item.failed ? () => outbox.retry(item.id) : undefined} onOpenPhoto={openPhoto} flat={depth > 0} />;
   const menuOpen = scheduleOpen || accountOpen, layerOpen = menuOpen || replyStack.length > 0 || Boolean(msgMenu), menuTarget = msgMenu && byId.get(msgMenu.id), showComposer = panel === 'chat' && !contactPendingOut && contactActive;
   useEffect(() => { composerLift.value = showComposer ? composerH + footBottom : Math.max(16, insets.bottom); }, [showComposer, composerH, footBottom, insets.bottom]);
@@ -168,10 +173,11 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
               <PersonAvatar id={accountId} name={inbox?.user?.firstName} uri={inbox?.user?.avatar} size={32} />
             </Pressable>
           </View>
-          <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} pendingNotify={pendingNotify} openedAt={openedAt} messages={state?.messages} onPick={pickContact} onToggleAdd={() => setPanel((cur) => (cur === 'add' ? 'chat' : 'add'))} />
+          <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} pendingNotify={pendingNotify} openedAt={openedAt} messages={state?.messages} onPick={pickContact} onGroup={(item) => { tick('Medium'); setGroupSheet(item.id); }} onToggleAdd={() => setPanel((cur) => (cur === 'add' ? 'chat' : 'add'))} />
         </Animated.View>
         <View style={styles.stage}>
-          {panel === 'add' ? <View style={[styles.stage, { paddingTop: stripPad }]}><PlusView code={myCode} onLookup={onLookup} onAdd={async (code) => { const result = await onAdd(code); if (!result) setPanel('chat'); return result; }} /></View> : null}
+          {panel === 'add' ? <View style={[styles.stage, { paddingTop: stripPad }]}><PlusView code={myCode} onLookup={onLookup} onNewGroup={() => setPanel('group')} onAdd={async (code) => { const result = await onAdd(code); if (!result) setPanel('chat'); return result; }} /></View> : null}
+          {panel === 'group' ? <View style={[styles.stage, { paddingTop: stripPad }]}><GroupCreate contacts={directs} onCreate={openGroup} /></View> : null}
           {panel === 'request' && contactPendingIn && contact ? <View style={[styles.stage, { paddingTop: stripPad }]}><FriendRequestView contact={contact} busy={requestBusy} onAccept={() => withRequestBusy(async () => { await acceptRequest(contact.id); setPanel('chat'); })} onDecline={() => withRequestBusy(async () => { const declinedId = contact.id; await declineRequest(declinedId); syncPickedAfterRemoval(declinedId); setPanel('chat'); })} /></View> : null}
           {panel === 'chat' && (contactPendingOut || !contact) ? <View testID="thread-empty" style={[styles.pendingMain, { paddingTop: stripPad }]}><Text style={styles.pendingText}>{contact ? `Waiting for ${redacted ? '••' : contact.firstName || contact.id} to accept.` : 'Tap + new contact to add someone.'}</Text></View> : null}
           {panel === 'chat' && contact && !contactPendingOut ? (
@@ -196,6 +202,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
             <Pressable testID="photo-viewer-close" accessibilityRole="button" accessibilityLabel="Close" onPress={() => setPhotoViewerUri(null)} style={tap(styles.photoViewerClose, { top: insets.top + 8 })} hitSlop={8}><GlassPill colorScheme="dark" style={styles.photoViewerGlass}><Feather name="x" size={22} color="#fff" /></GlassPill></Pressable>
           </Pressable>
         </Modal>
+        {group ? <GroupProfile key={group.id} group={{ ...group, members: group.members || [] }} people={people} contacts={directs} notifyOn={notifyFor(group)} onNotify={(on) => onNotifyAll(on, group)} onAdd={(add) => saveGroup({ groupId: group.id, add })} onClose={() => setGroupSheet(null)} /> : null}
         {msgSheet ? <MessageSheet key={msgSheet.mode + msgSheet.message.id} {...msgSheet} onCancel={() => setMsgSheet(null)} onConfirm={(text) => { const { mode: how, message } = msgSheet; setMsgSheet(null); if (how === 'edit') { thread.patch(message.id, { body: text.trim().slice(0, 8000) }); editMessage(message.id, text).catch(() => { thread.patch(message.id, { body: message.body }); flashNotice('Could not save the edit. Try again.'); }); } else { setReplyStack((s) => { const i = s.findIndex((l) => l.id === message.id); return i < 0 ? s : s.slice(0, i); }); thread.patch(message.id, null); deleteMessage(message.id).catch(() => { thread.patch(message.id, message); flashNotice('Could not delete the message. Try again.'); }); } }} /> : null}
         <DeleteAccountSheet visible={deleting} name={String(inbox?.user?.firstName || myCode || '').trim()} onCancel={() => setDeleting(false)} onConfirm={async () => { setDeleting(false); const message = await onDeleteAccount(); if (message) flashNotice(message, true); }} />
         <BugReportSheet visible={Boolean(report)} report={report} onChange={(patch) => setReport((cur) => ({ ...cur, ...patch }))} onClose={() => setReport(null)} onSend={sendReport} />

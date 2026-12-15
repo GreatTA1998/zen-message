@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   collection, doc, documentId, onSnapshot, query, where,
 } from 'firebase/firestore';
-import { PROFILE, USER, isGroupId, isZenId, normalizeId } from './schema.js';
+import { GROUP, PROFILE, USER, isGroupId, isZenId, normalizeId } from './schema.js';
 import { firestoreDb } from './firebase';
 import { latestInboundQuery } from './thread.js';
 import { useSnapshot } from './useSnapshot.js';
@@ -15,11 +15,12 @@ const chunk = (ids, n = 30) => {
 };
 
 export function toMessage(row, uid, peers = {}) {
-  const mine = row.from === uid;
-  const peer = mine ? row.to : row.from;
+  const mine = row.from === uid, group = isGroupId(row.to);
+  const peer = group || mine ? row.to : row.from;
   return {
     id: row.id,
     contactId: peer,
+    ...(group && !mine ? { speaker: row.from } : {}),
     contactName: peers[peer]?.firstName || peer,
     body: row.body || '',
     photo: row.photo || null,
@@ -33,7 +34,7 @@ export function toMessage(row, uid, peers = {}) {
 }
 
 /** Pure inbox assembly for ChatScreen (no effects/digest — server pushes). */
-export function toInbox({ uid, profile, settings, edges = [], peers = {}, messages = [] }) {
+export function toInbox({ uid, profile, settings, edges = [], peers = {}, groups = {}, messages = [] }) {
   if (!uid || !settings) return null;
   const user = {
     id: uid,
@@ -51,6 +52,7 @@ export function toInbox({ uid, profile, settings, edges = [], peers = {}, messag
       avatar: typeof p.avatar === 'string' && p.avatar ? p.avatar : null,
       status: e.status || 'active',
       notifyAll: e.notifyAll === true,
+      ...(groups[e.id] ? { members: groups[e.id] } : {}),
       dayHour: 19,
       dayMinute: 0,
       offsetMinutes: 0,
@@ -59,6 +61,7 @@ export function toInbox({ uid, profile, settings, edges = [], peers = {}, messag
   return {
     user,
     contacts,
+    people: peers, // every profile the strip and group speakers need, by id
     state: {
       mode: settings.mode || 'batched',
       dayHour: intOr(settings.dayHour, 19),
@@ -103,13 +106,16 @@ export function useInbox(uid) {
   const contactsQ = useMemo(() => (uid && db ? collection(db, USER, uid, 'contacts') : null), [uid, db]);
   const settings = useSnapshot(userRef, (s) => (s.exists() ? s.data() : null));
   const profile = useSnapshot(profileRef, (s) => (s.exists() ? s.data() : null));
-  // Group chats ship dormant: G edges stay hidden until the group UI lands.
-  const edges = useSnapshot(contactsQ, (s) => s.docs.filter((d) => !isGroupId(d.id)).map((d) => ({ id: d.id, ...d.data() })));
+  const groupsQ = useMemo(() => (uid && db ? query(collection(db, GROUP), where('members', 'array-contains', uid)) : null), [uid, db]);
+  const edges = useSnapshot(contactsQ, (s) => s.docs.map((d) => ({ id: d.id, ...d.data() })));
+  // A failed groups listener only hides member names; it never blocks the inbox.
+  const groups = useSnapshot(groupsQ, (s) => Object.fromEntries(s.docs.map((d) => [d.id, d.data().members || []])));
   const edgeIds = useMemo(() => (edges.value || []).map((e) => e.id), [edges.value]);
-  const { peers, ready: peersReady } = usePeerProfiles(edgeIds);
+  const profileIds = useMemo(() => [...new Set([...edgeIds, ...Object.values(groups.value || {}).flat()])].filter((id) => id !== uid), [edgeIds, groups.value, uid]);
+  const { peers, ready: peersReady } = usePeerProfiles(profileIds);
   const latest = useLatestInbound(uid, edgeIds);
 
-  const ready = Boolean(uid) && settings.ready && profile.ready && edges.ready && latest.ready && peersReady;
+  const ready = Boolean(uid) && settings.ready && profile.ready && edges.ready && groups.ready && latest.ready && peersReady;
   const inbox = ready
     ? toInbox({
       uid,
@@ -117,6 +123,7 @@ export function useInbox(uid) {
       settings: settings.value || { mode: 'batched', dayHour: 19, dayMinute: 0, offsetMinutes: 0, onboarded: false },
       edges: edges.value || [],
       peers,
+      groups: groups.value || {},
       messages: latest.rows,
     })
     : null;

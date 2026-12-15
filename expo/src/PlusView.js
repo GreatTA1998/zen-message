@@ -12,7 +12,7 @@ const typeCode = (value) => {
   return raw.slice(0, 3);
 };
 
-export function PlusView({ code, onLookup, onAdd }) {
+export function PlusView({ code, onLookup, onAdd, onNewGroup }) {
   const [value, setValue] = useState('');
   const [status, setStatus] = useState(''), { ink, faint, mode, styles } = useTheme(makeStyles);
   const normalized = typeCode(value);
@@ -53,6 +53,7 @@ export function PlusView({ code, onLookup, onAdd }) {
           </Pressable>
         </View>
         <Text testID="person-lookup" numberOfLines={1} style={styles.lookup}>{status}</Text>
+        {onNewGroup ? <Pressable testID="new-group" accessibilityRole="button" accessibilityLabel="New group" onPress={onNewGroup} style={tap(styles.add, styles.group)}><Feather name="users" size={18} color={ink} /><Text style={[styles.addText, { color: ink }]}>New group</Text></Pressable> : null}
         <View style={styles.own}>
           <Text style={styles.title}>Your ID</Text>
           <View style={styles.share}>
@@ -75,7 +76,7 @@ const makeStyles = ({ ink, paper, faint, quiet, well }) => StyleSheet.create({
   input: { width: 168, height: 52, paddingHorizontal: 16, paddingVertical: 0, borderRadius: 14, borderCurve: 'continuous', backgroundColor: well, fontSize: 22, letterSpacing: 2, color: ink, fontVariant: ['tabular-nums'], textAlignVertical: 'center' },
   lookup: { minHeight: 22, color: quiet, fontSize: 16, lineHeight: 22 },
   add: { minWidth: 84, height: 52, paddingHorizontal: 20, borderRadius: 14, borderCurve: 'continuous', backgroundColor: well, alignItems: 'center', justifyContent: 'center' },
-  addReady: { backgroundColor: ink },
+  addReady: { backgroundColor: ink }, group: { alignSelf: 'flex-start', flexDirection: 'row', gap: 8, marginTop: 8 },
   addText: { color: faint, fontSize: 17, fontWeight: '600' },
   addTextReady: { color: paper },
   own: { marginTop: 36, gap: 8 },

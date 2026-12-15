@@ -74,10 +74,13 @@ export function wireIntent(intent) {
   return INTENTS.includes(intent) ? intent : null;
 }
 
-export function messageDoc({ from, to, body = '', photo = null, sticker = null, intent, receiveBy = null, createdAt, parentId = null }) {
-  const idFrom = normalizeId(from), idTo = normalizeId(to);
+/** A group `to` carries its member snapshot (sender included, 2..12); a DM's members are the pair. */
+export function messageDoc({ from, to, members, body = '', photo = null, sticker = null, intent, receiveBy = null, createdAt, parentId = null }) {
+  const idFrom = normalizeId(from), idTo = normalizeId(to), group = isGroupId(idTo);
   const wire = wireIntent(intent);
-  if (!isUid(idFrom) || !isUid(idTo) || idFrom === idTo || !wire) return null;
+  const roster = group ? [...new Set((Array.isArray(members) ? members : []).map(normalizeId))] : [idFrom, idTo];
+  if (!isUid(idFrom) || !(group || isUid(idTo)) || idFrom === idTo || !wire) return null;
+  if (group && (!roster.includes(idFrom) || roster.length < 2 || roster.length > 12 || !roster.every(isUid))) return null;
   const text = typeof body === 'string' ? body.trim() : '';
   const p = photo && !sticker && isMediaRef(photo) ? photo : null;
   const s = sticker && isMediaRef(sticker) ? sticker : null;
@@ -85,7 +88,7 @@ export function messageDoc({ from, to, body = '', photo = null, sticker = null, 
   return {
     from: idFrom,
     to: idTo,
-    members: [idFrom, idTo],
+    members: roster,
     body: text.slice(0, 8000),
     ...(p ? { photo: p } : {}),
     ...(s ? { sticker: s } : {}),
