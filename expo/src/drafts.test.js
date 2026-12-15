@@ -36,3 +36,21 @@ test('reply composers persist under the replied-to message id', () => {
   assert.match(src('./ComposerFooter.js'), /loadDraft\(persistDraft\)/);
   assert.match(src('./ComposerFooter.js'), /saveDraft\(v, persistDraft\)/);
 });
+
+test('main drafts are per contact (and per group); old shared draft moves to the first contact opened', async () => {
+  const { loadDraft, saveDraft, clearDrafts } = await import('./session.js');
+  mem.clear();
+  mem.set('zen-message.draft', 'old shared');
+  assert.equal(await loadDraft('c.SIMB'), 'old shared');
+  assert.equal(mem.has('zen-message.draft'), false, 'old key removed after the move');
+  assert.equal(await loadDraft('c.SIMC'), '');
+  await saveDraft('for C', 'c.SIMC');
+  await saveDraft('for group', 'c.G1000');
+  await saveDraft('reply', 'SIMB');
+  assert.deepEqual([await loadDraft('c.SIMB'), await loadDraft('c.SIMC'), await loadDraft('c.G1000'), await loadDraft('SIMB')], ['old shared', 'for C', 'for group', 'reply']);
+  await saveDraft('', 'c.SIMB'); // sending in SimB
+  assert.deepEqual([await loadDraft('c.SIMB'), await loadDraft('c.SIMC'), await loadDraft('c.G1000')], ['', 'for C', 'for group']);
+  await clearDrafts();
+  assert.equal(mem.size, 0);
+  assert.match(src('./ChatScreen.js'), /testID="composer" persistDraft=\{"c\." \+ selectedContactId\}/);
+});

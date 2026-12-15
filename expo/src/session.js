@@ -42,7 +42,14 @@ export async function clearHarnessToken() {
 export const loadPickedContact = async () => normalizeCode(await get(P, '')) || null;
 export const savePickedContact = (id) => put(P, normalizeCode(id) || null);
 const draftKey = (scope) => (typeof scope === 'string' && scope ? D + '.' + scope : D);
-export const loadDraft = async (scope) => (await get(draftKey(scope), '')) || '';
+export async function loadDraft(scope) {
+  const text = (await get(draftKey(scope), '')) || '';
+  // One-time move of the old shared main draft to the first contact opened.
+  if (text || typeof scope !== 'string' || !scope.startsWith('c.')) return text;
+  const legacy = (await get(D, '')) || '';
+  if (legacy) { await put(draftKey(scope), legacy); await put(D, null); }
+  return legacy;
+}
 export const saveDraft = (text, scope) => put(draftKey(scope), text || null);
 /** Auth teardown: drop the main draft and every reply draft (zen-message.draft.<messageId>). */
 export async function clearDrafts() {
