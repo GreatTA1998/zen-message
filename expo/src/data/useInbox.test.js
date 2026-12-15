@@ -39,3 +39,22 @@ test('toInbox maps profiles, edges and shared messages into the ChatScreen shape
   assert.equal(toMessage({ id: 'x', from: '07', to: 'SZB', body: '', intent: 'anytime', createdAt: 1 }, '07', {}).contactName, 'SZB');
   assert.equal(toInbox({ uid: '07', profile: {}, settings: null }), null);
 });
+
+test('group chats: rows key by the group, rows from others carry their speaker, the group edge gets its members', () => {
+  assert.equal(toMessage({ id: 'a', from: '42', to: 'G1000', body: 'x', createdAt: 1 }, '07').contactId, 'G1000');
+  assert.equal(toMessage({ id: 'a', from: '42', to: 'G1000', body: 'x', createdAt: 1 }, '07').speaker, '42');
+  const mine = toMessage({ id: 'b', from: '07', to: 'G1000', body: 'x', createdAt: 2 }, '07');
+  assert.equal(mine.contactId, 'G1000');
+  assert.equal(mine.direction, 'out');
+  assert.equal('speaker' in mine, false);
+  assert.equal('speaker' in toMessage({ id: 'c', from: '42', to: '07', body: 'x', createdAt: 3 }, '07'), false, 'DMs have no speaker');
+  const inbox = toInbox({
+    uid: '07', profile: {}, settings: { mode: 'batched' },
+    edges: [{ id: '42', status: 'active' }, { id: 'G1000', status: 'active', notifyAll: true }],
+    peers: { 42: { firstName: 'Gus' }, 55: { firstName: 'Mo' }, G1000: { firstName: 'Weekend' } },
+    groups: { G1000: ['07', '42', '55'] },
+  });
+  assert.deepEqual(inbox.contacts.map((c) => [c.id, c.firstName, c.members]), [['42', 'Gus', undefined], ['G1000', 'Weekend', ['07', '42', '55']]]);
+  assert.equal(inbox.contacts[1].notifyAll, true);
+  assert.equal(inbox.people[55].firstName, 'Mo', 'non-contact members still have names for the speaker row');
+});

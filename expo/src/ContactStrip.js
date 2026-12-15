@@ -6,20 +6,20 @@ import { contactUnread } from './delivery';
 import { normalizeCode } from './people';
 import { Redact, useTheme, tap } from './chatTheme';
 
-export function ContactStrip({ contacts, selectedContactId, panel, mode, pendingNotify, openedAt, messages, onPick, onToggleAdd }) {
+export function ContactStrip({ contacts, selectedContactId, panel, mode, pendingNotify, openedAt, messages, onPick, onGroup, onToggleAdd }) {
   const { styles } = useTheme(makeStyles), redact = useContext(Redact);
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.contacts} testID="contact-strip">
       {contacts.map((item) => {
         const id = normalizeCode(item.id);
-        const selected = id === selectedContactId, on = panel !== 'add' && selected;
+        const selected = id === selectedContactId, on = panel !== 'add' && panel !== 'group' && selected;
         const pending = item.status === 'pending-in' || item.status === 'pending-out';
         const override = pendingNotify?.id === item.id ? pendingNotify.on : !!item.notifyAll;
         const star = starKind({ mode, override, pending });
         const toggles = panel === 'chat' && selected && !pending, name = redact ? '••' : item.firstName || item.id;
         const glow = openedAt && !pending && !selected && contactUnread(messages, id, openedAt[id]) ? styles.avatarHalo : null;
         return (
-          <Pressable key={item.id} testID={`contact-${item.id}`} accessibilityRole="button" accessibilityLabel={override ? `${name}, getting all notifications` : name} accessibilityHint={toggles ? `Turns all notifications ${override ? 'off' : 'on'}` : undefined} accessibilityState={{ selected: (panel === 'chat' || panel === 'request') && selected }} onPress={() => onPick(item)} style={tap([styles.contact, on && styles.contactOn])}>
+          <Pressable key={item.id} testID={`contact-${item.id}`} accessibilityRole="button" accessibilityLabel={override ? `${name}, getting all notifications` : name} accessibilityHint={toggles ? `Turns all notifications ${override ? 'off' : 'on'}` : undefined} accessibilityState={{ selected: (panel === 'chat' || panel === 'request') && selected }} onPress={() => onPick(item)} onLongPress={item.members && onGroup ? () => onGroup(item) : undefined} style={tap([styles.contact, on && styles.contactOn])}>
             <View>
               <PersonAvatar id={id} name={redact ? '•' : item.firstName} uri={redact ? null : item.avatar} size={54} dashed={pending} style={glow} />
               {star ? <View testID={'notify-star-' + item.id} style={styles.contactStar} importantForAccessibility="no"><StarIcon size={22} color={star === 'override' ? '#b3261e' : STAR_GOLD} /></View> : null}
@@ -28,11 +28,11 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, pending
           </Pressable>
         );
       })}
-      <Pressable testID="add-person" accessibilityRole="button" accessibilityLabel="new contact" accessibilityState={{ selected: panel === 'add' }} onPress={onToggleAdd} style={tap([styles.contact, panel === 'add' && styles.contactOn])}>
+      <Pressable testID="add-person" accessibilityRole="button" accessibilityLabel="new contact" accessibilityState={{ selected: panel === 'add' || panel === 'group' }} onPress={onToggleAdd} style={tap([styles.contact, (panel === 'add' || panel === 'group') && styles.contactOn])}>
         <View style={styles.plus}>
           <Text style={styles.plusMark}>+</Text>
         </View>
-        <Text numberOfLines={1} style={[styles.contactLabel, panel !== 'add' && styles.contactLabelOff]}>new contact</Text>
+        <Text numberOfLines={1} style={[styles.contactLabel, panel !== 'add' && panel !== 'group' && styles.contactLabelOff]}>new contact</Text>
       </Pressable>
     </ScrollView>
   );

@@ -42,3 +42,14 @@ test('isUid accepts numeric Zen IDs at widths 2, 3 and 4, plus legacy letter cod
   assert.ok(messageDoc({ from: 'SZB', to: '07', body: 'legacy', intent: 'anytime', createdAt: 1 }));
   assert.equal(messageDoc({ from: '7', to: '07', body: 'x', intent: 'anytime', createdAt: 1 }), null);
 });
+
+test('messageDoc: a group "to" carries its member snapshot (sender in it, 2..12 real ids)', () => {
+  const g = messageDoc({ from: '07', to: 'g1000', members: ['07', '42', '42', '55'], body: 'hi', intent: 'anytime', createdAt: 1 });
+  assert.equal(g.to, 'G1000');
+  assert.deepEqual(g.members, ['07', '42', '55']);
+  assert.equal(messageDoc({ from: '07', to: 'G1000', members: ['42', '55'], body: 'x', intent: 'anytime' }), null, 'sender must be a member');
+  assert.equal(messageDoc({ from: '07', to: 'G1000', members: ['07'], body: 'x', intent: 'anytime' }), null, 'needs someone to talk to');
+  assert.equal(messageDoc({ from: '07', to: 'G1000', body: 'x', intent: 'anytime' }), null, 'no snapshot, no send');
+  assert.equal(messageDoc({ from: '07', to: 'G1000', members: ['07', ...Array.from({ length: 12 }, (_, i) => String(100 + i))], body: 'x', intent: 'anytime' }), null, 'cap 12');
+  assert.deepEqual(messageDoc({ from: '07', to: '42', body: 'x', intent: 'anytime' }).members, ['07', '42'], 'DMs unchanged');
+});

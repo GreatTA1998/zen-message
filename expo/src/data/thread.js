@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import {
   collection, getDocs, limit, onSnapshot, orderBy, query, startAfter, where,
 } from 'firebase/firestore';
-import { MESSAGE } from './schema.js';
+import { MESSAGE, isGroupId } from './schema.js';
 import { firestoreDb } from './firebase';
 
 export const THREAD_PAGE = 10;
 
 /** One chat: caller is a member, and both ends are this pair. Desc + limit, never offset. `count` is the live listener's reach: the newest 10, widened to every loaded message once older pages are in. */
 export function threadQuery(db, uid, peer, cursor, count = THREAD_PAGE) {
+  if (isGroupId(peer)) return groupThreadQuery(db, uid, peer, cursor, count);
   const base = query(
     collection(db, MESSAGE),
     where('members', 'array-contains', uid),
@@ -28,7 +29,35 @@ export function threadQuery(db, uid, peer, cursor, count = THREAD_PAGE) {
   ) : base;
 }
 
+/** A group chat is every message to the group, whoever spoke; members-only via the message's own snapshot. */
+function groupThreadQuery(db, uid, group, cursor, count) {
+  return cursor ? query(
+    collection(db, MESSAGE),
+    where('members', 'array-contains', uid),
+    where('to', '==', group),
+    orderBy('createdAt', 'desc'),
+    startAfter(cursor),
+    limit(THREAD_PAGE),
+  ) : query(
+    collection(db, MESSAGE),
+    where('members', 'array-contains', uid),
+    where('to', '==', group),
+    orderBy('createdAt', 'desc'),
+    limit(count),
+  );
+}
+
+/** Newest message in a chat for the unread halo. For a group that is its newest message by anyone (mine reads as seen). */
 export function latestInboundQuery(db, uid, peer) {
+  if (isGroupId(peer)) {
+    return query(
+      collection(db, MESSAGE),
+      where('members', 'array-contains', uid),
+      where('to', '==', peer),
+      orderBy('createdAt', 'desc'),
+      limit(1),
+    );
+  }
   return query(
     collection(db, MESSAGE),
     where('members', 'array-contains', uid),

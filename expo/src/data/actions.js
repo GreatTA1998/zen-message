@@ -7,7 +7,7 @@ import { firebaseAuth, firestoreDb } from './firebase';
 import { latestInboundQuery } from './thread.js';
 import { hostPost } from './host.js';
 import {
-  CODES, MESSAGE, PROFILE, PUSH, USER, edgeDoc, isUid, isZenId, messageDoc, normalizeId, profileDoc, pushDoc, settingsDoc,
+  CODES, GROUP, MESSAGE, PROFILE, PUSH, USER, edgeDoc, isGroupId, isUid, isZenId, messageDoc, normalizeId, profileDoc, pushDoc, settingsDoc,
 } from './schema.js';
 
 const fail = (code) => { const e = new Error(code); e.code = code; throw e; };
@@ -138,9 +138,11 @@ export async function sendMessage(item) {
     { clientId: item.id, body: item.body, photo: item.photo, sticker: item.sticker, intent: item.intent },
     { put: (id, data) => media().put(id, data) },
   );
+  const members = isGroupId(item.contactId) ? (await getDoc(doc(d, GROUP, normalizeId(item.contactId)))).data()?.members : undefined;
   const data = messageDoc({
     from: me,
     to: item.contactId,
+    members,
     body: uploaded.body,
     photo: uploaded.photo,
     sticker: uploaded.sticker,
@@ -153,6 +155,9 @@ export async function sendMessage(item) {
   await setDoc(doc(d, MESSAGE, item.id), { ...data, sentAt: serverTimestamp() });
   try { await hostPost('/api/notify/route', { messageId: item.id }, await idToken()); } catch { /* cron retries */ }
 }
+
+/** Host creates a group ({name, add}) or adds members ({groupId, add}); returns {groupId}. */
+export const saveGroup = async (body) => hostPost('/api/groups', body, await idToken(), { timeoutMs: 10000 });
 
 /** Sender-only (rules): body changes in place, nothing marks it as edited. A still-pending summary reads the new body when it is built. */
 export async function editMessage(id, body) {
