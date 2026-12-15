@@ -132,6 +132,21 @@ test('authed friends can request, accept, send; server-only docs stay closed', {
   assert.equal(await status('/zenNotify/07', { auth: a }), 403);
 });
 
+test('a host-written block shuts the blocked person out: no message, no request, no clean-up of the blocker\'s edge', { skip: skipAuth }, async () => {
+  const a = await idToken('61'), b = await idToken('62');
+  for (const [id, name] of [['61', 'Blocker'], ['62', 'Blocked']]) { assert.equal(await commit('zenProfiles/' + id, profile(name), 'Bearer owner'), 200); assert.equal(await commit('zenUsers/' + id, settings, 'Bearer owner'), 200); }
+  assert.equal(await batch([{ path: 'zenUsers/61/contacts/62', fields: edge('active') }, { path: 'zenUsers/62/contacts/61', fields: edge('active') }], 'Bearer owner'), 200);
+  const msg = { from: s('62'), to: s('61'), members: arr([s('62'), s('61')]), body: s('hi'), intent: s('realtime'), receiveBy: nul, createdAt: n(1), routedAt: nul };
+  assert.equal(await commit('zenMessages/block-rules-1', msg, b, serverTime('sentAt')), 200, 'sends while friends');
+  assert.equal(await commit('zenUsers/61/contacts/62', edge('blocked'), 'Bearer owner'), 200, 'the host marks the block');
+  assert.equal(await commit('zenMessages/block-rules-2', msg, b, serverTime('sentAt')), 403, 'blocked sender is refused');
+  assert.equal(await batch([{ path: 'zenUsers/62/contacts/61', fields: edge('pending-out') }, { path: 'zenUsers/61/contacts/62', fields: edge('pending-in') }], b), 403, 'blocked person cannot send a new request');
+  assert.equal(await status('/zenUsers/61/contacts/62', { method: 'DELETE', auth: b }), 403, 'blocked person cannot delete the blocker\'s edge');
+  assert.equal(await commit('zenUsers/61/contacts/62', edge('active'), a), 403, 'the blocker\'s client cannot unblock by itself (the host does)');
+  assert.equal(await commit('zenUsers/61/contacts/62', edge('active', { notifyAll: b(true) }), 'Bearer owner'), 200, 'the host unblocks');
+  assert.equal(await commit('zenMessages/block-rules-3', msg, b, serverTime('sentAt')), 200, 'delivers again after unblock');
+});
+
 const runQuery = (where, auth) => fetch(docs + ':runQuery', {
   method: 'POST', headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: auth } : {}) },
   body: JSON.stringify({ structuredQuery: { from: [{ collectionId: where.collection }], where: where.filter } }),

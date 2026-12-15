@@ -54,7 +54,7 @@ export function GroupCreate({ contacts, onCreate }) {
 }
 
 /** Long-press a group in the strip: who is in it, the notify override, and Add member (from your active contacts). */
-export function GroupProfile({ group, people, me, contacts, notifyOn, onNotify, onAdd, onClose }) {
+export function GroupProfile({ group, people, me, contacts, notifyOn, onNotify, onAdd, onReport, onLeave, onClose }) {
   const [adding, setAdding] = useState(false), [picked, setPicked] = useState([]), [status, setStatus] = useState(''), [busy, setBusy] = useState(false), { styles, faint } = useTheme(makeStyles), redact = useContext(Redact);
   const members = [...(group.members || [])].sort((a, b) => (b === me) - (a === me)), candidates = contacts.filter((c) => !members.includes(c.id)), room = GROUP_CAP - members.length, ok = !busy && picked.length > 0;
   const add = async () => {
@@ -91,6 +91,10 @@ export function GroupProfile({ group, people, me, contacts, notifyOn, onNotify, 
             </ScrollView>
             <Toggle testID="group-notify" label="Every message notifies me" icon="star" value={notifyOn} onChange={onNotify} text="Every message notifies me" textStyle={styles.toggleText} />
             {room > 0 && candidates.length ? <Pressable testID="group-add-member" accessibilityRole="button" onPress={() => setAdding(true)} style={tap(styles.btn)}><Text style={styles.text}>Add member</Text></Pressable> : room > 0 ? null : <Text style={styles.hint}>This group is full (12).</Text>}
+            <View style={styles.actions}>
+              <Pressable testID="group-report" accessibilityRole="button" accessibilityLabel="Report group" onPress={onReport} style={tap(styles.btn, styles.grow)}><Text style={styles.alertText}>Report</Text></Pressable>
+              <Pressable testID="group-leave" accessibilityRole="button" accessibilityLabel="Leave group" onPress={onLeave} style={tap(styles.btn, styles.grow)}><Text style={styles.alertText}>Leave</Text></Pressable>
+            </View>
           </>
         )}
       </View>
@@ -98,7 +102,7 @@ export function GroupProfile({ group, people, me, contacts, notifyOn, onNotify, 
   );
 }
 
-const makeStyles = ({ ink, paper, well, quiet }) => StyleSheet.create({
+const makeStyles = ({ ink, paper, well, quiet, alert }) => StyleSheet.create({
   panel: { flex: 1, width: '100%', padding: 20, gap: 12, backgroundColor: paper },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.35)' },
   card: { position: 'absolute', top: 110, left: 24, right: 24, maxHeight: '75%', padding: 20, gap: 14, borderRadius: 24, borderCurve: 'continuous', backgroundColor: paper },
@@ -110,6 +114,7 @@ const makeStyles = ({ ink, paper, well, quiet }) => StyleSheet.create({
   list: { flexGrow: 0, flexShrink: 1 }, listIn: { gap: 4 },
   person: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 }, dim: { opacity: 0.4 },
   personName: { flex: 1, color: ink, fontSize: 16, lineHeight: 21 },
+  alertText: { color: alert, fontSize: 16, lineHeight: 21, fontWeight: '600' },
   toggleText: { fontSize: 15, fontWeight: '500' },
   actions: { flexDirection: 'row', gap: 10 },
   text: { color: ink, fontSize: 16, lineHeight: 21, fontWeight: '600' }, onText: { color: paper },

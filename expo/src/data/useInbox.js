@@ -44,7 +44,8 @@ export function toInbox({ uid, profile, settings, edges = [], peers = {}, groups
     onboarded: settings.onboarded === true,
   };
   // Peer schedule fields are private (zenUsers); cards only get public profile + own edge.
-  const contacts = edges.map((e) => {
+  const blocked = edges.filter((e) => e.status === 'blocked').map((e) => ({ id: e.id, firstName: peers[e.id]?.firstName || '' }));
+  const contacts = edges.filter((e) => e.status !== 'blocked').map((e) => {
     const p = peers[e.id] || {};
     return {
       id: e.id,
@@ -61,12 +62,13 @@ export function toInbox({ uid, profile, settings, edges = [], peers = {}, groups
   return {
     user,
     contacts,
+    blocked, // people you blocked: off the strip, listed in the profile menu to unblock
     people: peers, // every profile the strip and group speakers need, by id
     state: {
       mode: settings.mode || 'batched',
       dayHour: intOr(settings.dayHour, 19),
       dayMinute: intOr(settings.dayMinute, 0),
-      messages: messages.map((m) => toMessage(m, uid, peers)),
+      messages: messages.filter((m) => !blocked.some((b) => b.id === (m.from === uid ? m.to : m.from))).map((m) => toMessage(m, uid, peers)),
     },
   };
 }

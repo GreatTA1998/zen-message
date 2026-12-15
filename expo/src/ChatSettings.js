@@ -24,8 +24,8 @@ const menuPress = (styles, testID, label, onPress, style) => (
   </Pressable>
 );
 
-export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
-  const [more, setMore] = useState(false), [diag, setDiag] = useState(false);
+export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDeleteAccount }) {
+  const [more, setMore] = useState(false), [diag, setDiag] = useState(false), [blockedOpen, setBlockedOpen] = useState(false);
   const { scale } = useFont(), { styles, quiet } = useTheme(makeStyles);
   const f = releaseFacts(expo, Updates.createdAt, Updates.updateId, Constants.nativeBuildVersion);
   const diagText = diag ? [`Build ${f.version} (${f.build})`, `Update ${f.hash}`, f.when && `Updated ${f.when}`, ...diagnosticsText().split('\n').slice(2)].filter(Boolean).join('\n') : '';
@@ -38,6 +38,13 @@ export function AccountMenu({ userId, onLogout, onDeleteAccount }) {
         <Pressable testID="account-more" accessibilityRole="button" accessibilityLabel="More" accessibilityState={{ expanded: more }} onPress={() => setMore((v) => !v)} hitSlop={8} style={tap(styles.more)}><Feather name="more-vertical" size={18} color={quiet} /></Pressable>
       </View>
       {more ? <Pressable testID="delete-account-button" accessibilityRole="button" accessibilityLabel="Delete account" onPress={onDeleteAccount} style={tap(styles.menuRow)}><Text style={[styles.menuText, styles.menuTextAlert]}>Delete account</Text></Pressable> : null}
+      {blocked.length ? menuPress(styles, 'blocked-people', `Blocked (${blocked.length})`, () => setBlockedOpen((v) => !v), styles.menuRow) : null}
+      {blocked.length && blockedOpen ? blocked.map((p) => (
+        <View key={p.id} testID={'blocked-' + p.id} style={styles.idRow}>
+          <Text numberOfLines={1} style={[styles.menuTextQuiet, { flex: 1, paddingHorizontal: 18 }]}>{p.firstName || p.id}</Text>
+          <Pressable testID={'unblock-' + p.id} accessibilityRole="button" accessibilityLabel={`Unblock ${p.firstName || p.id}`} onPress={() => onUnblock(p)} hitSlop={6} style={tap(styles.more)}><Text style={styles.menuText}>Unblock</Text></Pressable>
+        </View>
+      )) : null}
       <View style={styles.menuRowQuiet}><FontSlider value={scale} onChange={(step) => setFont({ scale: step })} /></View>
       {menuPress(styles, 'show-diagnostics', diag ? 'Hide diagnostics' : 'Show diagnostics', () => setDiag((v) => !v), styles.menuRow)}
       {diag ? (

@@ -6,15 +6,38 @@ import { useTheme, tap } from './chatTheme';
 import { popoverFrame } from './replies';
 
 const MENU_WIDTH = 168;
-/** "⋯" menu under your own message: Edit (text only) and Delete. Rendered inside the ChatScreen menu layer, anchored to the button. */
-export function MessageMenu({ anchor, origin, canEdit, onEdit, onDelete }) {
+/** The one popover menu: rows [{ id, label, onPress, alert }] in a glass pill, anchored to what opened it. Rendered inside the ChatScreen menu layer. */
+export function ActionMenu({ testID, anchor, origin, rows }) {
   const screen = useWindowDimensions(), insets = useSafeAreaInsets(), [height, setHeight] = useState(0), { styles } = useTheme(makeStyles);
   const f = popoverFrame({ anchor, width: MENU_WIDTH, height, screen, top: insets.top, bottom: insets.bottom });
-  const row = (id, label, onPress, alert) => <Pressable key={id} testID={id} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={tap(styles.row)}><Text style={[styles.text, alert && styles.alert]}>{label}</Text></Pressable>;
   return (
-    <View testID="message-menu" onLayout={(e) => setHeight(Math.ceil(e.nativeEvent.layout.height))} style={{ position: 'absolute', width: MENU_WIDTH, left: f.left - origin.x, top: f.top - origin.y, opacity: height ? 1 : 0 }}>
-      <GlassPill style={styles.menu}>{canEdit ? row('message-edit', 'Edit', onEdit) : null}{row('message-delete', 'Delete', onDelete, true)}</GlassPill>
+    <View testID={testID} onLayout={(e) => setHeight(Math.ceil(e.nativeEvent.layout.height))} style={{ position: 'absolute', width: MENU_WIDTH, left: f.left - origin.x, top: f.top - origin.y, opacity: height ? 1 : 0 }}>
+      <GlassPill style={styles.menu}>{rows.map(({ id, label, onPress, alert }) => <Pressable key={id} testID={id} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={tap(styles.row)}><Text style={[styles.text, alert && styles.alert]}>{label}</Text></Pressable>)}</GlassPill>
     </View>
+  );
+}
+
+/** "⋯" menu under your own message: Edit (text only) and Delete. */
+export const MessageMenu = ({ canEdit, onEdit, onDelete, ...at }) => <ActionMenu testID="message-menu" {...at} rows={[...(canEdit ? [{ id: 'message-edit', label: 'Edit', onPress: onEdit }] : []), { id: 'message-delete', label: 'Delete', onPress: onDelete, alert: true }]} />;
+
+/** Report a person or group: an optional note, then Report, or Report and block (people only). Mounted per use, so the note starts empty. */
+export function ReportSheet({ name, canBlock, onCancel, onSend }) {
+  const [note, setNote] = useState(''), [busy, setBusy] = useState(false), { styles, faint, mode: scheme } = useTheme(makeStyles);
+  const send = async (block) => { setBusy(true); try { await onSend(note.trim(), block); } finally { setBusy(false); } };
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
+      <Pressable testID="report-sheet-backdrop" accessibilityLabel="Cancel" onPress={onCancel} style={styles.scrim} />
+      <View testID="report-sheet" style={styles.card}>
+        <Text style={styles.title}>Report {name}</Text>
+        <Text style={styles.body}>This sends the developer their ID and the last few messages of this chat.</Text>
+        <TextInput testID="report-note" value={note} onChangeText={setNote} multiline placeholder="Add a note (optional)" keyboardAppearance={scheme} placeholderTextColor={faint} style={styles.input} />
+        <View style={styles.actions}>
+          <Pressable testID="report-cancel" accessibilityRole="button" onPress={onCancel} style={tap(styles.btn)}><Text style={styles.text}>Cancel</Text></Pressable>
+          <Pressable testID="report-send" accessibilityRole="button" accessibilityLabel="Send report" disabled={busy} onPress={() => send(false)} style={tap(styles.btn, styles.btnOn)}><Text style={styles.onText}>Report</Text></Pressable>
+        </View>
+        {canBlock ? <Pressable testID="report-and-block" accessibilityRole="button" accessibilityLabel="Report and block" disabled={busy} onPress={() => send(true)} style={tap(styles.btn, styles.btnAlert)}><Text style={styles.onText}>Report and block</Text></Pressable> : null}
+      </View>
+    </Modal>
   );
 }
 

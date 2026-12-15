@@ -9,6 +9,9 @@ export const reportShot = (r) => (r?.attached ? r.drawn || (r.plain ? r.raw : r.
 /** Tester's note, then the silent diagnostics block (one "key: value" per line, blanks dropped). */
 export const reportBody = (note, diag) => [String(note || '').trim(), '—', ...Object.entries(diag).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}: ${v}`)].filter(Boolean).join('\n');
 
+/** A person or group report for the developer: the note, who was reported, and the last few lines of the chat (the same body shape as a bug report). */
+export const contactReportBody = (note, { id, name, group, block, recent = [] }) => reportBody(note, { report: group ? 'group' : 'person', reported: name ? `${id} (${name})` : id, blocked: block ? 'yes' : '', recent: recent.length ? '\n' + recent.join('\n') : '' });
+
 /** Resolve Elton, auto-connect via the host if needed (friend request as fallback), send through the outbox; returns the snackbar line. */
 export async function deliverReport({ body, shot, me, contacts, resolve, connect, add, copy, photo, enqueue }) {
   const elton = normalizeCode(await resolve(FEEDBACK_CODE));

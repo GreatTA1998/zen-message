@@ -107,8 +107,8 @@ test('own messages get a "⋯" menu beside the timestamp (never a long-press, wh
   assert.match(source, /onOpen=\{onReplies\} onMore=\{onMore\}/);
   assert.match(screen, /onMore=\{item\.direction === 'out' && !item\._out && !item\.failed \?/);
   for (const file of [trigger, menu, source]) assert.doesNotMatch(file, /onLongPress/);
-  assert.match(menu, /'message-edit', 'Edit'/);
-  assert.match(menu, /'message-delete', 'Delete'/);
+  assert.match(menu, /id: 'message-edit', label: 'Edit'/);
+  assert.match(menu, /id: 'message-delete', label: 'Delete'/);
   assert.doesNotMatch(menu + source + trigger, /edited|unsent|deleted/i, 'no edited/unsent/deleted marks');
 });
 
