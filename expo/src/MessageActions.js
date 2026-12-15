@@ -33,9 +33,9 @@ export function ReportSheet({ name, canBlock, onCancel, onSend }) {
         <TextInput testID="report-note" value={note} onChangeText={setNote} multiline placeholder="Add a note (optional)" keyboardAppearance={scheme} placeholderTextColor={faint} style={styles.input} />
         <View style={styles.actions}>
           <Pressable testID="report-cancel" accessibilityRole="button" onPress={onCancel} style={tap(styles.btn)}><Text style={styles.text}>Cancel</Text></Pressable>
-          <Pressable testID="report-send" accessibilityRole="button" accessibilityLabel="Send report" disabled={busy} onPress={() => send(false)} style={tap(styles.btn, styles.btnOn)}><Text style={styles.onText}>Report</Text></Pressable>
+          <Pressable testID="report-send" accessibilityRole="button" accessibilityLabel="Send report" disabled={busy} onPress={() => send(false)} style={tap(styles.btn, styles.btnOn)}><Text style={[styles.text, styles.onText]}>Report</Text></Pressable>
         </View>
-        {canBlock ? <Pressable testID="report-and-block" accessibilityRole="button" accessibilityLabel="Report and block" disabled={busy} onPress={() => send(true)} style={tap(styles.btn, styles.btnAlert)}><Text style={styles.onText}>Report and block</Text></Pressable> : null}
+        {canBlock ? <Pressable testID="report-and-block" accessibilityRole="button" accessibilityLabel="Report and block" disabled={busy} onPress={() => send(true)} style={tap(styles.btn, styles.btnAlert)}><Text style={[styles.text, styles.onText]}>Report and block</Text></Pressable> : null}
       </View>
     </Modal>
   );
