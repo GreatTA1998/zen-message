@@ -12,7 +12,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, pending
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.contacts} testID="contact-strip">
       {contacts.map((item) => {
         const id = normalizeCode(item.id);
-        const selected = id === selectedContactId, on = panel !== 'add' && selected;
+        const selected = id === selectedContactId, on = panel !== 'add' && panel !== 'group' && selected;
         const pending = item.status === 'pending-in' || item.status === 'pending-out';
         const override = pendingNotify?.id === item.id ? pendingNotify.on : !!item.notifyAll;
         const star = starKind({ mode, override, pending });
@@ -28,11 +28,11 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, pending
           </Pressable>
         );
       })}
-      <Pressable testID="add-person" accessibilityRole="button" accessibilityLabel="new contact" accessibilityState={{ selected: panel === 'add' }} onPress={onToggleAdd} style={tap([styles.contact, panel === 'add' && styles.contactOn])}>
+      <Pressable testID="add-person" accessibilityRole="button" accessibilityLabel="new contact" accessibilityState={{ selected: panel === 'add' || panel === 'group' }} onPress={onToggleAdd} style={tap([styles.contact, (panel === 'add' || panel === 'group') && styles.contactOn])}>
         <View style={styles.plus}>
           <Text style={styles.plusMark}>+</Text>
         </View>
-        <Text numberOfLines={1} style={[styles.contactLabel, panel !== 'add' && styles.contactLabelOff]}>new contact</Text>
+        <Text numberOfLines={1} style={[styles.contactLabel, panel !== 'add' && panel !== 'group' && styles.contactLabelOff]}>new contact</Text>
       </Pressable>
     </ScrollView>
   );
