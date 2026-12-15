@@ -7,3 +7,6 @@ export const signInWithApple = (onCredential) => popupFirebaseSignIn('apple', ()
   provider.addScope('name');
   return provider;
 }, onCredential);
+
+/** The web popup never exposes the authorization code, so web deletes skip the Apple revocation step. */
+export const appleAuthorizationCode = async () => ({ unavailable: true });

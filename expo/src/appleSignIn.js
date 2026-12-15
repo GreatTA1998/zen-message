@@ -19,3 +19,15 @@ export async function signInWithApple(onCredential) {
     return { provider: 'apple', error: typeof error?.code === 'string' ? error.code : 'apple_sign_in_failed' };
   }
 }
+
+/** Fresh authorization code for revoking Apple's tokens at account deletion (re-prompts the user to confirm with Apple). */
+export async function appleAuthorizationCode() {
+  try {
+    if (Platform.OS !== 'ios' || !(await AppleAuthentication.isAvailableAsync())) return { unavailable: true };
+    const credential = await AppleAuthentication.signInAsync({ requestedScopes: [] });
+    return credential?.authorizationCode ? { code: credential.authorizationCode } : { error: 'apple_no_code' };
+  } catch (error) {
+    if (error?.code === 'ERR_REQUEST_CANCELED') return { cancelled: true };
+    return { error: typeof error?.code === 'string' ? error.code : 'apple_sign_in_failed' };
+  }
+}

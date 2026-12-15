@@ -6,7 +6,7 @@
     "build": "vite build",
     "package": "svelte-kit package",
     "preview": "svelte-kit preview",
-    "test": "node --test src/lib/expoPushProxy.test.js src/lib/digestCron.test.js src/lib/serviceAccount.test.js src/lib/signInToken.test.js src/lib/accounts.test.js src/lib/accountCodes.test.js src/lib/notify.test.js src/lib/groups.test.js src/lib/dailySummary.test.js src/lib/feedbackConnect.test.js src/lib/blocks.test.js",
+    "test": "node --test src/lib/expoPushProxy.test.js src/lib/digestCron.test.js src/lib/serviceAccount.test.js src/lib/signInToken.test.js src/lib/accounts.test.js src/lib/accountCodes.test.js src/lib/notify.test.js src/lib/groups.test.js src/lib/dailySummary.test.js src/lib/feedbackConnect.test.js src/lib/blocks.test.js src/lib/appleRevoke.test.js",
     "loc": "node expo/scripts/loc-report.mjs"
   },
   "dependencies": {
