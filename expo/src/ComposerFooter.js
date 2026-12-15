@@ -18,7 +18,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   const [intent, setIntent] = useState('anytime'), [choiceAt, setChoiceAt] = useState(null), [timesOpen, setTimesOpen] = useState(false);
   const composerRef = useRef(null), attachBusy = useRef(false);
   const composerArmed = useRef(false), { ink, paper, faint, mode, styles } = useTheme(makeStyles);
-  useEffect(() => { if (persistDraft) loadDraft(persistDraft).then(setDraftState); }, [persistDraft]);
+  useEffect(() => { if (!persistDraft) return undefined; let live = true; setDraftState(''); loadDraft(persistDraft).then((t) => { if (live) setDraftState(t); }); return () => { live = false; }; }, [persistDraft]);
   const setDraft = (next) => setDraftState((cur) => { const v = typeof next === 'function' ? next(cur) : next; if (persistDraft) saveDraft(v, persistDraft).catch(() => {}); return v; });
   const now = new Date(), columns = scheduledColumns(now), choices = columns.today.concat(columns.tomorrow), selectedAt = choices.find((at) => at.getTime() === choiceAt) ?? choices[0];
   const canSend = !disabled && (draft.trim().length > 0 || Boolean(photo) || Boolean(sticker));
