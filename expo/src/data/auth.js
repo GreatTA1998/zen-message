@@ -54,17 +54,38 @@ export async function signOutUser({ auth = firebaseAuth() } = {}) {
   if (auth?.currentUser) await signOut(auth);
 }
 
-/** Host deletes Firestore + Auth; returns '' on success or a short message. */
-export async function deleteAccount({ hostPostImpl = hostPost, auth = firebaseAuth() } = {}) {
+export const DELETE_TIMEOUT_MS = 20_000;
+/** Loaded on demand: expo-apple-authentication is native-only. */
+const appleCodeNow = async () => (await import('../appleSignIn.js')).appleAuthorizationCode();
+
+/**
+ * Host deletes Firestore + Auth; returns '' on success or a short message.
+ * An Apple account makes the host answer `apple_reauth_required`; we then ask Apple for a fresh authorization code
+ * (so the host can revoke Apple's tokens, guideline 5.1.1(v)) and retry. Nothing is deleted until that succeeds.
+ */
+export async function deleteAccount({ hostPostImpl = hostPost, auth = firebaseAuth(), reauthApple = appleCodeNow } = {}) {
   const user = auth?.currentUser;
   if (!user) return '';
   try {
     const idToken = await user.getIdToken();
-    await hostPostImpl('/api/account/delete', {}, idToken);
+    let body = {};
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await hostPostImpl('/api/account/delete', body, idToken, { timeoutMs: DELETE_TIMEOUT_MS });
+        break;
+      } catch (error) {
+        if (error?.code !== 'apple_reauth_required' || attempt >= 2) throw error;
+        const apple = await reauthApple();
+        if (apple.cancelled) return 'Confirm with Apple to delete this account. Nothing was deleted.';
+        if (apple.error) return `Could not confirm with Apple (${apple.error}). Nothing was deleted.`;
+        body = apple.code ? { appleCode: apple.code } : { appleUnavailable: true };
+      }
+    }
     await signOut(auth);
     return '';
   } catch (error) {
     const code = error?.code || error?.message;
+    if (code === 'apple_account_mismatch') return 'Use the Apple ID you signed in with. Nothing was deleted.';
     return typeof code === 'string' && code.length < 64 ? `Could not delete account (${code}).` : 'Could not delete account.';
   }
 }
