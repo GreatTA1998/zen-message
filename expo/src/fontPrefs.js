@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { loadFontPref, saveFontPref } from './session.js';
 
 export const FONT_SCALES = [0.75, 0.875, 1, 1.125, 1.25];
-let scale = 1, sheet;
+let scale = FONT_SCALES.at(-1), sheet;
 const listeners = new Set(), emit = () => { for (const fn of listeners) fn(); }, idle = () => scale === 1;
 /** Slider geometry: stops sit INSET from each end (thumb radius); x → nearest stop index. */
 export const INSET = 11;
@@ -25,7 +25,7 @@ function scaledStyle(style) {
 }
 export async function loadFont() {
   const raw = await loadFontPref();
-  if (raw) scale = FONT_SCALES.includes(raw.scale) ? raw.scale : 1;
+  scale = raw && FONT_SCALES.includes(raw.scale) ? raw.scale : FONT_SCALES.at(-1);
   emit();
 }
 export function useFont() {
