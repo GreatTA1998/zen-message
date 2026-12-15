@@ -163,6 +163,12 @@ export async function routeMessage({ db, messageId, callerUid, now = Date.now(),
   return { routed, skipped: !routed, uid: normalizeId(head.to) };
 }
 
+/** Message fields after one more recipient is done: a DM is routed; a group is routed once every member is in. */
+function doneFields(msg, done, to, now) {
+  const routedTo = [...done, to];
+  return !isGroupId(msg.to) ? { routedAt: now } : { routedTo, ...(recipientsOf(msg).every((r) => routedTo.includes(r)) ? { routedAt: now } : {}) };
+}
+
 async function routeTo({ db, id, to, now, send }) {
   let pack = null;
   await db.runTransaction(async (tx) => {
@@ -171,10 +177,12 @@ async function routeTo({ db, id, to, now, send }) {
     const msg = { id, ...coerce(msgSnap.data()) }, group = isGroupId(msg.to), done = msg.routedTo || [];
     if (msg.routedAt != null || done.includes(to)) return;
     const chat = chatOf(msg), notifyRef = db.doc(`${NOTIFY}/${to}`);
-    const [userSnap, notifySnap, edgeSnap, chatSnap, speakerSnap] = await Promise.all([
+    const [userSnap, notifySnap, edgeSnap, chatSnap, speakerSnap, fromSnap] = await Promise.all([
       tx.get(db.doc(`${USER}/${to}`)), tx.get(notifyRef), tx.get(db.doc(edgePath(to, chat))), tx.get(db.doc(`${PROFILE}/${chat}`)),
-      group ? tx.get(db.doc(`${PROFILE}/${msg.from}`)) : null,
+      group ? tx.get(db.doc(`${PROFILE}/${msg.from}`)) : null, tx.get(db.doc(edgePath(to, msg.from))),
     ]);
+    // Blocked sender: the recipient is marked done and nothing is queued, notified or pushed (a group message too).
+    if (fromSnap.data()?.status === 'blocked') { tx.update(msgRef, doneFields(msg, done, to, now)); return; }
     const settings = settingsOf(userSnap.exists ? userSnap.data() : null);
     const notifyDoc = notifySnap.exists ? coerce(notifySnap.data()) : emptyNotify();
     const edge = edgeSnap.exists ? { id: chat, ...coerce(edgeSnap.data()) } : { id: chat, status: 'active', notifyAll: false };
@@ -191,12 +199,23 @@ async function routeTo({ db, id, to, now, send }) {
     const queued = queuePresents(received.state, received.effects, now);
     const applied = notifyDoc.applied || { settings, readAt: {} }, fields = notifyFields(queued.user, applied, now);
     tx.set(notifyRef, fields, { merge: true });
-    const routedTo = [...done, to];
-    tx.update(msgRef, !group ? { routedAt: now } : { routedTo, ...(recipientsOf(msg).every((r) => routedTo.includes(r)) ? { routedAt: now } : {}) });
+    tx.update(msgRef, doneFields(msg, done, to, now));
     pack = { user: queued.user, added: queued.added, fields };
   });
   if (pack?.added?.length) await flushPushes({ db, uid: to, user: { ...pack.user, applied: pack.fields.applied }, entries: pack.added, send, now });
   return Boolean(pack);
+}
+
+/** zenNotify fields after these messages are forgotten: gone from the queue, the digest and the owed pushes (unsend, and blocking their sender). */
+export function forgetMessages(uid, nd, ids, settings, now) {
+  const owes = (x) => (x?.plan?.data?.messageIds || []).some((m) => ids.has(m));
+  const notifyDoc = {
+    ...nd, notify: (nd.notify || []).filter((i) => !ids.has(String(i?.messageId))),
+    digest: nd.digest && { ...nd.digest, messageIds: (nd.digest.messageIds || []).filter((m) => !ids.has(m)) },
+    pushOutbox: (nd.pushOutbox || []).filter((x) => !(owes(x) && x.plan.data.messageIds.every((m) => ids.has(m)))),
+  };
+  const view = toView({ uid, settings, notifyDoc });
+  return notifyFields(holdDigest(view, now, view.offsetMinutes).state, nd.applied, now);
 }
 
 /** Sender hard-deletes a message (no tombstone). Its replies move up to its parent; every recipient's notify queue, digest and owed pushes forget it. */
@@ -218,13 +237,7 @@ export async function unsendMessage({ db, messageId, callerUid, now = Date.now()
     for (const [to, notifySnap, userSnap] of reads) {
       const nd = notifySnap.exists ? coerce(notifySnap.data()) : emptyNotify();
       if (!((nd.notify || []).some((i) => String(i?.messageId) === id) || (nd.digest?.messageIds || []).includes(id) || (nd.pushOutbox || []).some(owes))) continue;
-      const notifyDoc = {
-        ...nd, notify: (nd.notify || []).filter((i) => String(i?.messageId) !== id),
-        digest: nd.digest && { ...nd.digest, messageIds: (nd.digest.messageIds || []).filter((m) => m !== id) },
-        pushOutbox: (nd.pushOutbox || []).filter((x) => !(owes(x) && x.plan.data.messageIds.length === 1)),
-      };
-      const view = toView({ uid: to, settings: userSnap.exists ? userSnap.data() : null, notifyDoc });
-      tx.set(db.doc(`${NOTIFY}/${to}`), notifyFields(holdDigest(view, now, view.offsetMinutes).state, nd.applied, now), { merge: true });
+      tx.set(db.doc(`${NOTIFY}/${to}`), forgetMessages(to, nd, new Set([id]), userSnap.exists ? userSnap.data() : null, now), { merge: true });
     }
     tx.delete(ref);
     deleted = true;

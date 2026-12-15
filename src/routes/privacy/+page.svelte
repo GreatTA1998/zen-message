@@ -14,6 +14,7 @@
     <li>a push token, when you allow notifications</li>
     <li>crash reports (crash logs, app version, device model and iOS version, and your ID), collected with Firebase Crashlytics</li>
     <li>bug reports you send from the app, with the screenshot and note you attach</li>
+    <li>reports you send about a person or group, with their ID, your note and the last few messages of that chat, and the list of people you block</li>
   </ul>
   <h2>How it is used</h2>
   <p>This data is used to deliver messages and notifications and to fix crashes. It is not sold, not used for advertising, and not used to track you across other companies' apps or websites.</p>

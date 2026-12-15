@@ -4,7 +4,7 @@ import {
 import { mediaAuth } from '../mediaAuth.js';
 import { createStorageMedia, offloadMedia } from '../mediaStorage.js';
 import { firebaseAuth, firestoreDb } from './firebase';
-import { latestInboundQuery } from './thread.js';
+import { latestInboundQuery, threadQuery } from './thread.js';
 import { hostPost } from './host.js';
 import {
   CODES, GROUP, MESSAGE, PROFILE, PUSH, USER, edgeDoc, isGroupId, isUid, isZenId, messageDoc, normalizeId, profileDoc, pushDoc, settingsDoc,
@@ -50,6 +50,7 @@ export async function addContact(code) {
   const me = requireUid(), them = await resolveUid(code), d = db();
   if (!them || them === me) fail('person_not_found');
   const mine = await getDoc(doc(d, USER, me, 'contacts', them));
+  if (mine.exists() && mine.data().status === 'blocked') fail('blocked');
   if (mine.exists() && mine.data().status === 'pending-in') return acceptRequest(them);
   if (mine.exists() && (mine.data().status === 'active' || mine.data().status === 'pending-out')) return;
   // Same display name already on strip (e.g. Google numeric + Apple letter dual accounts) → no second edge.
@@ -157,6 +158,21 @@ export async function sendMessage(item) {
 
 /** Host creates a group ({name, add}) or adds members ({groupId, add}); returns {groupId}. */
 export const saveGroup = async (body) => hostPost('/api/groups', body, await idToken(), { timeoutMs: 10000 });
+
+/** Block (or unblock) a person through the host: they can no longer message you or send requests, and their chat leaves your strip. */
+export const blockPerson = async (id, blocked = true) => hostPost('/api/block', { peer: normalizeId(id), blocked }, await idToken(), { timeoutMs: 10000 });
+
+/** Leave a group: you are off its member list and it leaves your strip. */
+export const leaveGroup = async (id) => hostPost('/api/groups', { groupId: normalizeId(id), leave: true }, await idToken(), { timeoutMs: 10000 });
+
+/** The last few lines of a chat (newest last) for a report: "me:" for yours, the sender's ID for theirs; photos and drawings as a tag. */
+export async function recentContext(id, count = 6) {
+  const me = requireUid();
+  return (await getDocs(threadQuery(db(), me, normalizeId(id)))).docs.slice(0, count).reverse().map((s) => {
+    const m = s.data();
+    return `${m.from === me ? 'me' : m.from}: ${String(m.body || (m.photo ? '[photo]' : m.sticker ? '[drawing]' : '')).slice(0, 200)}`;
+  });
+}
 
 /** Sender-only (rules): body changes in place, nothing marks it as edited. A still-pending summary reads the new body when it is built. */
 export async function editMessage(id, body) {

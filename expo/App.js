@@ -236,6 +236,7 @@ function Session({
     } catch (error) {
       if (error.code === 'code_invalid' || error.code === 'invalid-argument') return 'Enter a 2-digit or 3-letter ID.';
       if (error.code === 'person_not_found' || error.code === 'not-found') return 'No one has that ID.';
+      if (error.code === 'blocked') return 'You blocked that person. Unblock them in your profile menu.';
       return 'Could not add that ID.';
     }
   };
