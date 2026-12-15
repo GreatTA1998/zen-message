@@ -92,7 +92,7 @@ test('auth teardown clears unscoped draft and picked contact', () => {
   assert.match(app, /prevUid\.current && !uid/);
   const tear = app.slice(app.indexOf('const prevUid'), app.indexOf('const onSubject'));
   assert.match(tear, /savePickedContact\(null\)/);
-  assert.match(tear, /saveDraft\(''\)/);
+  assert.match(tear, /clearDrafts\(\)/);
   assert.doesNotMatch(tear, /clearOutbox/);
 });
 

@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import test, { mock } from 'node:test';
+import { readFileSync } from 'node:fs';
+
+const mem = new Map();
+await mock.module('@react-native-async-storage/async-storage', {
+  defaultExport: {
+    getItem: async (key) => (mem.has(key) ? mem.get(key) : null),
+    setItem: async (key, value) => { mem.set(key, value); },
+    removeItem: async (key) => { mem.delete(key); },
+    getAllKeys: async () => [...mem.keys()],
+    multiRemove: async (keys) => { for (const k of keys) mem.delete(k); },
+  },
+});
+const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+
+test('main, reply A and reply B drafts are independent; empty prunes; teardown clears all', async () => {
+  const { loadDraft, saveDraft, clearDrafts } = await import('./session.js');
+  await saveDraft('main text', true);
+  await saveDraft('reply A');
+  assert.equal(await loadDraft(), 'reply A', 'no scope still means the main draft');
+  await saveDraft('main text', true);
+  await saveDraft('draft for A', 'msgA');
+  await saveDraft('draft for B', 'msgB');
+  assert.deepEqual([await loadDraft(true), await loadDraft('msgA'), await loadDraft('msgB'), await loadDraft('msgC')], ['main text', 'draft for A', 'draft for B', '']);
+  await saveDraft('', 'msgA'); // sending from A
+  assert.equal(mem.has('zen-message.draft.msgA'), false, 'empty draft is removed');
+  assert.deepEqual([await loadDraft(true), await loadDraft('msgB')], ['main text', 'draft for B']);
+  mem.set('zen-message.picked-contact', 'XY');
+  await clearDrafts();
+  assert.deepEqual([...mem.keys()], ['zen-message.picked-contact']);
+});
+
+test('reply composers persist under the replied-to message id', () => {
+  assert.match(src('./ChatScreen.js'), /reply-composer-' \+ depth} compact disabled=\{!contactActive} persistDraft=\{level\.id}/);
+  assert.match(src('./ComposerFooter.js'), /loadDraft\(persistDraft\)/);
+  assert.match(src('./ComposerFooter.js'), /saveDraft\(v, persistDraft\)/);
+});
