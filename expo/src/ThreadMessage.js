@@ -1,6 +1,6 @@
 import { useContext } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { bubbleTone, maskText, messageBubbleParts } from './messageBubble';
+import { bubbleTone, linkParts, maskText, messageBubbleParts } from './messageBubble';
 import { Redact, web, photoMaxWidth, useTheme, tap } from './chatTheme';
 import { useMediaUri } from './useMediaUri';
 import { ReplyTrigger } from './RecursiveMessage';
@@ -37,7 +37,7 @@ function TextBubble({ message, incoming, flat }) {
         <View style={[styles.tailFill, { borderBottomColor: fill }]} />
         <View style={[styles.tailJoin, { backgroundColor: fill }]} />
       </View>}
-      {redact ? <Text testID="masked-text" style={[styles.bubbleText, styles.masked]}>{maskText(message.body)}</Text> : <>{web ? <Text style={styles.bubbleText}>{message.body}</Text> : <TextInput key={message.body} editable={false} multiline scrollEnabled={false} showSoftInputOnFocus={false} value={message.body} style={styles.bubbleText} />}</>}
+      {redact ? <Text testID="masked-text" style={[styles.bubbleText, styles.masked]}>{maskText(message.body)}</Text> : <>{web ? <Text style={styles.bubbleText}>{linkParts(message.body).map((p, i) => p.url ? <Text key={i} href={p.url} hrefAttrs={{ target: '_blank', rel: 'noopener noreferrer' }} style={styles.link}>{p.text}</Text> : p.text)}</Text> : <TextInput key={message.body} editable={false} multiline scrollEnabled={false} showSoftInputOnFocus={false} dataDetectorTypes="link" value={message.body} style={styles.bubbleText} />}</>}
     </View>
   );
 }
@@ -78,5 +78,6 @@ const makeStyles = ({ ink, quiet, bubble, scheduled, zen }) => StyleSheet.create
   tailJoin: { position: 'absolute', left: 0, top: 11, width: 16, height: 8 },
   bubbleText: { color: ink, fontSize: 17, lineHeight: 22, padding: 0 },
   /** Bug-report mask: password-style dots in the quiet colour (sized so a masked line wraps like the real text). */
+  link: { textDecorationLine: 'underline' },
   masked: { color: quiet, fontSize: 12, letterSpacing: 0.5 },
 });
