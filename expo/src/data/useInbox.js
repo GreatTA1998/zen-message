@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   collection, doc, documentId, onSnapshot, query, where,
 } from 'firebase/firestore';
-import { PROFILE, USER, isZenId, normalizeId } from './schema.js';
+import { PROFILE, USER, isGroupId, isZenId, normalizeId } from './schema.js';
 import { firestoreDb } from './firebase';
 import { latestInboundQuery } from './thread.js';
 import { useSnapshot } from './useSnapshot.js';
@@ -103,7 +103,8 @@ export function useInbox(uid) {
   const contactsQ = useMemo(() => (uid && db ? collection(db, USER, uid, 'contacts') : null), [uid, db]);
   const settings = useSnapshot(userRef, (s) => (s.exists() ? s.data() : null));
   const profile = useSnapshot(profileRef, (s) => (s.exists() ? s.data() : null));
-  const edges = useSnapshot(contactsQ, (s) => s.docs.map((d) => ({ id: d.id, ...d.data() })));
+  // Group chats ship dormant: G edges stay hidden until the group UI lands.
+  const edges = useSnapshot(contactsQ, (s) => s.docs.filter((d) => !isGroupId(d.id)).map((d) => ({ id: d.id, ...d.data() })));
   const edgeIds = useMemo(() => (edges.value || []).map((e) => e.id), [edges.value]);
   const { peers, ready: peersReady } = usePeerProfiles(edgeIds);
   const latest = useLatestInbound(uid, edgeIds);

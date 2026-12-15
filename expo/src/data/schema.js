@@ -15,6 +15,7 @@ export const MESSAGE = 'zenMessages';
 export const PUSH = 'zenPushTokens';
 export const REPORT = 'zenReports';
 export const CODES = 'zenCodes';
+export const GROUP = 'zenGroups';
 export const STATUSES = Object.freeze(['pending-out', 'pending-in', 'active', 'blocked']);
 export const MODES = Object.freeze(['batched', 'relaxed']);
 export const INTENTS = Object.freeze(['anytime', 'realtime', 'scheduled']);
@@ -26,6 +27,8 @@ export const LEGACY_ID = /^[023456789ABCDEFGHJKMNOPQRSTUVWXYZ]{3}$/;
 
 export const normalizeId = (value) => String(value ?? '').replace(/\s+/g, '').toUpperCase();
 export const isZenId = (value) => ZEN_ID.test(normalizeId(value));
+/** Group chat id: G + 3 or more digits, host-allocated from G1000 (4+ chars, so never a legacy code). */
+export const isGroupId = (value) => /^G\d{3,}$/.test(normalizeId(value));
 export const isLegacyId = (value) => LEGACY_ID.test(normalizeId(value));
 /** True for a numeric Zen ID (any width ≥ 2) or a legacy letter code. */
 export const isUid = (value) => {

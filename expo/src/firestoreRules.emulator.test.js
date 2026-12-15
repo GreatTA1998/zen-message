@@ -131,3 +131,47 @@ test('authed friends can request, accept, send; server-only docs stay closed', {
   assert.equal(await commit('zenMeta/cutover', { at: { timestampValue: new Date().toISOString() } }, a), 403);
   assert.equal(await status('/zenNotify/07', { auth: a }), 403);
 });
+
+const runQuery = (where, auth) => fetch(docs + ':runQuery', {
+  method: 'POST', headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: auth } : {}) },
+  body: JSON.stringify({ structuredQuery: { from: [{ collectionId: where.collection }], where: where.filter } }),
+}).then(async (r) => ({ status: r.status, body: await r.json() }));
+const idsIn = (collection, ids) => ({ collection, filter: { fieldFilter: { field: { fieldPath: '__name__' }, op: 'IN', value: arr(ids.map((id) => ({ referenceValue: name(collection + '/' + id) }))) } } });
+
+test('old builds: peer-card query (documentId in [...]) still works when a G group id is among the contacts', { skip: skipAuth }, async () => {
+  const a = await idToken('07');
+  assert.equal(await commit('zenProfiles/07', profile('Ada'), 'Bearer owner'), 200);
+  assert.equal(await commit('zenProfiles/42', profile('Gus'), 'Bearer owner'), 200);
+  assert.equal(await commit('zenProfiles/G1000', profile('Weekend'), 'Bearer owner'), 200);
+  const people = await runQuery(idsIn('zenProfiles', ['07', '42']), a);
+  assert.equal(people.status, 200);
+  const mixed = await runQuery(idsIn('zenProfiles', ['07', '42', 'G1000']), a);
+  assert.equal(mixed.status, 200, 'a group id in the list must not deny the whole chunk (friends would lose their names)');
+  assert.deepEqual(mixed.body.map((r) => r.document?.fields?.firstName?.stringValue).filter(Boolean).sort(), ['Ada', 'Gus', 'Weekend']);
+});
+
+
+test('group messages: members send and read; strangers, forged lists and client group writes are refused; the member edits its own G edge', { skip: skipAuth }, async () => {
+  const a = await idToken('07'), gus = await idToken('42'), x = await idToken('99');
+  assert.equal(await commit('zenGroups/G2000', { members: arr([s('07'), s('42'), s('55')]) }, 'Bearer owner'), 200);
+  assert.equal(await commit('zenUsers/42/contacts/G2000', edge('active'), 'Bearer owner'), 200);
+  const msg = (from, members, extra = {}) => ({ from: s(from), to: s('G2000'), members: arr(members.map(s)), body: s('hi all'), intent: s('realtime'), receiveBy: nul, createdAt: n(1), routedAt: nul, ...extra });
+  assert.equal(await commit('zenMessages/g-ok', msg('07', ['07', '42', '55']), a, serverTime('sentAt')), 200, 'member sends');
+  assert.equal(await commit('zenMessages/g-stale', msg('07', ['07', '42']), a, serverTime('sentAt')), 200, 'a stale (smaller) list is fine');
+  assert.equal(await commit('zenMessages/g-stranger', msg('07', ['07', '42', '99']), a, serverTime('sentAt')), 403, 'a stranger in the list is refused');
+  assert.equal(await commit('zenMessages/g-nonmember', msg('99', ['99', '07']), x, serverTime('sentAt')), 403, 'non-member cannot send');
+  assert.equal(await commit('zenMessages/g-spoof', msg('42', ['07', '42']), a, serverTime('sentAt')), 403, 'cannot speak as someone else');
+  assert.equal(await commit('zenMessages/g-missing', { ...msg('07', ['07', '42']), to: s('G2999') }, a, serverTime('sentAt')), 403, 'no such group');
+  assert.equal(await commit('zenMessages/g-routed', msg('07', ['07', '42'], { routedTo: arr([s('42')]) }), a, serverTime('sentAt')), 403, 'routedTo is host-only');
+  assert.equal(await status('/zenMessages/g-ok', { auth: gus }), 200, 'member reads');
+  assert.equal(await status('/zenMessages/g-ok', { auth: x }), 403, 'stranger cannot read');
+  assert.equal(await status('/zenGroups/G2000', { auth: gus }), 200);
+  assert.equal(await status('/zenGroups/G2000', { auth: x }), 403);
+  assert.equal(await commit('zenGroups/G2000', { members: arr([s('07'), s('42'), s('99')]) }, a), 403, 'clients never write membership');
+  assert.equal(await commit('zenUsers/07/contacts/G2000', edge('active'), a), 403, 'clients cannot create a group edge');
+  assert.equal(await commit('zenUsers/42/contacts/G2000', edge('active', { notifyAll: b(true) }), gus), 200, 'member turns on its own star for the group');
+  const patch = (id, fields, auth) => status('/zenMessages/' + id + '?updateMask.fieldPaths=body', { method: 'PATCH', auth, body: { fields } });
+  assert.equal(await patch('g-ok', { body: s('edited') }, a), 200, 'sender edits');
+  assert.equal(await patch('g-ok', { body: s('nope') }, gus), 403, 'another member cannot edit');
+});
+

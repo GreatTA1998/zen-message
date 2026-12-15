@@ -2,7 +2,7 @@
  * Server notify over Firestore (realtime-delivery §6). View adapter bridges zenNotify ↔ pure
  * notification modules; P8 deletes the adapter. Reuses policy/schedule/reconcile/outbox/expoPush unchanged.
  */
-import { MESSAGE, PROFILE, PUSH, USER, edgePath, normalizeId } from '../../expo/src/data/schema.js';
+import { MESSAGE, PROFILE, PUSH, USER, edgePath, isGroupId, normalizeId } from '../../expo/src/data/schema.js';
 import { EXPO_PUSH_URL, pushMessage, sendExpoPushes } from '../../expo/src/expoPush.js';
 import { nextDueAt } from '../../expo/src/notifications/gate.js';
 import { applyPushOutcome, enqueuePushes } from '../../expo/src/notifications/outbox.js';
@@ -24,6 +24,20 @@ export const authorizedCron = (request, secret) => !secret || request.headers.ge
 export const emptyNotify = () => ({ notify: [], digest: null, pushOutbox: [], applied: null, dueAt: null });
 const settingsOf = (d) => ({ mode: d?.mode === 'relaxed' ? 'relaxed' : 'batched', dayHour: d?.dayHour ?? 19, dayMinute: d?.dayMinute ?? 0, offsetMinutes: d?.offsetMinutes ?? 0 });
 const readAtMap = (edges) => Object.fromEntries(edges.filter((e) => typeof e.readAt === 'number').map((e) => [e.id, e.readAt]));
+/** The thread a message belongs to for its recipients: the group, or the sender of a DM. */
+export const chatOf = (m) => normalizeId(isGroupId(m.to) ? m.to : m.from);
+/** Everyone a message notifies: each group member except the speaker, or the DM recipient. */
+export const recipientsOf = (m) => (isGroupId(m.to)
+  ? [...new Set((m.members || []).map(normalizeId))].filter((id) => id !== normalizeId(m.from))
+  : [normalizeId(m.to)]);
+/** One incoming row for a recipient's notify view. A group row is titled by the group and its body names the speaker. */
+function incomingRow(m, names, now) {
+  const chat = chatOf(m), text = m.body || (m.sticker ? 'Drawing' : m.photo ? 'Photo' : '');
+  return {
+    id: String(m.id), contactId: chat, contactName: names[chat] || chat, body: isGroupId(m.to) ? (names[m.from] || m.from) + ': ' + text : m.body || '',
+    photo: m.photo || null, sticker: m.sticker || null, intent: m.intent, createdAt: m.createdAt || now, direction: 'in',
+  };
+}
 const queuePresents = (user, effects, now) => enqueuePushes(user, (effects || []).filter((e) => e?.type === 'present'), now);
 /** Newest pending message ids only (keeps route txn well under Firestore's 500-doc limit). */
 export function pendingMessageIds(notifyDoc, excludeId, cap = PENDING_CAP) {
@@ -51,11 +65,7 @@ export function toView({ uid, settings, edges = [], notifyDoc = emptyNotify(), m
     contacts: edges.map((e) => ({ id: e.id, notifyAll: e.notifyAll === true, status: e.status })),
     messages: messages.map((m) => {
       const item = pending.get(String(m.id));
-      return {
-        id: String(m.id), contactId: m.from, contactName: names[m.from] || m.from, body: m.body || '',
-        photo: m.photo || null, sticker: m.sticker || null, intent: m.intent, createdAt: m.createdAt,
-        direction: 'in', visible: !(item && m.intent === 'anytime'), releaseAt: item?.dueAt ?? null, rule: 'stored',
-      };
+      return { ...incomingRow(m, names, m.createdAt), visible: !(item && m.intent === 'anytime'), releaseAt: item?.dueAt ?? null, rule: 'stored' };
     }),
     notify: notifyDoc.notify || [], digest: notifyDoc.digest || null, pushOutbox: notifyDoc.pushOutbox || [],
     pushToken: 'pending', pendingEffects: [],
@@ -139,47 +149,57 @@ async function bearerUid(request, auth) {
   try { return (await auth.verifyIdToken(m[1])).uid; } catch { return null; }
 }
 
-/** Route one message. Caller must be `from`. Idempotent on routedAt. */
+/** Route one message. Caller must be `from`. Each recipient is its own transaction; a group message records who is done in
+ *  `routedTo`, so a retry (or the cron) skips them. `routedAt` is set once everyone is in, as for a DM. */
 export async function routeMessage({ db, messageId, callerUid, now = Date.now(), send } = {}) {
   const id = String(messageId || '');
   if (!id) throw fail('message_required', 400);
+  const snap = await db.doc(`${MESSAGE}/${id}`).get();
+  if (!snap.exists) throw fail('not_found', 404);
+  const head = coerce(snap.data());
+  if (normalizeId(head.from) !== normalizeId(callerUid)) throw fail('forbidden', 403);
+  let routed = false;
+  for (const to of recipientsOf(head)) if (await routeTo({ db, id, to, now, send })) routed = true;
+  return { routed, skipped: !routed, uid: normalizeId(head.to) };
+}
+
+async function routeTo({ db, id, to, now, send }) {
   let pack = null;
   await db.runTransaction(async (tx) => {
     const msgRef = db.doc(`${MESSAGE}/${id}`), msgSnap = await tx.get(msgRef);
-    if (!msgSnap.exists) throw fail('not_found', 404);
-    const msg = { id, ...coerce(msgSnap.data()) };
-    if (normalizeId(msg.from) !== normalizeId(callerUid)) throw fail('forbidden', 403);
-    if (msg.routedAt != null) { pack = { skipped: true, uid: msg.to }; return; }
-    const to = normalizeId(msg.to), notifyRef = db.doc(`${NOTIFY}/${to}`);
-    const [userSnap, notifySnap, edgeSnap, profileSnap] = await Promise.all([
-      tx.get(db.doc(`${USER}/${to}`)), tx.get(notifyRef), tx.get(db.doc(edgePath(to, msg.from))), tx.get(db.doc(`${PROFILE}/${msg.from}`)),
+    if (!msgSnap.exists) return;
+    const msg = { id, ...coerce(msgSnap.data()) }, group = isGroupId(msg.to), done = msg.routedTo || [];
+    if (msg.routedAt != null || done.includes(to)) return;
+    const chat = chatOf(msg), notifyRef = db.doc(`${NOTIFY}/${to}`);
+    const [userSnap, notifySnap, edgeSnap, chatSnap, speakerSnap] = await Promise.all([
+      tx.get(db.doc(`${USER}/${to}`)), tx.get(notifyRef), tx.get(db.doc(edgePath(to, chat))), tx.get(db.doc(`${PROFILE}/${chat}`)),
+      group ? tx.get(db.doc(`${PROFILE}/${msg.from}`)) : null,
     ]);
     const settings = settingsOf(userSnap.exists ? userSnap.data() : null);
     const notifyDoc = notifySnap.exists ? coerce(notifySnap.data()) : emptyNotify();
-    const edge = edgeSnap.exists ? { id: normalizeId(msg.from), ...coerce(edgeSnap.data()) } : { id: normalizeId(msg.from), status: 'active', notifyAll: false };
+    const edge = edgeSnap.exists ? { id: chat, ...coerce(edgeSnap.data()) } : { id: chat, status: 'active', notifyAll: false };
     const refMsgs = [];
     for (const rid of pendingMessageIds(notifyDoc, id)) {
       const s = await tx.get(db.doc(`${MESSAGE}/${rid}`));
       if (s.exists) refMsgs.push({ id: s.id, ...coerce(s.data()) });
     }
-    const names = { [msg.from]: profileSnap.exists ? (profileSnap.data()?.firstName || msg.from) : msg.from };
+    const nameOf = (s, fb) => (s?.exists ? (s.data()?.firstName || fb) : fb);
+    const names = { [chat]: nameOf(chatSnap, chat), ...(group ? { [msg.from]: nameOf(speakerSnap, msg.from) } : {}) };
     const view = toView({ uid: to, settings, edges: [edge], notifyDoc, messages: refMsgs, names });
-    const incoming = {
-      id, contactId: msg.from, contactName: names[msg.from], body: msg.body || '', photo: msg.photo || null,
-      sticker: msg.sticker || null, intent: msg.intent, createdAt: msg.createdAt || now, visible: false, direction: 'in', releaseAt: null,
-    };
-    const received = receive(view, incoming, { override: overrideFor(view, msg.from), now, offsetMinutes: settings.offsetMinutes, releaseAt: msg.receiveBy });
+    const incoming = { ...incomingRow(msg, names, now), visible: false, releaseAt: null };
+    const received = receive(view, incoming, { override: overrideFor(view, chat), now, offsetMinutes: settings.offsetMinutes, releaseAt: msg.receiveBy });
     const queued = queuePresents(received.state, received.effects, now);
     const applied = notifyDoc.applied || { settings, readAt: {} }, fields = notifyFields(queued.user, applied, now);
     tx.set(notifyRef, fields, { merge: true });
-    tx.update(msgRef, { routedAt: now });
-    pack = { skipped: false, uid: to, user: queued.user, added: queued.added, fields };
+    const routedTo = [...done, to];
+    tx.update(msgRef, !group ? { routedAt: now } : { routedTo, ...(recipientsOf(msg).every((r) => routedTo.includes(r)) ? { routedAt: now } : {}) });
+    pack = { user: queued.user, added: queued.added, fields };
   });
-  if (!pack?.skipped && pack?.added?.length) await flushPushes({ db, uid: pack.uid, user: { ...pack.user, applied: pack.fields.applied }, entries: pack.added, send, now });
-  return { routed: !pack?.skipped, skipped: Boolean(pack?.skipped), uid: pack?.uid };
+  if (pack?.added?.length) await flushPushes({ db, uid: to, user: { ...pack.user, applied: pack.fields.applied }, entries: pack.added, send, now });
+  return Boolean(pack);
 }
 
-/** Sender hard-deletes a message (no tombstone). Its replies move up to its parent; the recipient's notify queue, digest and owed pushes forget it. */
+/** Sender hard-deletes a message (no tombstone). Its replies move up to its parent; every recipient's notify queue, digest and owed pushes forget it. */
 export async function unsendMessage({ db, messageId, callerUid, now = Date.now() } = {}) {
   const id = String(messageId || '');
   if (!id) throw fail('message_required', 400);
@@ -189,18 +209,22 @@ export async function unsendMessage({ db, messageId, callerUid, now = Date.now()
     if (!snap.exists) return;
     const msg = snap.data();
     if (normalizeId(msg.from) !== normalizeId(callerUid)) throw fail('forbidden', 403);
-    const to = normalizeId(msg.to), notifyRef = db.doc(`${NOTIFY}/${to}`), pair = new Set([msg.from, msg.to].map(normalizeId));
-    const [notifySnap, userSnap, kids] = await Promise.all([tx.get(notifyRef), tx.get(db.doc(`${USER}/${to}`)), tx.get(db.collection(MESSAGE).where('parentId', '==', id))]);
-    const nd = notifySnap.exists ? coerce(notifySnap.data()) : emptyNotify(), owes = (x) => (x?.plan?.data?.messageIds || []).includes(id);
-    for (const k of kids.docs) if (pair.has(normalizeId(k.data().from)) && pair.has(normalizeId(k.data().to))) tx.update(db.doc(`${MESSAGE}/${k.id}`), { parentId: msg.parentId ?? null });
-    if ((nd.notify || []).some((i) => String(i?.messageId) === id) || (nd.digest?.messageIds || []).includes(id) || (nd.pushOutbox || []).some(owes)) {
+    const pair = new Set([msg.from, msg.to].map(normalizeId));
+    const sameChat = (k) => (isGroupId(msg.to) ? normalizeId(k.to) === normalizeId(msg.to) : pair.has(normalizeId(k.from)) && pair.has(normalizeId(k.to)));
+    const tos = recipientsOf(msg), kids = await tx.get(db.collection(MESSAGE).where('parentId', '==', id));
+    const reads = await Promise.all(tos.map(async (to) => [to, await tx.get(db.doc(`${NOTIFY}/${to}`)), await tx.get(db.doc(`${USER}/${to}`))]));
+    const owes = (x) => (x?.plan?.data?.messageIds || []).includes(id);
+    for (const k of kids.docs) if (sameChat(k.data())) tx.update(db.doc(`${MESSAGE}/${k.id}`), { parentId: msg.parentId ?? null });
+    for (const [to, notifySnap, userSnap] of reads) {
+      const nd = notifySnap.exists ? coerce(notifySnap.data()) : emptyNotify();
+      if (!((nd.notify || []).some((i) => String(i?.messageId) === id) || (nd.digest?.messageIds || []).includes(id) || (nd.pushOutbox || []).some(owes))) continue;
       const notifyDoc = {
         ...nd, notify: (nd.notify || []).filter((i) => String(i?.messageId) !== id),
         digest: nd.digest && { ...nd.digest, messageIds: (nd.digest.messageIds || []).filter((m) => m !== id) },
         pushOutbox: (nd.pushOutbox || []).filter((x) => !(owes(x) && x.plan.data.messageIds.length === 1)),
       };
       const view = toView({ uid: to, settings: userSnap.exists ? userSnap.data() : null, notifyDoc });
-      tx.set(notifyRef, notifyFields(holdDigest(view, now, view.offsetMinutes).state, nd.applied, now), { merge: true });
+      tx.set(db.doc(`${NOTIFY}/${to}`), notifyFields(holdDigest(view, now, view.offsetMinutes).state, nd.applied, now), { merge: true });
     }
     tx.delete(ref);
     deleted = true;
@@ -214,7 +238,7 @@ export async function settleUid({ db, uid, now = Date.now(), send } = {}) {
   const [userSnap, notifySnap, edges] = await Promise.all([db.doc(`${USER}/${id}`).get(), db.doc(`${NOTIFY}/${id}`).get(), loadEdges(db, id)]);
   if (!userSnap.exists) throw fail('not_found', 404);
   const settings = settingsOf(userSnap.data()), notifyDoc = notifySnap.exists ? coerce(notifySnap.data()) : emptyNotify();
-  const msgs = await loadMessages(db, pendingMessageIds(notifyDoc)), names = await loadNames(db, msgs.map((m) => m.from));
+  const msgs = await loadMessages(db, pendingMessageIds(notifyDoc)), names = await loadNames(db, msgs.flatMap((m) => [m.from, chatOf(m)]));
   const view = toView({ uid: id, settings: notifyDoc.applied?.settings || settings, edges, notifyDoc, messages: msgs, names });
   const { user, effects, applied } = settleView(view, { settings, edges, applied: notifyDoc.applied }, now);
   // A quiet-day summary for someone with no registered phone has nowhere to go; don't park it in the retry outbox.
