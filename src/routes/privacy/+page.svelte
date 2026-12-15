@@ -7,7 +7,7 @@
   <p>Zen Message is a messaging app. This page says what it stores and why.</p>
   <h2>What is stored</h2>
   <ul>
-    <li>your Apple or Google sign-in identifier (the email address from sign-in is not stored)</li>
+    <li>your Apple or Google sign-in identifier and the verified email address from sign-in (kept only so the same person signing in with Apple and Google gets one account; never shown to anyone, never used for marketing)</li>
     <li>your nickname and your short ID</li>
     <li>your contacts and groups</li>
     <li>the messages you send and receive, and photos or drawings you choose to send</li>
