@@ -111,3 +111,12 @@ test('own messages get a "⋯" menu beside the timestamp (never a long-press, wh
   assert.match(menu, /'message-delete', 'Delete'/);
   assert.doesNotMatch(menu + source + trigger, /edited|unsent|deleted/i, 'no edited/unsent/deleted marks');
 });
+
+test('notify star and group notify toggle follow only the contacts snapshot (no optimistic copy that a stale write can flip back)', () => {
+  const strip = src('./ContactStrip.js'), actions = src('./data/actions.js');
+  assert.doesNotMatch(screen + strip, /pendingNotify/);
+  assert.match(strip, /const override = !!item\.notifyAll;/);
+  const setNotify = actions.slice(actions.indexOf('export async function setNotifyAll'), actions.indexOf('/** Merge-only writes'));
+  assert.match(setNotify, /updateDoc\(edgeRef, \{ notifyAll: on === true \}\)/);
+  assert.doesNotMatch(setNotify, /getDoc|setDoc/);
+});

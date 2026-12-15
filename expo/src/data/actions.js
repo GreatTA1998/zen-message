@@ -104,9 +104,8 @@ export async function openThread(id) {
 export async function setNotifyAll(id, on) {
   const me = requireUid(), them = normalizeId(id), d = db();
   const edgeRef = doc(d, USER, me, 'contacts', them);
-  const edge = await getDoc(edgeRef);
-  if (!edge.exists()) fail('person_not_found');
-  await setDoc(edgeRef, edgeDoc({ status: edge.data().status, notifyAll: on === true, readAt: edge.data().readAt }));
+  // Merge-only, no read first: the local snapshot changes in the same tick as the tap, in tap order.
+  await updateDoc(edgeRef, { notifyAll: on === true }).catch((e) => fail(e.code === 'not-found' ? 'person_not_found' : e.code));
   await settle();
 }
 
