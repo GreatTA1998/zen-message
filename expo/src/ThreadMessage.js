@@ -32,7 +32,7 @@ function TextBubble({ message, incoming, flat }) {
   const zen = tone === 'zen', { bubble, zen: zenFill, scheduled, styles } = useTheme(makeStyles);
   const fill = zen ? zenFill : tone === 'scheduled' ? scheduled : bubble, redact = useContext(Redact);
   return (
-    <View testID={incoming ? 'bubble-in' : 'bubble-out'} style={[styles.bubble, incoming ? styles.bubbleIn : styles.bubbleOut, zen && styles.bubbleZen, tone === 'scheduled' && styles.bubbleScheduled, web && styles.bubbleRead, flat && styles.bubbleFlat]}>
+    <View testID={incoming ? 'bubble-in' : 'bubble-out'} style={[styles.bubble, incoming ? styles.bubbleIn : styles.bubbleOut, zen && styles.bubbleZen, tone === 'scheduled' && styles.bubbleScheduled, flat && styles.bubbleFlat]}>
       {flat ? null : <View pointerEvents="none" testID={incoming ? 'tail-in' : 'tail-own'} style={[styles.tail, incoming ? styles.tailIn : styles.tailOut]}>
         <View style={[styles.tailFill, { borderBottomColor: fill }]} />
         <View style={[styles.tailJoin, { backgroundColor: fill }]} />
@@ -53,24 +53,23 @@ function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto, flat }) {
 }
 
 const makeStyles = ({ ink, quiet, bubble, scheduled, zen }) => StyleSheet.create({
-  messageStack: { gap: 6, maxWidth: '100%' },
-  stackFlat: { alignSelf: 'stretch', marginTop: 0, gap: 4 },
+  messageStack: { gap: 6, alignSelf: 'stretch' },
+  stackFlat: { marginTop: 0, marginLeft: 0, marginRight: 0, gap: 4 },
   bubbleFlat: { alignSelf: 'stretch', maxWidth: '100%', marginTop: 0, marginBottom: 0, borderRadius: 16, borderTopLeftRadius: 16, borderBottomRightRadius: 16 },
   mediaFlat: { alignSelf: 'stretch', width: '100%', maxWidth: '100%' },
-  messageStackIn: { alignSelf: 'flex-start', marginTop: 10 },
-  messageStackOut: { alignSelf: 'flex-end' },
+  messageStackIn: { marginRight: 28, marginTop: 10 },
+  messageStackOut: { marginLeft: 28 },
   menuTextQuiet: { color: quiet, fontSize: 13, lineHeight: 17 },
   mediaBubble: { width: photoMaxWidth, maxWidth: '84%', aspectRatio: 4 / 3, borderRadius: 16, overflow: 'hidden', backgroundColor: bubble },
   stickerBubble: { width: 148, height: 148, aspectRatio: 1, backgroundColor: '#fff' },
   mediaBubbleIn: { alignSelf: 'flex-start' },
   mediaBubbleOut: { alignSelf: 'flex-end' },
   mediaImage: { width: '100%', height: '100%' },
-  bubble: { alignSelf: 'flex-end', maxWidth: '84%', borderRadius: 18, backgroundColor: bubble, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 4 },
+  bubble: { alignSelf: 'flex-end', borderRadius: 18, backgroundColor: bubble, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 4 },
   bubbleOut: { borderBottomRightRadius: 2 },
-  bubbleIn: { alignSelf: 'flex-start', maxWidth: '78%', marginTop: 10, marginBottom: 0, borderTopLeftRadius: 2 },
+  bubbleIn: { alignSelf: 'flex-start', marginTop: 10, marginBottom: 0, borderTopLeftRadius: 2 },
   bubbleZen: { backgroundColor: zen },
   bubbleScheduled: { backgroundColor: scheduled },
-  bubbleRead: { maxWidth: 'min(560px, 100%)' },
   tail: { position: 'absolute', width: 24, height: 20 },
   tailIn: { left: 0, top: -12 },
   tailOut: { right: 0, bottom: -12, transform: [{ rotate: '180deg' }] },
