@@ -10,7 +10,7 @@ import {
 import { isGroupId } from './data/schema';
 import { GroupCreate, GroupProfile } from './GroupSheet';
 import { PersonAvatar } from './contacts';
-import { clockLabel, dailyClock, summaryAt, threadMessages } from './delivery';
+import { clockLabel, dailyClock, nextDaily, threadMessages } from './delivery';
 import { composerRoom, isRoot, repliesByParent } from './replies';
 import { ReplyBackdrop, ReplyPopover } from './RecursiveMessage';
 import { ActionMenu, MessageMenu, MessageSheet, ReportSheet } from './MessageActions';
@@ -20,7 +20,7 @@ import { ComposerFooter } from './ComposerFooter';
 import { ThreadMessage } from './ThreadMessage';
 import { ContactStrip } from './ContactStrip';
 import { GlassPill } from './GlassPill';
-import { Toggle } from './Toggle';
+import { StarIcon } from './StarIcon';
 import { useFont } from './fontPrefs';
 import { BugReportSheet } from './BugReportSheet';
 import { contactReportBody, deliverReport, reportBody } from './bugReport';
@@ -44,9 +44,9 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const [requestBusy, setRequestBusy] = useState(false), [pendingMode, setPendingMode] = useState(null), [pendingClock, setPendingClock] = useState(null);
   const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [notice, setNotice] = useState({ text: '' }), [report, setReport] = useState(null), [redacted, setRedacted] = useState(false), [deleting, setDeleting] = useState(false), [msgMenu, setMsgMenu] = useState(null), [msgSheet, setMsgSheet] = useState(null);
   const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [headerH, setHeaderH] = useState(176), [composerH, setComposerH] = useState(128);
-  const [groupSheet, setGroupSheet] = useState(null), [contactMenu, setContactMenu] = useState(null), [reporting, setReporting] = useState(null), [stageH, setStageH] = useState(0);
+  const [groupSheet, setGroupSheet] = useState(null), [contactMenu, setContactMenu] = useState(null), [reporting, setReporting] = useState(null), [stageH, setStageH] = useState(0), [summaryOpen, setSummaryOpen] = useState(false);
   const focusRequest = useRef(0), outboxRef = useRef(null), ownerRef = useRef(''), layerRef = useRef(null), kbHeld = useRef(false);
-  const [keyboardInset, keyboardEased] = useKeyboardInset(), insets = useSafeAreaInsets(), frozen = replyStack.length > 0 || (kbHeld.current && keyboardInset > 0), lifted = keyboardInset > 0 && !frozen, footBottom = lifted || !insets.bottom ? insets.bottom : Math.max(insets.bottom - 23, 8), hideChrome = Platform.OS !== 'web' && lifted && panel === 'chat', { styles, well, quiet } = useTheme(makeStyles), { scale: fontScale } = useFont(), stripPad = hideChrome ? 0 : headerH;
+  const [keyboardInset, keyboardEased] = useKeyboardInset(), insets = useSafeAreaInsets(), frozen = replyStack.length > 0 || (kbHeld.current && keyboardInset > 0), lifted = keyboardInset > 0 && !frozen, footBottom = lifted || !insets.bottom ? insets.bottom : Math.max(insets.bottom - 23, 8), hideChrome = Platform.OS !== 'web' && lifted && panel === 'chat', { styles, well, quiet, ink, paper } = useTheme(makeStyles), { scale: fontScale } = useFont(), stripPad = hideChrome ? 0 : headerH;
   useEffect(() => { loadPickedContact().then((id) => { if (id) setPickedId(id); }); }, []);
   const chrome = useSharedValue(0), freeze = useSharedValue(0), padKb = useAnimatedStyle(() => ({ paddingBottom: freeze.value ? 0 : keyboardEased.value })), topFx = useAnimatedStyle(() => ({ transform: [{ translateY: -headerH * chrome.value }] }));
   kbHeld.current = frozen;
@@ -86,7 +86,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   }, [selectedContactId, contact, thread.messages, contactActive, pendingOutbound, inbox?.user?.id, blockedIds]);
   const mode = pendingMode ?? state?.mode ?? 'batched', focused = mode !== 'relaxed', serverClock = dailyClock(state);
   const clock = pendingClock && (pendingClock.hour !== serverClock.hour || pendingClock.minute !== serverClock.minute) ? pendingClock : serverClock;
-  const summaryLabel = focused ? summaryAt(clock.hour, clock.minute) : '', accountId = inbox?.user?.id ?? '', myCode = inbox?.user?.friendCode || accountId;
+  const time = clockLabel(clock.hour, clock.minute), since = nextDaily(new Date(), clock.hour, clock.minute) - 864e5, held = (state?.messages || []).filter((m) => m.direction === 'in' && m.intent === 'anytime' && m.createdAt > since && !contacts.some((c) => c.id === m.contactId && c.notifyAll)), accountId = inbox?.user?.id ?? '', myCode = inbox?.user?.friendCode || accountId;
   ownerRef.current = accountId;
   useEffect(() => { if (accountId) syncOffset().catch(() => {}); }, [accountId]);
   useEffect(() => {
@@ -181,20 +181,20 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
           <GlassPill pointerEvents="none" style={StyleSheet.absoluteFill} />
           <View testID="top-bar" style={styles.header}>
             <View style={styles.headerMain}>
-              <Toggle testID="mode-toggle" label="Open to all messages" value={!focused} onChange={onToggleFocus} icon="star" onColor="#E5A00D" text={focused ? null : "Open to all messages"} />
-              <View style={styles.scheduleWrap}>
-                {mode === 'relaxed' ? null : (
-                  <Pressable testID="schedule-time" accessibilityRole="button" accessibilityLabel={`Change summary time, ${summaryLabel}`} accessibilityState={{ expanded: scheduleOpen }} hitSlop={12} onPress={toggleSchedule} style={tap(styles.schedulePhrase)}>
-                    <Text testID="schedule-label" numberOfLines={1} ellipsizeMode="tail" style={styles.scheduleLine}>Summary at <Text style={styles.scheduleTime}>{clockLabel(clock.hour, clock.minute)}</Text></Text>
-                  </Pressable>
-                )}
-              </View>
+              <View testID="mode-switch" style={styles.seg}>{['Summary', 'Realtime'].map((label, i) => { const on = focused !== Boolean(i); return <Pressable key={label} testID={'mode-' + label} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={on ? undefined : onToggleFocus} style={tap(styles.segItem, on && { backgroundColor: ink })}>{i ? <StarIcon size={14} /> : null}<Text style={[styles.label, on ? styles.bold : null, { color: on ? paper : quiet }]}>{label}</Text></Pressable>; })}</View>
+              <Pressable testID="schedule-time" accessibilityRole="button" disabled={!focused} hitSlop={12} onPress={toggleSchedule} style={tap(styles.schedulePhrase)}>
+                <Text testID="schedule-label" numberOfLines={1} style={[styles.scheduleLine, !focused && { color: quiet }]}>{focused ? <Text style={styles.scheduleTime}>{time}</Text> : 'Live'}</Text>
+              </Pressable>
             </View>
             <Pressable testID="bug-report-button" accessibilityRole="button" accessibilityLabel="Report a bug" hitSlop={6} onPress={openReport} style={tap({ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: well })}><Feather name="message-circle" size={16} color={quiet} /></Pressable>
             <Pressable testID="account-settings-button" accessibilityRole="button" accessibilityLabel="Account settings" accessibilityState={{ expanded: accountOpen }} hitSlop={6} onPress={toggleAccount} style={tap()}>
               <PersonAvatar id={accountId} name={inbox?.user?.firstName} uri={inbox?.user?.avatar} size={32} />
             </Pressable>
           </View>
+          <Pressable testID="held-card" accessibilityRole="button" disabled={!focused} onPress={() => setSummaryOpen(!summaryOpen)} style={tap(styles.held)}>
+            {focused ? <StarIcon size={16} /> : <Feather name="bell" size={15} color={quiet} />}
+            <Text style={styles.label}>{focused ? <><Text style={styles.bold}>{held.length} zen message{held.length === 1 ? '' : 's'}</Text> held for your {time} summary{'\n'}<Text style={{ color: quiet }}>Realtime messages still notify you now</Text>{summaryOpen ? held.map((m) => '\n\n' + m.contactName + ': ' + (m.body || 'Photo').slice(0, 80)) : null}</> : 'Realtime · all chats notify you right away'}</Text>
+          </Pressable>
           <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} unread={unread} onPick={pickContact} onHold={(item, anchor) => { tick('Medium'); if (isGroupId(item.id)) setGroupSheet(item.id); else if (anchor) { closeMenus(); setContactMenu({ id: item.id, anchor }); } }} onToggleAdd={() => setPanel((cur) => (cur === 'add' ? 'chat' : 'add'))} />
         </Animated.View>
         {replyStack.length ? <ReplyBackdrop onClose={() => closeReplies(replyStack.length - 1)} /> : null}
@@ -208,11 +208,11 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
           ) : null}
           {showComposer ? <View style={[styles.footer, { bottom: footBottom }]} onLayout={(e) => setComposerH(Math.ceil(e.nativeEvent.layout.height))}><ComposerFooter testID="composer" persistDraft={"c." + selectedContactId} room={composerRoom(stageH, hideChrome ? insets.top : headerH, footBottom + 20)} disabled={!contactActive} onSend={send} /></View> : null}
         </View>
-        {layerOpen ? <View ref={layerRef} onLayout={() => layerRef.current?.measureInWindow((x, y) => setLayerAt({ x, y }))} testID="menu-layer" pointerEvents="box-none" style={styles.layer}>{menuOpen ? <Pressable testID="menu-backdrop" accessibilityLabel="Close menu" onPress={closeMenus} style={StyleSheet.absoluteFill} /> : null}
+        {layerOpen ? <View ref={layerRef} onLayout={() => layerRef.current?.measureInWindow((x, y) => setLayerAt({ x, y }))} testID="menu-layer" pointerEvents="box-none" style={styles.layer}>{menuOpen || msgMenu || contactMenu ? <Pressable testID="menu-backdrop" accessibilityLabel="Close menu" onPress={closeMenus} style={StyleSheet.absoluteFill} /> : null}
           {scheduleOpen ? <GlassPill testID="schedule-popover" style={[styles.popover, styles.schedulePopover, { top: headerH }]}><ScheduleSettings hour={clock.hour} minute={clock.minute} onChoose={(h, m) => { setPendingClock({ hour: h, minute: m }); setSchedule(h, m).catch(() => setPendingClock(null)); }} /></GlassPill> : null}
           {accountOpen ? <GlassPill testID="account-popover" style={[styles.popover, { top: headerH }]}><AccountMenu userId={myCode} blocked={blocked} onUnblock={(p) => blockPerson(p.id, false).then(() => flashNotice(`Unblocked ${p.firstName || p.id}`, true), () => flashNotice('Could not unblock. Try again.', true))} onLogout={() => { setAccountOpen(false); onLogout(); }} onDeleteAccount={() => { setAccountOpen(false); setDeleting(true); }} /></GlassPill> : null}
-          {contactMenu && contacts.some((c) => c.id === contactMenu.id) ? [<Pressable key="contact-menu-shade" testID="contact-menu-shade" accessibilityLabel="Close menu" onPress={() => setContactMenu(null)} style={StyleSheet.absoluteFill} />, <ActionMenu key="contact-menu" testID="contact-menu" anchor={contactMenu.anchor} origin={layerAt} rows={(() => { const c = contacts.find((x) => x.id === contactMenu.id); return [{ id: 'contact-report', label: 'Report', onPress: () => { setContactMenu(null); setReporting({ id: c.id, name: c.firstName || c.id, canBlock: true }); } }, { id: 'contact-block', label: 'Block', alert: true, onPress: async () => { setContactMenu(null); flashNotice(await block(c), true); } }]; })()} />] : null}
-          {menuTarget ? [<Pressable key="message-menu-shade" testID="message-menu-shade" accessibilityLabel="Close menu" onPress={() => setMsgMenu(null)} style={StyleSheet.absoluteFill} />, <MessageMenu key="message-menu" anchor={msgMenu.anchor} origin={layerAt} canEdit={Boolean(menuTarget.body)} onEdit={() => { setMsgMenu(null); setMsgSheet({ mode: 'edit', message: menuTarget }); }} onDelete={() => { setMsgMenu(null); setMsgSheet({ mode: 'delete', message: menuTarget }); }} />] : null}</View> : null}
+          {contactMenu && contacts.some((c) => c.id === contactMenu.id) ? <ActionMenu testID="contact-menu" anchor={contactMenu.anchor} origin={layerAt} rows={(() => { const c = contacts.find((x) => x.id === contactMenu.id); return [{ id: 'contact-report', label: 'Report', onPress: () => { setContactMenu(null); setReporting({ id: c.id, name: c.firstName || c.id, canBlock: true }); } }, { id: 'contact-block', label: 'Block', alert: true, onPress: async () => { setContactMenu(null); flashNotice(await block(c), true); } }]; })()} /> : null}
+          {menuTarget ? <MessageMenu anchor={msgMenu.anchor} origin={layerAt} canEdit={Boolean(menuTarget.body)} onEdit={() => { setMsgMenu(null); setMsgSheet({ mode: 'edit', message: menuTarget }); }} onDelete={() => { setMsgMenu(null); setMsgSheet({ mode: 'delete', message: menuTarget }); }} /> : null}</View> : null}
         <Modal visible={Boolean(photoViewerUri)} transparent animationType="fade" onRequestClose={() => setPhotoViewerUri(null)}>
           <Pressable testID="photo-viewer" accessibilityRole="button" accessibilityLabel="Close photo" onPress={() => setPhotoViewerUri(null)} style={styles.photoViewer}>
             {photoViewerUri ? <Image testID="photo-viewer-image" source={{ uri: photoViewerUri }} resizeMode="contain" style={styles.photoViewerImage} pointerEvents="none" /> : null}
@@ -229,13 +229,15 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     </View></Redact.Provider>
   );
 }
-const makeStyles = ({ ink, paper, edge }) => StyleSheet.create({
+const makeStyles = ({ ink, paper, edge, well }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: paper, alignItems: 'center' }, phone: { flex: 1, width: '100%', maxWidth: 480, backgroundColor: paper, overflow: 'hidden' },
   webScreen: { alignSelf: 'stretch', maxWidth: '100%', minHeight: 0 },
   top: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: edge },
   header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 16, paddingVertical: 8, gap: 8 },
   headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
-  scheduleWrap: { flex: 1, minWidth: 0 }, schedulePhrase: { flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
+  schedulePhrase: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end', minWidth: 0 }, seg: { flexDirection: 'row', padding: 3, borderRadius: 18, backgroundColor: well },
+  segItem: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 15 }, label: { color: ink, fontSize: 14, lineHeight: 18, flexShrink: 1 }, bold: { fontWeight: '600' },
+  held: { flexDirection: 'row', alignItems: 'center', gap: 8, margin: 14, marginTop: 0, padding: 10, borderRadius: 14, backgroundColor: well },
   popover: { position: 'absolute', right: 16, marginTop: 8, borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden' },
   schedulePopover: { width: 268, left: 14, right: undefined }, layer: { ...StyleSheet.absoluteFill, zIndex: 10 },
   scheduleLine: { color: ink, fontSize: 16, lineHeight: 20, flexShrink: 1 }, scheduleTime: { textDecorationLine: 'underline' },

@@ -1,8 +1,6 @@
 import { messagePhoto } from './delivery.js';
 import { PHOTO_MAX_EDGE, PHOTO_QUALITY, encodedPhoto, fitPhotoSize } from './photoShrink.js';
 
-export const PHOTO_PAYLOAD_LIMIT = 900000;
-
 function bytesToBase64(bytes) {
   if (typeof Buffer !== 'undefined') return Buffer.from(bytes).toString('base64');
   let binary = '';
@@ -38,12 +36,6 @@ export function shouldHandleComposerPaste(composerNode, eventTarget, activeEleme
   if (inside(target) || inside(active)) return true;
   if (!armed) return false;
   return !isEditableField(target) && !isEditableField(active);
-}
-
-export function dataUrlPayloadLength(value) {
-  if (typeof value !== 'string') return 0;
-  const match = /^data:image\/[a-z0-9.+-]+;base64,([a-z0-9+/=\s]+)$/i.exec(value.trim());
-  return match ? match[1].replace(/\s+/g, '').length : 0;
 }
 
 export function bytesToDataUrl(bytes, mimeType) {

@@ -28,12 +28,3 @@ export function avatarGlyph(name, id) {
   return nick ? nick.slice(0, 2).toUpperCase() : (normalizeCode(id) || String(id || '?')).slice(0, 2);
 }
 
-/** Deterministic free slot in `00`…`99`; null when all 100 are taken. */
-export function accountCode(provider, subject, taken = () => false) {
-  const start = fnv(`${provider}:${subject}`) % 100;
-  for (let n = 0; n < 100; n += 1) {
-    const code = String((start + n) % 100).padStart(CODE_LENGTH, '0');
-    if (!taken(code)) return code;
-  }
-  return null;
-}
