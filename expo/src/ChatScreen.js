@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import {
   acceptRequest, addContact, blockPerson, connectFounder, declineRequest, leaveGroup, openThread, recentContext, resolveUid,
-  deleteMessage, editMessage, markRead, saveGroup, sendMessage, setMode, setNotifyAll, setSchedule, syncOffset,
+  deleteMessage, editMessage, markRead, saveAvatar, saveGroup, sendMessage, setMode, setNotifyAll, setSchedule, syncOffset,
 } from './data/actions';
 import { isGroupId } from './data/schema';
 import { GroupCreate, GroupProfile } from './GroupSheet';
@@ -26,6 +26,7 @@ import { useFont } from './fontPrefs';
 import { BugReportSheet } from './BugReportSheet';
 import { contactReportBody, deliverReport, reportBody } from './bugReport';
 import { ensureMessagePhoto } from './clipboardPhoto';
+import { pickAvatarPhoto } from './pickPhoto';
 import { diagnosticsText } from './telemetry';
 import * as Clipboard from 'expo-clipboard';
 import { AccountMenu, DeleteAccountSheet, ScheduleSettings } from './ChatSettings';
@@ -209,7 +210,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
         </View>
         {layerOpen ? <View ref={layerRef} onLayout={() => layerRef.current?.measureInWindow((x, y) => setLayerAt({ x, y }))} testID="menu-layer" pointerEvents="box-none" style={styles.layer}>{menuOpen ? <Pressable testID="menu-backdrop" accessibilityLabel="Close menu" onPress={closeMenus} style={StyleSheet.absoluteFill} /> : null}
           {scheduleOpen ? <GlassPill testID="schedule-popover" style={[styles.popover, styles.schedulePopover, { top: headerH }]}><ScheduleSettings hour={clock.hour} minute={clock.minute} onChoose={(h, m) => { setPendingClock({ hour: h, minute: m }); setSchedule(h, m).catch(() => setPendingClock(null)); }} /></GlassPill> : null}
-          {accountOpen ? <GlassPill testID="account-popover" style={[styles.popover, { top: headerH }]}><AccountMenu userId={myCode} blocked={blocked} onUnblock={(p) => blockPerson(p.id, false).then(() => flashNotice(`Unblocked ${p.firstName || p.id}`, true), () => flashNotice('Could not unblock. Try again.', true))} onLogout={() => { setAccountOpen(false); onLogout(); }} onDeleteAccount={() => { setAccountOpen(false); setDeleting(true); }} /></GlassPill> : null}
+          {accountOpen ? <GlassPill testID="account-popover" style={[styles.popover, { top: headerH }]}><AccountMenu userId={myCode} blocked={blocked} onUnblock={(p) => blockPerson(p.id, false).then(() => flashNotice(`Unblocked ${p.firstName || p.id}`, true), () => flashNotice('Could not unblock. Try again.', true))} onLogout={() => { setAccountOpen(false); onLogout(); }} onDeleteAccount={() => { setAccountOpen(false); setDeleting(true); }} hasPhoto={!!inbox?.user?.avatar} onPhoto={(remove) => { setAccountOpen(false); (remove ? saveAvatar(null) : pickAvatarPhoto().then((p) => p && saveAvatar(p))).catch(() => flashNotice('Could not update your photo. Try again.', true)); }} /></GlassPill> : null}
           {replyStack.map((level, depth) => {
             const parent = byId.get(level.id), open = replyStack.slice(0, depth + 1).map((l) => l.id), kids = (replies.get(level.id) || []).filter((m) => !open.includes(m.id));
             return parent ? [

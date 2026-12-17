@@ -24,7 +24,7 @@ const menuPress = (styles, testID, label, onPress, style) => (
   </Pressable>
 );
 
-export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDeleteAccount }) {
+export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDeleteAccount, hasPhoto, onPhoto }) {
   const [more, setMore] = useState(false), [diag, setDiag] = useState(false), [blockedOpen, setBlockedOpen] = useState(false);
   const { scale } = useFont(), { styles, quiet } = useTheme(makeStyles);
   const f = releaseFacts(expo, Updates.createdAt, Updates.updateId, Constants.nativeBuildVersion);
@@ -45,6 +45,8 @@ export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDelet
           <Pressable testID={'unblock-' + p.id} accessibilityRole="button" accessibilityLabel={`Unblock ${p.firstName || p.id}`} onPress={() => onUnblock(p)} hitSlop={6} style={tap(styles.more)}><Text style={styles.menuText}>Unblock</Text></Pressable>
         </View>
       )) : null}
+      {menuPress(styles, 'profile-photo', 'Profile photo', () => onPhoto(false), styles.menuRow)}
+      {hasPhoto ? menuPress(styles, 'remove-photo', 'Remove photo', () => onPhoto(true), styles.menuRow) : null}
       <View style={styles.menuRowQuiet}><FontSlider value={scale} onChange={(step) => setFont({ scale: step })} /></View>
       {menuPress(styles, 'show-diagnostics', diag ? 'Hide diagnostics' : 'Show diagnostics', () => setDiag((v) => !v), styles.menuRow)}
       {diag ? (

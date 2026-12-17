@@ -123,13 +123,18 @@ export const setMode = (mode) => patchSettings({ mode });
 export const setSchedule = (dayHour, dayMinute) => patchSettings({ dayHour, dayMinute });
 export const syncOffset = () => patchSettings({ offsetMinutes: new Date().getTimezoneOffset() });
 
+async function patchProfile(patch) {
+  const ref = doc(db(), PROFILE, requireUid());
+  await setDoc(ref, profileDoc({ ...(await getDoc(ref)).data(), ...patch }));
+}
+
 export async function saveNickname(name) {
-  const me = requireUid(), d = db();
-  const firstName = String(name || '').trim().split(/\s+/)[0] || '';
-  const cur = (await getDoc(doc(d, PROFILE, me))).data() || {};
-  await setDoc(doc(d, PROFILE, me), profileDoc({ firstName, avatar: cur.avatar ?? null, friendCode: cur.friendCode }));
+  await patchProfile({ firstName: String(name || '').trim().split(/\s+/)[0] || '' });
   await patchSettings({ onboarded: true });
 }
+
+/** Profile photo: a fresh Storage object per upload (peers' cached URLs never go stale), or null to remove it. */
+export const saveAvatar = async (photo) => patchProfile({ avatar: photo ? await media().put('avatar-' + Date.now(), photo) : null });
 
 export async function sendMessage(item) {
   const me = requireUid(), d = db();
