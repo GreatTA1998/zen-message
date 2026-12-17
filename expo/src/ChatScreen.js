@@ -15,12 +15,12 @@ import { composerRoom, isRoot, repliesByParent } from './replies';
 import { ReplyBackdrop, ReplyPopover } from './RecursiveMessage';
 import { ActionMenu, MessageMenu, MessageSheet, ReportSheet } from './MessageActions';
 import { FriendRequestView } from './FriendRequestView';
-import { Redact, web, useTheme, tap } from './chatTheme';
+import { Redact, web, useTheme, tap, moon } from './chatTheme';
 import { ComposerFooter } from './ComposerFooter';
 import { ThreadMessage } from './ThreadMessage';
 import { ContactStrip } from './ContactStrip';
 import { GlassPill } from './GlassPill';
-import { StarIcon } from './StarIcon';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFont } from './fontPrefs';
 import { BugReportSheet } from './BugReportSheet';
 import { contactReportBody, deliverReport, reportBody } from './bugReport';
@@ -182,10 +182,10 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
           <GlassPill pointerEvents="none" style={StyleSheet.absoluteFill} />
           <View testID="top-bar" style={styles.header}>
             <View style={styles.headerMain}>
-              <View testID="mode-switch" style={styles.seg}>{['Summary', 'Realtime'].map((label, i) => { const on = focused !== Boolean(i); return <Pressable key={label} testID={'mode-' + label} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={on ? undefined : onToggleFocus} style={tap(styles.segItem, on && { backgroundColor: ink })}>{i ? <StarIcon size={14} /> : null}<Text style={[styles.label, on ? styles.bold : null, { color: on ? paper : quiet }]}>{label}</Text></Pressable>; })}</View>
-              <Pressable testID="schedule-time" accessibilityRole="button" disabled={!focused} hitSlop={12} onPress={toggleSchedule} style={tap(styles.schedulePhrase)}>
-                <Text testID="schedule-label" numberOfLines={1} style={[styles.scheduleLine, !focused && { color: quiet }]}>{focused ? <Text style={styles.scheduleTime}>{time}</Text> : 'Live'}</Text>
-              </Pressable>
+              <View testID="mode-switch" style={styles.seg}>{['Summary', 'Realtime'].map((label, i) => { const on = focused !== Boolean(i); const cap = <Text testID={i ? undefined : 'schedule-label'} style={[styles.cap, { color: on ? ink : quiet }, !i && focused && styles.scheduleTime]}>{i ? 'Live' : time}</Text>; return <View key={label} style={styles.segCol}>
+                <Pressable testID={'mode-' + label} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={on ? undefined : onToggleFocus} style={tap(styles.disc, on && { backgroundColor: i ? ink : moon })}>{i ? <MaterialCommunityIcons name={on ? 'bell-ring' : 'bell-outline'} size={19} color={on ? paper : quiet} /> : <Ionicons name={on ? 'moon' : 'moon-outline'} size={17} color={on ? '#fff' : quiet} />}</Pressable>
+                {i ? cap : <Pressable testID="schedule-time" accessibilityRole="button" accessibilityLabel={'Summary time ' + time} disabled={!focused} hitSlop={6} onPress={toggleSchedule} style={tap()}>{cap}</Pressable>}
+              </View>; })}</View>
             </View>
             <Pressable testID="bug-report-button" accessibilityRole="button" accessibilityLabel="Report a bug" hitSlop={6} onPress={openReport} style={tap({ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: well })}><Feather name="message-circle" size={16} color={quiet} /></Pressable>
             <Pressable testID="account-settings-button" accessibilityRole="button" accessibilityLabel="Account settings" accessibilityState={{ expanded: accountOpen }} hitSlop={6} onPress={toggleAccount} style={tap()}>
@@ -232,11 +232,11 @@ const makeStyles = ({ ink, paper, edge, well }) => StyleSheet.create({
   top: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: edge },
   header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 16, paddingVertical: 8, gap: 8 },
   headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
-  schedulePhrase: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end', minWidth: 0 }, seg: { flexDirection: 'row', padding: 3, borderRadius: 18, backgroundColor: well },
-  segItem: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 15 }, label: { color: ink, fontSize: 14, lineHeight: 18, flexShrink: 1 }, bold: { fontWeight: '600' },
+  seg: { flexDirection: 'row', gap: 2 },
+  segCol: { alignItems: 'center', gap: 1 }, disc: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' }, cap: { fontSize: 10, lineHeight: 12 },
   popover: { position: 'absolute', right: 16, marginTop: 8, borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden' },
   schedulePopover: { width: 268, left: 14, right: undefined }, layer: { ...StyleSheet.absoluteFill, zIndex: 10 },
-  scheduleLine: { color: ink, fontSize: 16, lineHeight: 20, flexShrink: 1 }, scheduleTime: { textDecorationLine: 'underline' },
+  scheduleTime: { textDecorationLine: 'underline' },
   photoViewer: { flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }, photoViewerImage: { width: '100%', height: '100%' }, photoViewerClose: { position: 'absolute', left: 16 },
   photoViewerGlass: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: Platform.OS === 'ios' ? undefined : 'rgba(28,28,30,0.6)' },
   pendingMain: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }, pendingText: { color: ink, fontSize: 17, lineHeight: 22, textAlign: 'center' },
