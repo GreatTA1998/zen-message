@@ -11,7 +11,7 @@ import { memoryDb } from './testing/memoryDb.js';
 const TAIPEI = -480, MIN = 60_000, TOKEN = 'ExponentPushToken[abcdefgh]';
 const at = (d, h, m = 0) => Date.UTC(2026, 11, d, h, m) + TAIPEI * MIN; // Dec <d> <h>:<m> Taipei
 const settings = (patch = {}) => ({ mode: 'batched', dayHour: 9, dayMinute: 30, offsetMinutes: TAIPEI, onboarded: true, ...patch });
-const EMPTY = { title: 'Zen Message', body: 'No new messages today' };
+const EMPTY = { title: 'Daily summary', body: 'No new messages today' };
 
 function fixture({ messages = {}, user = settings(), token = true, opened = null } = {}) {
   const seed = {
@@ -50,8 +50,8 @@ test('a zen message that was opened still arrives in the 09:30 summary, exactly 
   const sent = await runMinutes(f, at(13, 20, 1), at(14, 23, 59)); // thread was opened at 21:00; cron keeps ticking
   assert.deepEqual(sent.map((s) => s.at), [at(14, 9, 30)]);
   assert.deepEqual(sent[0].push, {
-    to: TOKEN, title: 'Zen Message', body: 'Wren: dinner?', sound: 'default', priority: 'high', interruptionLevel: 'active', channelId: 'zen-normal',
-    collapseId: 'zen-digest', data: { kind: 'digest', quiet: false, messageIds: ['z1'] },
+    to: TOKEN, title: 'Daily summary', body: '1 new message in 1 chat\nWren: dinner?', sound: 'default', priority: 'high', interruptionLevel: 'active', channelId: 'zen-normal',
+    collapseId: 'zen-digest', threadId: 'zen-summary', data: { kind: 'digest', quiet: false, messageIds: ['z1'] },
   });
   dump('summary-with-messages', sent[0].push);
 });
@@ -61,7 +61,7 @@ test('several opened zen messages are counted together in one summary', async ()
   for (const id of ['a', 'b']) await routeMessage({ db: f.db, messageId: id, callerUid: 'GHV', now: at(13, 11, 30), send: f.send });
   const sent = await runMinutes(f, at(13, 12), at(14, 10));
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].push.body, '2 messages · Wren');
+  assert.equal(sent[0].push.body, '2 new messages in 1 chat\nWren: two');
   assert.deepEqual(sent[0].push.data.messageIds.sort(), ['a', 'b']);
 });
 
@@ -72,7 +72,7 @@ test('no messages: the summary still goes out ("No new messages today") once per
   const sent = await runMinutes(f, at(13, 12, 1), at(16, 9, 30));
   assert.deepEqual(sent.map((s) => s.at), [at(14, 9, 30), at(15, 9, 30), at(16, 9, 30)]);
   for (const { at: when, push } of sent) {
-    assert.deepEqual(push, { to: TOKEN, ...EMPTY, sound: 'default', priority: 'high', interruptionLevel: 'active', channelId: 'zen-normal', collapseId: 'zen-digest', data: { kind: 'digest', quiet: false, messageIds: [], at: when } });
+    assert.deepEqual(push, { to: TOKEN, ...EMPTY, sound: 'default', priority: 'high', interruptionLevel: 'active', channelId: 'zen-normal', collapseId: 'zen-digest', threadId: 'zen-summary', data: { kind: 'digest', quiet: false, messageIds: [], at: when } });
   }
   dump('summary-empty', sent[0].push);
   assert.equal((await f.tick(at(16, 9, 30))).settled, 0, 're-running the same minute does nothing');
@@ -83,7 +83,7 @@ test('message day then quiet day: one summary per day over 48h, each with the ri
   const f = fixture({ messages: { z1: { body: 'hi', createdAt: at(13, 22) } } });
   await routeMessage({ db: f.db, messageId: 'z1', callerUid: 'GHV', now: at(13, 22), send: f.send });
   const sent = await runMinutes(f, at(13, 22, 1), at(15, 23, 59));
-  assert.deepEqual(sent.map((s) => [s.at, s.push.body]), [[at(14, 9, 30), 'Wren: hi'], [at(15, 9, 30), EMPTY.body]]);
+  assert.deepEqual(sent.map((s) => [s.at, s.push.body]), [[at(14, 9, 30), '1 new message in 1 chat\nWren: hi'], [at(15, 9, 30), EMPTY.body]]);
 });
 
 test('a late cron still sends the missed summary once', async () => {

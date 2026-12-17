@@ -85,7 +85,7 @@ test('anytime batched stays hidden and joins one digest', () => {
   assert.equal(second.state.messages.every((item) => item.visible === false), true);
   const due = reduce(second.state, { type: 'release', now: at(19, 0).getTime() });
   assert.deepEqual(due.effects[0].plan.data.messageIds, ['a', 'b']);
-  assert.equal(due.effects[0].plan.body, '2 messages · Wren, Pip');
+  assert.equal(due.effects[0].plan.body, '2 new messages in 2 chats\nPip: Later');
 });
 
 test('anytime relaxed is visible and pushes immediately (notified by any message)', () => {

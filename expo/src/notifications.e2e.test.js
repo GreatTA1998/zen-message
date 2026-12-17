@@ -138,7 +138,7 @@ test('Focus: zen at 22:59 JST, phone never opened → exactly one summary push a
   assert.equal(r.released.length, 1);
   assert.equal(s.toElton().length, 1);
   assert.equal(s.toElton()[0].data.kind, 'digest');
-  assert.equal(s.toElton()[0].body, 'zjf: see you tomorrow');
+  assert.equal(s.toElton()[0].body, '1 new message in 1 chat\nzjf: see you tomorrow');
   assert.equal(s.toElton()[0].collapseId, 'zen-digest');
   for (const m of [6, 7]) { setClock(wall(2026, 11, 29, 23, m)); await s.tick(); }
   assert.equal(s.toElton().length, 1, 'idempotent: no duplicate on later ticks');
@@ -155,7 +155,7 @@ test('Focus: concurrent cron ticks at 23:05 JST still produce exactly one push (
   setClock(wall(2026, 11, 29, 23, 5, 1));
   await Promise.all([s.tick(), s.tick(), s.tick()]);
   assert.equal(s.toElton().length, 1);
-  assert.equal(s.toElton()[0].body, '2 messages · zjf');
+  assert.equal(s.toElton()[0].body, '2 new messages in 1 chat\nzjf: two');
 });
 
 test('Focus: phone opened and armed the local 23:05 notice → server reveals but sends no second push', async (t) => {
