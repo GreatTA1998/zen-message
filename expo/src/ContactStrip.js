@@ -1,6 +1,6 @@
 import { useContext, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { StarIcon, STAR_GOLD } from './StarIcon';import { PersonAvatar } from './contacts';
+import { MaterialCommunityIcons } from '@expo/vector-icons';import { PersonAvatar } from './contacts';
 import { starKind } from './notifications/policy';
 import { normalizeCode } from './people';
 import { Redact, useTheme, tap } from './chatTheme';
@@ -22,7 +22,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
             <View>
               {unread[id] ? <View testID={'unread-' + item.id} style={[styles.unreadBadge, { backgroundColor: ink }]} importantForAccessibility="no"><Text style={[styles.unreadText, { color: paper }]}>{unread[id] > 99 ? '99+' : unread[id]}</Text></View> : null}
               <PersonAvatar id={id} name={item.firstName} uri={item.avatar} size={54} dashed={pending} style={glow} />
-              {star ? <View testID={'notify-star-' + item.id} style={styles.contactStar} importantForAccessibility="no"><StarIcon size={22} color={star === 'override' ? '#b3261e' : STAR_GOLD} /></View> : null}
+              {star ? <View testID={'notify-star-' + item.id} style={styles.contactStar} importantForAccessibility="no"><MaterialCommunityIcons name="bell-ring" size={20} color={star === 'override' ? '#b3261e' : '#E5A00D'} /></View> : null}
             </View>
             <Text numberOfLines={1} style={[styles.contactLabel, !on && styles.contactLabelOff]}>{name}</Text>
           </Pressable>

@@ -182,9 +182,9 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
           <GlassPill pointerEvents="none" style={StyleSheet.absoluteFill} />
           <View testID="top-bar" style={styles.header}>
             <View style={styles.headerMain}>
-              <View testID="mode-switch" style={styles.seg}>{['Summary', 'Realtime'].map((label, i) => { const on = focused !== Boolean(i); return <Pressable key={label} testID={'mode-' + label} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={on ? undefined : onToggleFocus} style={tap(styles.disc, on && { backgroundColor: i ? ink : moon })}>{i ? <MaterialCommunityIcons name={on ? 'bell-ring' : 'bell-outline'} size={19} color={on ? paper : quiet} /> : <Ionicons name={on ? 'moon' : 'moon-outline'} size={17} color={on ? '#fff' : quiet} />}</Pressable>; })}</View>
-              {focused ? <Pressable testID="schedule-time" accessibilityRole="button" accessibilityLabel={'Next summary at ' + time} hitSlop={8} onPress={toggleSchedule} style={tap(styles.modeLabel)}><Text testID="schedule-label" style={styles.scheduleLine}>Next summary at <Text style={styles.scheduleTime}>{time}</Text></Text></Pressable>
-                : <Text testID="schedule-label" style={[styles.scheduleLine, styles.modeLabel, { color: quiet }]}>Notifying in realtime</Text>}
+              <View testID="mode-switch" style={styles.seg}>{['Summary', 'Realtime'].map((label, i) => { const on = focused !== Boolean(i); return <Pressable key={label} testID={'mode-' + label} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={on ? undefined : onToggleFocus} hitSlop={2} style={tap(styles.disc, on && { backgroundColor: i ? ink : moon })}>{i ? <MaterialCommunityIcons name={on ? 'bell-ring' : 'bell-outline'} size={24} color={on ? paper : quiet} /> : <Ionicons name={on ? 'moon' : 'moon-outline'} size={21} color={on ? '#fff' : quiet} />}</Pressable>; })}</View>
+              {focused ? <Pressable testID="schedule-time" accessibilityRole="button" accessibilityLabel={'Summary at ' + time} hitSlop={8} onPress={toggleSchedule} style={tap(styles.modeLabel)}><Text testID="schedule-label" style={styles.scheduleLine}>Summary at <Text style={styles.scheduleTime}>{time}</Text></Text></Pressable>
+                : <Text testID="schedule-label" style={[styles.scheduleLine, styles.modeLabel, { color: quiet }]}>Realtime</Text>}
             </View>
             <Pressable testID="bug-report-button" accessibilityRole="button" accessibilityLabel="Report a bug" hitSlop={6} onPress={openReport} style={tap({ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: well })}><Feather name="message-circle" size={16} color={quiet} /></Pressable>
             <Pressable testID="account-settings-button" accessibilityRole="button" accessibilityLabel="Account settings" accessibilityState={{ expanded: accountOpen }} hitSlop={6} onPress={toggleAccount} style={tap()}>
@@ -232,7 +232,7 @@ const makeStyles = ({ ink, paper, edge, well }) => StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 16, paddingVertical: 8, gap: 8 },
   headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
   seg: { flexDirection: 'row', gap: 2 },
-  disc: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' }, modeLabel: { flexShrink: 1, marginLeft: 4 },
+  disc: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' }, modeLabel: { flexShrink: 1, marginLeft: 4 },
   popover: { position: 'absolute', right: 16, marginTop: 8, borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden' },
   schedulePopover: { width: 268, left: 14, right: undefined }, layer: { ...StyleSheet.absoluteFill, zIndex: 10 },
   scheduleLine: { color: ink, fontSize: 16, lineHeight: 20 }, scheduleTime: { textDecorationLine: 'underline' },
