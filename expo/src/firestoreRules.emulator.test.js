@@ -200,3 +200,16 @@ test('group thread query: members read their group, others cannot', { skip: skip
   assert.equal((await q(x, '99')).body.filter((r) => r.document).length, 0, 'outsider sees nothing');
 });
 
+
+test('group history by group id: current members read messages from before they joined or missing them; outsiders and DM lists by `to` are refused', { skip: skipAuth }, async () => {
+  const a = await idToken('07'), c = await idToken('55'), x = await idToken('99');
+  assert.equal(await commit('zenGroups/G2003', { members: arr([s('07'), s('42'), s('55')]) }, 'Bearer owner'), 200);
+  assert.equal(await commit('zenMessages/gh1', { from: s('07'), to: s('G2003'), members: arr([s('07'), s('42')]), body: s('before 55 joined'), intent: s('anytime'), createdAt: { integerValue: '5' } }, 'Bearer owner'), 200);
+  const byGroup = (auth, to) => runQuery({ collection: 'zenMessages', filter: { fieldFilter: { field: { fieldPath: 'to' }, op: 'EQUAL', value: s(to) } }, orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }], limit: 10 }, auth);
+  const joined = await byGroup(c, 'G2003');
+  assert.equal(joined.status, 200, 'a member added later lists the group by id');
+  assert.ok(joined.body.some((r) => r.document?.name.endsWith('/gh1')));
+  assert.equal((await byGroup(a, 'G2003')).status, 200);
+  assert.equal((await byGroup(x, 'G2003')).status, 403, 'outsider cannot list the group');
+  assert.equal((await byGroup(c, '42')).status, 403, 'listing DMs by `to` alone stays refused');
+});
