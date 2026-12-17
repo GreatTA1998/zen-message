@@ -71,12 +71,10 @@ export const format = (t) => `Feature tokens ${t.feature.base} -> ${t.feature.he
 export const topAdds = (t, n = 5) => t.files.filter((f) => f.bucket === 'feature' && f.net > 0)
   .sort((a, b) => b.net - a.net).slice(0, n).map((f) => `  ${f.path} ${pm(f.net)} tokens (${f.base} -> ${f.head})`);
 export const approvedByBot = (reviews, sha) => reviews.some((r) => r.user?.login === 'cursor[bot]' && r.state === 'APPROVED' && r.commit_id === sha);
-async function awaitApproval(n, sha, until = Date.now() + Number(process.env.LOC_REVIEW_WAIT_MS || 5 * 60e3)) {
+async function hasApproval(n, sha) {
   const list = await fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/pulls/${n}/reviews?per_page=100`,
     { headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json' } }).then((r) => r.json()).catch(() => []);
-  if (approvedByBot(Array.isArray(list) ? list : [], sha) || Date.now() > until) return approvedByBot(Array.isArray(list) ? list : [], sha);
-  await new Promise((r) => setTimeout(r, 20000));
-  return awaitApproval(n, sha, until);
+  return approvedByBot(Array.isArray(list) ? list : [], sha);
 }
 function resolveBase() {
   const env = process.env.LOC_BASE || process.env.GITHUB_BASE_REF;
@@ -97,7 +95,7 @@ async function main() {
   if (!ci) return;
   const pr = (fs.existsSync(process.env.GITHUB_EVENT_PATH || '') && JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).pull_request) || {};
   if (t.feature.net > 0 && pr.number && process.env.GITHUB_TOKEN
-    && await awaitApproval(pr.number, pr.head?.sha || git('rev-parse', 'HEAD').trim()) ) return console.log('exempt by cursor[bot] approval');
+    && await hasApproval(pr.number, pr.head?.sha || git('rev-parse', 'HEAD').trim()) ) return console.log('exempt by cursor[bot] approval');
   if (t.feature.net > 0) {
     console.error([`token-guard FAIL: feature net ${pm(t.feature.net)} tokens. Refactor or delete existing code to reach net <= 0.`,
       ...topAdds(t)].join('\n'));
