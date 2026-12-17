@@ -29,23 +29,25 @@ export function ReplyBackdrop({ onClose }) {
   return <Pressable testID="reply-backdrop" accessibilityLabel="Close replies" onPress={onClose} style={[StyleSheet.absoluteFill, styles.scrim, styles.backdrop]} />;
 }
 
-/** One depth of the fractal thread, inline right under its source message's meta row: the replies and, at the deepest open level only, the shared composer. */
+/** One depth of the fractal thread, indented under its source bubble and joined to it by a vertical thread line: the replies and, at the deepest open level only, the shared composer. */
 export function ReplyPopover({ depth, replies, renderMessage, composer }) {
   const { styles } = useTheme(makeStyles);
   return (
-    <View testID={'reply-popover-' + depth} style={styles.popover}>
+    <View testID={'reply-popover-' + depth} style={[styles.popover, depth > 0 && styles.nested]}>
+      <View pointerEvents="none" style={styles.line} />
       {replies.length ? <ScrollView style={styles.list} contentContainerStyle={styles.listIn} keyboardShouldPersistTaps="handled">{replies.map(renderMessage)}</ScrollView> : null}
       {composer ? cloneElement(composer, { room: 360 }) : null}
     </View>
   );
 }
 
-const makeStyles = ({ quiet, ink, well, veil }) => StyleSheet.create({
+const makeStyles = ({ quiet, ink, well, veil, rule }) => StyleSheet.create({
   meta: { flexDirection: 'row', alignItems: 'center', gap: 8 }, speaker: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: 160 },
   trigger: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10 },
   triggerOn: { backgroundColor: well }, overlap: { marginLeft: -9 },
   label: { color: quiet, fontSize: 13, lineHeight: 17 }, labelOn: { color: ink, fontWeight: '600' },
-  popover: { padding: 8, gap: 8, borderRadius: 24, borderCurve: 'continuous' },
+  popover: { marginLeft: 20, paddingLeft: 16, paddingTop: 14, paddingBottom: 4, gap: 12 },
+  line: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 2, borderRadius: 1, backgroundColor: rule }, nested: { marginRight: 15 },
   backdrop: { zIndex: 5 },
   scrim: { backgroundColor: veil, ...(web && { backdropFilter: 'blur(6px)' }) },
   list: { flexGrow: 0, flexShrink: 1 }, listIn: { gap: 12 },

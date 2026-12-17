@@ -13,12 +13,12 @@ export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onR
   const status = message._out ? <Text testID={`outbox-${message.id}`} style={[styles.menuTextQuiet, { alignSelf: 'flex-end' }]}>{message.failed || message.status === 'failed' ? 'Not sent · Tap to retry' : message.status === 'queued' ? 'Queued' : 'Sending…'}</Text> : null;
 
   return (
-    <View style={[styles.messageStack, incoming && styles.messageStackIn, flat && styles.stackFlat, message._out && { opacity: 0.72 }, thread && styles.card, thread && flat && styles.nested, dim && styles.dim]}>
+    <View style={[styles.messageStack, incoming && styles.messageStackIn, flat && styles.stackFlat, message._out && { opacity: 0.72 }, thread && styles.open, dim && styles.dim]}>
       {parts.map((kind) =>
         kind === 'text' ? (
-          <TextBubble key={`${message.id}-text`} message={message} incoming={incoming} flat={flat} />
+          <TextBubble key={`${message.id}-text`} message={message} incoming={incoming} open={Boolean(thread)} />
         ) : (
-          <MediaBubble key={`${message.id}-${kind}`} kind={kind} uri={kind === 'sticker' ? message.sticker : message.photo} incoming={incoming} onOpenPhoto={onOpenPhoto} flat={flat} />
+          <MediaBubble key={`${message.id}-${kind}`} kind={kind} uri={kind === 'sticker' ? message.sticker : message.photo} incoming={incoming} onOpenPhoto={onOpenPhoto} />
         )
       )}
       {message.failed ? <Pressable accessibilityRole="button" accessibilityLabel="Retry send" onPress={onRetry} hitSlop={12} style={tap()}>{status}</Pressable> : status}
@@ -28,36 +28,34 @@ export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onR
   );
 }
 
-function TextBubble({ message, incoming, flat }) {
+function TextBubble({ message, incoming, open }) {
   const tone = bubbleTone(message.intent);
   const zen = tone === 'zen', { bubble, zen: zenFill, scheduled, styles } = useTheme(makeStyles);
   const fill = zen ? zenFill : tone === 'scheduled' ? scheduled : bubble, redact = useContext(Redact);
   return (
-    <View testID={incoming ? 'bubble-in' : 'bubble-out'} style={[styles.bubble, incoming ? styles.bubbleIn : styles.bubbleOut, zen && styles.bubbleZen, tone === 'scheduled' && styles.bubbleScheduled, flat && styles.bubbleFlat]}>
-      {flat ? null : <View pointerEvents="none" testID={incoming ? 'tail-in' : 'tail-own'} style={[styles.tail, incoming ? styles.tailIn : styles.tailOut]}>
+    <View testID={incoming ? 'bubble-in' : 'bubble-out'} style={[styles.bubble, incoming ? styles.bubbleIn : styles.bubbleOut, zen && styles.bubbleZen, tone === 'scheduled' && styles.bubbleScheduled, open && styles.bubbleOpen]}>
+      <View pointerEvents="none" testID={incoming ? 'tail-in' : 'tail-own'} style={[styles.tail, incoming ? styles.tailIn : styles.tailOut]}>
         <View style={[styles.tailFill, { borderBottomColor: fill }]} />
         <View style={[styles.tailJoin, { backgroundColor: fill }]} />
-      </View>}
+      </View>
       {redact ? <Text testID="masked-text" style={[styles.bubbleText, styles.masked]}>{maskText(message.body)}</Text> : <>{web ? <Text style={styles.bubbleText}>{linkParts(message.body).map((p, i) => p.url ? <Text key={i} href={p.url} hrefAttrs={{ target: '_blank', rel: 'noopener noreferrer' }} style={styles.link}>{p.text}</Text> : p.text)}</Text> : <TextInput key={message.body} editable={false} multiline scrollEnabled={false} showSoftInputOnFocus={false} dataDetectorTypes="link" value={message.body} style={styles.bubbleText} />}</>}
     </View>
   );
 }
 
-function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto, flat }) {
+function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto }) {
   const sticker = kind === 'sticker';
   const uri = useMediaUri(stored), { faint, styles } = useTheme(makeStyles), redact = useContext(Redact);
   return (
-    <Pressable testID={incoming ? `${kind}-in` : `${kind}-out`} accessibilityRole="button" accessibilityLabel={sticker ? 'View drawing' : 'View photo'} onPress={() => { if (uri) onOpenPhoto?.(uri); }} style={tap(styles.mediaBubble, sticker && styles.stickerBubble, incoming ? styles.mediaBubbleIn : styles.mediaBubbleOut, flat && styles.mediaFlat)}>
+    <Pressable testID={incoming ? `${kind}-in` : `${kind}-out`} accessibilityRole="button" accessibilityLabel={sticker ? 'View drawing' : 'View photo'} onPress={() => { if (uri) onOpenPhoto?.(uri); }} style={tap(styles.mediaBubble, sticker && styles.stickerBubble, incoming ? styles.mediaBubbleIn : styles.mediaBubbleOut)}>
       {redact ? null : uri ? <Image testID={sticker ? 'bubble-sticker' : 'bubble-photo'} source={{ uri }} resizeMode={sticker ? 'contain' : 'cover'} style={styles.mediaImage} /> : <ActivityIndicator testID="media-loading" style={styles.mediaImage} color={faint} />}
     </Pressable>
   );
 }
 
-const makeStyles = ({ ink, quiet, bubble, scheduled, zen, lift, edge }) => StyleSheet.create({
+const makeStyles = ({ ink, quiet, bubble, scheduled, zen }) => StyleSheet.create({
   messageStack: { gap: 6, alignSelf: 'stretch' },
-  stackFlat: { marginTop: 0, gap: 4 }, card: { zIndex: 2, padding: 8, borderRadius: 24, borderCurve: 'continuous', backgroundColor: lift, boxShadow: `0 0 0 1px ${edge}, 0 12px 36px rgba(0,0,0,0.18)` }, dim: { opacity: 0.35 }, nested: { marginHorizontal: -8.5 },
-  bubbleFlat: { alignSelf: 'stretch', maxWidth: '100%', marginTop: 0, marginBottom: 0, borderRadius: 16, borderTopLeftRadius: 16, borderBottomRightRadius: 16 },
-  mediaFlat: { alignSelf: 'stretch', width: '100%', maxWidth: '100%' },
+  stackFlat: { marginTop: 0, gap: 4 }, open: { zIndex: 2, gap: 0 }, bubbleOpen: { marginBottom: 0 }, dim: { opacity: 0.35 },
   messageStackIn: { marginTop: 10 },
   menuTextQuiet: { color: quiet, fontSize: 13, lineHeight: 17 },
   mediaBubble: { width: photoMaxWidth, maxWidth: '84%', aspectRatio: 4 / 3, borderRadius: 16, overflow: 'hidden', backgroundColor: bubble },

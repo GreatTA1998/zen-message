@@ -25,8 +25,8 @@ test('fractal grouping: roots stay in the chat list, replies group under their p
 });
 
 test('arbitrary depth: each nested level narrows 15px, no depth cap', () => {
-  assert.match(src('./ThreadMessage.js'), /nested: \{ marginHorizontal: -8\.5 \}/);
-  assert.match(src('./ThreadMessage.js'), /thread && flat && styles\.nested/);
+  assert.match(src('./RecursiveMessage.js'), /nested: \{ marginRight: 15 \}/);
+  assert.match(src('./RecursiveMessage.js'), /depth > 0 && styles\.nested/);
   assert.doesNotMatch(src('./replies.js') + src('./RecursiveMessage.js') + src('./ChatScreen.js'), /MAX_DEPTH|maxDepth/);
 });
 
@@ -98,15 +98,15 @@ test('timestamp: relative under 30 days, a date from 30 days on (year only when 
   assert.match(src('./ThreadMessage.js'), /at=\{message\.createdAt\}/);
 });
 
-test('reply popover is an opaque elevated card: lift fill, hairline + drop shadow (no border), no glass bleed, rows and composer share one inner width', () => {
+test('reply thread hangs off its source on a vertical thread line, no card: replies reuse the main chat bubble and tail', () => {
   const rec = src('./RecursiveMessage.js'), tm = src('./ThreadMessage.js');
   assert.doesNotMatch(rec, /GlassPill|expo-glass-effect|opacity: 0\.[0-9]/);
   assert.match(rec, /backdrop: \{ zIndex: 5 \}/);
   assert.match(rec, /listIn: \{ gap: 12 \}/);
-  assert.match(rec, /popover: \{ padding: 8/);
-  assert.match(tm, /bubbleFlat: \{ alignSelf: 'stretch', maxWidth: '100%'/);
-  assert.match(tm, /mediaFlat: \{ alignSelf: 'stretch', width: '100%'/);
-  assert.match(src('./ChatScreen.js'), /flat=\{depth > 0\}/);
+  assert.match(rec, /style=\{styles\.line\}/);
+  assert.match(rec, /line: \{[^}]*backgroundColor: rule/);
+  assert.doesNotMatch(rec + tm, /bubbleFlat|mediaFlat|backgroundColor: lift|boxShadow/);
+  assert.match(tm, /testID=\{incoming \? 'tail-in' : 'tail-own'\}/);
   assert.match(src('./ComposerFooter.js'), /compact: \{ borderRadius: 20/);
 });
 
@@ -116,10 +116,10 @@ test('one input at a time: the bottom composer hides while any reply is open; on
   assert.match(chat, /composer=\{depth === replyStack\.length - 1 \? <ComposerFooter/);
 });
 
-test('continuous: the popover renders inline inside its source message, one card per open level, with no lifted copy or hidden original', () => {
+test('continuous: the thread renders inline inside its source message, the open message keeps no meta row, with no lifted copy or hidden original', () => {
   const tm = src('./ThreadMessage.js'), chat = src('./ChatScreen.js');
   assert.match(tm, /\{thread\}\n/);
-  assert.match(tm, /card: \{[^}]*backgroundColor: lift[^}]*boxShadow/);
+  assert.match(tm, /onReplies && !thread \? <ReplyTrigger/);
   assert.doesNotMatch(tm + src('./RecursiveMessage.js'), /\blifted\b|hidden=|reply-source/);
   assert.match(chat, /thread=\{threadFor\(item, depth\)\}/);
 });
