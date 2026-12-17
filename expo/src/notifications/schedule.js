@@ -20,13 +20,16 @@ export function immediatePlan(message, loud = false) {
 }
 /** Nothing to summarize: still sent so a quiet day is distinguishable from a broken pipeline. */
 const EMPTY_SUMMARY_BODY = 'No new messages today';
-const emptySummaryPlan = (at) => ({ title: 'Zen Message', body: EMPTY_SUMMARY_BODY, quiet: false, data: { kind: 'digest', quiet: false, messageIds: [], at } });
-export function digestPlan(messages) {
+const emptySummaryPlan = (at) => ({ title: 'Daily summary', body: EMPTY_SUMMARY_BODY, quiet: false, data: { kind: 'digest', quiet: false, messageIds: [], at } });
+export function digestPlan(messages, summary = false) {
   const ordered = [...messages].sort((a, b) => a.createdAt - b.createdAt);
   const names = [...new Set(ordered.map((m) => m.contactName))];
   const who = names.length <= 3 ? names.join(', ') : `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
-  const body = ordered.length === 1 ? `${ordered[0].contactName}: ${noticeText(ordered[0])}` : `${ordered.length} messages · ${who}`;
-  return { title: 'Zen Message', body, quiet: false, data: { kind: 'digest', quiet: false, messageIds: ordered.map((m) => m.id) } };
+  const preview = (m) => (/^G\d/.test(m.contactId || '') ? noticeText(m) : `${m.contactName}: ${noticeText(m)}`);
+  const chats = new Set(ordered.map((m) => m.contactId || m.contactName)).size, n = ordered.length;
+  const body = !summary ? (n === 1 ? `${ordered[0].contactName}: ${noticeText(ordered[0])}` : `${n} messages · ${who}`)
+    : `${n} new message${n === 1 ? '' : 's'} in ${chats} chat${chats === 1 ? '' : 's'}\n${preview(ordered[n - 1])}`.slice(0, 240);
+  return { title: summary ? 'Daily summary' : 'Zen Message', body, quiet: false, data: { kind: 'digest', quiet: false, messageIds: ordered.map((m) => m.id) } };
 }
 
 /** Legacy docs had held messages + digest only; fold any still-held rows into `notify` once. */
@@ -74,9 +77,7 @@ export function receive(state, message, { override, now, offsetMinutes, releaseA
   }
   const clock = dailyClock(state);
   const summaryAt = nextDaily(new Date(now), clock.hour, clock.minute, offsetMinutes).getTime();
-  const deadline = typeof releaseAt === 'number' && Number.isFinite(releaseAt) && releaseAt > now
-    ? releaseAt
-    : scheduledChoices(new Date(now), offsetMinutes)[0].getTime();
+  const deadline = typeof releaseAt === 'number' && Number.isFinite(releaseAt) && releaseAt > now ? releaseAt : scheduledChoices(new Date(now), offsetMinutes)[0].getTime();
   const dueAt = isReceiveBy(message.intent) ? deadline : summaryAt;
   const visible = isReceiveBy(message.intent); // receive-by is readable now; only the notify waits
   const item = { messageId: stamped.id, contactId: stamped.contactId, intent: stamped.intent, dueAt, status: 'pending' };
@@ -94,13 +95,7 @@ export function setMode(state, mode, now = Date.now()) {
   const ids = new Set(heldMessages(state.messages).map((m) => m.id));
   const pendingIds = new Set(pending(state.notify).map((i) => i.messageId));
   return {
-    state: {
-      ...state,
-      mode,
-      messages: revealIds(state.messages, ids),
-      notify: patchQueue(state.notify, pendingIds, 'satisfied', 'social'),
-      digest: null,
-    },
+    state: { ...state, mode, messages: revealIds(state.messages, ids), notify: patchQueue(state.notify, pendingIds, 'satisfied', 'social'), digest: null },
     effects: state.digest ? [{ type: 'cancel-digest' }] : [],
   };
 }
@@ -184,24 +179,17 @@ function finishWave(state, { present }, now) {
     return dues.length ? Math.min(...dues) : state.digest.summary ? state.digest.at : null;
   })();
   // Daily summary before T: mention receive-by messages and clear their obligation (no second ping at T).
-  const coverIds = new Set(
-    summaryWave
-      ? pending(state.notify)
-        .filter((i) => isReceiveBy(i.intent) && !waveIds.has(i.messageId) && (waveDue == null || i.dueAt > waveDue))
-        .map((i) => i.messageId)
-      : [],
-  );
+  const coverIds = new Set(!summaryWave ? [] : pending(state.notify)
+    .filter((i) => isReceiveBy(i.intent) && !waveIds.has(i.messageId) && (waveDue == null || i.dueAt > waveDue)).map((i) => i.messageId));
   let notify = patchQueue(state.notify, waveIds, 'notified', 'notified');
   notify = patchQueue(notify, coverIds, 'satisfied', 'summary');
   const reveal = new Set((state.messages || []).filter((m) => waveIds.has(m.id) && !m.visible).map((m) => m.id));
-  const messages = revealIds(state.messages, reveal).map((m) => (
-    waveIds.has(m.id) || coverIds.has(m.id) ? { ...m, releaseAt: null } : m
-  ));
+  const messages = revealIds(state.messages, reveal).map((m) => (waveIds.has(m.id) || coverIds.has(m.id) ? { ...m, releaseAt: null } : m));
   // Notification body: this wave + any receive-by the summary covers.
   const toPresent = (state.messages || []).filter((m) => waveIds.has(m.id) || coverIds.has(m.id));
   const rolled = holdDigest({ ...state, messages, notify, digest: null }, now);
   const digest = rolled.state.digest ?? { at: state.digest.at, messageIds: toPresent.map((m) => m.id), presented: true };
-  const plan = toPresent.length ? digestPlan(toPresent) : summaryWave ? emptySummaryPlan(state.digest.at) : null;
+  const plan = toPresent.length ? digestPlan(toPresent, summaryWave) : summaryWave ? emptySummaryPlan(state.digest.at) : null;
   const effects = present && plan ? [{ type: 'present', plan }] : [];
   return { state: { ...rolled.state, digest }, effects };
 }

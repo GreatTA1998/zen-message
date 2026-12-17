@@ -28,6 +28,7 @@ export function pushMessage(token, plan) {
     interruptionLevel: plan.quiet ? 'passive' : 'active',
     channelId: plan.quiet ? 'zen-quiet' : 'zen-normal',
     ...(collapseId ? { collapseId } : {}),
+    ...(plan.data?.kind === 'digest' ? { threadId: 'zen-summary' } : {}),
     data: plan.data,
   };
 }
