@@ -8,6 +8,7 @@ import { nextDueAt } from '../../expo/src/notifications/gate.js';
 import { applyPushOutcome, enqueuePushes } from '../../expo/src/notifications/outbox.js';
 import { overrideFor } from '../../expo/src/notifications/policy.js';
 import { settle } from '../../expo/src/notifications/reconcile.js';
+import { READ, unreadTerms } from '../../expo/src/unread.js';
 import { holdDigest, receive, rezone, seenContact, setMode, setSchedule } from '../../expo/src/notifications/schedule.js';
 import { adminAuth, adminDb } from './admin.js';
 
@@ -120,11 +121,24 @@ export async function listPushTokens(db, uid) {
     .filter((t) => TOKEN_RE.test(t)).slice(0, TOKEN_CAP);
 }
 
+/** Recipient's unread total for the push badge: the app's rule (expo/src/unread.js) as count queries per chat. Null until their app has written read state. */
+export async function unreadTotal(db, uid) {
+  const read = await db.doc(`${READ}/${uid}`).get();
+  if (!read.exists) return null;
+  const at = read.data()?.at || {}, chats = (await loadEdges(db, uid)).filter((e) => e.status === 'active').map((e) => normalizeId(e.id));
+  const parts = await Promise.all(chats.flatMap((chat) => unreadTerms(uid, chat).map(async ([sign, filters]) => {
+    const q = filters.reduce((acc, [f, op, v]) => acc.where(f, op, v), db.collection(MESSAGE).where('members', 'array-contains', uid));
+    return sign * (await q.where('createdAt', '>', Number(at[chat]) || 0).orderBy('createdAt', 'desc').count().get()).data().count;
+  })));
+  return Math.max(0, parts.reduce((a, b) => a + b, 0));
+}
+
 /** Push owed entries to every valid token (capped); applyPushOutcome; drop dead token docs. */
 export async function flushPushes({ db, uid, user, entries, send = sendExpoPushes, endpoint = EXPO_PUSH_URL, now = Date.now() }) {
   const tokens = await listPushTokens(db, uid);
   if (!tokens.length || !entries?.length) return { results: [], user };
-  const wires = entries.flatMap((entry) => tokens.map((token) => ({ outboxId: entry.id, token, message: pushMessage(token, entry.plan) }))).slice(0, PUSH_BATCH);
+  const badge = await unreadTotal(db, uid).catch((e) => { console.warn('[zen push] badge', e?.message || e); return null; });
+  const wires = entries.flatMap((entry) => tokens.map((token) => ({ outboxId: entry.id, token, message: { ...pushMessage(token, entry.plan), ...(badge == null ? {} : { badge }) } }))).slice(0, PUSH_BATCH);
   const sent = await send(wires.map((w) => w.message), fetch, endpoint);
   const dead = new Set(), byId = new Map();
   for (let i = 0; i < wires.length; i += 1) {

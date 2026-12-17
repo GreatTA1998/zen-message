@@ -9,6 +9,7 @@ import { hostPost } from './host.js';
 import {
   CODES, GROUP, MESSAGE, PROFILE, PUSH, USER, edgeDoc, isGroupId, isUid, isZenId, messageDoc, normalizeId, profileDoc, pushDoc, settingsDoc,
 } from './schema.js';
+import { READ } from '../unread.js';
 
 const fail = (code) => { const e = new Error(code); e.code = code; throw e; };
 const db = () => { const d = firestoreDb(); if (!d) fail('unavailable'); return d; };
@@ -153,8 +154,12 @@ export async function sendMessage(item) {
   });
   if (!data) fail('message_invalid');
   await setDoc(doc(d, MESSAGE, item.id), { ...data, sentAt: serverTimestamp() });
+  markRead({ [normalizeId(item.contactId)]: Math.max(Date.now(), Number(item.createdAt) || 0) }).catch((e) => console.warn('[read] send', e));
   try { await hostPost('/api/notify/route', { messageId: item.id }, await idToken()); } catch { /* cron retries */ }
 }
+
+/** Merge chat lastRead times into my read-state doc (all my devices listen to it). */
+export const markRead = (at) => setDoc(doc(db(), READ, requireUid()), { at }, { merge: true });
 
 /** Host creates a group ({name, add}) or adds members ({groupId, add}); returns {groupId}. */
 export const saveGroup = async (body) => hostPost('/api/groups', body, await idToken(), { timeoutMs: 10000 });

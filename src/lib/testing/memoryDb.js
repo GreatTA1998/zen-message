@@ -5,6 +5,8 @@ export function memoryDb(seed = {}) {
   const match = (path, field, op, value) => {
     const d = docs.get(path); if (!d) return false;
     const v = d[field];
+    if (op === 'array-contains') return Array.isArray(v) && v.includes(value);
+    if (op === '>') return typeof v === 'number' && v > value;
     return op === '==' ? v === value || (value === null && v == null) : op === '<=' && typeof v === 'number' && v <= value;
   };
   const kids = (path) => {
@@ -24,7 +26,11 @@ export function memoryDb(seed = {}) {
     },
     collection(path) {
       return {
-        where(field, op, value) { return { get: async () => ({ docs: kids(path).filter((k) => match(k, field, op, value)).map(snap) }) }; },
+        where(field, op, value) {
+          const hits = (fs) => kids(path).filter((k) => fs.every(([f, o, v]) => match(k, f, o, v)));
+          const q = (fs) => ({ where: (f, o, v) => q([...fs, [f, o, v]]), orderBy: () => q(fs), get: async () => ({ docs: hits(fs).map(snap) }), count: () => ({ get: async () => ({ data: () => ({ count: hits(fs).length }) }) }) });
+          return q([[field, op, value]]);
+        },
         get: async () => ({ docs: kids(path).map(snap) }),
       };
     },

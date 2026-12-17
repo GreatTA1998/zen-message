@@ -93,15 +93,13 @@ export async function clearOutbox() {
   }
 }
 
-export async function loadOpenedAt() {
-  try {
-    const parsed = JSON.parse((await get(O, '{}')) || '{}');
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
+/** One-time move of the old per-device opened-at map into synced read state: read it, then drop it. */
+export async function takeLegacyOpenedAt() {
+  let parsed = null;
+  try { parsed = JSON.parse((await get(O, 'null')) || 'null'); } catch { parsed = null; }
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
 }
-export const saveOpenedAt = (map) => put(O, JSON.stringify(map || {}));
+export const dropLegacyOpenedAt = () => AsyncStorage.removeItem(O);
 export async function loadFontPref() {
   try { const parsed = JSON.parse((await get(F, 'null')) || 'null'); return parsed && typeof parsed === 'object' ? parsed : null; }
   catch { return null; }

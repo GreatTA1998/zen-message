@@ -5,6 +5,7 @@ import {
 import { GROUP, PROFILE, USER, isGroupId, isZenId, normalizeId } from './schema.js';
 import { firestoreDb } from './firebase';
 import { latestInboundQuery } from './thread.js';
+import { READ } from '../unread.js';
 import { useSnapshot } from './useSnapshot.js';
 import { loadCache, saveCache } from '../session.js';
 
@@ -35,7 +36,7 @@ export function toMessage(row, uid, peers = {}) {
 }
 
 /** Pure inbox assembly for ChatScreen (no effects/digest — server pushes). */
-export function toInbox({ uid, profile, settings, edges = [], peers = {}, groups = {}, messages = [] }) {
+export function toInbox({ uid, profile, settings, edges = [], peers = {}, groups = {}, messages = [], lastRead }) {
   if (!uid || !settings) return null;
   const user = {
     id: uid,
@@ -65,6 +66,7 @@ export function toInbox({ uid, profile, settings, edges = [], peers = {}, groups
     contacts,
     blocked, // people you blocked: off the strip, listed in the profile menu to unblock
     people: peers, // every profile the strip and group speakers need, by id
+    lastRead, // { chatId: ms } from zenReads; null when not written yet, undefined until loaded
     state: {
       mode: settings.mode || 'batched',
       dayHour: intOr(settings.dayHour, 19),
@@ -112,6 +114,8 @@ export function useInbox(uid) {
   const groupsQ = useMemo(() => (uid && db ? query(collection(db, GROUP), where('members', 'array-contains', uid)) : null), [uid, db]);
   const edges = useSnapshot(contactsQ, (s) => s.docs.map((d) => ({ id: d.id, ...d.data() })));
   // A failed groups listener only hides member names; it never blocks the inbox.
+  const readRef = useMemo(() => (uid && db ? doc(db, READ, uid) : null), [uid, db]);
+  const reads = useSnapshot(readRef, (s) => (s.exists() ? s.data().at || {} : null));
   const groups = useSnapshot(groupsQ, (s) => Object.fromEntries(s.docs.map((d) => [d.id, d.data().members || []])));
   const edgeIds = useMemo(() => (edges.value || []).map((e) => e.id), [edges.value]);
   const profileIds = useMemo(() => [...new Set([...edgeIds, ...Object.values(groups.value || {}).flat()])].filter((id) => id !== uid), [edgeIds, groups.value, uid]);
@@ -128,6 +132,7 @@ export function useInbox(uid) {
       peers,
       groups: groups.value || {},
       messages: latest.rows,
+      lastRead: reads.ready && !reads.error ? reads.value : undefined,
     })
     : null;
 

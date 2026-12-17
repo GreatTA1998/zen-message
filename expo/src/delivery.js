@@ -37,34 +37,6 @@ export function composerPlaceholder(intent, at, now) {
   return at ? `Notify before ${choiceLabel(at, now)}` : 'Notify at the best time';
 }
 export function threadMessages(messages, contactId) { const id = normalizeCode(contactId); return id ? (messages || []).filter((i) => normalizeCode(i.contactId) === id) : []; }
-function latestInboundAt(messages, contactId) {
-  let latest = 0;
-  for (const item of threadMessages(messages, contactId)) if (item?.direction === 'in' && (Number(item.createdAt) || 0) > latest) latest = Number(item.createdAt);
-  return latest;
-}
-export function contactUnread(messages, contactId, openedAt) { const latest = latestInboundAt(messages, contactId); return latest > 0 && latest > (Number(openedAt) || 0); }
-/** Chats whose halo shows: pending requests and the chat on screen don't count, as in ContactStrip. */
-/** Unread messages per chat, the one source for the app badge and avatar badges. A chat counts inbound messages newer than when it was last opened; in a group, my own later message also counts as having seen it (as the halo does). The chat on screen (selectedId) and pending requests are 0. */
-export function unreadCounts(contacts, selectedId, messages, openedAt) {
-  const out = {};
-  for (const c of contacts || []) {
-    const id = normalizeCode(c?.id);
-    if (!id || (c.status || '').startsWith('pending') || id === selectedId) continue;
-    const thread = threadMessages(messages, id);
-    let since = Number(openedAt?.[id]) || 0;
-    for (const m of thread) if (m.direction === 'out') since = Math.max(since, Number(m.createdAt) || 0);
-    const n = thread.filter((m) => m.direction === 'in' && (Number(m.createdAt) || 0) > since).length;
-    if (n) out[id] = n;
-  }
-  return out;
-}
-export function syncOpenedAt(openedAt, contacts, messages, selectedId) {
-  let next = null;
-  const touch = (id, at) => { if (!id || (id in (next || openedAt) && (Number((next || openedAt)[id]) || 0) >= at)) return; (next ??= { ...openedAt })[id] = at; };
-  for (const item of contacts || []) { const id = normalizeCode(item?.id); if (id && !(id in (next || openedAt))) touch(id, latestInboundAt(messages, id)); }
-  if (selectedId) touch(selectedId, latestInboundAt(messages, selectedId) || Date.now());
-  return next || openedAt;
-}
 const PHOTO_SUBTYPES = new Set(['jpeg', 'png', 'webp']);
 export function photoFromPickerAsset(asset) {
   if (!asset || asset.type === 'video' || String(asset.mimeType || '').startsWith('video/')) return null;
