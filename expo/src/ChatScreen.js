@@ -10,7 +10,7 @@ import {
 import { isGroupId } from './data/schema';
 import { GroupCreate, GroupProfile } from './GroupSheet';
 import { PersonAvatar } from './contacts';
-import { clockLabel, dailyClock, nextDaily, threadMessages } from './delivery';
+import { clockLabel, dailyClock, threadMessages } from './delivery';
 import { composerRoom, isRoot, repliesByParent } from './replies';
 import { ReplyBackdrop, ReplyPopover } from './RecursiveMessage';
 import { ActionMenu, MessageMenu, MessageSheet, ReportSheet } from './MessageActions';
@@ -44,7 +44,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const [requestBusy, setRequestBusy] = useState(false), [pendingMode, setPendingMode] = useState(null), [pendingClock, setPendingClock] = useState(null);
   const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [notice, setNotice] = useState({ text: '' }), [report, setReport] = useState(null), [redacted, setRedacted] = useState(false), [deleting, setDeleting] = useState(false), [msgMenu, setMsgMenu] = useState(null), [msgSheet, setMsgSheet] = useState(null);
   const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [headerH, setHeaderH] = useState(176), [composerH, setComposerH] = useState(128);
-  const [groupSheet, setGroupSheet] = useState(null), [contactMenu, setContactMenu] = useState(null), [reporting, setReporting] = useState(null), [stageH, setStageH] = useState(0), [summaryOpen, setSummaryOpen] = useState(false);
+  const [groupSheet, setGroupSheet] = useState(null), [contactMenu, setContactMenu] = useState(null), [reporting, setReporting] = useState(null), [stageH, setStageH] = useState(0);
   const focusRequest = useRef(0), outboxRef = useRef(null), ownerRef = useRef(''), layerRef = useRef(null), kbHeld = useRef(false);
   const [keyboardInset, keyboardEased] = useKeyboardInset(), insets = useSafeAreaInsets(), frozen = replyStack.length > 0 || (kbHeld.current && keyboardInset > 0), lifted = keyboardInset > 0 && !frozen, footBottom = lifted || !insets.bottom ? insets.bottom : Math.max(insets.bottom - 23, 8), hideChrome = Platform.OS !== 'web' && lifted && panel === 'chat', { styles, well, quiet, ink, paper } = useTheme(makeStyles), { scale: fontScale } = useFont(), stripPad = hideChrome ? 0 : headerH;
   useEffect(() => { loadPickedContact().then((id) => { if (id) setPickedId(id); }); }, []);
@@ -86,7 +86,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   }, [selectedContactId, contact, thread.messages, contactActive, pendingOutbound, inbox?.user?.id, blockedIds]);
   const mode = pendingMode ?? state?.mode ?? 'batched', focused = mode !== 'relaxed', serverClock = dailyClock(state);
   const clock = pendingClock && (pendingClock.hour !== serverClock.hour || pendingClock.minute !== serverClock.minute) ? pendingClock : serverClock;
-  const time = clockLabel(clock.hour, clock.minute), since = nextDaily(new Date(), clock.hour, clock.minute) - 864e5, held = (state?.messages || []).filter((m) => m.direction === 'in' && m.intent === 'anytime' && m.createdAt > since && !contacts.some((c) => c.id === m.contactId && c.notifyAll)), accountId = inbox?.user?.id ?? '', myCode = inbox?.user?.friendCode || accountId;
+  const time = clockLabel(clock.hour, clock.minute), accountId = inbox?.user?.id ?? '', myCode = inbox?.user?.friendCode || accountId;
   ownerRef.current = accountId;
   useEffect(() => { if (accountId) syncOffset().catch(() => {}); }, [accountId]);
   useEffect(() => {
@@ -191,10 +191,6 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
               <PersonAvatar id={accountId} name={inbox?.user?.firstName} uri={inbox?.user?.avatar} size={32} />
             </Pressable>
           </View>
-          <Pressable testID="held-card" accessibilityRole="button" disabled={!focused} onPress={() => setSummaryOpen(!summaryOpen)} style={tap(styles.held)}>
-            {focused ? <StarIcon size={16} /> : <Feather name="bell" size={15} color={quiet} />}
-            <Text style={styles.label}>{focused ? <><Text style={styles.bold}>{held.length} zen message{held.length === 1 ? '' : 's'}</Text> held for your {time} summary{'\n'}<Text style={{ color: quiet }}>Realtime messages still notify you now</Text>{summaryOpen ? held.map((m) => '\n\n' + m.contactName + ': ' + (m.body || 'Photo').slice(0, 80)) : null}</> : 'Realtime · all chats notify you right away'}</Text>
-          </Pressable>
           <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} unread={unread} onPick={pickContact} onHold={(item, anchor) => { tick('Medium'); if (isGroupId(item.id)) setGroupSheet(item.id); else if (anchor) { closeMenus(); setContactMenu({ id: item.id, anchor }); } }} onToggleAdd={() => setPanel((cur) => (cur === 'add' ? 'chat' : 'add'))} />
         </Animated.View>
         {replyStack.length ? <ReplyBackdrop onClose={() => closeReplies(replyStack.length - 1)} /> : null}
@@ -237,7 +233,6 @@ const makeStyles = ({ ink, paper, edge, well }) => StyleSheet.create({
   headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
   schedulePhrase: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end', minWidth: 0 }, seg: { flexDirection: 'row', padding: 3, borderRadius: 18, backgroundColor: well },
   segItem: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 15 }, label: { color: ink, fontSize: 14, lineHeight: 18, flexShrink: 1 }, bold: { fontWeight: '600' },
-  held: { flexDirection: 'row', alignItems: 'center', gap: 8, margin: 14, marginTop: 0, padding: 10, borderRadius: 14, backgroundColor: well },
   popover: { position: 'absolute', right: 16, marginTop: 8, borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden' },
   schedulePopover: { width: 268, left: 14, right: undefined }, layer: { ...StyleSheet.absoluteFill, zIndex: 10 },
   scheduleLine: { color: ink, fontSize: 16, lineHeight: 20, flexShrink: 1 }, scheduleTime: { textDecorationLine: 'underline' },
