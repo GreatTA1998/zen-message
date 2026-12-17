@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, Image, Keyboard, Modal, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import {
   acceptRequest, addContact, blockPerson, connectFounder, declineRequest, leaveGroup, openThread, recentContext, resolveUid,
   deleteMessage, editMessage, markRead, saveAvatar, saveGroup, sendMessage, setMode, setNotifyAll, setSchedule, syncOffset,

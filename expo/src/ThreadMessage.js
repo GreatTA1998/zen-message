@@ -16,7 +16,7 @@ export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onR
     <View pointerEvents={thread ? 'box-none' : outside ? 'none' : undefined} style={[styles.messageStack, incoming ? styles.messageStackIn : { marginRight: 10 }, flat && styles.stackFlat, message._out && { opacity: 0.72 }, thread && styles.open, dim && styles.dim]}>
       {parts.map((kind) =>
         kind === 'text' ? (
-          <TextBubble key={`${message.id}-text`} message={message} incoming={incoming} open={Boolean(thread)} docked={!flat} pass={Boolean(thread)} />
+          <TextBubble key={`${message.id}-text`} message={message} incoming={incoming} open={Boolean(thread)} docked={!flat} />
         ) : (
           <MediaBubble key={`${message.id}-${kind}`} kind={kind} uri={kind === 'sticker' ? message.sticker : message.photo} incoming={incoming} onOpenPhoto={onOpenPhoto} pass={Boolean(thread)} />
         )
@@ -28,12 +28,12 @@ export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onR
   );
 }
 
-function TextBubble({ message, incoming, open, docked, pass }) {
+function TextBubble({ message, incoming, open, docked }) {
   const tone = bubbleTone(message.intent);
   const zen = tone === 'zen', { bubble, zen: zenFill, scheduled, styles } = useTheme(makeStyles);
   const fill = zen ? zenFill : tone === 'scheduled' ? scheduled : bubble, redact = useContext(Redact);
   return (
-    <View pointerEvents={pass ? 'none' : undefined} testID={incoming ? 'bubble-in' : 'bubble-out'} style={[styles.bubble, incoming ? [styles.bubbleIn, docked && styles.dockIn] : styles.bubbleOut, zen && styles.bubbleZen, tone === 'scheduled' && styles.bubbleScheduled, open && styles.bubbleOpen]}>
+    <View pointerEvents={open ? 'none' : undefined} testID={incoming ? 'bubble-in' : 'bubble-out'} style={[styles.bubble, incoming ? [styles.bubbleIn, docked && styles.dockIn] : styles.bubbleOut, zen && styles.bubbleZen, tone === 'scheduled' && styles.bubbleScheduled, open && styles.bubbleOpen]}>
       <View pointerEvents="none" testID={incoming ? 'tail-in' : 'tail-own'} style={[styles.tail, incoming ? styles.tailIn : styles.tailOut]}>
         <View style={[styles.tailFill, { borderBottomColor: fill }]} />
         <View style={[styles.tailJoin, { backgroundColor: fill }]} />
