@@ -48,7 +48,7 @@ export async function lookup(code) {
   const me = firebaseAuth()?.currentUser?.uid, them = await resolveUid(code);
   if (!them || them === me) return { found: false, name: '' };
   const snap = await getDoc(doc(db(), PROFILE, them));
-  return snap.exists() ? { found: true, name: snap.data().firstName || '' } : { found: false, name: '' };
+  return { found: snap.exists(), name: snap.data()?.firstName || '' };
 }
 
 export async function addContact(code) {
