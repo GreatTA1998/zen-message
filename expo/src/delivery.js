@@ -3,7 +3,7 @@ import { isMediaRef } from './mediaRef.js';
 export { dailyClock, nextDaily, scheduledChoices, scheduledColumns } from './notifications/time.js';
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 // Labels are display-only. Ids stay anytime/scheduled/realtime so old builds keep parsing; urgent→realtime and receiveBy→scheduled are input aliases. Stored `timely` is a legacy quiet push, not this label.
-export const INTENTS = ['anytime', 'scheduled', 'realtime'].map((id) => ({ id, label: id === 'anytime' ? 'zen' : id === 'realtime' ? 'realtime' : 'flexible' }));
+export const INTENTS = ['anytime', 'scheduled', 'realtime'].map((id) => ({ id, label: id === 'anytime' ? 'zen' : id === 'realtime' ? 'live' : 'defer' }));
 const INTENT_IDS = new Set([...INTENTS.map((i) => i.id), 'timely', 'urgent', 'receiveBy']);
 const toDate = (t) => (t instanceof Date ? t : new Date(t));
 const partsInZone = (date, off) => {
