@@ -74,10 +74,10 @@ export async function addContact(code) {
 export async function acceptRequest(id) {
   const me = requireUid(), them = normalizeId(id), d = db();
   if (!isUid(them)) fail('person_not_found');
-  const mine = await getDoc(contactRef(d, me, them));
-  if (!mine.exists() || mine.data().status !== 'pending-in') fail('person_not_found');
+  const mine = (await getDoc(contactRef(d, me, them))).data();
+  if (mine?.status !== 'pending-in') fail('person_not_found');
   const batch = writeBatch(d);
-  batch.set(contactRef(d, me, them), edgeDoc({ status: 'active', notifyAll: mine.data().notifyAll, readAt: mine.data().readAt }));
+  batch.set(contactRef(d, me, them), edgeDoc({ status: 'active', notifyAll: mine.notifyAll, readAt: mine.readAt }));
   batch.set(contactRef(d, them, me), edgeDoc({ status: 'active' }));
   await batch.commit();
 }
