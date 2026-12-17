@@ -1,45 +1,41 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { unreadCounts, syncOpenedAt } from './delivery.js';
-const toMessage = (r, uid) => ({ id: r.id, contactId: r.to.startsWith('G_') ? r.to : r.to === 'A' ? r.from : r.to, createdAt: r.createdAt, direction: r.from === uid ? 'out' : 'in' });
+import { isUnread, newestByChat, unreadCounts, unreadTerms } from './unread.js';
 
-const G = 'G_TEAM';
-const contacts = [{ id: 'B' }, { id: 'C' }, { id: 'D', status: 'pending-in' }, { id: G }];
-// rows as the inbox listeners deliver them: DM rows are inbound only; group rows are everyone's
-const dm = (peer, t) => toMessage({ id: peer + t, from: peer, to: 'A', createdAt: t }, 'A');
-const grp = (from, t) => toMessage({ id: G + from + t, from, to: G, createdAt: t }, 'A');
+const G = 'G1234';
+const contacts = [{ id: '22' }, { id: '33' }, { id: '44', status: 'pending-in' }, { id: G }];
+const msg = (contactId, createdAt, direction = 'in') => ({ contactId, createdAt, direction });
 const sum = (u) => Object.values(u).reduce((a, b) => a + b, 0);
 
-test('unread counts: messages per chat, summed for the app badge', () => {
-  const ms = [dm('B', 5), dm('B', 6), dm('B', 7), dm('C', 3), dm('D', 9)];
-  const opened = { B: 5, C: 3, D: 0, [G]: 0 };
-  const u = unreadCounts(contacts, null, ms, opened);
-  assert.deepEqual(u, { B: 2 });
+test('unread rule: from someone else, after lastRead', () => {
+  assert.equal(isUnread(false, 6, 5), true);
+  assert.equal(isUnread(false, 5, 5), false);
+  assert.equal(isUnread(true, 9, 5), false);
+  assert.equal(isUnread(false, 1, undefined), true);
+});
+
+test('unread counts per chat, summed for the icon badge; pending and the open chat are 0', () => {
+  const ms = [msg('22', 5), msg('22', 6), msg('22', 7), msg('33', 3), msg('44', 9), msg('22', 8, 'out')];
+  const u = unreadCounts(contacts, null, ms, { 22: 5, 33: 3 });
+  assert.deepEqual(u, { 22: 2 });
   assert.equal(sum(u), 2);
+  assert.deepEqual(unreadCounts(contacts, '22', ms, { 22: 5 }), { 33: 1 });
+  assert.deepEqual(unreadCounts(contacts, null, ms, {}), { 22: 3, 33: 1 });
 });
 
-test('unread counts: opening a chat clears its share; the chat on screen is never unread', () => {
-  const ms = [dm('B', 5), dm('B', 6), dm('C', 8), dm('C', 9), dm('C', 10)];
-  let opened = { B: 4, C: 7 };
-  assert.deepEqual(unreadCounts(contacts, null, ms, opened), { B: 2, C: 3 });
-  assert.deepEqual(unreadCounts(contacts, 'C', ms, opened), { B: 2 });
-  opened = syncOpenedAt(opened, contacts, ms, 'C'); // viewing C marks it read
-  assert.deepEqual(unreadCounts(contacts, null, ms, opened), { B: 2 });
-  const later = [...ms, dm('C', 11)];
-  assert.deepEqual(unreadCounts(contacts, null, later, opened), { B: 2, C: 1 });
-  assert.deepEqual(unreadCounts(contacts, 'C', later, opened), { B: 2 });
+test('groups: others count, mine never; sending moves lastRead so no group special case', () => {
+  const ms = [msg(G, 2), msg(G, 3), msg(G, 4, 'out'), msg(G, 5)];
+  assert.deepEqual(unreadCounts(contacts, null, ms, { [G]: 1 }), { [G]: 3 });
+  assert.deepEqual(unreadCounts(contacts, null, ms, { [G]: 4 }), { [G]: 1 }); // sent at 4 wrote lastRead 4
 });
 
-test('unread counts: groups skip my own messages, and my later reply reads earlier ones', () => {
-  const opened = { B: 0, C: 0, [G]: 1 };
-  assert.deepEqual(unreadCounts(contacts, null, [grp('B', 2), grp('C', 3), grp('B', 4)], opened), { [G]: 3 });
-  assert.deepEqual(unreadCounts(contacts, null, [grp('B', 2), grp('C', 3), grp('A', 4)], opened), {});
-  assert.deepEqual(unreadCounts(contacts, null, [grp('B', 2), grp('A', 3), grp('C', 4), grp('C', 5)], opened), { [G]: 2 });
+test('newestByChat seeds lastRead with each chat newest message', () => {
+  const ms = [msg('22', 5), msg('22', 9, 'out'), msg(G, 3)];
+  assert.deepEqual(newestByChat(ms), { 22: 9, [G]: 3 });
+  assert.deepEqual(unreadCounts(contacts, null, ms, newestByChat(ms)), {});
 });
 
-test('unread counts: first sight of a contact is not unread (syncOpenedAt seeds it), pending and unknown ids ignored', () => {
-  const ms = [dm('B', 5), dm('D', 9)];
-  const opened = syncOpenedAt({}, contacts, ms, null);
-  assert.deepEqual(unreadCounts(contacts, null, ms, opened), {});
-  assert.deepEqual(unreadCounts([...contacts, { id: 'E' }], null, [...ms, dm('E', 2), { contactId: 'ZZ', direction: 'in', createdAt: 50 }], { ...opened, E: 1 }), { E: 1 });
+test('server count terms match the rule: DM inbound only; group all minus mine', () => {
+  assert.deepEqual(unreadTerms('11', '22'), [[1, [['from', '==', '22'], ['to', '==', '11']]]]);
+  assert.deepEqual(unreadTerms('11', G), [[1, [['to', '==', G]]], [-1, [['from', '==', '11'], ['to', '==', G]]]]);
 });

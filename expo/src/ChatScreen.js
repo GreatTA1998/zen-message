@@ -5,12 +5,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import {
   acceptRequest, addContact, blockPerson, connectFounder, declineRequest, leaveGroup, openThread, recentContext, resolveUid,
-  deleteMessage, editMessage, saveGroup, sendMessage, setMode, setNotifyAll, setSchedule, syncOffset,
+  deleteMessage, editMessage, markRead, saveGroup, sendMessage, setMode, setNotifyAll, setSchedule, syncOffset,
 } from './data/actions';
 import { isGroupId } from './data/schema';
 import { GroupCreate, GroupProfile } from './GroupSheet';
 import { PersonAvatar } from './contacts';
-import { clockLabel, dailyClock, summaryAt, syncOpenedAt, unreadCounts, threadMessages } from './delivery';
+import { clockLabel, dailyClock, summaryAt, threadMessages } from './delivery';
 import { composerRoom, isRoot, repliesByParent, replyWidth } from './replies';
 import { ReplyPopover, ReplyScrim } from './RecursiveMessage';
 import { useReplyStack } from './useReplyStack';
@@ -33,7 +33,8 @@ import { useThread } from './data/thread';
 import { normalizeCode } from './people';
 import { PlusView } from './PlusView';
 import { setBadge } from './notify';
-import { loadOpenedAt, loadOutbox, loadPickedContact, outboxMedia, saveOpenedAt, saveOutbox, savePickedContact } from './session';
+import { newestByChat, unreadCounts } from './unread';
+import { dropLegacyOpenedAt, takeLegacyOpenedAt, loadOutbox, loadPickedContact, outboxMedia, saveOutbox, savePickedContact } from './session';
 import { createOutbox } from './outbox';
 import { useKeyboardInset } from './useKeyboardInset';
 import { Snackbar, composerLift } from './Snackbar';
@@ -43,24 +44,38 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const [panel, setPanel] = useState('chat'), [layerAt, setLayerAt] = useState({ x: 0, y: 0 });
   const [requestBusy, setRequestBusy] = useState(false), [pendingMode, setPendingMode] = useState(null), [pendingClock, setPendingClock] = useState(null);
   const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [notice, setNotice] = useState({ text: '' }), [report, setReport] = useState(null), [redacted, setRedacted] = useState(false), [deleting, setDeleting] = useState(false), [msgMenu, setMsgMenu] = useState(null), [msgSheet, setMsgSheet] = useState(null);
-  const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [openedAt, setOpenedAt] = useState(null), [headerH, setHeaderH] = useState(176), [composerH, setComposerH] = useState(128);
+  const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [headerH, setHeaderH] = useState(176), [composerH, setComposerH] = useState(128);
   const [groupSheet, setGroupSheet] = useState(null), [contactMenu, setContactMenu] = useState(null), [reporting, setReporting] = useState(null), [stageH, setStageH] = useState(0);
   const focusRequest = useRef(0), outboxRef = useRef(null), ownerRef = useRef(''), layerRef = useRef(null), kbHeld = useRef(false);
   const [keyboardInset, keyboardEased] = useKeyboardInset(), insets = useSafeAreaInsets(), win = useWindowDimensions(), reply = useReplyStack({ minY: layerAt.y + headerH + 8, limitY: win.height - insets.bottom - keyboardInset - 8, keyboard: keyboardInset }), { stack: replyStack, setStack: setReplyStack } = reply, frozen = replyStack.length > 0 || (kbHeld.current && keyboardInset > 0), lifted = keyboardInset > 0 && !frozen, footBottom = lifted || !insets.bottom ? insets.bottom : Math.max(insets.bottom - 23, 8), hideChrome = Platform.OS !== 'web' && lifted && panel === 'chat', { styles, well, quiet } = useTheme(makeStyles), { scale: fontScale } = useFont(), stripPad = hideChrome ? 0 : headerH;
-  useEffect(() => { loadPickedContact().then((id) => { if (id) setPickedId(id); }); loadOpenedAt().then(setOpenedAt); }, []);
+  useEffect(() => { loadPickedContact().then((id) => { if (id) setPickedId(id); }); }, []);
   const chrome = useSharedValue(0), freeze = useSharedValue(0), padKb = useAnimatedStyle(() => ({ paddingBottom: freeze.value ? 0 : keyboardEased.value })), topFx = useAnimatedStyle(() => ({ transform: [{ translateY: -headerH * chrome.value }] }));
   kbHeld.current = frozen;
   useEffect(() => { freeze.value = frozen ? 1 : 0; }, [frozen, freeze]);
   useEffect(() => { chrome.value = withTiming(hideChrome ? 1 : 0, { duration: 250 }); if (hideChrome) closeMenus(); }, [hideChrome, chrome]);
-  const state = inbox?.state, contacts = inbox?.contacts ?? [], selectedContactId = normalizeCode(contacts.find((c) => normalizeCode(c.id) === normalizeCode(pickedId))?.id || contacts[0]?.id) || null, openedLoaded = openedAt != null;
+  const state = inbox?.state, contacts = inbox?.contacts ?? [], selectedContactId = normalizeCode(contacts.find((c) => normalizeCode(c.id) === normalizeCode(pickedId))?.id || contacts[0]?.id) || null, lastRead = inbox?.lastRead, readLoaded = lastRead !== undefined;
   const thread = useThread(inbox?.user?.id, selectedContactId);
   const people = inbox?.people ?? {}, blocked = inbox?.blocked, blockedIds = useMemo(() => (blocked ?? []).map((b) => b.id), [blocked]), directs = contacts.filter((c) => !isGroupId(c.id) && (c.status === 'active' || !c.status)), group = contacts.find((c) => c.id === groupSheet && isGroupId(c.id));
+  // One-time move of this device's old opened-at map into synced read state; a first doc is seeded with each chat's newest message so old history is not all unread.
   useEffect(() => {
-    if (!openedLoaded) return;
-    setOpenedAt((cur) => { const next = syncOpenedAt(cur || {}, contacts, state?.messages, panel === 'chat' ? selectedContactId : null); if (next !== cur) saveOpenedAt(next).catch(() => {}); return next; });
-  }, [openedLoaded, contacts, state?.messages, selectedContactId, panel]);
-  const unread = useMemo(() => unreadCounts(contacts, panel === 'chat' ? selectedContactId : null, state?.messages, openedAt), [contacts, panel, selectedContactId, state?.messages, openedAt]);
-  useEffect(() => { if (openedLoaded) setBadge(Object.values(unread).reduce((a, b) => a + b, 0)); }, [openedLoaded, unread]);
+    if (!readLoaded || !inbox?.user?.id) return undefined;
+    let alive = true;
+    takeLegacyOpenedAt().then((legacy) => {
+      if (!alive || (lastRead && !legacy)) return;
+      const at = { ...(lastRead ? {} : newestByChat(state?.messages)), ...legacy };
+      for (const k of Object.keys(at)) if (!(Number(at[k]) > (Number(lastRead?.[k]) || 0))) delete at[k];
+      markRead(at).then(() => legacy && dropLegacyOpenedAt()).catch((e) => console.warn('[read] migrate', e));
+    });
+    return () => { alive = false; };
+  }, [readLoaded, inbox?.user?.id]);
+  // Viewing a chat reads it on every device.
+  useEffect(() => {
+    if (!lastRead || panel !== 'chat' || !selectedContactId) return;
+    const newest = newestByChat(state?.messages)[selectedContactId] || 0;
+    if (newest > (Number(lastRead[selectedContactId]) || 0)) markRead({ [selectedContactId]: Math.max(Date.now(), newest) }).catch((e) => console.warn('[read] view', e));
+  }, [lastRead, panel, selectedContactId, state?.messages]);
+  const unread = useMemo(() => (readLoaded ? unreadCounts(contacts, panel === 'chat' ? selectedContactId : null, state?.messages, lastRead || {}) : {}), [readLoaded, contacts, panel, selectedContactId, state?.messages, lastRead]);
+  useEffect(() => { if (readLoaded) setBadge(Object.values(unread).reduce((a, b) => a + b, 0)); }, [readLoaded, unread]);
   useEffect(() => () => { setBadge(0); }, []);
   const contact = contacts.find((i) => normalizeCode(i.id) === selectedContactId) ?? null, contactActive = Boolean(contact) && (contact.status === 'active' || !contact.status), contactPendingIn = contact?.status === 'pending-in', contactPendingOut = contact?.status === 'pending-out';
   const { messages, replies, byId } = useMemo(() => {
@@ -180,7 +195,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
               <PersonAvatar id={accountId} name={inbox?.user?.firstName} uri={inbox?.user?.avatar} size={32} />
             </Pressable>
           </View>
-          <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} openedAt={openedAt} messages={state?.messages} unread={unread} onPick={pickContact} onHold={(item, anchor) => { tick('Medium'); if (isGroupId(item.id)) setGroupSheet(item.id); else if (anchor) { closeMenus(); setContactMenu({ id: item.id, anchor }); } }} onToggleAdd={() => setPanel((cur) => (cur === 'add' ? 'chat' : 'add'))} />
+          <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} unread={unread} onPick={pickContact} onHold={(item, anchor) => { tick('Medium'); if (isGroupId(item.id)) setGroupSheet(item.id); else if (anchor) { closeMenus(); setContactMenu({ id: item.id, anchor }); } }} onToggleAdd={() => setPanel((cur) => (cur === 'add' ? 'chat' : 'add'))} />
         </Animated.View>
         <View style={styles.stage} onLayout={(e) => setStageH(Math.ceil(e.nativeEvent.layout.height))}>
           {panel === 'add' ? <View style={[styles.stage, { paddingTop: stripPad }]}><PlusView code={myCode} onLookup={onLookup} onNewGroup={() => setPanel('group')} onAdd={async (code) => { const result = await onAdd(code); if (!result) setPanel('chat'); return result; }} /></View> : null}

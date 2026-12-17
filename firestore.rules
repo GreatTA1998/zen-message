@@ -128,6 +128,13 @@ service cloud.firestore {
       allow read: if signedIn() && uid() in resource.data.members; // get, and the array-contains list (useInbox)
     }
 
+    // Read state (chat -> lastRead ms): only its owner reads or writes it; the host reads it for the push badge.
+    match /zenReads/{id} {
+      allow get: if signedIn() && uid() == id;
+      allow create, update: if signedIn() && uid() == id && request.resource.data.keys().hasOnly(['at'])
+        && request.resource.data.at is map && request.resource.data.at.size() <= 500;
+    }
+
     match /zenPushTokens/{t} {
       allow create, update: if signedIn() && request.resource.data.keys().hasOnly(['uid', 'updatedAt'])
         && request.resource.data.uid == uid()

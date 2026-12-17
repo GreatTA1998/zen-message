@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   CUTOVER, LOST_KICK_MS, META, NOTIFY, PENDING_CAP, PUSH_BATCH, TOKEN_CAP, authorizedCron, cutoverExists,
   emptyNotify, handleNotifyCron, handleNotifyRoute, handleNotifySettle, handleNotifyUnsend, unsendMessage, notifyFields, pendingMessageIds,
-  routeMessage, runNotifyCron, settleUid, settleView, toView, trimNotify, waitingLostKick,
+  routeMessage, runNotifyCron, unreadTotal, settleUid, settleView, toView, trimNotify, waitingLostKick,
 } from './notify.js';
 import { memoryDb } from './testing/memoryDb.js';
 
@@ -284,4 +284,32 @@ test('emulator: route + settle against Admin SDK', { skip: !FS && 'Firestore emu
   assert.ok((await db.doc(`${NOTIFY}/PPX`).get()).data()?.notify?.length);
   await settleUid({ db, uid: 'PPX', now: now + 1, send: sendOk });
   await deleteApp(app);
+});
+
+test('push badge: recipient unread total by the shared rule; none before the app writes read state', async () => {
+  const now = wall(2026, 12, 10, 12, 0), G = 'G5000';
+  const seed = {
+    'zenUsers/PPX': settings({ mode: 'relaxed' }), 'zenUsers/PPX/contacts/07': { status: 'active', notifyAll: false }, ['zenUsers/PPX/contacts/' + G]: { status: 'active' },
+    'zenUsers/PPX/contacts/09': { status: 'blocked' }, 'zenProfiles/07': { firstName: 'E' },
+    'zenMessages/old': { from: '07', to: 'PPX', members: ['07', 'PPX'], body: 'old', intent: 'realtime', createdAt: now - 500, routedAt: now - 500 },
+    'zenMessages/mine': { from: 'PPX', to: '07', members: ['PPX', '07'], body: 'me', intent: 'realtime', createdAt: now - 50, routedAt: now - 50 },
+    'zenMessages/blk': { from: '09', to: 'PPX', members: ['09', 'PPX'], body: 'x', intent: 'realtime', createdAt: now - 10, routedAt: now - 10 },
+    'zenMessages/g1': { from: '07', to: G, members: ['07', 'PPX'], body: 'g', intent: 'realtime', createdAt: now - 20, routedAt: now - 20 },
+    'zenMessages/g2': { from: 'PPX', to: G, members: ['07', 'PPX'], body: 'g', intent: 'realtime', createdAt: now - 15, routedAt: now - 15 },
+    'zenMessages/rt': { from: '07', to: 'PPX', members: ['07', 'PPX'], body: 'now', intent: 'realtime', createdAt: now, receiveBy: null, routedAt: null },
+    'zenPushTokens/ExponentPushToken[abcdefgh]': { uid: 'PPX' },
+  };
+  const run = async (extra) => {
+    const db = memoryDb({ ...seed, ...extra }), sent = [];
+    await routeMessage({ db, messageId: 'rt', callerUid: '07', now, send: async (msgs) => { sent.push(...msgs); return sendOk(msgs); } });
+    return { db, sent };
+  };
+  assert.equal((await run({})).sent[0].badge, undefined);
+  const { db, sent } = await run({ 'zenReads/PPX': { at: { '07': now - 100, [G]: now - 30 } } });
+  assert.equal(sent[0].badge, 2); // rt (07) + g1 (group, from someone else); old, mine, g2 and the blocked chat do not count
+  assert.equal(await unreadTotal(db, 'PPX'), 2);
+  db.docs.set('zenReads/PPX', { at: { '07': now, [G]: now } });
+  assert.equal(await unreadTotal(db, 'PPX'), 0);
+  db.docs.set('zenReads/PPX', { at: {} });
+  assert.equal(await unreadTotal(db, 'PPX'), 3);
 });

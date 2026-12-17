@@ -2,11 +2,10 @@ import { useContext, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { StarIcon, STAR_GOLD } from './StarIcon';import { PersonAvatar } from './contacts';
 import { starKind } from './notifications/policy';
-import { contactUnread } from './delivery';
 import { normalizeCode } from './people';
 import { Redact, useTheme, tap } from './chatTheme';
 
-export function ContactStrip({ contacts, selectedContactId, panel, mode, openedAt, messages, unread = {}, onPick, onHold, onToggleAdd }) {
+export function ContactStrip({ contacts, selectedContactId, panel, mode, unread = {}, onPick, onHold, onToggleAdd }) {
   const { styles, ink, paper } = useTheme(makeStyles), redact = useContext(Redact), cells = useRef({});
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.contacts} testID="contact-strip">
@@ -17,7 +16,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, openedA
         const override = !!item.notifyAll;
         const star = starKind({ mode, override, pending });
         const toggles = panel === 'chat' && selected && !pending, name = redact ? '••' : item.firstName || item.id;
-        const glow = openedAt && !pending && !selected && contactUnread(messages, id, openedAt[id]) ? styles.avatarHalo : null;
+        const glow = unread[id] ? styles.avatarHalo : null;
         return (
           <Pressable key={item.id} ref={(r) => { cells.current[id] = r; }} testID={`contact-${item.id}`} accessibilityRole="button" accessibilityLabel={override ? `${name}, getting all notifications` : name} accessibilityHint={toggles ? `Turns all notifications ${override ? 'off' : 'on'}` : undefined} accessibilityState={{ selected: (panel === 'chat' || panel === 'request') && selected }} onPress={() => onPick(item)} onLongPress={() => (cells.current[id] ? cells.current[id].measureInWindow((x, y, width, height) => onHold(item, { x, y, width, height })) : onHold(item, null))} style={tap([styles.contact, on && styles.contactOn])}>
             <View>
