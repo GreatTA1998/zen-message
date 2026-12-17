@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { messagePhoto, photoFromPickerAsset } from './delivery.js';
-import { PHOTO_PAYLOAD_LIMIT, dataUrlPayloadLength, ensureMessagePhoto } from './clipboardPhoto.js';
+import { ensureMessagePhoto } from './clipboardPhoto.js';
+const PHOTO_PAYLOAD_LIMIT = 900000, dataUrlPayloadLength = (v) => (/base64,(.*)$/.exec(v) || ['', ''])[1].length;
 import { PHOTO_QUALITY } from './photoShrink.js';
 import { readFileSync } from 'node:fs';
 

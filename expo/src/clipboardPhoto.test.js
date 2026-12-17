@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  PHOTO_PAYLOAD_LIMIT,
   appendPastedText,
   bytesToDataUrl,
   captionTextFromClipboard,
-  dataUrlPayloadLength,
   ensureMessagePhoto,
   imageFilesFromClipboardData,
   isEditableField,
@@ -14,6 +12,7 @@ import {
   plainTextFromClipboardData,
   shouldHandleComposerPaste,
 } from './clipboardPhoto.js';
+const PHOTO_PAYLOAD_LIMIT = 900000, dataUrlPayloadLength = (v) => (/base64,(.*)$/.exec(v) || ['', ''])[1].length;
 import { messagePhoto } from './delivery.js';
 
 const TINY_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';

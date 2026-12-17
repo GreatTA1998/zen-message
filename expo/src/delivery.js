@@ -12,7 +12,6 @@ const partsInZone = (date, off) => {
   return { year: l.getUTCFullYear(), month: l.getUTCMonth(), day: l.getUTCDate(), hour: l.getUTCHours(), minute: l.getUTCMinutes(), weekday: l.getUTCDay() };
 };
 const dayNumber = (p) => Math.floor(Date.UTC(p.year, p.month, p.day) / 86400000);
-export function createState() { return { mode: 'batched', dayHour: 19, dayMinute: 0, contactId: null, messages: [], digest: null }; }
 export function dayPhrase(hour, minute = 0, pad) {
   const suffix = hour >= 12 ? 'pm' : 'am'; const shown = hour % 12 || 12;
   return !minute && !pad ? `${shown} ${suffix}` : `${shown}:${String(minute).padStart(2, '0')} ${suffix}`;
@@ -21,7 +20,6 @@ export function dayPhrase(hour, minute = 0, pad) {
 export function clockLabel(hour, minute = 0) {
   return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
-export const summaryAt = (hour, minute = 0) => `Summary at ${clockLabel(hour, minute)}`;
 function receiptPhrase(at, now = new Date(), offsetMinutes) {
   const a = partsInZone(toDate(at), offsetMinutes), n = partsInZone(toDate(now), offsetMinutes);
   const dayDiff = dayNumber(a) - dayNumber(n);
