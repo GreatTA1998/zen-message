@@ -71,7 +71,7 @@ test('edge-to-edge bottom: thread runs behind the composer pill and home indicat
   assert.match(src('../App.js'), /edges=\{\['top'\]\}/);
   assert.doesNotMatch(src('../App.js'), /edges=\{\['top', 'bottom'\]\}/);
   assert.match(screen, /style=\{\[styles\.footer, \{ bottom: footBottom \}\]\}/);
-  assert.match(screen, /paddingTop: \(showComposer \? composerH : 0\) \+ footBottom \+ 16/);
+  assert.match(screen, /paddingTop: \(composerOn \? composerH : 0\) \+ footBottom \+ 16 \+ reply\.pad/);
   assert.doesNotMatch(screen, /footer: \{[^}]*bottom: 0/);
   assert.match(src('./useKeyboardInset.js'), /h - safeBottom/);
 });
@@ -105,7 +105,7 @@ test('contact star is the plain StarIcon (gold, red override): no circle, no whi
 test('own messages get a "⋯" menu beside the timestamp (never a long-press, which stays free for text selection)', () => {
   const trigger = src('./RecursiveMessage.js'), menu = src('./MessageActions.js');
   assert.match(trigger, /\{onMore \? <Pressable ref=\{moreRef\} testID=\{'more-' \+ messageId\}[^\n]*<MaterialIcons name="more-horiz" size=\{16\}/);
-  assert.match(source, /onOpen=\{onReplies\} onMore=\{onMore\}/);
+  assert.match(source, /onOpen=\{source\(onReplies\)\} onMore=\{onMore && /);
   assert.match(screen, /onMore=\{item\.direction === 'out' && !item\._out && !item\.failed \?/);
   for (const file of [trigger, menu, source]) assert.doesNotMatch(file, /onLongPress/);
   assert.match(menu, /id: 'message-edit', label: 'Edit'/);
