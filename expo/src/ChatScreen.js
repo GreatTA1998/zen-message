@@ -10,7 +10,7 @@ import {
 import { isGroupId } from './data/schema';
 import { GroupCreate, GroupProfile } from './GroupSheet';
 import { PersonAvatar } from './contacts';
-import { clockLabel, dailyClock, summaryAt, syncOpenedAt, unreadChats, threadMessages } from './delivery';
+import { clockLabel, dailyClock, summaryAt, syncOpenedAt, unreadCounts, threadMessages } from './delivery';
 import { composerRoom, isRoot, repliesByParent } from './replies';
 import { ReplyPopover } from './RecursiveMessage';
 import { ActionMenu, MessageMenu, MessageSheet, ReportSheet } from './MessageActions';
@@ -58,7 +58,8 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     if (!openedLoaded) return;
     setOpenedAt((cur) => { const next = syncOpenedAt(cur || {}, contacts, state?.messages, panel === 'chat' ? selectedContactId : null); if (next !== cur) saveOpenedAt(next).catch(() => {}); return next; });
   }, [openedLoaded, contacts, state?.messages, selectedContactId, panel]);
-  useEffect(() => { if (openedLoaded) setBadge(unreadChats(contacts, panel === 'chat' ? selectedContactId : null, state?.messages, openedAt)); }, [openedLoaded, contacts, state?.messages, selectedContactId, panel, openedAt]);
+  const unread = useMemo(() => unreadCounts(contacts, panel === 'chat' ? selectedContactId : null, state?.messages, openedAt), [contacts, panel, selectedContactId, state?.messages, openedAt]);
+  useEffect(() => { if (openedLoaded) setBadge(Object.values(unread).reduce((a, b) => a + b, 0)); }, [openedLoaded, unread]);
   useEffect(() => () => { setBadge(0); }, []);
   const contact = contacts.find((i) => normalizeCode(i.id) === selectedContactId) ?? null, contactActive = Boolean(contact) && (contact.status === 'active' || !contact.status), contactPendingIn = contact?.status === 'pending-in', contactPendingOut = contact?.status === 'pending-out';
   const { messages, replies, byId } = useMemo(() => {
@@ -179,7 +180,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
               <PersonAvatar id={accountId} name={inbox?.user?.firstName} uri={inbox?.user?.avatar} size={32} />
             </Pressable>
           </View>
-          <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} openedAt={openedAt} messages={state?.messages} onPick={pickContact} onHold={(item, anchor) => { tick('Medium'); if (isGroupId(item.id)) setGroupSheet(item.id); else if (anchor) { closeMenus(); setContactMenu({ id: item.id, anchor }); } }} onToggleAdd={() => setPanel((cur) => (cur === 'add' ? 'chat' : 'add'))} />
+          <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} openedAt={openedAt} messages={state?.messages} unread={unread} onPick={pickContact} onHold={(item, anchor) => { tick('Medium'); if (isGroupId(item.id)) setGroupSheet(item.id); else if (anchor) { closeMenus(); setContactMenu({ id: item.id, anchor }); } }} onToggleAdd={() => setPanel((cur) => (cur === 'add' ? 'chat' : 'add'))} />
         </Animated.View>
         <View style={styles.stage} onLayout={(e) => setStageH(Math.ceil(e.nativeEvent.layout.height))}>
           {panel === 'add' ? <View style={[styles.stage, { paddingTop: stripPad }]}><PlusView code={myCode} onLookup={onLookup} onNewGroup={() => setPanel('group')} onAdd={async (code) => { const result = await onAdd(code); if (!result) setPanel('chat'); return result; }} /></View> : null}
