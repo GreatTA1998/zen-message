@@ -13,10 +13,10 @@ export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onR
   const status = message._out ? <Text testID={`outbox-${message.id}`} style={[styles.menuTextQuiet, { alignSelf: 'flex-end' }]}>{message.failed || message.status === 'failed' ? 'Not sent · Tap to retry' : message.status === 'queued' ? 'Queued' : 'Sending…'}</Text> : null;
 
   return (
-    <View pointerEvents={thread ? 'box-none' : outside ? 'none' : undefined} style={[styles.messageStack, incoming ? styles.messageStackIn : { marginRight: 10 }, flat && styles.stackFlat, message._out && { opacity: 0.72 }, thread && styles.open, dim && styles.dim]}>
+    <View pointerEvents={thread ? 'box-none' : outside ? 'none' : undefined} style={[styles.messageStack, incoming && styles.messageStackIn, flat && styles.stackFlat, message._out && { opacity: 0.72 }, thread && styles.open, dim && styles.dim]}>
       {parts.map((kind) =>
         kind === 'text' ? (
-          <TextBubble key={`${message.id}-text`} message={message} incoming={incoming} open={Boolean(thread)} docked={!flat} />
+          <TextBubble key={`${message.id}-text`} message={message} incoming={incoming} open={Boolean(thread)} />
         ) : (
           <MediaBubble key={`${message.id}-${kind}`} kind={kind} uri={kind === 'sticker' ? message.sticker : message.photo} incoming={incoming} onOpenPhoto={onOpenPhoto} pass={Boolean(thread)} />
         )
@@ -28,12 +28,12 @@ export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onR
   );
 }
 
-function TextBubble({ message, incoming, open, docked }) {
+function TextBubble({ message, incoming, open }) {
   const tone = bubbleTone(message.intent);
   const zen = tone === 'zen', { bubble, zen: zenFill, scheduled, styles } = useTheme(makeStyles);
   const fill = zen ? zenFill : tone === 'scheduled' ? scheduled : bubble, redact = useContext(Redact);
   return (
-    <View pointerEvents={open ? 'none' : undefined} testID={incoming ? 'bubble-in' : 'bubble-out'} style={[styles.bubble, incoming ? [styles.bubbleIn, docked && styles.dockIn] : styles.bubbleOut, zen && styles.bubbleZen, tone === 'scheduled' && styles.bubbleScheduled, open && styles.bubbleOpen]}>
+    <View pointerEvents={open ? 'none' : undefined} testID={incoming ? 'bubble-in' : 'bubble-out'} style={[styles.bubble, incoming && styles.bubbleIn, zen && styles.bubbleZen, tone === 'scheduled' && styles.bubbleScheduled, open && styles.bubbleOpen]}>
       <View pointerEvents="none" testID={incoming ? 'tail-in' : 'tail-own'} style={[styles.tail, incoming ? styles.tailIn : styles.tailOut]}>
         <View style={[styles.tailFill, { borderBottomColor: fill }]} />
         <View style={[styles.tailJoin, { backgroundColor: fill }]} />
@@ -56,15 +56,14 @@ function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto, pass }) {
 const makeStyles = ({ ink, quiet, bubble, scheduled, zen }) => StyleSheet.create({
   messageStack: { gap: 6, alignSelf: 'stretch' },
   stackFlat: { marginTop: 0, gap: 4 }, open: { zIndex: 2, gap: 0 }, bubbleOpen: { marginBottom: 0 }, dim: { opacity: 0.35 },
-  messageStackIn: { marginLeft: 10, marginTop: 10 },
+  messageStackIn: { marginTop: 10 },
   menuTextQuiet: { color: quiet, fontSize: 13, lineHeight: 17, paddingHorizontal: 16 },
   mediaBubble: { width: photoMaxWidth, maxWidth: '84%', aspectRatio: 4 / 3, borderRadius: 16, overflow: 'hidden', backgroundColor: bubble },
   stickerBubble: { width: 148, height: 148, aspectRatio: 1, backgroundColor: '#fff' },
   mediaBubbleOut: { alignSelf: 'flex-end' },
   mediaImage: { width: '100%', height: '100%' },
   bubble: { alignSelf: 'flex-end', borderRadius: 18, backgroundColor: bubble, paddingHorizontal: 16, paddingVertical: 10, marginBottom: 4 },
-  bubbleOut: { borderTopRightRadius: 0, borderBottomRightRadius: 0 }, dockIn: { borderTopLeftRadius: 0, borderBottomLeftRadius: 0 },
-  bubbleIn: { alignSelf: 'flex-start', marginTop: 10, marginBottom: 0, borderTopLeftRadius: 2 },
+  bubbleIn: { alignSelf: 'flex-start', marginTop: 10, marginBottom: 0 },
   bubbleZen: { backgroundColor: zen },
   bubbleScheduled: { backgroundColor: scheduled },
   tail: { position: 'absolute', width: 24, height: 20 },
