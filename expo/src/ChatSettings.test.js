@@ -65,7 +65,7 @@ test('menus share one root layer above header and thread; backdrop catches every
   assert.match(chat, /layer: \{ \.\.\.StyleSheet\.absoluteFill, zIndex: 10 \}/);
   assert.ok(chat.indexOf('testID="menu-layer"') > chat.indexOf('testID="thread"'));
   for (const id of ['menu-backdrop', 'schedule-popover', 'account-popover']) assert.ok(layer.includes(id), id);
-  assert.ok(chat.indexOf('<ReplyBackdrop') < chat.indexOf('testID="thread"'), 'reply backdrop sits under the thread so the open card stays interactive');
+  assert.ok(chat.indexOf('<ReplyBackdrop') > chat.indexOf('testID="thread"'), 'reply backdrop is rendered by the list, layered over the dimmed cells');
 });
 
 test('ZMB-35 account menu: ⋮ hides Delete, typed-name confirm, stepped slider, diagnostics panel; bold and OTA line gone', async () => {
