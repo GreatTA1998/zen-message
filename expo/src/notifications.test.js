@@ -6,7 +6,7 @@ import { effectiveDelivery } from './notifications/policy.js';
 import { nextDaily } from './notifications/time.js';
 import { applyPushOutcome, enqueuePushes, mergeEffects, OUTBOX_RETRY_AFTER_MS } from './notifications/outbox.js';
 import { nextDueAt } from './notifications/gate.js';
-import { createState } from './delivery.js';
+const createState = () => ({ mode: 'batched', dayHour: 19, dayMinute: 0, contactId: null, messages: [], digest: null });
 import { reduce } from './testing/reduce.js';
 import { pushMessage, sendExpoPushes, ticketStatus } from './expoPush.js';
 

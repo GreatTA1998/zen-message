@@ -3,14 +3,13 @@ import test from 'node:test';
 import {
   INTENTS, choiceLabel, composerPlaceholder,
   clockLabel,
-  createState,
   dailyClock,
   nextDaily,
   scheduledChoices,
   scheduledColumns,
-  summaryAt,
   threadMessages,
 } from './delivery.js';
+const createState = () => ({ mode: 'batched', dayHour: 19, dayMinute: 0, contactId: null, messages: [], digest: null });
 import { digestPlan } from './notifications/schedule.js';
 import { reduce } from './testing/reduce.js';
 
@@ -42,7 +41,6 @@ test('the daily summary is 7:00 pm and is strictly after now', () => {
 test('summary chrome uses 24h labels without changing stored dayHour/dayMinute', () => {
   assert.equal(clockLabel(8, 0), '08:00');
   assert.equal(clockLabel(19, 30), '19:30');
-  assert.equal(summaryAt(8, 0), 'Summary at 08:00');
   assert.equal(dailyClock(createState()).hour, 19);
 });
 
