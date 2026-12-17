@@ -68,7 +68,6 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     });
     return () => { alive = false; };
   }, [readLoaded, inbox?.user?.id]);
-  // Viewing a chat reads it on every device.
   useEffect(() => {
     if (!lastRead || panel !== 'chat' || !selectedContactId) return;
     const newest = newestByChat(state?.messages)[selectedContactId] || 0;
