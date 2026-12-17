@@ -1,3 +1,4 @@
+import { inQuietHours } from '../quietHours.js';
 import { effectiveDelivery, isReceiveByIntent } from './policy.js';
 import { dailyClock, nextDaily, scheduledChoices } from './time.js';
 
@@ -14,8 +15,9 @@ export const pendingNotifyIds = (state) => new Set(pending(state?.notify).map((i
 const patchQueue = (queue, ids, status, reason) => (queue || []).map((i) => (ids.has(i.messageId) && i.status === 'pending' ? { ...i, status, reason } : i));
 
 const noticeText = (m) => m.body || (m.sticker ? 'Drawing' : m.photo ? 'Photo' : '');
-export function immediatePlan(message, loud = false) {
-  const quiet = !loud && message.intent === 'timely';
+export function immediatePlan(message, loud = false, quietWindow = null) {
+  const inWindow = quietWindow && inQuietHours(new Date(), quietWindow.startMinute, quietWindow.endMinute);
+  const quiet = (!loud && message.intent === 'timely') || Boolean(inWindow);
   return { title: message.contactName, body: noticeText(message), quiet, data: { kind: quiet ? 'timely' : 'realtime', quiet, messageIds: [message.id] } };
 }
 /** Nothing to summarize: still sent so a quiet day is distinguishable from a broken pipeline. */
@@ -73,7 +75,7 @@ export function receive(state, message, { override, now, offsetMinutes, releaseA
   const stamped = { ...message, rule: policy.rule };
   if (policy.path === 'immediate') {
     const shown = { ...stamped, visible: true };
-    return { state: { ...state, messages: [...(state.messages || []), shown] }, effects: [{ type: 'present', plan: immediatePlan(shown, policy.loud) }] };
+    return { state: { ...state, messages: [...(state.messages || []), shown] }, effects: [{ type: 'present', plan: immediatePlan(shown, policy.loud, state.quietHours || null) }] };
   }
   const clock = dailyClock(state);
   const summaryAt = nextDaily(new Date(now), clock.hour, clock.minute, offsetMinutes).getTime();

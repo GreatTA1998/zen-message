@@ -27,7 +27,7 @@ export function reconcile(state, overrides, now) {
   });
   const base = { ...state, ruleSince: since, messages };
   const rolled = dueIds.size ? clearNotify(base, dueIds, 'override') : { state: base, effects: [] };
-  const presents = [...due, ...legacyPush].map((m) => ({ type: 'present', plan: immediatePlan({ ...m, visible: true }, isOverride(m)) }));
+  const presents = [...due, ...legacyPush].map((m) => ({ type: 'present', plan: immediatePlan({ ...m, visible: true }, isOverride(m), state.quietHours || null) }));
   return { state: rolled.state, effects: [...presents, ...rolled.effects] };
 }
 
