@@ -7,7 +7,7 @@ import { normalizeCode } from './people';
 import { Redact, useTheme, tap } from './chatTheme';
 
 export function ContactStrip({ contacts, selectedContactId, panel, mode, openedAt, messages, onPick, onHold, onToggleAdd }) {
-  const { styles } = useTheme(makeStyles), redact = useContext(Redact), cells = useRef({});
+  const { styles, ink } = useTheme(makeStyles), redact = useContext(Redact), cells = useRef({});
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.contacts} testID="contact-strip">
       {contacts.map((item) => {
@@ -21,6 +21,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, openedA
         return (
           <Pressable key={item.id} ref={(r) => { cells.current[id] = r; }} testID={`contact-${item.id}`} accessibilityRole="button" accessibilityLabel={override ? `${name}, getting all notifications` : name} accessibilityHint={toggles ? `Turns all notifications ${override ? 'off' : 'on'}` : undefined} accessibilityState={{ selected: (panel === 'chat' || panel === 'request') && selected }} onPress={() => onPick(item)} onLongPress={() => (cells.current[id] ? cells.current[id].measureInWindow((x, y, width, height) => onHold(item, { x, y, width, height })) : onHold(item, null))} style={tap([styles.contact, on && styles.contactOn])}>
             <View>
+              {glow ? <View testID={'unread-' + item.id} style={[styles.unreadDot, { backgroundColor: ink }]} importantForAccessibility="no" /> : null}
               <PersonAvatar id={id} name={redact ? '•' : item.firstName} uri={redact ? null : item.avatar} size={54} dashed={pending} style={glow} />
               {star ? <View testID={'notify-star-' + item.id} style={styles.contactStar} importantForAccessibility="no"><StarIcon size={22} color={star === 'override' ? '#b3261e' : STAR_GOLD} /></View> : null}
             </View>
@@ -42,6 +43,7 @@ const makeStyles = ({ ink, quiet, band }) => StyleSheet.create({
   contact: { alignItems: 'center', minWidth: 56, paddingHorizontal: 2, paddingBottom: 8, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   contactOn: { borderBottomColor: ink },
   contactStar: { position: 'absolute', top: 0, right: -5 },
+  unreadDot: { position: 'absolute', zIndex: 1, top: -1, left: -1, width: 10, height: 10, borderRadius: 5 },
   avatarHalo: { shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
   contactLabel: { marginTop: 4, color: ink, fontSize: 11, lineHeight: 14, fontWeight: '600', textAlign: 'center' }, contactLabelOff: { color: quiet, fontWeight: '400' },
   plus: { width: 54, height: 54, borderRadius: 27, backgroundColor: band, alignItems: 'center', justifyContent: 'center' },

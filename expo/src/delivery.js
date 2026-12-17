@@ -43,6 +43,8 @@ function latestInboundAt(messages, contactId) {
   return latest;
 }
 export function contactUnread(messages, contactId, openedAt) { const latest = latestInboundAt(messages, contactId); return latest > 0 && latest > (Number(openedAt) || 0); }
+/** Chats whose halo shows: pending requests and the chat on screen don't count, as in ContactStrip. */
+export const unreadChats = (contacts, selectedId, messages, openedAt) => (contacts || []).filter((c) => { const id = normalizeCode(c?.id); return id && !(c.status || '').startsWith('pending') && id !== selectedId && contactUnread(messages, id, openedAt?.[id]); }).length;
 export function syncOpenedAt(openedAt, contacts, messages, selectedId) {
   let next = null;
   const touch = (id, at) => { if (!id || (id in (next || openedAt) && (Number((next || openedAt)[id]) || 0) >= at)) return; (next ??= { ...openedAt })[id] = at; };
