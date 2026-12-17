@@ -6,19 +6,19 @@ import { useMediaUri } from './useMediaUri';
 import { ReplyTrigger } from './RecursiveMessage';
 
 /** Same view at every depth: a root in the chat list or a reply in a popover, each with its own reply trigger. */
-export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onReplies, onMore, flat = false, thread = null, dim = false }) {
+export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onReplies, onMore, flat = false, thread = null, dim = false, outside = false }) {
   const incoming = message.direction === 'in', { styles } = useTheme(makeStyles);
   const parts = messageBubbleParts(message);
   if (parts.length === 0) return null;
   const status = message._out ? <Text testID={`outbox-${message.id}`} style={[styles.menuTextQuiet, { alignSelf: 'flex-end' }]}>{message.failed || message.status === 'failed' ? 'Not sent · Tap to retry' : message.status === 'queued' ? 'Queued' : 'Sending…'}</Text> : null;
 
   return (
-    <View style={[styles.messageStack, incoming ? styles.messageStackIn : { marginRight: 10 }, flat && styles.stackFlat, message._out && { opacity: 0.72 }, thread && styles.open, dim && styles.dim]}>
+    <View pointerEvents={thread ? 'box-none' : outside ? 'none' : undefined} style={[styles.messageStack, incoming ? styles.messageStackIn : { marginRight: 10 }, flat && styles.stackFlat, message._out && { opacity: 0.72 }, thread && styles.open, dim && styles.dim]}>
       {parts.map((kind) =>
         kind === 'text' ? (
           <TextBubble key={`${message.id}-text`} message={message} incoming={incoming} open={Boolean(thread)} docked={!flat} />
         ) : (
-          <MediaBubble key={`${message.id}-${kind}`} kind={kind} uri={kind === 'sticker' ? message.sticker : message.photo} incoming={incoming} onOpenPhoto={onOpenPhoto} />
+          <MediaBubble key={`${message.id}-${kind}`} kind={kind} uri={kind === 'sticker' ? message.sticker : message.photo} incoming={incoming} onOpenPhoto={onOpenPhoto} pass={Boolean(thread)} />
         )
       )}
       {message.failed ? <Pressable accessibilityRole="button" accessibilityLabel="Retry send" onPress={onRetry} hitSlop={12} style={tap()}>{status}</Pressable> : status}
@@ -33,7 +33,7 @@ function TextBubble({ message, incoming, open, docked }) {
   const zen = tone === 'zen', { bubble, zen: zenFill, scheduled, styles } = useTheme(makeStyles);
   const fill = zen ? zenFill : tone === 'scheduled' ? scheduled : bubble, redact = useContext(Redact);
   return (
-    <View testID={incoming ? 'bubble-in' : 'bubble-out'} style={[styles.bubble, incoming ? [styles.bubbleIn, docked && styles.dockIn] : styles.bubbleOut, zen && styles.bubbleZen, tone === 'scheduled' && styles.bubbleScheduled, open && styles.bubbleOpen]}>
+    <View pointerEvents={open ? 'none' : undefined} testID={incoming ? 'bubble-in' : 'bubble-out'} style={[styles.bubble, incoming ? [styles.bubbleIn, docked && styles.dockIn] : styles.bubbleOut, zen && styles.bubbleZen, tone === 'scheduled' && styles.bubbleScheduled, open && styles.bubbleOpen]}>
       <View pointerEvents="none" testID={incoming ? 'tail-in' : 'tail-own'} style={[styles.tail, incoming ? styles.tailIn : styles.tailOut]}>
         <View style={[styles.tailFill, { borderBottomColor: fill }]} />
         <View style={[styles.tailJoin, { backgroundColor: fill }]} />
@@ -43,11 +43,11 @@ function TextBubble({ message, incoming, open, docked }) {
   );
 }
 
-function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto }) {
+function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto, pass }) {
   const sticker = kind === 'sticker';
   const uri = useMediaUri(stored), { faint, styles } = useTheme(makeStyles), redact = useContext(Redact);
   return (
-    <Pressable testID={incoming ? `${kind}-in` : `${kind}-out`} accessibilityRole="button" accessibilityLabel={sticker ? 'View drawing' : 'View photo'} onPress={() => { if (uri) onOpenPhoto?.(uri); }} style={tap(styles.mediaBubble, sticker && styles.stickerBubble, !incoming && styles.mediaBubbleOut)}>
+    <Pressable pointerEvents={pass ? 'none' : undefined} testID={incoming ? `${kind}-in` : `${kind}-out`} accessibilityRole="button" accessibilityLabel={sticker ? 'View drawing' : 'View photo'} onPress={() => { if (uri) onOpenPhoto?.(uri); }} style={tap(styles.mediaBubble, sticker && styles.stickerBubble, !incoming && styles.mediaBubbleOut)}>
       {redact ? null : uri ? <Image testID={sticker ? 'bubble-sticker' : 'bubble-photo'} source={{ uri }} resizeMode={sticker ? 'contain' : 'cover'} style={styles.mediaImage} /> : <ActivityIndicator testID="media-loading" style={styles.mediaImage} color={faint} />}
     </Pressable>
   );

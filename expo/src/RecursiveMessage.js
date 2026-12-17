@@ -1,4 +1,4 @@
-import { cloneElement, useContext, useRef } from 'react';
+import { cloneElement, createContext, useContext, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { PersonAvatar } from './contacts';
@@ -23,6 +23,25 @@ export function ReplyTrigger({ messageId, at, replies = [], who, speaker, onOpen
   );
 }
 
+/** replyStack is the only reply state: open(depth, id) pushes that message's thread (or closes it if already on top); close() pops one level. Everything else is derived from stack while rendering. */
+export function useReplyThread() {
+  const [stack, setStack] = useState([]);
+  const open = (depth, id) => setStack((s) => (s[depth] === id ? s.slice(0, depth) : [...s.slice(0, depth), id]));
+  const close = (depth) => setStack((s) => s.slice(0, depth ?? s.length - 1));
+  return { stack, open, close };
+}
+
+/** Id of the root message whose thread is open (null when none), read by the stable list cell wrapper. */
+export const OpenRoot = createContext(null);
+/** List cell wrapper. While a thread is open: the open root's cell sits above the backdrop and lets empty-space touches through; every other cell sits below the backdrop, which takes its touches. */
+export function ReplyCell({ item, style, ...rest }) {
+  const root = useContext(OpenRoot);
+  const layer = root == null ? null : root === item.id ? { zIndex: 2, pointerEvents: 'box-none' } : { zIndex: 0 };
+  return <View {...rest} style={[style, layer]} />;
+}
+/** Style for the list footer wrapper that holds the backdrop: fills the list content between the dimmed cells (zIndex 0) and the open root's cell (zIndex 2). */
+export const backdropLayer = { ...StyleSheet.absoluteFill, zIndex: 1 };
+
 /** Dims (and on web blurs) the whole chat behind the open thread; tapping it closes the thread. */
 export function ReplyBackdrop({ onClose }) {
   const { styles } = useTheme(makeStyles);
@@ -33,9 +52,9 @@ export function ReplyBackdrop({ onClose }) {
 export function ReplyPopover({ depth, replies, renderMessage, composer }) {
   const { styles } = useTheme(makeStyles);
   return (
-    <View testID={'reply-popover-' + depth} style={[styles.popover, depth > 0 && styles.nested]}>
+    <View pointerEvents={composer ? undefined : 'box-none'} testID={'reply-popover-' + depth} style={[styles.popover, depth > 0 && styles.nested]}>
       <View pointerEvents="none" style={styles.line} />
-      {replies.length ? <ScrollView style={styles.list} contentContainerStyle={styles.listIn} keyboardShouldPersistTaps="handled">{replies.map(renderMessage)}</ScrollView> : null}
+      {replies.length ? <ScrollView pointerEvents={composer ? undefined : 'box-none'} style={styles.list} contentContainerStyle={styles.listIn} keyboardShouldPersistTaps="handled">{replies.map(renderMessage)}</ScrollView> : null}
       {composer ? cloneElement(composer, { room: 360 }) : null}
     </View>
   );

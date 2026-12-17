@@ -45,14 +45,14 @@ test('action menus (⋯, contact): anchored below their trigger, or above near t
 test('reply popovers freeze the thread: no header collapse, no keyboard resize, no autofocus; root typing keeps the fullscreen keyboard layout', () => {
   const chat = src('./ChatScreen.js'), rec = src('./RecursiveMessage.js');
   assert.match(chat, /lifted = keyboardInset > 0,/);
-  assert.match(chat, /hideChrome = Platform\.OS !== 'web' && lifted && panel === 'chat'/);
+  assert.doesNotMatch(chat, /hideChrome/);
   assert.match(chat, /footBottom = lifted \|\| !insets\.bottom/);
   assert.match(chat, /paddingBottom: keyboardEased\.value/);
   assert.match(chat, /thread=\{threadFor\(item, depth\)\}/);
   assert.doesNotMatch(chat + src('./ComposerFooter.js'), /autoFocus/);
   // ChatScreen never scrolls the thread programmatically.
   assert.doesNotMatch(chat, /scrollToEnd|scrollToOffset|scrollToIndex/);
-  assert.match(chat, /const closeReplies = \(depth = 0\) => \{ Keyboard\.dismiss\(\)/);
+  assert.match(chat, /const closeReplies = \(depth\) => \{ Keyboard\.dismiss\(\)/);
 });
 
 test('replies reuse the same view and composer at every depth and persist parentId', () => {
@@ -120,7 +120,7 @@ test('composer cap: input may fill the room left for the composer minus its chro
   assert.equal(composerInputMax(0, 68), undefined);
   assert.equal(composerInputMax(538, 0), undefined);
   assert.match(src('./RecursiveMessage.js'), /cloneElement\(composer, \{ room: 360/);
-  assert.match(src('./ChatScreen.js'), /room=\{composerRoom\(stageH, hideChrome \? insets\.top : headerH, footBottom \+ 20\)\}/);
+  assert.match(src('./ChatScreen.js'), /room=\{composerRoom\(stageH, headerH, footBottom \+ 20\)\}/);
 });
 
 test('action menus never cover their source message: below, else above, else the roomier side shrunk; only a screen-filling message falls back to its trigger', () => {
