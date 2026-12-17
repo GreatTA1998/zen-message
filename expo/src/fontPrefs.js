@@ -17,7 +17,7 @@ function flatten(style) {
 function scaledStyle(style) {
   if (idle()) return style;
   const flat = flatten(style), out = { ...flat };
-  if (scale !== 1 && typeof flat.fontSize === 'number') {
+  if (typeof flat.fontSize === 'number') {
     out.fontSize = flat.fontSize * scale;
     if (typeof flat.lineHeight === 'number') out.lineHeight = flat.lineHeight * scale;
   }
