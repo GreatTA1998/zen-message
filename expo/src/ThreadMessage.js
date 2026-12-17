@@ -73,7 +73,7 @@ const makeStyles = ({ ink, quiet, bubble, scheduled, zen }) => StyleSheet.create
   tailOut: { right: 0, bottom: -12, transform: [{ rotate: '180deg' }] },
   tailFill: { position: 'absolute', left: 0, top: 0, width: 0, height: 0, borderRightWidth: 16, borderBottomWidth: 13, borderRightColor: 'transparent' },
   tailJoin: { position: 'absolute', left: 0, top: 11, width: 16, height: 8 },
-  bubbleText: { color: ink, fontSize: 17, lineHeight: 22, padding: 0 },
+  bubbleText: { color: ink, fontSize: 17, lineHeight: 22, padding: 0, wordBreak: 'break-word' },
   /** Bug-report mask: password-style dots in the quiet colour (sized so a masked line wraps like the real text). */
   link: { textDecorationLine: 'underline' },
   masked: { color: quiet, fontSize: 12, letterSpacing: 0.5 },
