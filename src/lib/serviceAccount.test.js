@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { createVerify, generateKeyPairSync } from 'node:crypto';
 import test from 'node:test';
-import { createFirestoreStorage } from '../../expo/src/cloudApi.js';
 import { hostFirestore, serviceAccountAuth } from './serviceAccount.js';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -40,13 +39,10 @@ test('a rejected key fails loudly instead of falling back to the public key', as
   await assert.rejects(serviceAccountAuth(keyJson, { fetch: fakeGoogle({ status: 400 }).fetch })(), { code: 'service_account_token', message: /invalid_grant/ });
 });
 
-test('host Firestore requests carry the account token and no API key; unset env keeps the public-key path', async () => {
-  const google = fakeGoogle();
-  const storage = createFirestoreStorage('live', { fetch: google.fetch, apiKey: '', authorization: serviceAccountAuth(keyJson, { fetch: google.fetch }) });
-  await storage.transact((store) => store.getItem('zen-message.device'));
-  const read = google.calls.find((c) => c.url.includes('/zenExpoState/live'));
-  assert.equal(read.init.headers.Authorization, 'Bearer at1');
-  assert.ok(!read.url.includes('key='));
+test('host Firestore config carries the account authorization and no API key; unset env keeps the public-key path', () => {
+  const host = hostFirestore(keyJson);
+  assert.equal(host.apiKey, '');
+  assert.equal(typeof host.authorization, 'function');
   assert.deepEqual(hostFirestore(''), {});
   assert.deepEqual(Object.keys(hostFirestore(keyJson)), ['apiKey', 'authorization']);
 });

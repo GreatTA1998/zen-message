@@ -13,12 +13,3 @@ export function nextDueAt(state, now) {
   const finite = times.filter(Number.isFinite);
   return finite.length ? Math.min(...finite) : null;
 }
-
-/** Trust the gate only if written in the same commit as the state doc (same `rev`); otherwise tick
- *  and force-rewrite it. → { skip, force, reason } */
-export function gateVerdict({ hasState, gate, stateRev }, now) {
-  if (!hasState) return { skip: !gate, force: false, reason: 'no-state' };
-  if (!gate) return { skip: false, force: true, reason: 'missing' };
-  if (!stateRev || stateRev !== gate.rev) return { skip: false, force: true, reason: 'stale' };
-  return { skip: gate.nextDueAt === null || now < gate.nextDueAt, force: false, reason: 'fresh' };
-}

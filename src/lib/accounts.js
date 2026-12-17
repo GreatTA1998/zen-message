@@ -18,16 +18,12 @@ async function deleteQuery(db, query) {
   }
 }
 
-/** Identity → uid, create (auto-widen), mint custom token, delete. Guards on `zenMeta/cutover`. */
+/** Identity → uid, create (auto-widen), mint custom token, delete. */
 export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = createTokenVerifier(), apple = createAppleRevoker() } = {}) {
   const profiles = db.collection(PROFILE);
   const users = db.collection(USER);
   const idents = db.collection(IDENTS);
   const keysFor = (provider, subject, email) => [`${provider}:${subject}`, ...(email ? [`email:${email}`] : [])];
-
-  async function requireCutover() {
-    if (!(await db.doc('zenMeta/cutover').get()).exists) throw expected('not_migrated');
-  }
 
   /**
    * Sign in with Apple accounts must revoke Apple's tokens before deletion (guideline 5.1.1(v)).
@@ -81,7 +77,6 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
 
   return {
     async mintToken({ idToken, firstName = '' } = {}) {
-      await requireCutover();
       const { provider, subject, email } = await verify(idToken);
       const keys = keysFor(provider, subject, email);
       const uid = (await uidFor(keys)) || (await createUid(provider, subject, email, firstName));

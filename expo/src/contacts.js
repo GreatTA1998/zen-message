@@ -1,12 +1,12 @@
 import { Image, Text, View } from 'react-native';
-import { avatarGlyph, avatarTone } from './people';
+import { avatarGlyph } from './people';
 import { useTheme } from './chatTheme';
 
 export const LOGO = require('../assets/logo.jpg');
 
 export function PersonAvatar({ id, name, uri, size = 54, style, testID, dashed }) {
   const disk = dashed ? size - 8 : size;
-  const { mode } = useTheme(), { bg, fg } = avatarTone(id, mode === 'dark');
+  const dark = useTheme().mode === 'dark', bg = dark ? '#2A3040' : '#E6E7EA', fg = dark ? '#C9D0DC' : '#4A4F59';
   const face = uri ? (
     <Image testID={testID} source={{ uri }} resizeMode="cover" style={{ width: disk, height: disk, borderRadius: disk / 2 }} />
   ) : (

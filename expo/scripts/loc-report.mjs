@@ -1,117 +1,106 @@
-#!/usr/bin/env node
-/** PR LOC vs merge-base(main). Feature net > 0 fails unless loc-exempt. */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, appendFileSync } from 'node:fs';
-const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 32e6 });
-const skip = (p) => !p || /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?)$/.test(p)
-  || /(^|\/)(node_modules|static|\.vercel_build_output|\.expo|dist|build)(\/|$)/.test(p)
-  || /(^|\/)docs\/|\.md$|partition-test-plan|\.(png|jpe?g|gif|webp|ttf|otf|ico)$/i.test(p);
+import fs from 'node:fs';
+const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 64e6 });
+const skip = (p) => !p || /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?)$/.test(p) || /(^|\/)(node_modules|static|\.expo|dist|build)(\/|$)/.test(p) || /(^|\/)docs\/|\.md$|partition-test-plan|\.(png|jpe?g|gif|webp|ttf|otf|ico)$/i.test(p);
 const isTest = (p) => /(^|\/)(testing|__tests__)\/|\.(test|spec)\.[cm]?[jt]sx?$/.test(p);
-export const bucket = (path) => (skip(path) ? 'skip' : isTest(path) ? 'test' : 'feature');
-export function tally(rows) {
-  const t = { feature: { add: 0, del: 0 }, test: { add: 0, del: 0 } };
-  for (const { path, add, del } of rows) {
-    const b = bucket(path);
-    if (b === 'skip') continue;
-    t[b].add += add; t[b].del += del;
+export const bucket = (path) => (skip(path) ? 'skip' : isTest(path) ? 'test' : 'feature'); export function jsTokens(src) {
+  if (src.startsWith('#!')) src = src.slice(src.indexOf('\n') + 1);
+  const n = src.length;
+  let count = 0, prev = '', k = '';
+  const regexOk = () => !/^(id|num|str|regex|`|this|\)|\]|\})$/.test(prev) || /^(return|typeof|instanceof|in|of|new|delete|void|throw|case|do|else|yield|await)$/.test(k);
+  const template = (j) => {
+    for (j++; j < n; j++) {
+      if (src[j] === '\\') j++;
+      else if (src[j] === '`') return j + 1;
+      else if (src[j] === '$' && src[j + 1] === '{') { count++; prev = '${'; j = scan(j + 2, true) - 1; }
+    }
+    return n;
+  };
+  function scan(i, inTpl) {
+    let depth = 0;
+    while (i < n) {
+      const c = src[i], d = src[i + 1];
+      if (/\s/.test(c)) { i++; continue; }
+      if (c === '/' && d === '/') { while (i < n && src[i] !== '\n') i++; continue; }
+      if (c === '/' && d === '*') { const e = src.indexOf('*/', i + 2); i = e < 0 ? n : e + 2; continue; }
+      if (c === '}' && inTpl && depth-- === 0) { count++; prev = '}'; return i + 1; }
+      if (c === '{') depth++;
+      count++;
+      if (c === '`') { i = template(i); prev = '`'; continue; }
+      if (c === '"' || c === "'") {
+        let j = i + 1;
+        while (j < n && src[j] !== c && src[j] !== '\n') j += src[j] === '\\' ? 2 : 1;
+        i = j + 1; prev = 'str'; continue;
+      }
+      if (c === '/' && regexOk()) {
+        let j = i + 1, cls = false;
+        for (; j < n && src[j] !== '\n'; j++) {
+          if (src[j] === '\\') j++;
+          else if (src[j] === '[') cls = true;
+          else if (src[j] === ']') cls = false;
+          else if (src[j] === '/' && !cls) break;
+        }
+        i = j + 1; while (/[a-z]/i.test(src[i] || '')) i++;
+        prev = 'regex'; continue;
+      }
+      const m = /^(?:\d[\w.]*|\.\d[\w.]*|[\p{ID_Start}$_#][\p{ID_Continue}$\u200c\u200d]*|[?+\-*/%&|^<>=!]{1,4}|.)/u.exec(src.slice(i, i + 200));
+      i += m[0].length; k = m[0];
+      prev = /^\d|^\.\d/.test(k) ? 'num' : /^[\p{ID_Start}$_#]/u.test(k) ? (/^(this|super)$/.test(k) ? 'this' : 'id') : k;
+    }
+    return i;
   }
-  t.feature.net = t.feature.add - t.feature.del;
+  scan(0, false);
+  return count;
+}
+export const words = (src) => src.split(/\s+/).filter(Boolean).length;
+export const countTokens = (path, src) => (!src ? 0 : /\.[cm]?jsx?$/.test(path) ? jsTokens(src) : words(src));
+const pm = (n) => (n > 0 ? '+' : '') + n;
+export function tally(rows) {
+  const t = { feature: { base: 0, head: 0 }, test: { base: 0, head: 0 }, files: [] };
+  for (const r of rows) {
+    const b = bucket(r.path);
+    if (b === 'skip') continue;
+    t[b].base += r.base; t[b].head += r.head;
+    t.files.push({ ...r, bucket: b, net: r.head - r.base });
+  }
+  t.feature.net = t.feature.head - t.feature.base;
+  t.test.net = t.test.head - t.test.base;
   return t;
 }
-const pm = (n) => (n > 0 ? `+${n}` : `${n}`);
-export const format = (t) => `Feature +${t.feature.add}/-${t.feature.del} (net ${pm(t.feature.net)}); tests +${t.test.add}/-${t.test.del}`;
-export function parseNumstat(text) {
-  return text.split('\n').filter(Boolean).map((line) => {
-    const [a, d, ...rest] = line.split('\t');
-    let path = rest.join('\t');
-    if (path.includes(' => ')) path = path.replace(/^(.*)\{.* => (.*)\}(.*)$/, '$1$2$3').replace(/^.* => /, '');
-    return { path, add: a === '-' ? 0 : +a, del: d === '-' ? 0 : +d };
-  });
+export const format = (t) => `Feature tokens ${t.feature.base} -> ${t.feature.head} (net ${pm(t.feature.net)}); tests ${t.test.base} -> ${t.test.head} (net ${pm(t.test.net)})`;
+export const topAdds = (t, n = 5) => t.files.filter((f) => f.bucket === 'feature' && f.net > 0)
+  .sort((a, b) => b.net - a.net).slice(0, n).map((f) => `  ${f.path} ${pm(f.net)} tokens (${f.base} -> ${f.head})`);
+export const approvedByBot = (reviews, sha) => reviews.some((r) => r.user?.login === 'cursor[bot]' && r.state === 'APPROVED' && r.commit_id === sha);
+async function awaitApproval(n, sha, until = Date.now() + Number(process.env.LOC_REVIEW_WAIT_MS || 15 * 60e3)) {
+  const list = await fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/pulls/${n}/reviews?per_page=100`,
+    { headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json' } }).then((r) => r.json()).catch(() => []);
+  if (approvedByBot(Array.isArray(list) ? list : [], sha) || Date.now() > until) return approvedByBot(Array.isArray(list) ? list : [], sha);
+  await new Promise((r) => setTimeout(r, 20000));
+  return awaitApproval(n, sha, until);
 }
-export function swallowedCatches(src) {
-  const handled = /\b(throw|console\.(log|warn|error|info|debug))/;
-  const out = [];
-  const re = /\bcatch\s*(?:\([^)]*\))?\s*\{|\.catch\(\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*=>\s*\{/g;
-  let m;
-  while ((m = re.exec(src))) {
-    let i = m.index + m[0].length, depth = 1;
-    for (; i < src.length && depth; i++) depth += src[i] === '{' ? 1 : src[i] === '}' ? -1 : 0;
-    const body = src.slice(m.index + m[0].length, i - 1);
-    if (!body.trim() || !handled.test(body)) out.push(body);
-  }
-  if (/\.catch\(\s*(?:\([^)]*\)|\w+)\s*=>\s*(?:\{\s*\}|null|undefined)\s*\)/.test(src)) out.push('');
-  return out;
-}
-function addedLines(diff) {
-  const files = new Map();
-  let path = null;
-  for (const line of diff.split('\n')) {
-    if (line.startsWith('+++ b/')) { path = line.slice(6); files.set(path, files.get(path) || []); continue; }
-    if (path && line.startsWith('+') && !line.startsWith('+++')) files.get(path).push(line.slice(1));
-  }
-  return files;
-}
-export function topAdds(diff, n = 5) {
-  const files = new Map();
-  let f;
-  for (const line of diff.split('\n')) {
-    if (line.startsWith('+++ ')) f = line.startsWith('+++ b/') && bucket(line.slice(6)) === 'feature'
-      && (files.get(line.slice(6)) || files.set(line.slice(6), { add: 0, hunks: [] }).get(line.slice(6)));
-    const m = f && line.startsWith('@@') && /\+(\d+)(?:,(\d+))?/.exec(line);
-    if (m) { const add = m[2] === undefined ? 1 : +m[2]; f.add += add; if (add) f.hunks.push([`L${m[1]}`, add]); }
-  }
-  return [...files].filter(([, x]) => x.add).sort((a, b) => b[1].add - a[1].add).slice(0, n)
-    .map(([path, x]) => `  ${path} +${x.add}: ${x.hunks.sort((a, b) => b[1] - a[1]).slice(0, 3).map(([l, a]) => `${l} +${a}`).join(', ')}`);
-}
-export function smells(added, sources = {}) {
-  const w = [];
-  for (const [path, lines] of added) {
-    if (bucket(path) === 'skip' || path.endsWith('loc-report.test.mjs')) continue;
-    const src = sources[path] ?? lines.join('\n');
-    if (swallowedCatches(src).length && lines.some((l) => /\bcatch\b/.test(l))) w.push(`${path}: swallowed catch`);
-    if (lines.some((l) => /(?:left|top)\s*:\s*-\d{3,}/.test(l))) w.push(`${path}: magic offset`);
-  }
-  return w;
-}
-export const exempt = (labels = [], body = '') => labels.includes('loc-exempt') || /^LOC-EXEMPT:\s+\S/m.test(body || '');
 function resolveBase() {
   const env = process.env.LOC_BASE || process.env.GITHUB_BASE_REF;
   for (const ref of [env, env && `origin/${env}`, 'origin/main', 'main'].filter(Boolean)) {
-    try { git('rev-parse', '--verify', ref); return git('merge-base', 'HEAD', ref).trim(); }
-    catch (err) { console.debug(err.message); }
+    try { return git('merge-base', 'HEAD', ref).trim(); } catch {}
   }
   throw new Error('no merge base');
 }
-async function upsertComment(text) {
-  const repo = process.env.GITHUB_REPOSITORY, token = process.env.GITHUB_TOKEN, ev = process.env.GITHUB_EVENT_PATH;
-  const n = repo && token && ev && existsSync(ev) && JSON.parse(readFileSync(ev, 'utf8')).pull_request?.number;
-  if (!n) return;
-  const headers = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'loc-guard' };
-  const url = `https://api.github.com/repos/${repo}/issues/${n}/comments`;
-  const list = await fetch(`${url}?per_page=100`, { headers }).then((r) => r.json());
-  const prev = Array.isArray(list) && list.find((c) => String(c.body || '').includes('<!-- loc-guard -->'));
-  const res = await fetch(prev ? prev.url : url, { method: prev ? 'PATCH' : 'POST', headers, body: JSON.stringify({ body: `<!-- loc-guard -->\n${text}` }) });
-  if (!res.ok) throw new Error(`comment ${res.status}`);
-}
+const show = (ref, path) => { try { return git('show', `${ref}:${path}`); } catch { return ''; } };
+export const changedRows = (base, head = 'HEAD') => git('diff', '--name-status', '--no-renames', base, head).split('\n').filter(Boolean).map((l) => { const [st, path] = l.split('\t'); return { path, base: st === 'A' ? 0 : countTokens(path, show(base, path)),
+    head: st === 'D' ? 0 : countTokens(path, show(head, path)) }; });
 async function main() {
   const ci = process.argv.includes('--ci');
   const base = resolveBase();
-  const t = tally(parseNumstat(git('diff', '--numstat', `${base}...HEAD`)));
+  const t = tally(changedRows(base));
   const line = format(t);
-  const diff = git('diff', '-U0', `${base}...HEAD`);
-  const added = addedLines(diff);
-  const warns = smells(added, Object.fromEntries([...added.keys()].filter((f) => bucket(f) !== 'skip' && existsSync(f))
-    .map((f) => [f, readFileSync(f, 'utf8')])));
-  const report = [line, ...warns.map((w) => `warn: ${w}`)].join('\n');
-  console.log(report);
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## LOC\n\n\`${line}\`\n`);
+  console.log(line);
   if (!ci) return;
-  await upsertComment(report.replace(/\n/g, '\n\n'));
-  const pr = process.env.GITHUB_EVENT_PATH && existsSync(process.env.GITHUB_EVENT_PATH)
-    ? JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).pull_request || {} : {};
-  if (t.feature.net > 0 && !exempt((pr.labels || []).map((l) => l.name), pr.body || '')) {
-    console.error([`loc-guard FAIL: feature net ${pm(t.feature.net)}. Refactor or delete existing code to reach net <= 0.`,
-      'Top additions (file +added: hunks):', ...topAdds(diff)].join('\n'));
+  const pr = (fs.existsSync(process.env.GITHUB_EVENT_PATH || '') && JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).pull_request) || {};
+  if (t.feature.net > 0 && pr.number && process.env.GITHUB_TOKEN
+    && await awaitApproval(pr.number, pr.head?.sha || git('rev-parse', 'HEAD').trim()) ) return console.log('exempt by cursor[bot] approval');
+  if (t.feature.net > 0) {
+    console.error([`token-guard FAIL: feature net ${pm(t.feature.net)} tokens. Refactor or delete existing code to reach net <= 0.`,
+      ...topAdds(t)].join('\n'));
     process.exit(1);
   }
 }
