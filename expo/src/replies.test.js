@@ -42,14 +42,14 @@ test('action menus (⋯, contact): anchored below their trigger, or above near t
   assert.deepEqual([tall.left, tall.top], [8, 326]);
 });
 
-test('reply popovers freeze the thread: no header collapse, no keyboard resize, no autofocus; root typing keeps the fullscreen keyboard layout', () => {
+test('reply mode lifts with the keyboard so the docked reply input stays above it, and the reply input autofocuses', () => {
   const chat = src('./ChatScreen.js'), rec = src('./RecursiveMessage.js');
-  assert.match(chat, /frozen = replyStack\.length > 0 \|\| \(kbHeld\.current && keyboardInset > 0\), lifted = keyboardInset > 0 && !frozen/);
+  assert.doesNotMatch(chat, /frozen|kbHeld|freeze/);
   assert.match(chat, /hideChrome = Platform\.OS !== 'web' && lifted && panel === 'chat'/);
   assert.match(chat, /footBottom = lifted \|\| !insets\.bottom/);
-  assert.match(chat, /paddingBottom: freeze\.value \? 0 : keyboardEased\.value/);
+  assert.match(chat, /paddingBottom: keyboardEased\.value/);
   assert.match(chat, /thread=\{threadFor\(item, depth\)\}/);
-  assert.doesNotMatch(chat + src('./ComposerFooter.js'), /autoFocus/);
+  assert.match(src('./ComposerFooter.js'), /autoFocus={autoFocus}/);
   // ChatScreen never scrolls the thread programmatically.
   assert.doesNotMatch(chat, /scrollToEnd|scrollToOffset|scrollToIndex/);
   assert.match(chat, /const closeReplies = \(depth = 0\) => \{ Keyboard\.dismiss\(\)/);
@@ -59,7 +59,7 @@ test('replies reuse the same view and composer at every depth and persist parent
   const chat = src('./ChatScreen.js');
   assert.match(chat, /renderItem=\{\(\{ item \}\) => renderMessage\(item, 0\)\}/);
   assert.match(chat, /renderMessage=\{\(m\) => renderMessage\(m, depth \+ 1\)\}/);
-  assert.match(chat, /<ComposerFooter testID=\{'reply-composer-' \+ depth\} compact[^\n]*onSend=\{\(p\) => send\(p, item\.id\)\}/);
+  assert.match(chat, /<ComposerFooter key=\{replyStack\[replyStack\.length - 1\]\} testID=\{'reply-composer-' \+ \(replyStack\.length - 1\)\} autoFocus compact[^\n]*onSend=\{\(p\) => send\(p, replyStack\[replyStack\.length - 1\]\)\}/);
   assert.match(chat, /\.\.\.\(parentId \? \{ parentId \} : \{\}\)/);
   assert.match(src('./data/actions.js'), /parentId: item\.parentId/);
   assert.match(src('../../firestore.rules'), /'routedAt', 'parentId'\]/);
@@ -99,7 +99,8 @@ test('reply thread hangs off its source on a vertical thread line, no card: repl
 test('one input at a time: the bottom composer hides while any reply is open; only the deepest popover has a composer', () => {
   const chat = src('./ChatScreen.js');
   assert.match(chat, /showComposer = composerOn && !replyStack\.length/);
-  assert.match(chat, /composer=\{depth === replyStack\.length - 1 \? <ComposerFooter/);
+  assert.doesNotMatch(chat, /composer=\{/);
+  assert.match(chat, /showComposer \|\| replyStack\.length \? <View style=\{\[styles\.footer/);
 });
 
 test('continuous: the thread renders inline inside its source message, the open message keeps no meta row, with no lifted copy or hidden original', () => {

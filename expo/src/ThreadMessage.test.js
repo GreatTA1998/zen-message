@@ -29,7 +29,7 @@ test('empty contacts ignore a stale saved pick: no composer, clean add prompt', 
   assert.match(screen, /contacts\.find\(\(c\) => normalizeCode\(c\.id\) === normalizeCode\(pickedId\)\)\?\.id \|\| contacts\[0\]\?\.id/);
   assert.match(screen, /contactActive = Boolean\(contact\) &&/);
   assert.match(screen, /Tap \+ new contact to add someone\./);
-  assert.match(screen, /\{showComposer \? <View style=\{\[styles\.footer/);
+  assert.match(screen, /\{showComposer \|\| replyStack\.length \? <View style=\{\[styles\.footer/);
 });
 
 test('snackbar clears the measured composer + keyboard and tracks the finger', () => {
@@ -60,7 +60,7 @@ test('composer controls get >=44pt hit areas and pressed feedback; intents wrap 
 
 test('keyboard inset eases on the UI thread; live drawing skips React state per point', () => {
   assert.match(src('./useKeyboardInset.js'), /withTiming\(px, \{ duration \}\)/);
-  assert.match(screen, /paddingBottom: freeze\.value \? 0 : keyboardEased\.value/);
+  assert.match(screen, /paddingBottom: keyboardEased\.value/);
   const draw = src('./DrawModal.js');
   assert.doesNotMatch(draw, /setLive/);
   assert.match(draw, /setNativeProps/);
