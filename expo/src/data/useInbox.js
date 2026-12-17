@@ -170,7 +170,8 @@ function useLatestInbound(uid, ids) {
         seen.add(peer);
         if (seen.size === ids.length) setReady(true);
       },
-      (err) => { setError(err); seen.add(peer); if (seen.size === ids.length) setReady(true); },
+      // A group you just left stops being readable before its edge leaves the strip; that is not a broken inbox.
+      (err) => { if (!isGroupId(peer)) setError(err); seen.add(peer); if (seen.size === ids.length) setReady(true); },
     ));
     return () => unsubs.forEach((u) => u());
   }, [db, uid, key]);

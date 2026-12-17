@@ -19,6 +19,18 @@ async function get(key, fallback = null) {
   }
 }
 
+async function getJson(key) {
+  try { return JSON.parse((await get(key)) || 'null'); } catch { return null; }
+}
+async function dropKeys(match) {
+  try {
+    const keys = (await AsyncStorage.getAllKeys()).filter(match);
+    if (keys.length) await AsyncStorage.multiRemove(keys);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 async function put(key, value) {
   if (value == null || value === '') await AsyncStorage.removeItem(key);
   else await AsyncStorage.setItem(key, value);
@@ -26,12 +38,8 @@ async function put(key, value) {
 
 /** Optional Simulator/harness stub: `{ id, firstName, friendId, friendName, customToken? }`. Production never writes this. */
 export async function loadHarness() {
-  try {
-    const parsed = JSON.parse((await get(H, 'null')) || 'null');
-    return parsed && typeof parsed === 'object' && typeof parsed.id === 'string' ? parsed : null;
-  } catch {
-    return null;
-  }
+  const parsed = await getJson(H);
+  return parsed && typeof parsed === 'object' && typeof parsed.id === 'string' ? parsed : null;
 }
 /** Drop a one-shot sim customToken after Firebase has consumed it (never log the token). */
 export async function clearHarnessToken() {
@@ -53,14 +61,7 @@ export async function loadDraft(scope) {
 }
 export const saveDraft = (text, scope) => put(draftKey(scope), text || null);
 /** Auth teardown: drop the main draft, every reply draft (zen-message.draft.<messageId>) and the message cache. */
-export async function clearDrafts() {
-  try {
-    const keys = (await AsyncStorage.getAllKeys()).filter((key) => key === D || key.startsWith(D + '.') || key.startsWith(C));
-    if (keys.length) await AsyncStorage.multiRemove(keys);
-  } catch {
-    /* storage unavailable */
-  }
-}
+export const clearDrafts = () => dropKeys((key) => key === D || key.startsWith(D + '.') || key.startsWith(C));
 export const saveOutbox = (items, ownerId) => put(X, serializeOutbox(items, ownerId));
 export async function loadOutbox(ownerId) {
   return parseOutbox(await get(X, null), ownerId);
@@ -73,45 +74,39 @@ export const outboxMedia = {
     return AsyncStorage.setItem(M + id, JSON.stringify({ photo: media.photo || null, sticker: media.sticker || null }));
   },
   get: async (id) => {
-    try {
-      const parsed = JSON.parse((await AsyncStorage.getItem(M + id)) || 'null');
-      return parsed && typeof parsed === 'object' ? parsed : null;
-    } catch {
-      return null;
-    }
+    const parsed = await getJson(M + id);
+    return parsed && typeof parsed === 'object' ? parsed : null;
   },
   remove: async (id) => id && AsyncStorage.removeItem(M + id),
 };
 
 export async function clearOutbox() {
   await put(X, null);
-  try {
-    const keys = (await AsyncStorage.getAllKeys()).filter((key) => key.startsWith(M));
-    if (keys.length) await AsyncStorage.multiRemove(keys);
-  } catch {
-    /* queue already cleared */
-  }
+  await dropKeys((key) => key.startsWith(M));
 }
 
 /** One-time move of the old per-device opened-at map into synced read state: read it, then drop it. */
 export async function takeLegacyOpenedAt() {
-  let parsed = null;
-  try { parsed = JSON.parse((await get(O, 'null')) || 'null'); } catch { parsed = null; }
+  const parsed = await getJson(O);
   return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
 }
 export const dropLegacyOpenedAt = () => AsyncStorage.removeItem(O);
 export async function loadFontPref() {
-  try { const parsed = JSON.parse((await get(F, 'null')) || 'null'); return parsed && typeof parsed === 'object' ? parsed : null; }
-  catch { return null; }
+  const parsed = await getJson(F);
+  return parsed && typeof parsed === 'object' ? parsed : null;
 }
 export const saveFontPref = (pref) => put(F, JSON.stringify(pref));
 
 /** Last server copy of the inbox and each chat's newest page, so a cold start renders before the network answers. */
-export async function loadCache(key) {
-  try { return JSON.parse((await get(C + key, 'null')) || 'null'); } catch { return null; }
-}
+export const loadCache = (key) => getJson(C + key);
 const cacheTimers = {};
+let cacheUid = null;
+/** Auth change: drop pending writes; later ones land only under the signed-in account's keys (inbox.<uid>, thread.<uid>/…). */
+export function setCacheUid(uid) {
+  cacheUid = uid;
+  Object.values(cacheTimers).forEach(clearTimeout);
+}
 export function saveCache(key, value) {
   clearTimeout(cacheTimers[key]);
-  cacheTimers[key] = setTimeout(() => put(C + key, JSON.stringify(value)).catch(() => {}), 400);
+  cacheTimers[key] = setTimeout(() => key.split(/[./]/)[1] === cacheUid && put(C + key, JSON.stringify(value)).catch(() => {}), 400);
 }

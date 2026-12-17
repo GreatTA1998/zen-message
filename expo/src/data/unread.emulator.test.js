@@ -33,6 +33,7 @@ test('read state: owner-only rules; window of 100; server badge count equals the
   }
   batch.set(store.doc('zenUsers/71/contacts/72'), { status: 'active' });
   batch.set(store.doc('zenUsers/71/contacts/' + G), { status: 'active' });
+  batch.set(store.doc('zenGroups/' + G), { members: ['71', '72', '73'] }); // the host writes the edge and the group together
   batch.delete(store.doc(READ + '/71'));
   await batch.commit();
   const auth = firebaseAuth(), db = firestoreDb();

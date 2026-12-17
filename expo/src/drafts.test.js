@@ -56,8 +56,9 @@ test('main drafts are per contact (and per group); old shared draft moves to the
 });
 
 test('message cache round-trips per account and logout clears it', async () => {
-  const { loadCache, saveCache, clearDrafts } = await import('./session.js');
+  const { loadCache, saveCache, clearDrafts, setCacheUid } = await import('./session.js');
   mem.clear();
+  setCacheUid('u1');
   assert.equal(await loadCache('inbox.u1'), null);
   saveCache('inbox.u1', { user: { id: 'u1' } });
   saveCache('inbox.u1', { user: { id: 'u1' }, n: 2 }); // debounced: last write wins
@@ -65,6 +66,11 @@ test('message cache round-trips per account and logout clears it', async () => {
   assert.deepEqual(await loadCache('inbox.u1'), { user: { id: 'u1' }, n: 2 });
   mem.set('zen-message.cache.thread.u1/x', '{bad json');
   assert.equal(await loadCache('thread.u1/x'), null, 'a corrupt copy reads as nothing');
+  saveCache('inbox.u1', { user: { id: 'u1' }, n: 3 }); // still pending at logout
+  saveCache('thread.u2/x', [{ id: 'm' }]); // not the signed-in account
+  setCacheUid(null);
   await clearDrafts();
-  assert.equal(mem.size, 0);
+  saveCache('thread.u1/x', [{ id: 'late' }]); // a page that lands after logout
+  await new Promise((r) => setTimeout(r, 450));
+  assert.equal(mem.size, 0, 'nothing comes back after logout');
 });

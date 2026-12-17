@@ -167,6 +167,7 @@ test('members can list their groups (array-contains query)', { skip: skipAuth },
 
 test('group thread query: members read their group, others cannot', { skip: skipAuth }, async () => {
   const a = await idToken('07'), x = await idToken('99');
+  assert.equal(await commit('zenGroups/G2002', { members: arr([s('07'), s('42')]) }, 'Bearer owner'), 200);
   assert.equal(await commit('zenMessages/gq1', { from: s('42'), to: s('G2002'), members: arr([s('07'), s('42')]), body: s('hi'), intent: s('anytime'), createdAt: { integerValue: '5' } }, 'Bearer owner'), 200);
   const q = (auth, uid) => runQuery({ collection: 'zenMessages', filter: { compositeFilter: { op: 'AND', filters: [
     { fieldFilter: { field: { fieldPath: 'members' }, op: 'ARRAY_CONTAINS', value: s(uid) } },
@@ -175,7 +176,7 @@ test('group thread query: members read their group, others cannot', { skip: skip
   const mine = await q(a, '07');
   assert.equal(mine.status, 200);
   assert.ok(mine.body.some((r) => r.document?.name.endsWith('/gq1')));
-  assert.equal((await q(x, '99')).body.filter((r) => r.document).length, 0, 'outsider sees nothing');
+  assert.equal((await q(x, '99')).status, 403, 'outsider cannot list the group');
 });
 
 
@@ -190,4 +191,47 @@ test('group history by group id: current members read messages from before they 
   assert.equal((await byGroup(a, 'G2003')).status, 200);
   assert.equal((await byGroup(x, 'G2003')).status, 403, 'outsider cannot list the group');
   assert.equal((await byGroup(c, '42')).status, 403, 'listing DMs by `to` alone stays refused');
+});
+
+const where = (...f) => ({ compositeFilter: { op: 'AND', filters: f.map(([field, op, value]) => ({ fieldFilter: { field: { fieldPath: field }, op, value } })) } });
+const listMsgs = (auth, ...f) => runQuery({ collection: 'zenMessages', filter: f.length > 1 ? where(...f) : where(...f).compositeFilter.filters[0] }, auth);
+
+test('leaving a group ends its history (members copied onto messages grant nothing); DM queries still pass', { skip: skipAuth }, async () => {
+  const a = await idToken('07'), b = await idToken('42'), c = await idToken('55');
+  const all = arr([s('07'), s('42'), s('55')]);
+  assert.equal(await commit('zenGroups/G2004', { members: all }, 'Bearer owner'), 200);
+  assert.equal(await commit('zenMessages/gl1', { from: s('42'), to: s('G2004'), members: all, body: s('group'), intent: s('anytime'), createdAt: n(5) }, 'Bearer owner'), 200);
+  assert.equal(await commit('zenMessages/dm1', { from: s('07'), to: s('42'), members: arr([s('07'), s('42')]), body: s('dm'), intent: s('anytime'), createdAt: n(6) }, 'Bearer owner'), 200);
+  const inGroup = (auth, uid) => listMsgs(auth, ['members', 'ARRAY_CONTAINS', s(uid)], ['to', 'EQUAL', s('G2004')]);
+  assert.equal((await inGroup(c, '55')).status, 200, 'a member reads before leaving');
+  assert.equal(await status('/zenMessages/gl1', { auth: c }), 200);
+  assert.equal(await commit('zenGroups/G2004', { members: arr([s('07'), s('42')]) }, 'Bearer owner'), 200); // 55 leaves
+  assert.equal(await status('/zenMessages/gl1', { auth: c }), 403, 'leaver cannot get a group message');
+  assert.equal((await inGroup(c, '55')).status, 403, 'leaver cannot list by members');
+  assert.equal((await listMsgs(c, ['to', 'EQUAL', s('G2004')])).status, 403, 'leaver cannot list by group id');
+  assert.equal((await listMsgs(c, ['members', 'ARRAY_CONTAINS', s('55')])).status, 403, 'nor by members alone');
+  const stay = await inGroup(a, '07');
+  assert.equal(stay.status, 200);
+  assert.ok(stay.body.some((r) => r.document?.name.endsWith('/gl1')), 'current members keep reading');
+  assert.equal(await status('/zenMessages/gl1', { auth: a }), 200);
+  const pair = arr([s('07'), s('42')]);
+  const dm = await listMsgs(a, ['members', 'ARRAY_CONTAINS', s('07')], ['from', 'IN', pair], ['to', 'IN', pair]);
+  assert.equal(dm.status, 200, 'the DM thread query (from/to in the pair) still passes');
+  assert.ok(dm.body.some((r) => r.document?.name.endsWith('/dm1')));
+  assert.equal((await listMsgs(b, ['members', 'ARRAY_CONTAINS', s('42')], ['from', 'EQUAL', s('07')], ['to', 'EQUAL', s('42')])).status, 200, 'latest inbound DM query');
+  assert.equal(await status('/zenMessages/dm1', { auth: b }), 200);
+  assert.equal(await status('/zenMessages/dm1', { auth: c }), 403);
+  assert.equal(await status('/zenMessages/nope', { auth: c }), 404, 'a missing message still reads as missing');
+});
+
+test('avatar: only your own upload under media/<you>/avatar-*, or the value already there', { skip: skipAuth }, async () => {
+  const a = await idToken('07');
+  assert.equal(await commit('zenProfiles/07', { firstName: s('Ada'), avatar: s('https://legacy.example/a.png') }, 'Bearer owner'), 200);
+  const set = (avatar, firstName = 'Ada') => commit('zenProfiles/07', { firstName: s(firstName), avatar }, a);
+  assert.equal(await set(s('https://legacy.example/a.png'), 'Adah'), 200, 'renaming keeps an existing avatar');
+  assert.equal(await set(s('zen-media:media/42/c1-p.jpg')), 403, "another person's chat media");
+  assert.equal(await set(s('zen-media:media/07/c1-p.jpg')), 403, 'your own chat photo is not an avatar upload');
+  assert.equal(await set(s('https://evil.example/x.png')), 403, 'arbitrary URLs');
+  assert.equal(await set(s('zen-media:media/07/avatar-1797300000000.jpg')), 200, 'your own avatar upload');
+  assert.equal(await set(nul), 200, 'removing it');
 });
