@@ -16,14 +16,14 @@ export const PUSH = 'zenPushTokens';
 export const REPORT = 'zenReports';
 export const CODES = 'zenCodes';
 export const GROUP = 'zenGroups';
-export const STATUSES = Object.freeze(['pending-out', 'pending-in', 'active', 'blocked']);
-export const MODES = Object.freeze(['batched', 'relaxed']);
+const STATUSES = Object.freeze(['pending-out', 'pending-in', 'active', 'blocked']);
+const MODES = Object.freeze(['batched', 'relaxed']);
 export const INTENTS = Object.freeze(['anytime', 'realtime', 'scheduled']);
 
 /** Numeric Zen IDs: any length ≥ 2 digits (width grows when a width is exhausted). */
-export const ZEN_ID = /^\d{2,}$/;
+const ZEN_ID = /^\d{2,}$/;
 /** Pre-migration letter IDs (Crockford-ish, no 1/I/L). */
-export const LEGACY_ID = /^[023456789ABCDEFGHJKMNOPQRSTUVWXYZ]{3}$/;
+const LEGACY_ID = /^[023456789ABCDEFGHJKMNOPQRSTUVWXYZ]{3}$/;
 
 export const normalizeId = (value) => String(value ?? '').replace(/\s+/g, '').toUpperCase();
 export const isZenId = (value) => ZEN_ID.test(normalizeId(value));

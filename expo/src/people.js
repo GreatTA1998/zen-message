@@ -31,7 +31,7 @@ export function firstName(value) {
   return word.slice(0, 18);
 }
 
-export const avatarSeed = (id) => fnv(String(id ?? ''));
+const avatarSeed = (id) => fnv(String(id ?? ''));
 
 export function avatarTone(id, dark = false) {
   const [fg, bg] = TONES[avatarSeed(id) % TONES.length];
