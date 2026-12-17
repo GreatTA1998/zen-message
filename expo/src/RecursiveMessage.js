@@ -5,7 +5,7 @@ import { PersonAvatar } from './contacts';
 import { Redact, useTheme, tap, web } from './chatTheme';
 import { messageTime, replyLabel } from './replies';
 
-/** Inline trigger under every message: "↩ reply", or the repliers' faces + "N replies", plus "⋯" on your own. Each opens its popover anchored to its message. In a group, someone else's message leads with its speaker. */
+/** Inline trigger under every message: a reply icon, or the repliers' faces + "N replies", plus "⋯" on your own. Each opens its popover anchored to its message. In a group, someone else's message leads with its speaker. */
 export function ReplyTrigger({ messageId, at, replies = [], who, speaker, onOpen, onMore, style }) {
   const moreRef = useRef(null), { quiet, styles } = useTheme(makeStyles), n = replies.length, redact = useContext(Redact);
   const openMore = () => moreRef.current?.measureInWindow((x, y, width, height) => onMore({ x, y, width, height }));
@@ -15,10 +15,9 @@ export function ReplyTrigger({ messageId, at, replies = [], who, speaker, onOpen
       {speaker ? <View testID={'speaker-' + messageId} style={styles.speaker}><PersonAvatar id={speaker.id} name={speaker.name} uri={speaker.uri} size={18} /><Text numberOfLines={1} style={[styles.label, styles.labelOn]}>{redact ? '••' : speaker.name || speaker.id}</Text></View> : null}
       <Text testID={'time-' + messageId} style={styles.label}>{messageTime(at)}</Text>
       <Pressable testID={'reply-' + messageId} accessibilityRole="button" accessibilityLabel={n ? replyLabel(n) : 'Reply'} hitSlop={10} onPress={onOpen} style={tap(styles.trigger, n && styles.triggerOn)}>
-        {n ? faces.map((p, i) => <PersonAvatar key={p.id} id={p.id} name={p.name} uri={p.uri} size={18} style={i ? styles.overlap : null} />) : <MaterialIcons name="reply" size={16} color={quiet} />}
-        <Text style={[styles.label, n && styles.labelOn]}>{replyLabel(n)}</Text>
+        {n ? <>{faces.map((p, i) => <PersonAvatar key={p.id} id={p.id} name={p.name} uri={p.uri} size={18} style={i ? styles.overlap : null} />)}<Text style={[styles.label, styles.labelOn]}>{replyLabel(n)}</Text></> : <MaterialIcons name="reply" size={24} color={quiet} />}
       </Pressable>
-      {onMore ? <Pressable ref={moreRef} testID={'more-' + messageId} accessibilityRole="button" accessibilityLabel="More" hitSlop={10} onPress={openMore} style={tap(styles.trigger)}><MaterialIcons name="more-horiz" size={16} color={quiet} /></Pressable> : null}
+      {onMore ? <Pressable ref={moreRef} testID={'more-' + messageId} accessibilityRole="button" accessibilityLabel="More" hitSlop={10} onPress={openMore} style={tap(styles.trigger)}><MaterialIcons name="more-vert" size={24} color={quiet} /></Pressable> : null}
     </View>
   );
 }

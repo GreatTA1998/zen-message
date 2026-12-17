@@ -24,7 +24,7 @@ const menuPress = (styles, testID, label, onPress, style) => (
   </Pressable>
 );
 
-export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDeleteAccount, hasPhoto, onPhoto }) {
+export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDeleteAccount, onReportBug, hasPhoto, onPhoto }) {
   const [more, setMore] = useState(false), [diag, setDiag] = useState(false), [blockedOpen, setBlockedOpen] = useState(false);
   const { scale } = useFont(), { styles, quiet } = useTheme(makeStyles);
   const f = releaseFacts(expo, Updates.createdAt, Updates.updateId, Constants.nativeBuildVersion);
@@ -55,6 +55,7 @@ export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDelet
           <Pressable testID="copy-diagnostics" accessibilityRole="button" accessibilityLabel="Copy diagnostics" onPress={() => { Clipboard.setStringAsync(diagText).catch(console.debug); }} hitSlop={6} style={tap(styles.copy)}><Text style={styles.copyText}>Copy</Text></Pressable>
         </View>
       ) : null}
+      {menuPress(styles, 'bug-report-button', 'Report a bug', onReportBug, styles.menuRow)}
       {menuPress(styles, 'logout-button', 'Log out', onLogout, styles.menuRow)}
     </View>
   );
