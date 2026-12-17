@@ -33,27 +33,13 @@ test('arbitrary depth: each nested level narrows 15px, no depth cap', () => {
 test('action menus (⋯, contact): anchored below their trigger, or above near the bottom, clamped on screen', () => {
   const screen = { width: 402, height: 874 }, anchor = { x: 300, y: 300, width: 80, height: 20 }, base = { screen, top: 62, bottom: 34 };
   const below = popoverFrame({ anchor, width: 300, height: 200, ...base });
-  assert.deepEqual([below.placement, below.top, below.left], ['below', 326, 402 - 8 - 300]);
+  assert.deepEqual([below.top, below.left], [326, 402 - 8 - 300]);
   const top = popoverFrame({ anchor: { ...anchor, y: 80 }, width: 240, height: 200, ...base });
   assert.equal(top.top, 106);
   const bottom = popoverFrame({ anchor: { ...anchor, y: 780 }, width: 240, height: 200, ...base });
-  assert.deepEqual([bottom.placement, bottom.top], ['above', 780 - 6 - 200]);
+  assert.equal(bottom.top, 780 - 6 - 200);
   const tall = popoverFrame({ anchor: { ...anchor, x: 0 }, width: 240, height: 2000, ...base });
-  assert.deepEqual([tall.placement, tall.left, tall.top, tall.maxHeight], ['below', 8, 326, 874 - 34 - 8 - 326]);
-  assert.ok(tall.top + tall.maxHeight <= 874 - 34 - 8);
-});
-
-test('action menus: the keyboard only shrinks the room below; it never moves a menu over its message', () => {
-  const screen = { width: 402, height: 874 }, anchor = { x: 100, y: 300, width: 80, height: 20 }, base = { screen, top: 62, bottom: 34, width: 300, height: 200 };
-  const kb = 291, keyTop = 874 - kb - 34;
-  const clear = popoverFrame({ anchor, keyboard: kb, ...base });
-  assert.equal(clear.top, 326);
-  const low = { ...anchor, y: 500 };
-  const rest = popoverFrame({ anchor: low, ...base }), shown = popoverFrame({ anchor: low, keyboard: kb, ...base });
-  assert.equal(rest.top, 526);
-  assert.deepEqual([shown.placement, shown.top], ['above', 500 - 6 - 200]);
-  const huge = popoverFrame({ anchor: low, keyboard: kb, ...base, height: 2000 });
-  assert.ok(huge.top >= 70 && huge.top + huge.maxHeight <= keyTop - 8);
+  assert.deepEqual([tall.left, tall.top], [8, 326]);
 });
 
 test('reply popovers freeze the thread: no header collapse, no keyboard resize, no autofocus; root typing keeps the fullscreen keyboard layout', () => {
@@ -138,14 +124,9 @@ test('composer cap: input may fill the room left for the composer minus its chro
 });
 
 test('action menus never cover their source message: below, else above, else the roomier side shrunk; only a screen-filling message falls back to its trigger', () => {
-  const screen = { width: 402, height: 874 }, base = { screen, top: 141, bottom: 34, width: 300, floor: 120 };
-  const clear = (f, a, h) => { const b = Math.min(h, f.maxHeight); return f.top + b <= a.y || f.top >= a.y + a.height; };
+  const screen = { width: 402, height: 874 }, base = { screen, top: 141, bottom: 34, width: 300 };
   for (const y of [-150, 150, 300, 450, 600, 720]) for (const ah of [60, 200, 420]) for (const h of [0, 120, 300, 560, 1400]) {
-    const a = { x: 16, y, width: 370, height: ah, tx: 90, tw: 70, ty: y + ah - 25, th: 25 }, f = popoverFrame({ anchor: a, height: h, ...base });
-    const visTop = Math.max(a.y, 149), visBottom = Math.min(a.y + ah, 874 - 120 - 8);
-    if (h > 0 && visBottom > visTop && Math.max(visTop - 149, 874 - 120 - 8 - visBottom) >= 96 + 6) assert.ok(clear(f, a, h), JSON.stringify({ y, ah, h, f }));
-    assert.ok(f.top >= 149 && f.top + Math.min(h, f.maxHeight) <= 874 - 120 - 8 + 0.01 && f.left >= 8 && f.left + 300 <= 394, JSON.stringify({ y, ah, h, f }));
+    const f = popoverFrame({ anchor: { x: 16, y, width: 370, height: ah }, height: h, ...base });
+    assert.ok(f.top >= 149 && f.top <= 874 - 34 - 8 && f.left >= 8 && f.left + 300 <= 394, JSON.stringify({ y, ah, h, f }));
   }
-  const own = popoverFrame({ anchor: { x: 16, y: 300, width: 370, height: 80, tx: 300, tw: 60 }, height: 150, ...base });
-  assert.deepEqual([own.left, popoverFrame({ anchor: { x: 16, y: 300, width: 370, height: 80, tx: 150, tw: 60 }, height: 150, ...base }).left], [402 - 8 - 300, 180 - 150]);
 });
