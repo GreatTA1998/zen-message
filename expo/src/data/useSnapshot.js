@@ -12,7 +12,7 @@ export function useSnapshot(ref, map) {
     if (!ref) return undefined;
     return onSnapshot(
       ref,
-      (snap) => set({ value: map(snap), ready: true, error: null }),
+      (snap) => set({ value: map(snap), ready: true, error: null, cached: snap.metadata?.fromCache === true }),
       (error) => set({ value: undefined, ready: true, error }),
     );
   }, [ref]);
