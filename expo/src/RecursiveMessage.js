@@ -6,7 +6,7 @@ import { PersonAvatar } from './contacts';
 import { Redact, useTheme, tap } from './chatTheme';
 import { messageTime, popoverFrame, replyLabel, replyWidth } from './replies';
 
-/** Inline trigger under every message: "↩ reply", or the repliers' faces + "N replies", plus "⋯" on your own. Each opens its popover anchored to itself. In a group, someone else's message leads with its speaker. */
+/** Inline trigger under every message: "↩ reply", or the repliers' faces + "N replies", plus "⋯" on your own. Each opens its popover anchored to its message. In a group, someone else's message leads with its speaker. */
 export function ReplyTrigger({ messageId, at, replies = [], who, speaker, onOpen, onMore, style }) {
   const ref = useRef(null), moreRef = useRef(null), { quiet, styles } = useTheme(makeStyles), n = replies.length, redact = useContext(Redact);
   const faces = [...new Map(replies.map((r) => [who?.(r)?.id ?? r.direction, who?.(r)])).values()].filter(Boolean).slice(-3);
@@ -38,11 +38,11 @@ export function ReplyPopover({ depth, anchor, origin, keyboard, top, floor, repl
   );
 }
 
-const makeStyles = ({ quiet, ink, well, paper }) => StyleSheet.create({
+const makeStyles = ({ quiet, ink, well }) => StyleSheet.create({
   meta: { flexDirection: 'row', alignItems: 'center', gap: 8 }, speaker: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: 160 },
   trigger: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10 },
   triggerOn: { backgroundColor: well }, overlap: { marginLeft: -9 },
   label: { color: quiet, fontSize: 13, lineHeight: 17 }, labelOn: { color: ink, fontWeight: '600' },
-  popover: { position: 'absolute', padding: 8, gap: 8, borderRadius: 24, borderCurve: 'continuous', backgroundColor: paper, boxShadow: '0 10px 32px rgba(0,0,0,0.22)' },
+  popover: { position: 'absolute', padding: 8, gap: 8, borderRadius: 24, borderCurve: 'continuous', backgroundColor: well, boxShadow: '0 10px 32px rgba(0,0,0,0.22)' },
   list: { flexGrow: 0, flexShrink: 1 }, listIn: { gap: 12 },
 });

@@ -10,18 +10,17 @@ export function repliesByParent(messages) {
   for (const m of messages || []) if (m?.parentId && m.parentId !== m.id) (map.get(m.parentId) || map.set(m.parentId, []).get(m.parentId)).push(m);
   return map;
 }
-/** Window-space frame anchored to the trigger: below if it fits, else above, else clamped (the list scrolls). The root composer (floor) is kept clear while the keyboard is down. The keyboard only nudges it up by what it covers, never re-places it. */
+/** Window-space frame that never covers its anchor (the whole source message): below it, else above it, else the roomier side shrunk to fit (its list scrolls), clamped on screen. */
 export function popoverFrame({ anchor, width, height, screen, keyboard = 0, top = 0, bottom = 0, floor = 0, gap = 6, margin = 8 }) {
   const minY = top + margin, restY = screen.height - Math.max(bottom, floor) - margin, keyY = keyboard > 0 ? screen.height - keyboard - bottom - margin : restY;
-  const maxHeight = Math.max(0, keyY - minY), h = Math.min(height, maxHeight);
-  const below = anchor.y + anchor.height + gap, above = anchor.y - gap - Math.min(height, Math.max(0, restY - minY));
-  const placement = below + Math.min(height, restY - minY) <= restY ? 'below' : above >= minY ? 'above' : 'clamped';
-  const base = placement === 'below' ? below : placement === 'above' ? above : minY;
-  const y = Math.max(minY, Math.min(base, keyY - h));
+  const aTop = Math.max(minY, anchor.y), aBottom = Math.min(restY, anchor.y + anchor.height);
+  const belowTop = aBottom + gap, aboveEnd = Math.min(aTop, keyY) - gap, roomBelow = Math.max(0, keyY - belowTop), roomAbove = Math.max(0, aboveEnd - minY);
+  const side = height <= roomBelow || (height > roomAbove && roomBelow >= roomAbove), room = side ? roomBelow : roomAbove;
+  const maxHeight = room >= 96 || room >= keyY - minY ? room : keyY - minY, h = Math.min(height, maxHeight);
+  const y = Math.max(minY, room >= 96 || room >= keyY - minY ? (side ? belowTop : aboveEnd - h) : Math.min(belowTop, keyY - h));
   const x = Math.min(Math.max(margin, anchor.x + anchor.width / 2 - width / 2), Math.max(margin, screen.width - margin - width));
-  return { left: x, top: y, maxHeight, placement, nudged: y < base };
+  return { left: x, top: y, maxHeight, placement: maxHeight !== room ? 'clamped' : side ? 'below' : 'above' };
 }
-
 /** Composer input cap: the room left for the whole composer box minus its chrome (margins, tool row, previews, intents), never below one line. */
 export const composerInputMax = (room, chrome, min = 44) => (room > 0 && chrome > 0 ? Math.max(min, Math.floor(room - chrome)) : undefined);
 /** Room for the root composer: the stage between the visible top (header, or status bar when it slid away) and the foot, less a sliver of the last message. */

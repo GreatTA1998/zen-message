@@ -35,28 +35,25 @@ test('arbitrary depth: width = 300 − depth × 60 with a legible floor, no dept
 test('popover anchors to its trigger (below, or above near the bottom) and clamps on screen', () => {
   const screen = { width: 402, height: 874 }, anchor = { x: 300, y: 300, width: 80, height: 20 }, base = { screen, top: 62, bottom: 34 };
   const below = popoverFrame({ anchor, width: 300, height: 200, ...base });
-  assert.deepEqual([below.placement, below.top, below.left, below.nudged], ['below', 326, 402 - 8 - 300, false]);
+  assert.deepEqual([below.placement, below.top, below.left], ['below', 326, 402 - 8 - 300]);
   const top = popoverFrame({ anchor: { ...anchor, y: 80 }, width: 240, height: 200, ...base });
   assert.equal(top.top, 106);
   const bottom = popoverFrame({ anchor: { ...anchor, y: 780 }, width: 240, height: 200, ...base });
   assert.deepEqual([bottom.placement, bottom.top], ['above', 780 - 6 - 200]);
   const tall = popoverFrame({ anchor: { ...anchor, x: 0 }, width: 240, height: 2000, ...base });
-  assert.deepEqual([tall.placement, tall.left, tall.top], ['clamped', 8, 70]);
+  assert.deepEqual([tall.placement, tall.left, tall.top, tall.maxHeight], ['below', 8, 326, 874 - 34 - 8 - 326]);
   assert.ok(tall.top + tall.maxHeight <= 874 - 34 - 8);
 });
 
-test('the keyboard only nudges a popover up by what it covers; it never re-places or pins it', () => {
+test('the keyboard only shrinks the room below a popover; it never moves it over its message', () => {
   const screen = { width: 402, height: 874 }, anchor = { x: 100, y: 300, width: 80, height: 20 }, base = { screen, top: 62, bottom: 34, width: 300, height: 200 };
   const kb = 291, keyTop = 874 - kb - 34;
   const clear = popoverFrame({ anchor, keyboard: kb, ...base });
-  assert.deepEqual([clear.top, clear.nudged], [326, false]);
+  assert.equal(clear.top, 326);
   const low = { ...anchor, y: 500 };
   const rest = popoverFrame({ anchor: low, ...base }), shown = popoverFrame({ anchor: low, keyboard: kb, ...base });
   assert.equal(rest.top, 526);
-  assert.equal(shown.placement, rest.placement);
-  assert.equal(shown.nudged, true);
-  assert.equal(shown.top, keyTop - 8 - 200);
-  assert.equal(shown.top + 200 + 8, keyTop);
+  assert.deepEqual([shown.placement, shown.top], ['above', 500 - 6 - 200]);
   const huge = popoverFrame({ anchor: low, keyboard: kb, ...base, height: 2000 });
   assert.ok(huge.top >= 70 && huge.top + huge.maxHeight <= keyTop - 8);
 });
@@ -105,7 +102,7 @@ test('timestamp: relative under 30 days, a date from 30 days on (year only when 
 test('reply popover is an opaque card (actions.life PopoverMenu): no glass bleed, rows and composer share one inner width', () => {
   const rec = src('./RecursiveMessage.js'), tm = src('./ThreadMessage.js');
   assert.doesNotMatch(rec, /GlassPill|expo-glass-effect|opacity: 0\.[0-9]/);
-  assert.match(rec, /popover: \{[^}]*backgroundColor: paper[^}]*boxShadow/);
+  assert.match(rec, /popover: \{[^}]*backgroundColor: well[^}]*boxShadow/);
   assert.match(rec, /listIn: \{ gap: 12 \}/);
   assert.match(rec, /popover: \{ position: 'absolute', padding: 8/);
   assert.match(tm, /bubbleFlat: \{ alignSelf: 'stretch', maxWidth: '100%'/);

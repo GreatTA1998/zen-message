@@ -1,4 +1,4 @@
-import { useContext } from 'react';
+import { useContext, useRef } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { bubbleTone, linkParts, maskText, messageBubbleParts } from './messageBubble';
 import { Redact, web, photoMaxWidth, useTheme, tap } from './chatTheme';
@@ -7,13 +7,13 @@ import { ReplyTrigger } from './RecursiveMessage';
 
 /** Same view at every depth: a root in the chat list or a reply in a popover, each with its own reply trigger. */
 export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onReplies, onMore, flat = false }) {
-  const incoming = message.direction === 'in', { styles } = useTheme(makeStyles);
+  const incoming = message.direction === 'in', { styles } = useTheme(makeStyles), box = useRef(null), source = (cb) => () => box.current.measureInWindow((x, y, width, height) => cb({ x, y, width, height }));
   const parts = messageBubbleParts(message);
   if (parts.length === 0) return null;
   const status = message._out ? <Text testID={`outbox-${message.id}`} style={[styles.menuTextQuiet, { alignSelf: 'flex-end' }]}>{message.failed || message.status === 'failed' ? 'Not sent · Tap to retry' : message.status === 'queued' ? 'Queued' : 'Sending…'}</Text> : null;
 
   return (
-    <View style={[styles.messageStack, incoming ? styles.messageStackIn : styles.messageStackOut, flat && styles.stackFlat, message._out && { opacity: 0.72 }]}>
+    <View ref={box} style={[styles.messageStack, incoming ? styles.messageStackIn : styles.messageStackOut, flat && styles.stackFlat, message._out && { opacity: 0.72 }]}>
       {parts.map((kind) =>
         kind === 'text' ? (
           <TextBubble key={`${message.id}-text`} message={message} incoming={incoming} flat={flat} />
@@ -22,7 +22,7 @@ export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onR
         )
       )}
       {message.failed ? <Pressable accessibilityRole="button" accessibilityLabel="Retry send" onPress={onRetry} hitSlop={12} style={tap()}>{status}</Pressable> : status}
-      {onReplies ? <ReplyTrigger messageId={message.id} at={message.createdAt} replies={replies} who={who} speaker={message.speaker ? who?.(message) : null} onOpen={onReplies} onMore={onMore} style={{ alignSelf: incoming ? 'flex-start' : 'flex-end' }} /> : null}
+      {onReplies ? <ReplyTrigger messageId={message.id} at={message.createdAt} replies={replies} who={who} speaker={message.speaker ? who?.(message) : null} onOpen={source(onReplies)} onMore={onMore && source(onMore)} style={{ alignSelf: incoming ? 'flex-start' : 'flex-end' }} /> : null}
     </View>
   );
 }
