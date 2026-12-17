@@ -21,7 +21,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
           <Pressable key={item.id} ref={(r) => { cells.current[id] = r; }} testID={`contact-${item.id}`} accessibilityRole="button" accessibilityLabel={override ? `${name}, getting all notifications` : name} accessibilityHint={toggles ? `Turns all notifications ${override ? 'off' : 'on'}` : undefined} accessibilityState={{ selected: (panel === 'chat' || panel === 'request') && selected }} onPress={() => onPick(item)} onLongPress={() => (cells.current[id] ? cells.current[id].measureInWindow((x, y, width, height) => onHold(item, { x, y, width, height })) : onHold(item, null))} style={tap([styles.contact, on && styles.contactOn])}>
             <View>
               {unread[id] ? <View testID={'unread-' + item.id} style={[styles.unreadBadge, { backgroundColor: ink }]} importantForAccessibility="no"><Text style={[styles.unreadText, { color: paper }]}>{unread[id] > 99 ? '99+' : unread[id]}</Text></View> : null}
-              <PersonAvatar id={id} name={redact ? '•' : item.firstName} uri={redact ? null : item.avatar} size={54} dashed={pending} style={glow} />
+              <PersonAvatar id={id} name={item.firstName} uri={item.avatar} size={54} dashed={pending} style={glow} />
               {star ? <View testID={'notify-star-' + item.id} style={styles.contactStar} importantForAccessibility="no"><StarIcon size={22} color={star === 'override' ? '#b3261e' : STAR_GOLD} /></View> : null}
             </View>
             <Text numberOfLines={1} style={[styles.contactLabel, !on && styles.contactLabelOff]}>{name}</Text>

@@ -19,7 +19,7 @@ function MemberPicker({ candidates, picked, onToggle, room }) {
         const on = picked.includes(p.id), full = !on && picked.length >= room;
         return (
           <Pressable key={p.id} testID={'pick-' + p.id} accessibilityRole="checkbox" accessibilityLabel={label(p, redact)} accessibilityState={{ checked: on, disabled: full }} disabled={full} onPress={() => onToggle(p.id)} style={tap(styles.person, full && styles.dim)}>
-            <PersonAvatar id={p.id} name={redact ? '•' : p.firstName} uri={redact ? null : p.avatar} size={36} />
+            <PersonAvatar id={p.id} name={p.firstName} uri={p.avatar} size={36} />
             <Text numberOfLines={1} style={styles.personName}>{label(p, redact)}</Text>
             <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={on ? ink : quiet} />
           </Pressable>
@@ -67,7 +67,7 @@ export function GroupProfile({ group, people, me, contacts, notifyOn, onNotify, 
       <Pressable testID="group-sheet-backdrop" accessibilityLabel="Close" onPress={onClose} style={styles.scrim} />
       <View testID="group-profile" style={styles.card}>
         <View style={styles.head}>
-          <PersonAvatar id={group.id} name={redact ? '•' : group.firstName} size={56} />
+          <PersonAvatar id={group.id} name={group.firstName} size={56} />
           <View style={styles.grow}><Text numberOfLines={1} style={styles.title}>{label(group, redact)}</Text><Text style={styles.hint}>{members.length} people</Text></View>
         </View>
         {adding ? (
@@ -84,7 +84,7 @@ export function GroupProfile({ group, people, me, contacts, notifyOn, onNotify, 
             <ScrollView style={styles.list} contentContainerStyle={styles.listIn}>
               {members.map((id) => (
                 <View key={id} testID={'member-' + id} style={styles.person}>
-                  <PersonAvatar id={id} name={redact ? '•' : people[id]?.firstName} uri={redact ? null : people[id]?.avatar} size={36} />
+                  <PersonAvatar id={id} name={people[id]?.firstName} uri={people[id]?.avatar} size={36} />
                   <Text numberOfLines={1} style={styles.personName}>{label({ id, ...people[id] }, redact)}</Text>
                 </View>
               ))}

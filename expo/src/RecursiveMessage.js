@@ -12,7 +12,7 @@ export function ReplyTrigger({ messageId, at, replies = [], who, speaker, onOpen
   const faces = [...new Map(replies.map((r) => [who?.(r)?.id ?? r.direction, who?.(r)])).values()].filter(Boolean).slice(-3);
   return (
     <View style={[styles.meta, style]}>
-      {speaker ? <View testID={'speaker-' + messageId} style={styles.speaker}><PersonAvatar id={speaker.id} name={redact ? '•' : speaker.name} uri={redact ? null : speaker.uri} size={18} /><Text numberOfLines={1} style={[styles.label, styles.labelOn]}>{redact ? '••' : speaker.name || speaker.id}</Text></View> : null}
+      {speaker ? <View testID={'speaker-' + messageId} style={styles.speaker}><PersonAvatar id={speaker.id} name={speaker.name} uri={speaker.uri} size={18} /><Text numberOfLines={1} style={[styles.label, styles.labelOn]}>{redact ? '••' : speaker.name || speaker.id}</Text></View> : null}
       <Text testID={'time-' + messageId} style={styles.label}>{messageTime(at)}</Text>
       <Pressable testID={'reply-' + messageId} accessibilityRole="button" accessibilityLabel={n ? replyLabel(n) : 'Reply'} hitSlop={10} onPress={onOpen} style={tap(styles.trigger, n && styles.triggerOn)}>
         {n ? faces.map((p, i) => <PersonAvatar key={p.id} id={p.id} name={p.name} uri={p.uri} size={18} style={i ? styles.overlap : null} />) : <MaterialIcons name="reply" size={16} color={quiet} />}
