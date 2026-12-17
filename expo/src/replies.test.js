@@ -56,14 +56,15 @@ test('action menus: the keyboard only shrinks the room below; it never moves a m
   assert.ok(huge.top >= 70 && huge.top + huge.maxHeight <= keyTop - 8);
 });
 
-test('reply popovers freeze the thread: no header collapse, no keyboard resize, no autofocus; root typing keeps the fullscreen keyboard layout', () => {
+test('reply popovers freeze the thread: no header collapse, no keyboard resize; the reply input autofocuses; root typing keeps the fullscreen keyboard layout', () => {
   const chat = src('./ChatScreen.js'), rec = src('./RecursiveMessage.js');
   assert.match(chat, /frozen = replyStack\.length > 0 \|\| \(kbHeld\.current && keyboardInset > 0\), lifted = keyboardInset > 0 && !frozen/);
   assert.match(chat, /hideChrome = Platform\.OS !== 'web' && lifted && panel === 'chat'/);
   assert.match(chat, /footBottom = lifted \|\| !insets\.bottom/);
   assert.match(chat, /paddingBottom: freeze\.value \? 0 : keyboardEased\.value/);
   assert.match(chat, /thread=\{threadFor\(item, depth\)\}/);
-  assert.doesNotMatch(chat + src('./ComposerFooter.js'), /autoFocus/);
+  assert.match(chat, /<ComposerFooter testID=\{'reply-composer-' \+ depth\} autoFocus/);
+  assert.match(src('./ComposerFooter.js'), /autoFocus=\{autoFocus\}/);
   // ChatScreen never scrolls the thread programmatically.
   assert.doesNotMatch(chat, /scrollToEnd|scrollToOffset|scrollToIndex/);
   assert.match(chat, /const closeReplies = \(depth = 0\) => \{ Keyboard\.dismiss\(\)/);
@@ -73,7 +74,7 @@ test('replies reuse the same view and composer at every depth and persist parent
   const chat = src('./ChatScreen.js');
   assert.match(chat, /renderItem=\{\(\{ item \}\) => renderMessage\(item, 0\)\}/);
   assert.match(chat, /renderMessage=\{\(m\) => renderMessage\(m, depth \+ 1\)\}/);
-  assert.match(chat, /<ComposerFooter testID=\{'reply-composer-' \+ depth\} compact[^\n]*onSend=\{\(p\) => send\(p, item\.id\)\}/);
+  assert.match(chat, /<ComposerFooter testID=\{'reply-composer-' \+ depth\} autoFocus compact[^\n]*onSend=\{\(p\) => send\(p, item\.id\)\}/);
   assert.match(chat, /\.\.\.\(parentId \? \{ parentId \} : \{\}\)/);
   assert.match(src('./data/actions.js'), /parentId: item\.parentId/);
   assert.match(src('../../firestore.rules'), /'routedAt', 'parentId'\]/);
