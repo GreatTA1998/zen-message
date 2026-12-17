@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { format, parseNumstat, swallowedCatches, tally } from './loc-report.mjs';
+import { exempt, format, parseNumstat, swallowedCatches, tally, topAdds } from './loc-report.mjs';
 
 test('net LOC counts owned feature code and reports tests separately', () => {
   const t = tally([
@@ -22,4 +22,12 @@ test('swallowed catch flags empty and silent handlers, not throw or log', () => 
   assert.equal(swallowedCatches('try { x() } catch (e) { foo(); }').length, 1);
   assert.equal(swallowedCatches('try { x() } catch (e) { throw e; }').length, 0);
   assert.equal(swallowedCatches('try { x() } catch (e) { console.error(e); }').length, 0);
+});
+
+test('generated web output is excluded; failure lists top added feature hunks; existing bypasses unchanged', () => {
+  assert.equal(tally([{ path: 'static/app/_expo/index-abc.js', add: 900, del: 10 }, { path: '.vercel_build_output/static/a.js', add: 50, del: 0 }]).feature.net, 0);
+  const diff = ['+++ b/expo/src/a.js', '@@ -1 +1,2 @@', '@@ -9,0 +10,7 @@', '+++ b/static/app/x.js', '@@ -1 +1,99 @@',
+    '+++ b/expo/src/a.test.js', '@@ -1 +1,40 @@', '+++ b/src/lib/b.js', '@@ -3 +3,4 @@', '+++ /dev/null'].join('\n');
+  assert.deepEqual(topAdds(diff), ['  expo/src/a.js +9: L10 +7, L1 +2', '  src/lib/b.js +4: L3 +4']);
+  assert.ok(exempt([], 'LOC-EXEMPT: kept for now') && exempt(['loc-exempt']) && !exempt([], 'no exemption'));
 });
