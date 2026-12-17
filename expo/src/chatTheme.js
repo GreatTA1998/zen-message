@@ -4,7 +4,6 @@ import { Platform, useColorScheme } from 'react-native';
 export const Redact = createContext(false);
 export const moon = '#5E5CE6';
 export const web = Platform.OS === 'web';
-export const side = web ? 'clamp(12px, 4vw, 32px)' : 32;
 export const tap = (...base) => ({ pressed }) => [...base, pressed && { opacity: 0.7, transform: [{ scale: 0.97 }] }];
 export const photoMaxWidth = web ? 320 : 280;
 export const light = { mode: 'light', ink: '#1c1c1c', paper: '#fff', well: '#f3f3f3', rule: '#e5e5e5', quiet: '#6a6a6a', faint: '#8a8a8a', alert: '#b3261e', bubble: '#e9e9eb', scheduled: '#e3e6f2', zen: '#d8eee2', edge: 'rgba(0,0,0,0.08)', band: 'rgba(0,0,0,0.06)', glass: 'rgba(255,255,255,0.45)', lift: '#fff', veil: 'rgba(0,0,0,0.28)' };

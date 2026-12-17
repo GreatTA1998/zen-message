@@ -5,7 +5,7 @@ import { TextInputWrapper } from 'expo-paste-input';
 import { composerInputMax } from './replies';
 import { useComposerGrow } from './composerGrow';
 import { INTENTS, choiceLabel, composerPlaceholder, dayPhrase, messageSticker, scheduledColumns } from './delivery';
-import { web, side, useTheme, tap } from './chatTheme';
+import { useTheme, tap } from './chatTheme';
 import { GlassPill } from './GlassPill';
 import { appendPastedText, captionTextFromClipboard, imageFilesFromClipboardData, photoFromPastePayload, plainTextFromClipboardData, shouldHandleComposerPaste } from './clipboardPhoto';
 import { pickCameraPhoto, pickLibraryPhoto } from './pickPhoto';
@@ -92,7 +92,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   );
   const Shell = compact ? View : GlassPill;
   return (
-    <Shell ref={composerRef} onLayout={(e) => { boxH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} testID={compact ? undefined : 'composer-bar'} style={compact ? styles.compact : [styles.composer, web && styles.webComposer]}>
+    <Shell ref={composerRef} onLayout={(e) => { boxH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} testID={compact ? undefined : 'composer-bar'} style={compact ? styles.compact : styles.composer}>
       {timesOpen ? <ScheduledChoices columns={columns} choiceAt={choiceAt} selectedAt={selectedAt} onChoice={(at) => { setChoiceAt(at); setTimesOpen(false); }} /> : null}
       {photo || sticker ? (
         <View style={styles.previewWrap}>
@@ -160,7 +160,6 @@ const makeStyles = ({ ink, paper, well, band, edge }) => StyleSheet.create({
   choiceRow: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, borderCurve: 'continuous' }, choiceRowOn: { backgroundColor: band },
   choiceText: { color: ink, fontSize: 15, lineHeight: 20 }, choiceTextOn: { fontWeight: '700' },
   composer: { marginHorizontal: 16, marginTop: 10, marginBottom: 10, borderRadius: 26, borderCurve: 'continuous', overflow: 'hidden' },
-  webComposer: { marginHorizontal: side },
   compact: { borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: well, boxShadow: `0 0 0 1px ${edge}` },
   previewWrap: { paddingTop: 12, paddingHorizontal: 12 },
   preview: { width: 120, height: 88, borderRadius: 12, backgroundColor: '#f3f3f3' },
