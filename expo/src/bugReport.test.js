@@ -101,7 +101,7 @@ test('bug-report show/hide uses the shared Toggle; list remounts when the font s
   const tap = pick.slice(pick.indexOf('const pickContact'), pick.indexOf('const clearNotice'));
   assert.match(tap, /onNotifyAll\(!notifyOn\); if \(!notifyOn\) flashNotice\(/);
   assert.equal((pick.match(/will notify you/g) || []).length, 1);
-  assert.match(src('./ChatScreen.js'), /<FlatList key=\{selectedContactId \+ ':' \+ fontScale\}/);
+  assert.match(src('./ChatScreen.js'), /<FlatList [^\n]*key=\{selectedContactId \+ ':' \+ fontScale\}/);
 });
 
 test('hidden text becomes password-style dots: every non-space character, spaces and line breaks kept', async () => {
