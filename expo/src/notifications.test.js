@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { effectiveDelivery } from './notifications/policy.js';
 import { nextDaily } from './notifications/time.js';
-import { applyPushOutcome, enqueuePushes, mergeEffects } from './notifications/outbox.js';
+import { applyPushOutcome, enqueuePushes, mergeEffects, OUTBOX_RETRY_AFTER_MS } from './notifications/outbox.js';
 import { nextDueAt } from './notifications/gate.js';
 import { createState } from './delivery.js';
 import { reduce } from './testing/reduce.js';

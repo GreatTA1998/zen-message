@@ -6,6 +6,15 @@ export const LOOKUP_MAX = 8;
 export { isUid as isLookupCode, isZenId };
 export const normalizeCode = normalizeId;
 
+export function fnv(text) {
+  let hash = 2166136261;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
 export function firstName(value) {
   const word = String(value ?? '').trim().split(/\s+/)[0] || '';
   return word.slice(0, 18);

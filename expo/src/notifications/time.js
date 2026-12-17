@@ -4,8 +4,6 @@ const clampHour = (v, fallback = 19) => (Number.isInteger(v) && v >= 0 && v <= 2
 const clampMinute = (v) => (Number.isInteger(v) && v >= 0 && v <= 59 ? v : 0);
 const toDate = (t) => (t instanceof Date ? t : new Date(t));
 
-/** Only an explicit, sane integer counts: a missing query param must never reset the zone to UTC. */
-
 /** The instant of day `dayOffset` (0 = today in that zone) at hour:minute. */
 function wallTime(now, dayOffset, hour, minute, offsetMinutes) {
   if (offsetMinutes == null) {
