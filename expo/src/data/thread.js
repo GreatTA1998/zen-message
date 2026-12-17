@@ -32,37 +32,26 @@ export function threadQuery(db, uid, peer, cursor, count = THREAD_PAGE) {
 
 /** A group chat is every message to the group, whoever spoke. By group id, so a member added later (or left out of a
  *  stale snapshot) still sees earlier messages; rules let current group members list by `to`. */
-function groupThreadQuery(db, uid, group, cursor, count, legacy) {
-  const own = legacy ? [where('members', 'array-contains', uid)] : [];
+function groupThreadQuery(db, uid, group, cursor, count) {
   return cursor ? query(
     collection(db, MESSAGE),
-    ...own,
     where('to', '==', group),
     orderBy('createdAt', 'desc'),
     startAfter(cursor),
     limit(THREAD_PAGE),
   ) : query(
     collection(db, MESSAGE),
-    ...own,
     where('to', '==', group),
     orderBy('createdAt', 'desc'),
     limit(count),
   );
 }
 
-// Until the rules allowing group reads by `to` are deployed, that query is denied: fall back to the members-snapshot query.
-
 export const UNREAD_WINDOW = 100; // newest messages per chat kept for unread counts
 /** Newest messages in a chat for unread halos and counts. For a group that is its newest message by anyone (mine reads as seen). */
-const legacyGroups = new Set();
-const groupQuery = (db, uid, group, cursor, count) => groupThreadQuery(db, uid, group, cursor, count, legacyGroups.has(group));
-const denied = (e) => e?.code === 'permission-denied' || e?.code === 'failed-precondition';
+const groupQuery = groupThreadQuery;
 export async function groupDocs(db, uid, group, cursor) {
-  try { return await getDocs(groupQuery(db, uid, group, cursor)); } catch (e) {
-    if (!denied(e) || legacyGroups.has(group)) throw e;
-    legacyGroups.add(group);
-    return getDocs(groupQuery(db, uid, group, cursor));
-  }
+  return getDocs(groupQuery(db, uid, group, cursor));
 }
 
 export function latestInboundQuery(db, uid, peer) {
@@ -151,9 +140,9 @@ export function watchThread(db, uid, peer, key, count, store, bump) {
     if (snap.metadata.fromCache && !(store.current[key]?.messages.length) && snap.docs.length < THREAD_PAGE) { held = snap; wait = setTimeout(() => held && show(held, false), 1500); return; }
     show(snap, snap.metadata.fromCache);
   }, (e) => {
-    if (!isGroupId(peer) || !denied(e) || legacyGroups.has(peer)) return console.warn(e);
-    legacyGroups.add(peer); // rules for group reads by `to` not deployed yet
-    stop = listen();
+    console.warn(e);
+    // Denied (e.g. not a group member): the cached rows may belong to whoever used this device before, so show none.
+    if (e?.code === 'permission-denied') { clearTimeout(wait); held = null; set(store, bump, key, { ...blank, error: e.code }); }
   });
   stop = listen();
   return () => { stop(); clearTimeout(wait); };

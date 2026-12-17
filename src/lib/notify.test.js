@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  CUTOVER, LOST_KICK_MS, META, NOTIFY, PENDING_CAP, PUSH_BATCH, TOKEN_CAP, authorizedCron, cutoverExists,
+  LOST_KICK_MS, NOTIFY, PENDING_CAP, PUSH_BATCH, TOKEN_CAP, authorizedCron,
   emptyNotify, handleNotifyCron, handleNotifyRoute, handleNotifySettle, handleNotifyUnsend, unsendMessage, notifyFields, pendingMessageIds,
   routeMessage, runNotifyCron, unreadTotal, settleUid, settleView, toView, trimNotify, waitingLostKick,
 } from './notify.js';
@@ -131,7 +131,7 @@ test('runNotifyCron: settles due + routes lost kicks; future createdAt does not 
   assert.ok(db.docs.get('zenMessages/future').routedAt != null);
 });
 
-test('HTTP: bearer required; cron auth + injectable run; cutoverExists', async () => {
+test('HTTP: bearer required; cron auth + injectable run', async () => {
   assert.equal((await handleNotifyRoute(req('/api/notify/route', { body: { messageId: 'x' } }), {
     auth: { verifyIdToken: async () => { throw new Error('bad'); } }, db: memoryDb(),
   })).status, 401);
@@ -144,8 +144,6 @@ test('HTTP: bearer required; cron auth + injectable run; cutoverExists', async (
   assert.equal((await handleNotifySettle(req('/api/notify/settle', { auth: 'Bearer t' }), { auth: { verifyIdToken: async () => ({ uid: 'PPX' }) }, db })).status, 200);
   assert.equal(authorizedCron(req('/api/cron/notify'), 's'), false);
   assert.deepEqual(await (await handleNotifyCron(req('/api/cron/notify', { auth: 'Bearer k' }), { secret: 'k', run: async () => ({ settled: 2, routed: 1, retried: 0 }) })).json(), { ok: true, settled: 2, routed: 1, retried: 0 });
-  assert.equal(await cutoverExists(memoryDb()), false);
-  assert.equal(await cutoverExists(memoryDb({ [`${META}/${CUTOVER}`]: { at: 1 } })), true);
   assert.equal(emptyNotify().dueAt, null);
   assert.ok(NOTIFY);
 });

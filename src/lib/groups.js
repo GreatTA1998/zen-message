@@ -46,18 +46,7 @@ export async function saveGroup({ db, callerUid, groupId, name, add = [], now = 
     }
     tx.set(groupRef, gid ? { members } : { members, createdAt: now }, { merge: true });
     fresh.forEach((m, i) => { if (!edges[i].exists) tx.set(db.doc(edgePath(m, id)), { status: 'active' }); });
-    return { groupId: id, members, sync: Boolean(gid) };
-  }).then(async ({ sync, ...result }) => {
-    // Older app builds list a group by the member snapshot on each message; bring every message up to the current member list so they see the history.
-    if (sync) {
-      const snap = await db.collection(MESSAGE).where('to', '==', result.groupId).get();
-      for (let i = 0; i < snap.docs.length; i += 400) {
-        const batch = db.batch();
-        for (const d of snap.docs.slice(i, i + 400)) batch.update(d.ref, { members: [...new Set([...(d.data().members || []), ...result.members])] });
-        await batch.commit();
-      }
-    }
-    return result;
+    return { groupId: id, members };
   });
 }
 

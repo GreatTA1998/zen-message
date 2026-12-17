@@ -1,6 +1,4 @@
 import { normalizeCode } from './people.js';
-import { overrideFor } from './notifications/policy.js';
-import { receive } from './notifications/schedule.js';
 import { isMediaRef } from './mediaRef.js';
 export { dailyClock, nextDaily, scheduledChoices, scheduledColumns } from './notifications/time.js';
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -59,23 +57,11 @@ export function messagePhoto(value, limit = 900000) {
 const trimBody = (v) => (typeof v === 'string' ? v.trim() : '');
 export const messageSticker = (v) => messagePhoto(v);
 /** A stored message's media: an inline data URI (legacy) or a `zen-media:` ref to a Firebase Storage object. */
-export const messageMedia = (v) => (isMediaRef(v) ? v : messagePhoto(v));
+const messageMedia = (v) => (isMediaRef(v) ? v : messagePhoto(v));
 /** Validate + normalize a message for one side of a thread (null if it has no content / unknown intent). */
 export function buildMessage(action, now, patch) {
   const body = trimBody(action.body), photo = action.sticker ? null : messageMedia(action.photo), sticker = messageMedia(action.sticker);
   if ((!body && !photo && !sticker) || !INTENT_IDS.has(action.intent)) return null;
   const intent = action.intent === 'urgent' ? 'realtime' : action.intent === 'receiveBy' ? 'scheduled' : action.intent;
   return { id: action.id, contactId: action.contactId, contactName: action.contactName, body, photo, sticker, intent, createdAt: now, releaseAt: null, ...patch };
-}
-
-const nameOf = (p) => p.firstName || p.id;
-/** A message from `sender` to `recipient`: the sender's copy, and the recipient's (rule applied with
- *  the recipient's override for this sender). */
-export function deliverMessage(sender, recipient, action) {
-  const now = action.now ?? Date.now();
-  const out = buildMessage({ ...action, contactId: recipient.id, contactName: nameOf(recipient) }, now, { visible: true, direction: 'out' });
-  const incoming = buildMessage({ ...action, contactId: sender.id, contactName: nameOf(sender) }, now, { visible: false, direction: 'in' });
-  if (!out || !incoming) return { sender, recipient, senderEffects: [], recipientEffects: [] };
-  const received = receive(recipient, incoming, { override: overrideFor(recipient, sender.id), now, offsetMinutes: recipient.offsetMinutes, releaseAt: action.releaseAt });
-  return { sender: { ...sender, messages: [...sender.messages, out] }, recipient: received.state, senderEffects: [], recipientEffects: received.effects };
 }

@@ -25,8 +25,8 @@ test('hostPost sends Bearer token and surfaces host error codes', async () => {
   assert.deepEqual(await hostPost('/api/auth/token', { idToken: 'x' }, 'id', { fetchImpl, host: 'https://h' }), { customToken: 't' });
   assert.equal(calls[0].url, 'https://h/api/auth/token');
   assert.equal(calls[0].init.headers.Authorization, 'Bearer id');
-  const fail = async () => ({ ok: false, status: 503, json: async () => ({ code: 'not_migrated' }) });
-  await assert.rejects(hostPost('/api/x', {}, 't', { fetchImpl: fail, host: 'https://h' }), (e) => e.code === 'not_migrated' && e.status === 503);
+  const fail = async () => ({ ok: false, status: 503, json: async () => ({ code: 'code_exhausted' }) });
+  await assert.rejects(hostPost('/api/x', {}, 't', { fetchImpl: fail, host: 'https://h' }), (e) => e.code === 'code_exhausted' && e.status === 503);
 });
 
 test('hostPost maps AbortError/network failure to string codes (not bare notice)', async () => {
