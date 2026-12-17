@@ -63,7 +63,7 @@ const makeStyles = ({ ink, quiet, bubble, scheduled, zen }) => StyleSheet.create
   mediaBubbleIn: { alignSelf: 'flex-start' },
   mediaBubbleOut: { alignSelf: 'flex-end' },
   mediaImage: { width: '100%', height: '100%' },
-  bubble: { alignSelf: 'flex-end', maxWidth: '100%', borderRadius: 18, backgroundColor: bubble, paddingHorizontal: 16, paddingVertical: 10, marginBottom: 4 },
+  bubble: { alignSelf: 'flex-end', borderRadius: 18, backgroundColor: bubble, paddingHorizontal: 16, paddingVertical: 10, marginBottom: 4 },
   bubbleOut: { borderTopRightRadius: 0, borderBottomRightRadius: 0 }, dockIn: { borderTopLeftRadius: 0, borderBottomLeftRadius: 0 },
   bubbleIn: { alignSelf: 'flex-start', marginTop: 10, marginBottom: 0, borderTopLeftRadius: 2 },
   bubbleZen: { backgroundColor: zen },
