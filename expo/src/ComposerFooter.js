@@ -155,7 +155,7 @@ const makeStyles = ({ ink, paper, well, band, edge }) => StyleSheet.create({
   intentSlot: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 6, rowGap: 4 },
   intentWord: { minWidth: 38, maxWidth: '100%', alignItems: 'center', paddingTop: 6, paddingHorizontal: 2, paddingBottom: 4, borderBottomWidth: 2, borderBottomColor: 'transparent' }, intentOn: { borderBottomColor: ink },
   intentText: { color: ink, fontSize: 14, lineHeight: 18 }, intentTextSelected: { fontWeight: '700' },
-  choices: { padding: 8, paddingBottom: 0 }, intentRow: { flex: 0, justifyContent: 'flex-start', paddingHorizontal: 12 }, sendEnd: { marginLeft: 'auto' },
+  choices: { padding: 8, paddingBottom: 0 }, intentRow: { flexBasis: 'auto', justifyContent: 'flex-start', paddingHorizontal: 12 }, sendEnd: { marginLeft: 'auto' },
   choiceColumns: { flexDirection: 'row', gap: 8 }, choiceCol: { maxHeight: 220 },
   choiceRow: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, borderCurve: 'continuous' }, choiceRowOn: { backgroundColor: band },
   choiceText: { color: ink, fontSize: 15, lineHeight: 20 }, choiceTextOn: { fontWeight: '700' },
