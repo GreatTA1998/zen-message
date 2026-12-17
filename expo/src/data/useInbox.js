@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   collection, doc, documentId, onSnapshot, query, where,
 } from 'firebase/firestore';
@@ -131,12 +131,19 @@ export function useInbox(uid) {
     })
     : null;
 
-  // Cold start renders the last server copy at once; the live inbox takes over when the server answers (an offline cache-only answer never replaces it).
-  const [saved, setSaved] = useState(null), offline = settings.cached || edges.cached;
-  useEffect(() => { setSaved(null); if (uid) loadCache('inbox.' + uid).then((v) => v?.user?.id === uid && setSaved(v)); }, [uid]);
-  useEffect(() => { if (uid && inbox && !offline) saveCache('inbox.' + uid, inbox); });
-  const shown = inbox && !(offline && saved) ? inbox : saved?.user?.id === uid ? saved : inbox;
-  return { inbox: shown, ready: shown != null, error: shown === saved && saved ? null : settings.error || profile.error || edges.error || latest.error || null };
+  const [saved, setSaved] = useState(null), confirmed = useRef('');
+  useEffect(() => { setSaved(null); if (uid) loadCache('inbox.' + uid).then((v) => setSaved(v?.user?.id === uid ? v : null)); }, [uid]);
+  if (inbox && !settings.cached && !edges.cached) confirmed.current = uid;
+  const live = confirmed.current === uid && Boolean(uid);
+  useEffect(() => { if (live && inbox) saveCache('inbox.' + uid, inbox); });
+  const shown = pickInbox({ uid, live, inbox, saved });
+  return { inbox: shown, ready: shown != null, error: settings.error || profile.error || edges.error || latest.error || null };
+}
+
+/** Cold start renders the last server copy of this account's inbox at once. The live inbox takes over once the server has answered, and stays (a later offline answer is still newer than the copy); before that, a cache-only live inbox (offline, maybe empty) never hides the copy. */
+export function pickInbox({ uid, live, inbox, saved }) {
+  if (live) return inbox;
+  return saved?.user?.id === uid && uid ? saved : inbox;
 }
 
 /** One latest inbound per contact, for unread halos. The open chat loads its own page. */

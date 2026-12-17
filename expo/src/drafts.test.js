@@ -54,3 +54,17 @@ test('main drafts are per contact (and per group); old shared draft moves to the
   assert.equal(mem.size, 0);
   assert.match(src('./ChatScreen.js'), /testID="composer" persistDraft=\{"c\." \+ selectedContactId\}/);
 });
+
+test('message cache round-trips per account and logout clears it', async () => {
+  const { loadCache, saveCache, clearDrafts } = await import('./session.js');
+  mem.clear();
+  assert.equal(await loadCache('inbox.u1'), null);
+  saveCache('inbox.u1', { user: { id: 'u1' } });
+  saveCache('inbox.u1', { user: { id: 'u1' }, n: 2 }); // debounced: last write wins
+  await new Promise((r) => setTimeout(r, 450));
+  assert.deepEqual(await loadCache('inbox.u1'), { user: { id: 'u1' }, n: 2 });
+  mem.set('zen-message.cache.thread.u1/x', '{bad json');
+  assert.equal(await loadCache('thread.u1/x'), null, 'a corrupt copy reads as nothing');
+  await clearDrafts();
+  assert.equal(mem.size, 0);
+});
