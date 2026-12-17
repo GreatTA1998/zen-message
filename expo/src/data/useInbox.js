@@ -6,6 +6,7 @@ import { GROUP, PROFILE, USER, isGroupId, isZenId, normalizeId } from './schema.
 import { firestoreDb } from './firebase';
 import { latestInboundQuery } from './thread.js';
 import { useSnapshot } from './useSnapshot.js';
+import { loadCache, saveCache } from '../session.js';
 
 const intOr = (v, fb) => (Number.isInteger(v) ? v : fb);
 const chunk = (ids, n = 30) => {
@@ -130,7 +131,12 @@ export function useInbox(uid) {
     })
     : null;
 
-  return { inbox, ready: ready && inbox != null, error: settings.error || profile.error || edges.error || latest.error || null };
+  // Cold start renders the last server copy at once; the live inbox takes over when the server answers (an offline cache-only answer never replaces it).
+  const [saved, setSaved] = useState(null), offline = settings.cached || edges.cached;
+  useEffect(() => { setSaved(null); if (uid) loadCache('inbox.' + uid).then((v) => v?.user?.id === uid && setSaved(v)); }, [uid]);
+  useEffect(() => { if (uid && inbox && !offline) saveCache('inbox.' + uid, inbox); });
+  const shown = inbox && !(offline && saved) ? inbox : saved?.user?.id === uid ? saved : inbox;
+  return { inbox: shown, ready: shown != null, error: shown === saved && saved ? null : settings.error || profile.error || edges.error || latest.error || null };
 }
 
 /** One latest inbound per contact, for unread halos. The open chat loads its own page. */

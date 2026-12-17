@@ -4,6 +4,7 @@ import {
 } from 'firebase/firestore';
 import { MESSAGE, isGroupId } from './schema.js';
 import { firestoreDb } from './firebase';
+import { loadCache, saveCache } from '../session.js';
 
 export const THREAD_PAGE = 10;
 
@@ -102,19 +103,30 @@ export function useThread(uid, peer) {
   const [reach, setReach] = useState({ key: '', count: THREAD_PAGE });
   const key = db && uid && peer ? uid + '/' + peer : '';
   const count = reach.key === key ? reach.count : THREAD_PAGE;
-  const put = (k, rows, next) => { store.current[k] = { ...next, messages: mergeThread(next.messages, rows) }; bump((n) => n + 1); };
+  const put = (k, rows, next) => {
+    store.current[k] = { ...next, messages: mergeThread(next.messages, rows) };
+    saveCache('thread.' + k, store.current[k].messages.slice(-THREAD_PAGE).map(({ sentAt, ...m }) => m));
+    bump((n) => n + 1);
+  };
+
+  // Cold start: the chat's last saved page renders before the listener's first answer.
+  useEffect(() => {
+    if (key && !store.current[key]) loadCache('thread.' + key).then((rows) => { if (rows?.length && !store.current[key]) { store.current[key] = { ...blank, messages: rows }; bump((n) => n + 1); } });
+  }, [key]);
 
   useEffect(() => {
     if (!key) return undefined;
     let first = true;
     return onSnapshot(threadQuery(db, uid, peer, undefined, count), (snap) => {
-      const rows = snap.docs.map(row), cur = store.current[key] ?? blank;
-      if (snap.metadata.fromCache && !cur.messages.length && rows.length < THREAD_PAGE) return; // a partial local hit (e.g. the unread-halo doc), not this chat's page
-      // Back after a full page arrived while away: the cache would have a hole, so start over.
-      const base = first && rows.length === count && !cur.messages.some((m) => m.id === rows[rows.length - 1].id) ? blank : cur;
-      first = false;
+      const rows = snap.docs.map(row), cur = store.current[key] ?? blank, cached = snap.metadata.fromCache;
+      if (cached && !cur.messages.length && rows.length < THREAD_PAGE) return; // a partial local hit (e.g. the unread-halo doc), not this chat's page
+      const fresh = first && !cached, oldest = rows.length === count ? rows[rows.length - 1].createdAt : -Infinity;
+      if (fresh) first = false;
+      // First server answer is the truth for its window: drop saved rows it no longer has (deleted while away); a full page with none of them starts over.
+      const base = !fresh ? cur : oldest > -Infinity && !cur.messages.some((m) => m.id === rows[rows.length - 1].id) ? blank
+        : { ...cur, messages: cur.messages.filter((m) => m.createdAt < oldest || rows.some((r) => r.id === m.id)) };
       const gone = deletedIds(snap.docChanges(), rows, count);
-      put(key, rows, { ...base, messages: base.messages.filter((m) => !gone.includes(m.id)), cursor: base.cursor ?? last(snap.docs), more: base.paged ? base.more : rows.length === count });
+      put(key, rows, { ...base, messages: base.messages.filter((m) => !gone.includes(m.id)), cursor: base.cursor ?? (cached ? null : last(snap.docs)), more: base.paged ? base.more : rows.length === count });
     }, console.warn);
   }, [db, uid, peer, key, count]);
 
