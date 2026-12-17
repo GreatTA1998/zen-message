@@ -160,8 +160,8 @@ function useLatestInbound(uid, ids) {
     const unsubs = ids.map((peer) => onSnapshot(
       latestInboundQuery(db, uid, peer),
       (snap) => {
-        latest[peer] = snap.docs[0] ? { id: snap.docs[0].id, ...snap.docs[0].data() } : null;
-        setRows(ids.map((id) => latest[id]).filter(Boolean));
+        latest[peer] = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setRows(ids.flatMap((id) => latest[id] || []));
         seen.add(peer);
         if (seen.size === ids.length) setReady(true);
       },

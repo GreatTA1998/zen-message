@@ -48,7 +48,8 @@ function groupThreadQuery(db, uid, group, cursor, count) {
   );
 }
 
-/** Newest message in a chat for the unread halo. For a group that is its newest message by anyone (mine reads as seen). */
+export const UNREAD_WINDOW = 100; // newest messages per chat kept for unread counts
+/** Newest messages in a chat for unread halos and counts. For a group that is its newest message by anyone (mine reads as seen). */
 export function latestInboundQuery(db, uid, peer) {
   if (isGroupId(peer)) {
     return query(
@@ -56,7 +57,7 @@ export function latestInboundQuery(db, uid, peer) {
       where('members', 'array-contains', uid),
       where('to', '==', peer),
       orderBy('createdAt', 'desc'),
-      limit(1),
+      limit(UNREAD_WINDOW),
     );
   }
   return query(
@@ -65,7 +66,7 @@ export function latestInboundQuery(db, uid, peer) {
     where('from', '==', peer),
     where('to', '==', uid),
     orderBy('createdAt', 'desc'),
-    limit(1),
+    limit(UNREAD_WINDOW),
   );
 }
 

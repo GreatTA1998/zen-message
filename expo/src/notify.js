@@ -26,7 +26,7 @@ export async function cancelArmedDigest() {
   try { await Notifications.cancelScheduledNotificationAsync(DIGEST_ID); } catch {}
 }
 
-/** App icon badge = chats with unread messages; 0 on sign-out. */
+/** App icon badge = unread messages across chats; 0 on sign-out. */
 export async function setBadge(n) {
   if (Platform.OS === 'web') return;
   try { await Notifications.setBadgeCountAsync(n); } catch { /* simulators / denied */ }
