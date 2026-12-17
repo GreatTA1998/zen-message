@@ -42,7 +42,7 @@ export function toInbox({ uid, profile, settings, edges = [], peers = {}, groups
     id: uid,
     friendCode: isZenId(profile?.friendCode) ? normalizeId(profile.friendCode) : uid,
     firstName: profile?.firstName || '',
-    avatar: typeof profile?.avatar === 'string' && profile.avatar ? profile.avatar : null,
+    avatar: profile?.avatar || null,
     onboarded: settings.onboarded === true,
   };
   // Peer schedule fields are private (zenUsers); cards only get public profile + own edge.
@@ -52,7 +52,7 @@ export function toInbox({ uid, profile, settings, edges = [], peers = {}, groups
     return {
       id: e.id,
       firstName: p.firstName || '',
-      avatar: typeof p.avatar === 'string' && p.avatar ? p.avatar : null,
+      avatar: p.avatar || null,
       status: e.status || 'active',
       notifyAll: e.notifyAll === true,
       ...(groups[e.id] ? { members: groups[e.id] } : {}),

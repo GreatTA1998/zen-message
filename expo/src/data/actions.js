@@ -23,9 +23,13 @@ const idToken = async () => {
   if (!user) fail('unauthenticated');
   return user.getIdToken();
 };
+/** Host call with my ID token and a 10s timeout. */
+const host = async (path, body) => hostPost(path, body, await idToken(), { timeoutMs: 10000 });
 const settle = async () => { try { await hostPost('/api/notify/settle', {}, await idToken()); } catch { /* kick best-effort */ } };
 /** Host auto-accepts the caller's connection to Elton (ID 55) so in-app bug reports land on the first tap. */
-export const connectFounder = async () => hostPost('/api/feedback/connect', {}, await idToken(), { timeoutMs: 10000 });
+export const connectFounder = () => host('/api/feedback/connect', {});
+const contactRef = (d, a, b) => doc(d, USER, a, 'contacts', b);
+const nameOf = async (d, id) => String((await getDoc(doc(d, PROFILE, id))).data()?.firstName || '').trim().toLowerCase();
 const media = () => createStorageMedia({ auth: mediaAuth });
 
 /** Profile id first; else zenCodes/{numeric} → Auth uid (edges/messages stay on Auth uid). */
@@ -44,70 +48,63 @@ export async function lookup(code) {
   const me = firebaseAuth()?.currentUser?.uid, them = await resolveUid(code);
   if (!them || them === me) return { found: false, name: '' };
   const snap = await getDoc(doc(db(), PROFILE, them));
-  return snap.exists() ? { found: true, name: snap.data().firstName || '' } : { found: false, name: '' };
+  return { found: snap.exists(), name: snap.data()?.firstName || '' };
 }
 
 export async function addContact(code) {
   const me = requireUid(), them = await resolveUid(code), d = db();
   if (!them || them === me) fail('person_not_found');
-  const mine = await getDoc(doc(d, USER, me, 'contacts', them));
-  if (mine.exists() && mine.data().status === 'blocked') fail('blocked');
-  if (mine.exists() && mine.data().status === 'pending-in') return acceptRequest(them);
-  if (mine.exists() && (mine.data().status === 'active' || mine.data().status === 'pending-out')) return;
+  const status = (await getDoc(contactRef(d, me, them))).data()?.status, live = ['active', 'pending-out', 'pending-in'];
+  if (status === 'blocked') fail('blocked');
+  if (status === 'pending-in') return acceptRequest(them);
+  if (live.includes(status)) return;
   // Same display name already on strip (e.g. Google numeric + Apple letter dual accounts) → no second edge.
-  const name = String((await getDoc(doc(d, PROFILE, them))).data()?.firstName || '').trim().toLowerCase();
+  const name = await nameOf(d, them);
   if (name) {
-    const edges = await getDocs(collection(d, USER, me, 'contacts'));
-    for (const e of edges.docs) {
-      if (e.id === them) continue;
-      const st = e.data()?.status;
-      if (st !== 'active' && st !== 'pending-out' && st !== 'pending-in') continue;
-      const peer = String((await getDoc(doc(d, PROFILE, e.id))).data()?.firstName || '').trim().toLowerCase();
-      if (peer === name) return;
+    for (const e of (await getDocs(collection(d, USER, me, 'contacts'))).docs) {
+      if (e.id !== them && live.includes(e.data()?.status) && (await nameOf(d, e.id)) === name) return;
     }
   }
   const batch = writeBatch(d);
-  batch.set(doc(d, USER, me, 'contacts', them), edgeDoc({ status: 'pending-out' }));
-  batch.set(doc(d, USER, them, 'contacts', me), edgeDoc({ status: 'pending-in' }));
+  batch.set(contactRef(d, me, them), edgeDoc({ status: 'pending-out' }));
+  batch.set(contactRef(d, them, me), edgeDoc({ status: 'pending-in' }));
   await batch.commit();
 }
 
 export async function acceptRequest(id) {
   const me = requireUid(), them = normalizeId(id), d = db();
   if (!isUid(them)) fail('person_not_found');
-  const mine = await getDoc(doc(d, USER, me, 'contacts', them));
-  if (!mine.exists() || mine.data().status !== 'pending-in') fail('person_not_found');
+  const mine = (await getDoc(contactRef(d, me, them))).data();
+  if (mine?.status !== 'pending-in') fail('person_not_found');
   const batch = writeBatch(d);
-  batch.set(doc(d, USER, me, 'contacts', them), edgeDoc({ status: 'active', notifyAll: mine.data().notifyAll, readAt: mine.data().readAt }));
-  batch.set(doc(d, USER, them, 'contacts', me), edgeDoc({ status: 'active' }));
+  batch.set(contactRef(d, me, them), edgeDoc({ status: 'active', notifyAll: mine.notifyAll, readAt: mine.readAt }));
+  batch.set(contactRef(d, them, me), edgeDoc({ status: 'active' }));
   await batch.commit();
 }
 
 export async function declineRequest(id) {
   const me = requireUid(), them = normalizeId(id), d = db();
   const batch = writeBatch(d);
-  batch.delete(doc(d, USER, me, 'contacts', them));
-  batch.delete(doc(d, USER, them, 'contacts', me));
+  batch.delete(contactRef(d, me, them));
+  batch.delete(contactRef(d, them, me));
   await batch.commit();
 }
 
 export async function openThread(id) {
   const me = requireUid(), them = normalizeId(id), d = db();
-  const edgeRef = doc(d, USER, me, 'contacts', them);
-  const edge = await getDoc(edgeRef);
+  const ref = contactRef(d, me, them), edge = await getDoc(ref);
   if (!edge.exists()) return;
   const snaps = await getDocs(latestInboundQuery(d, me, them));
   const latest = Number(snaps.docs[0]?.data()?.createdAt) || 0;
   if (latest > (Number(edge.data().readAt) || 0)) {
-    await setDoc(edgeRef, edgeDoc({ status: edge.data().status, notifyAll: edge.data().notifyAll, readAt: latest }));
+    await setDoc(ref, edgeDoc({ status: edge.data().status, notifyAll: edge.data().notifyAll, readAt: latest }));
   }
 }
 
 export async function setNotifyAll(id, on) {
   const me = requireUid(), them = normalizeId(id), d = db();
-  const edgeRef = doc(d, USER, me, 'contacts', them);
   // Merge-only, no read first: the local snapshot changes in the same tick as the tap, in tap order.
-  await updateDoc(edgeRef, { notifyAll: on === true }).catch((e) => fail(e.code === 'not-found' ? 'person_not_found' : e.code));
+  await updateDoc(contactRef(d, me, them), { notifyAll: on === true }).catch((e) => fail(e.code === 'not-found' ? 'person_not_found' : e.code));
   await settle();
 }
 
@@ -123,13 +120,18 @@ export const setMode = (mode) => patchSettings({ mode });
 export const setSchedule = (dayHour, dayMinute) => patchSettings({ dayHour, dayMinute });
 export const syncOffset = () => patchSettings({ offsetMinutes: new Date().getTimezoneOffset() });
 
+async function patchProfile(patch) {
+  const ref = doc(db(), PROFILE, requireUid());
+  await setDoc(ref, profileDoc({ ...(await getDoc(ref)).data(), ...patch }));
+}
+
 export async function saveNickname(name) {
-  const me = requireUid(), d = db();
-  const firstName = String(name || '').trim().split(/\s+/)[0] || '';
-  const cur = (await getDoc(doc(d, PROFILE, me))).data() || {};
-  await setDoc(doc(d, PROFILE, me), profileDoc({ firstName, avatar: cur.avatar ?? null, friendCode: cur.friendCode }));
+  await patchProfile({ firstName: String(name || '').trim().split(/\s+/)[0] || '' });
   await patchSettings({ onboarded: true });
 }
+
+/** Profile photo: a fresh Storage object per upload (peers' cached URLs never go stale), or null to remove it. */
+export const saveAvatar = async (photo) => patchProfile({ avatar: photo ? await media().put('avatar-' + Date.now(), photo) : null });
 
 export async function sendMessage(item) {
   const me = requireUid(), d = db();
@@ -162,13 +164,13 @@ export async function sendMessage(item) {
 export const markRead = (at) => setDoc(doc(db(), READ, requireUid()), { at }, { merge: true });
 
 /** Host creates a group ({name, add}) or adds members ({groupId, add}); returns {groupId}. */
-export const saveGroup = async (body) => hostPost('/api/groups', body, await idToken(), { timeoutMs: 10000 });
+export const saveGroup = (body) => host('/api/groups', body);
 
 /** Block (or unblock) a person through the host: they can no longer message you or send requests, and their chat leaves your strip. */
-export const blockPerson = async (id, blocked = true) => hostPost('/api/block', { peer: normalizeId(id), blocked }, await idToken(), { timeoutMs: 10000 });
+export const blockPerson = (id, blocked = true) => host('/api/block', { peer: normalizeId(id), blocked });
 
 /** Leave a group: you are off its member list and it leaves your strip. */
-export const leaveGroup = async (id) => hostPost('/api/groups', { groupId: normalizeId(id), leave: true }, await idToken(), { timeoutMs: 10000 });
+export const leaveGroup = (id) => host('/api/groups', { groupId: normalizeId(id), leave: true });
 
 /** The last few lines of a chat (newest last) for a report: "me:" for yours, the sender's ID for theirs; photos and drawings as a tag. */
 export async function recentContext(id, count = 6) {
@@ -188,7 +190,7 @@ export async function editMessage(id, body) {
 }
 
 /** Sender-only hard delete via the host (it also clears the recipient's pending notify/summary and moves replies up one level). */
-export const deleteMessage = async (id) => hostPost('/api/notify/unsend', { messageId: id }, await idToken(), { timeoutMs: 10000 });
+export const deleteMessage = (id) => host('/api/notify/unsend', { messageId: id });
 
 export async function registerPushToken(t) {
   const me = requireUid();

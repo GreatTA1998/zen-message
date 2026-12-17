@@ -27,4 +27,3 @@ export function avatarGlyph(name, id) {
   const nick = firstName(name);
   return nick ? nick.slice(0, 2).toUpperCase() : (normalizeCode(id) || String(id || '?')).slice(0, 2);
 }
-

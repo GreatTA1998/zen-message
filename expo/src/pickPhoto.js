@@ -12,13 +12,13 @@ const pickerOptions = (forCamera) => {
   return options;
 };
 
-async function photoFromResult(result, all = false) {
+async function photoFromResult(result, all = false, maxEdge) {
   const photos = [];
   for (const asset of result.canceled ? [] : (all ? result.assets : result.assets?.slice(0, 1)) ?? []) {
     let dataUrl = photoFromPickerAsset(asset);
     if (!dataUrl && Platform.OS === 'web' && typeof asset.uri === 'string') dataUrl = await uriToDataUrl(asset.uri, asset.mimeType);
     if (typeof asset.uri === 'string' && asset.uri.startsWith('blob:')) URL.revokeObjectURL(asset.uri);
-    const photo = dataUrl ? await ensureMessagePhoto(dataUrl, { sourceUri: asset.uri }) : null;
+    const photo = dataUrl ? await ensureMessagePhoto(dataUrl, { sourceUri: asset.uri, maxEdge }) : null;
     if (photo) photos.push(photo);
   }
   return all ? photos : photos[0] ?? null;
@@ -35,5 +35,12 @@ export async function pickLibraryPhoto(multi = false) {
 export async function pickCameraPhoto() {
   return (await ImagePicker.requestCameraPermissionsAsync()).granted
     ? photoFromResult(await ImagePicker.launchCameraAsync(pickerOptions(true)))
+    : null;
+}
+
+/** Profile photo: the system square crop (native), shrunk to a 256px avatar. */
+export async function pickAvatarPhoto() {
+  return (await ImagePicker.requestMediaLibraryPermissionsAsync()).granted
+    ? photoFromResult(await ImagePicker.launchImageLibraryAsync({ ...pickerOptions(false), allowsEditing: true, aspect: [1, 1] }), false, 256)
     : null;
 }

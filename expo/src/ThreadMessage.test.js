@@ -118,6 +118,6 @@ test('notify star and group notify toggle follow only the contacts snapshot (no 
   assert.doesNotMatch(screen + strip, /pendingNotify/);
   assert.match(strip, /const override = !!item\.notifyAll;/);
   const setNotify = actions.slice(actions.indexOf('export async function setNotifyAll'), actions.indexOf('/** Merge-only writes'));
-  assert.match(setNotify, /updateDoc\(edgeRef, \{ notifyAll: on === true \}\)/);
+  assert.match(setNotify, /updateDoc\(contactRef\(d, me, them\), \{ notifyAll: on === true \}\)/);
   assert.doesNotMatch(setNotify, /getDoc|setDoc/);
 });
