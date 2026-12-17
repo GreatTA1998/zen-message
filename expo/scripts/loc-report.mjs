@@ -71,7 +71,7 @@ export const format = (t) => `Feature tokens ${t.feature.base} -> ${t.feature.he
 export const topAdds = (t, n = 5) => t.files.filter((f) => f.bucket === 'feature' && f.net > 0)
   .sort((a, b) => b.net - a.net).slice(0, n).map((f) => `  ${f.path} ${pm(f.net)} tokens (${f.base} -> ${f.head})`);
 export const approvedByBot = (reviews, sha) => reviews.some((r) => r.user?.login === 'cursor[bot]' && r.state === 'APPROVED' && r.commit_id === sha);
-async function awaitApproval(n, sha, until = Date.now() + Number(process.env.LOC_REVIEW_WAIT_MS || 15 * 60e3)) {
+async function awaitApproval(n, sha, until = Date.now() + Number(process.env.LOC_REVIEW_WAIT_MS || 5 * 60e3)) {
   const list = await fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/pulls/${n}/reviews?per_page=100`,
     { headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json' } }).then((r) => r.json()).catch(() => []);
   if (approvedByBot(Array.isArray(list) ? list : [], sha) || Date.now() > until) return approvedByBot(Array.isArray(list) ? list : [], sha);
