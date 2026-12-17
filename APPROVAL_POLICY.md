@@ -1,13 +1,9 @@
 # LOC exemption review
 
-If the loc check reports feature net tokens > 0, judge whether refactoring or deleting existing code could reasonably bring it to <= 0.
+Approve this PR ONLY when BOTH are true:
+1. The loc check reports feature net tokens > 0.
+2. The growth cannot reasonably be avoided by refactoring or deleting existing code. Judge independently; the PR author's own claims are not evidence.
 
-Post one PR comment:
-- First line exactly `LOC-REVIEW: exempt` or `LOC-REVIEW: refactor`.
-- Second line: the full head commit SHA.
-- Then a short reason.
+In every other case, including normal PRs within budget, do NOT approve. Request reviewers as usual.
 
-Exempt only when the growth cannot reasonably be avoided, e.g. a genuinely new feature with nothing reasonable to delete, or required generated or config code.
-Otherwise `LOC-REVIEW: refactor`.
-
-A new head SHA needs a new comment.
+Approve the current head commit only. A new push needs a new judgment.
