@@ -69,7 +69,8 @@ export function latestInboundQuery(db, uid, peer) {
   );
 }
 
-const row = (d) => ({ id: d.id, ...d.data() });
+/** `local`: a write of ours the server has not confirmed yet (sent offline); the outbox shows its real status. */
+export const row = (d) => ({ id: d.id, ...d.data(), ...(d.metadata?.hasPendingWrites ? { local: true } : {}) });
 const byTime = (a, b) => (a.createdAt - b.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /** Upsert by id. Ids that leave the live window stay, so a page and the listener cannot open a hole. */
@@ -96,6 +97,23 @@ export function patchThread(messages, id, data) {
 const blank = { messages: [], cursor: null, more: false, paged: false };
 const last = (docs) => docs[docs.length - 1] ?? null;
 
+/** A chat's state after one listener snapshot, or null to ignore it. `fresh` marks the first server (not cache) answer since the listener opened: it is the truth for its window, so saved rows it no longer has (deleted while away) go, and a full window sharing no row with what we had starts over (a gap). Only server answers set the paging cursor. */
+export function applySnapshot(cur = blank, rows, { count = THREAD_PAGE, cached = false, fresh = false, gone = [], cursor = null } = {}) {
+  if (cached && !cur.messages.length && rows.length < THREAD_PAGE) return null; // a partial local hit (e.g. the unread-halo doc), not this chat's page
+  const full = rows.length === count, oldest = full ? rows[rows.length - 1].createdAt : -Infinity, ids = new Set(rows.map((m) => m.id));
+  const base = !fresh ? cur : full && !cur.messages.some((m) => m.id === rows[rows.length - 1].id) ? blank
+    : { ...cur, messages: cur.messages.filter((m) => m.createdAt < oldest || ids.has(m.id)) };
+  return {
+    ...base,
+    messages: mergeThread(base.messages.filter((m) => !gone.includes(m.id)), rows),
+    cursor: base.cursor ?? (cached ? null : cursor),
+    more: base.paged ? base.more : full,
+  };
+}
+
+/** What a cold start saves per chat: its newest page, minus server-only fields that do not survive JSON. */
+export const savedPage = (messages) => messages.filter((m) => !m.local).slice(-THREAD_PAGE).map(({ sentAt, ...m }) => m);
+
 /** Per-chat cache: a switch renders the picked chat's rows on its first frame (no stale or empty flash) and keeps its pages. */
 export function useThread(uid, peer) {
   const db = firestoreDb(), store = useRef({}), loading = useRef(false), [, bump] = useState(0);
@@ -103,30 +121,22 @@ export function useThread(uid, peer) {
   const [reach, setReach] = useState({ key: '', count: THREAD_PAGE });
   const key = db && uid && peer ? uid + '/' + peer : '';
   const count = reach.key === key ? reach.count : THREAD_PAGE;
-  const put = (k, rows, next) => {
-    store.current[k] = { ...next, messages: mergeThread(next.messages, rows) };
-    saveCache('thread.' + k, store.current[k].messages.slice(-THREAD_PAGE).map(({ sentAt, ...m }) => m));
-    bump((n) => n + 1);
-  };
+  const set = (k, next) => { store.current[k] = next; saveCache('thread.' + k, savedPage(next.messages)); bump((n) => n + 1); };
 
   // Cold start: the chat's last saved page renders before the listener's first answer.
   useEffect(() => {
-    if (key && !store.current[key]) loadCache('thread.' + key).then((rows) => { if (rows?.length && !store.current[key]) { store.current[key] = { ...blank, messages: rows }; bump((n) => n + 1); } });
+    if (key && !store.current[key]) loadCache('thread.' + key).then((rows) => { if (Array.isArray(rows) && rows.length && !store.current[key]) { store.current[key] = { ...blank, messages: rows }; bump((n) => n + 1); } });
   }, [key]);
 
   useEffect(() => {
     if (!key) return undefined;
     let first = true;
     return onSnapshot(threadQuery(db, uid, peer, undefined, count), (snap) => {
-      const rows = snap.docs.map(row), cur = store.current[key] ?? blank, cached = snap.metadata.fromCache;
-      if (cached && !cur.messages.length && rows.length < THREAD_PAGE) return; // a partial local hit (e.g. the unread-halo doc), not this chat's page
-      const fresh = first && !cached, oldest = rows.length === count ? rows[rows.length - 1].createdAt : -Infinity;
-      if (fresh) first = false;
-      // First server answer is the truth for its window: drop saved rows it no longer has (deleted while away); a full page with none of them starts over.
-      const base = !fresh ? cur : oldest > -Infinity && !cur.messages.some((m) => m.id === rows[rows.length - 1].id) ? blank
-        : { ...cur, messages: cur.messages.filter((m) => m.createdAt < oldest || rows.some((r) => r.id === m.id)) };
-      const gone = deletedIds(snap.docChanges(), rows, count);
-      put(key, rows, { ...base, messages: base.messages.filter((m) => !gone.includes(m.id)), cursor: base.cursor ?? (cached ? null : last(snap.docs)), more: base.paged ? base.more : rows.length === count });
+      const rows = snap.docs.map(row), cached = snap.metadata.fromCache;
+      const next = applySnapshot(store.current[key], rows, { count, cached, fresh: first && !cached, gone: deletedIds(snap.docChanges(), rows, count), cursor: last(snap.docs) });
+      if (!next) return;
+      if (!cached) first = false;
+      set(key, next);
     }, console.warn);
   }, [db, uid, peer, key, count]);
 
@@ -136,7 +146,7 @@ export function useThread(uid, peer) {
     loading.current = true;
     try {
       const snap = await getDocs(threadQuery(db, uid, peer, cur.cursor)), now = store.current[k];
-      put(k, snap.docs.map(row), { ...now, paged: true, cursor: last(snap.docs) ?? now.cursor, more: snap.docs.length === THREAD_PAGE });
+      set(k, { ...now, messages: mergeThread(now.messages, snap.docs.map(row)), paged: true, cursor: last(snap.docs) ?? now.cursor, more: snap.docs.length === THREAD_PAGE });
     } finally { loading.current = false; }
   };
 

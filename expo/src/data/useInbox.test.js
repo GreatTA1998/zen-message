@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { toInbox, toMessage } from './useInbox.js';
+import { pickInbox, toInbox, toMessage } from './useInbox.js';
 
 test('R28: usePeerProfiles must not setReady(false) when edge ids grow', () => {
   const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'useInbox.js'), 'utf8');
@@ -57,4 +57,14 @@ test('group chats: rows key by the group, rows from others carry their speaker, 
   assert.deepEqual(inbox.contacts.map((c) => [c.id, c.firstName, c.members]), [['42', 'Gus', undefined], ['G1000', 'Weekend', ['07', '42', '55']]]);
   assert.equal(inbox.contacts[1].notifyAll, true);
   assert.equal(inbox.people[55].firstName, 'Mo', 'non-contact members still have names for the speaker row');
+});
+
+test('cold start shows the saved inbox until the server answers, then the live one for good', () => {
+  const saved = { user: { id: 'u1' }, contacts: [{ id: 'a' }] }, empty = { user: { id: 'u1' }, contacts: [] };
+  assert.equal(pickInbox({ uid: 'u1', live: false, inbox: null, saved }), saved);
+  assert.equal(pickInbox({ uid: 'u1', live: false, inbox: empty, saved }), saved, 'an offline cache-only inbox never hides the copy');
+  assert.equal(pickInbox({ uid: 'u1', live: true, inbox: empty, saved }), empty);
+  assert.equal(pickInbox({ uid: 'u2', live: false, inbox: null, saved }), null, 'never another account');
+  assert.equal(pickInbox({ uid: null, live: false, inbox: null, saved }), null);
+  assert.equal(pickInbox({ uid: 'u1', live: false, inbox: empty, saved: null }), empty);
 });
