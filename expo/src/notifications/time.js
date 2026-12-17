@@ -1,7 +1,7 @@
 /** Wall-clock math in the RECIPIENT's zone: offsetMinutes = getTimezoneOffset (JST = -540), null = device zone. */
 export const DAY_HOURS = Array.from({ length: 24 }, (_, h) => h);
-export const clampHour = (v, fallback = 19) => (Number.isInteger(v) && v >= 0 && v <= 23 ? v : fallback);
-export const clampMinute = (v) => (Number.isInteger(v) && v >= 0 && v <= 59 ? v : 0);
+const clampHour = (v, fallback = 19) => (Number.isInteger(v) && v >= 0 && v <= 23 ? v : fallback);
+const clampMinute = (v) => (Number.isInteger(v) && v >= 0 && v <= 59 ? v : 0);
 const toDate = (t) => (t instanceof Date ? t : new Date(t));
 
 /** Only an explicit, sane integer counts: a missing query param must never reset the zone to UTC. */

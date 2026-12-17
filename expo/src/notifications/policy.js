@@ -37,4 +37,3 @@ export function starKind({ mode, override = false, pending = false }) {
   if (override) return 'override';
   return isFocused(mode) ? null : 'open';
 }
-export const starColor = (kind) => (kind === 'override' ? '#b3261e' : kind === 'open' ? '#c9a227' : null);

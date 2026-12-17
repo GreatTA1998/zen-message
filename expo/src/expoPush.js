@@ -2,7 +2,7 @@ import { withTimeout } from './timeout.js';
 
 export const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 /** Hung Expo fetch must not wedge the single-flight api() chain (inbox → lookup/ADD). */
-export const PUSH_TIMEOUT_MS = 8_000;
+const PUSH_TIMEOUT_MS = 8_000;
 
 export function expoPushEndpoint() {
   const origin = typeof location !== 'undefined' ? location.origin : '';
@@ -12,7 +12,7 @@ export function expoPushEndpoint() {
 /** Digest pushes share the local wake notice's identifier ('zen-digest'): on iOS the APNs collapse id
  *  becomes the notification identifier, so a push + an already-armed local notice show as ONE banner.
  *  Immediate pushes collapse per message, so an at-least-once retry replaces instead of stacking. */
-export function pushCollapseId(plan) {
+function pushCollapseId(plan) {
   if (plan.data?.kind === 'digest') return 'zen-digest';
   return String(plan.data?.messageIds?.[0] || plan.data?.kind || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
 }

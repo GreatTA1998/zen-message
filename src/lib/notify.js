@@ -26,9 +26,9 @@ export const emptyNotify = () => ({ notify: [], digest: null, pushOutbox: [], ap
 const settingsOf = (d) => ({ mode: d?.mode === 'relaxed' ? 'relaxed' : 'batched', dayHour: d?.dayHour ?? 19, dayMinute: d?.dayMinute ?? 0, offsetMinutes: d?.offsetMinutes ?? 0 });
 const readAtMap = (edges) => Object.fromEntries(edges.filter((e) => typeof e.readAt === 'number').map((e) => [e.id, e.readAt]));
 /** The thread a message belongs to for its recipients: the group, or the sender of a DM. */
-export const chatOf = (m) => normalizeId(isGroupId(m.to) ? m.to : m.from);
+const chatOf = (m) => normalizeId(isGroupId(m.to) ? m.to : m.from);
 /** Everyone a message notifies: each group member except the speaker, or the DM recipient. */
-export const recipientsOf = (m) => (isGroupId(m.to)
+const recipientsOf = (m) => (isGroupId(m.to)
   ? [...new Set((m.members || []).map(normalizeId))].filter((id) => id !== normalizeId(m.from))
   : [normalizeId(m.to)]);
 /** One incoming row for a recipient's notify view. A group row is titled by the group and its body names the speaker. */
@@ -116,7 +116,7 @@ async function loadNames(db, uids) {
   await Promise.all([...new Set(uids)].map(async (id) => { const s = await db.doc(`${PROFILE}/${id}`).get(); names[id] = s.exists ? (s.data()?.firstName || id) : id; }));
   return names;
 }
-export async function listPushTokens(db, uid) {
+async function listPushTokens(db, uid) {
   return (await db.collection(PUSH).where('uid', '==', normalizeId(uid)).get()).docs.map((d) => d.id)
     .filter((t) => TOKEN_RE.test(t)).slice(0, TOKEN_CAP);
 }
@@ -134,7 +134,7 @@ export async function unreadTotal(db, uid) {
 }
 
 /** Push owed entries to every valid token (capped); applyPushOutcome; drop dead token docs. */
-export async function flushPushes({ db, uid, user, entries, send = sendExpoPushes, endpoint = EXPO_PUSH_URL, now = Date.now() }) {
+async function flushPushes({ db, uid, user, entries, send = sendExpoPushes, endpoint = EXPO_PUSH_URL, now = Date.now() }) {
   const tokens = await listPushTokens(db, uid);
   if (!tokens.length || !entries?.length) return { results: [], user };
   const badge = await unreadTotal(db, uid).catch((e) => { console.warn('[zen push] badge', e?.message || e); return null; });

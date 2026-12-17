@@ -6,7 +6,7 @@ import { MESSAGE, isGroupId } from './schema.js';
 import { firestoreDb } from './firebase';
 import { loadCache, saveCache } from '../session.js';
 
-export const THREAD_PAGE = 10;
+const THREAD_PAGE = 10;
 
 /** One chat: caller is a member, and both ends are this pair. Desc + limit, never offset. `count` is the live listener's reach: the newest 10, widened to every loaded message once older pages are in. */
 export function threadQuery(db, uid, peer, cursor, count = THREAD_PAGE) {
@@ -55,7 +55,7 @@ function groupThreadQuery(db, uid, group, cursor, count, legacy) {
 export const UNREAD_WINDOW = 100; // newest messages per chat kept for unread counts
 /** Newest messages in a chat for unread halos and counts. For a group that is its newest message by anyone (mine reads as seen). */
 const legacyGroups = new Set();
-export const groupQuery = (db, uid, group, cursor, count) => groupThreadQuery(db, uid, group, cursor, count, legacyGroups.has(group));
+const groupQuery = (db, uid, group, cursor, count) => groupThreadQuery(db, uid, group, cursor, count, legacyGroups.has(group));
 const denied = (e) => e?.code === 'permission-denied' || e?.code === 'failed-precondition';
 export async function groupDocs(db, uid, group, cursor) {
   try { return await getDocs(groupQuery(db, uid, group, cursor)); } catch (e) {
