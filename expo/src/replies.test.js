@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { composerInputMax, composerRoom, isRoot, liftShift, messageTime, popoverFrame, repliesByParent, replyFrame, replyLabel, replyWidth, REPLY_MIN_WIDTH } from './replies.js';
+import { composerInputMax, composerRoom, isRoot, messageTime, popoverFrame, repliesByParent, replyLabel } from './replies.js';
 
 const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
 const thread = [
@@ -24,11 +24,9 @@ test('fractal grouping: roots stay in the chat list, replies group under their p
   assert.deepEqual([0, 1, 2, 5].map(replyLabel), ['reply', '1 reply', '2 replies', '5 replies']);
 });
 
-test('arbitrary depth: width = root row (≤ 480) − 15 per level, a quarter of the old 60 step, with a legible floor, no depth cap', () => {
-  assert.deepEqual([0, 1, 2].map((d) => replyWidth(d, 342)), [327, 312, 297]);
-  assert.equal(replyWidth(0, 1188), 465);
-  assert.equal(replyWidth(40, 342), REPLY_MIN_WIDTH);
-  assert.ok(REPLY_MIN_WIDTH >= 200);
+test('arbitrary depth: each nested level narrows 15px, no depth cap', () => {
+  assert.match(src('./ThreadMessage.js'), /nested: \{ marginHorizontal: -8\.5 \}/);
+  assert.match(src('./ThreadMessage.js'), /thread && flat && styles\.nested/);
   assert.doesNotMatch(src('./replies.js') + src('./RecursiveMessage.js') + src('./ChatScreen.js'), /MAX_DEPTH|maxDepth/);
 });
 
@@ -64,19 +62,18 @@ test('reply popovers freeze the thread: no header collapse, no keyboard resize, 
   assert.match(chat, /hideChrome = Platform\.OS !== 'web' && lifted && panel === 'chat'/);
   assert.match(chat, /footBottom = lifted \|\| !insets\.bottom/);
   assert.match(chat, /paddingBottom: freeze\.value \? 0 : keyboardEased\.value/);
-  assert.match(chat, /useReplyStack\(\{ minY: layerAt\.y \+ headerH \+ 8, limitY: win\.height - insets\.bottom - keyboardInset - 8, keyboard: keyboardInset \}\)/);
+  assert.match(chat, /thread=\{threadFor\(item, depth\)\}/);
   assert.doesNotMatch(chat + src('./ComposerFooter.js'), /autoFocus/);
-  // The only programmatic scroll is the reply lift in useReplyStack (deliberate); ChatScreen itself never scrolls the thread.
+  // ChatScreen never scrolls the thread programmatically.
   assert.doesNotMatch(chat, /scrollToEnd|scrollToOffset|scrollToIndex/);
-  assert.doesNotMatch(src('./useReplyStack.js'), /scrollToEnd|scrollToIndex/);
-  assert.match(rec, /Keyboard\.isVisible\(\)[^\n]*keyboardDidHide[^\n]*Keyboard\.dismiss\(\)/);
+  assert.match(chat, /const closeReplies = \(depth = 0\) => \{ Keyboard\.dismiss\(\)/);
 });
 
 test('replies reuse the same view and composer at every depth and persist parentId', () => {
   const chat = src('./ChatScreen.js');
   assert.match(chat, /renderItem=\{\(\{ item \}\) => renderMessage\(item, 0\)\}/);
   assert.match(chat, /renderMessage=\{\(m\) => renderMessage\(m, depth \+ 1\)\}/);
-  assert.match(chat, /<ComposerFooter testID=\{'reply-composer-' \+ depth\} compact[^\n]*onSend=\{\(p\) => send\(p, level\.id\)\}/);
+  assert.match(chat, /<ComposerFooter testID=\{'reply-composer-' \+ depth\} compact[^\n]*onSend=\{\(p\) => send\(p, item\.id\)\}/);
   assert.match(chat, /\.\.\.\(parentId \? \{ parentId \} : \{\}\)/);
   assert.match(src('./data/actions.js'), /parentId: item\.parentId/);
   assert.match(src('../../firestore.rules'), /'routedAt', 'parentId'\]/);
@@ -96,7 +93,7 @@ test('timestamp: relative under 30 days, a date from 30 days on (year only when 
   assert.equal(messageTime(now + 5 * M, now), 'just now');
   assert.equal(messageTime(undefined, now), '');
   const rec = src('./RecursiveMessage.js');
-  assert.match(rec, /<Text testID=\{'time-' \+ messageId\}[^\n]*\{messageTime\(at\)\}<\/Text>\n\s*<Pressable ref=\{ref\}/);
+  assert.match(rec, /<Text testID=\{'time-' \+ messageId\}[^\n]*\{messageTime\(at\)\}<\/Text>\n\s*<Pressable testID=\{'reply-' \+ messageId\}/);
   assert.match(rec, /<MaterialIcons name="reply" size=\{16\}/);
   assert.match(src('./ThreadMessage.js'), /at=\{message\.createdAt\}/);
 });
@@ -104,9 +101,9 @@ test('timestamp: relative under 30 days, a date from 30 days on (year only when 
 test('reply popover is an opaque elevated card: lift fill, hairline + drop shadow (no border), no glass bleed, rows and composer share one inner width', () => {
   const rec = src('./RecursiveMessage.js'), tm = src('./ThreadMessage.js');
   assert.doesNotMatch(rec, /GlassPill|expo-glass-effect|opacity: 0\.[0-9]/);
-  assert.match(rec, /popover: \{[^}]*backgroundColor: lift[^}]*boxShadow/);
+  assert.match(rec, /backdrop: \{ zIndex: 5 \}/);
   assert.match(rec, /listIn: \{ gap: 12 \}/);
-  assert.match(rec, /popover: \{ position: 'absolute', padding: 8/);
+  assert.match(rec, /popover: \{ padding: 8/);
   assert.match(tm, /bubbleFlat: \{ alignSelf: 'stretch', maxWidth: '100%'/);
   assert.match(tm, /mediaFlat: \{ alignSelf: 'stretch', width: '100%'/);
   assert.match(src('./ChatScreen.js'), /flat=\{depth > 0\}/);
@@ -119,26 +116,15 @@ test('one input at a time: the bottom composer hides while any reply is open; on
   assert.match(chat, /composer=\{depth === replyStack\.length - 1 \? <ComposerFooter/);
 });
 
-test('lift: the thread scrolls just enough that the source is fully visible with the popover strictly below it', () => {
-  const band = { minY: 149, limitY: 866 }, shown = (height) => Math.min(height, Math.round(717 * 0.4));
-  assert.equal(liftShift({ y: 300, height: 80, h: 200, ...band }), 0);
-  assert.equal(liftShift({ y: 600, height: 80, h: 300, ...band }), 600 + 80 + 6 + 300 - 866);
-  assert.equal(liftShift({ y: 100, height: 80, h: 100, ...band }), 100 - 149);
-  assert.equal(liftShift({ y: 630, height: 89, h: 647, ...band }), 630 - 149, 'a short source stays whole; the popover scrolls instead');
-  for (const y of [-400, 0, 200, 500, 800, 1200]) for (const height of [40, 89, 300, 700, 1500]) for (const h of [80, 300, 647, 900]) {
-    const lifted = y - liftShift({ y, height, h, ...band }), f = replyFrame({ anchor: { x: 16, y: lifted, width: 342, height }, width: 312, incoming: true, screenWidth: 402, limitY: 866 }), ctx = JSON.stringify({ y, height, h, lifted, f });
-    assert.ok(f.top >= lifted + height, 'strictly below ' + ctx);
-    assert.ok(lifted + height - shown(height) >= 149 - 0.5, 'source (or its bottom part) visible ' + ctx);
-    assert.ok(f.maxHeight >= Math.min(h, 717 - shown(height) - 6) - 0.5, 'popover room ' + ctx);
-  }
+test('continuous: the popover renders inline inside its source message, one card per open level, with no lifted copy or hidden original', () => {
+  const tm = src('./ThreadMessage.js'), chat = src('./ChatScreen.js');
+  assert.match(tm, /\{thread\}\n/);
+  assert.match(tm, /card: \{[^}]*backgroundColor: lift[^}]*boxShadow/);
+  assert.doesNotMatch(tm + src('./RecursiveMessage.js'), /\blifted\b|hidden=|reply-source/);
+  assert.match(chat, /thread=\{threadFor\(item, depth\)\}/);
 });
 
-test('reply frame: on the source side, clamped across the screen', () => {
-  const a = { x: 44, y: 300, width: 342, height: 80 };
-  assert.deepEqual(replyFrame({ anchor: a, width: 312, incoming: false, screenWidth: 402, limitY: 832 }), { top: 386, left: 74, maxHeight: 446 });
-  assert.equal(replyFrame({ anchor: { ...a, x: 16 }, width: 312, incoming: true, screenWidth: 402, limitY: 832 }).left, 16);
-  assert.equal(replyFrame({ anchor: { ...a, x: 300 }, width: 312, incoming: true, screenWidth: 402, limitY: 832 }).left, 402 - 8 - 312);
-});
+
 
 test('composer cap: input may fill the room left for the composer minus its chrome, never below one line, and no cap before measuring', () => {
   assert.equal(composerRoom(800, 176, 54), 800 - 176 - 54 - 32);
@@ -147,7 +133,7 @@ test('composer cap: input may fill the room left for the composer minus its chro
   assert.equal(composerInputMax(60, 68), 44);
   assert.equal(composerInputMax(0, 68), undefined);
   assert.equal(composerInputMax(538, 0), undefined);
-  assert.match(src('./RecursiveMessage.js'), /cloneElement\(composer, \{ room: f\.maxHeight - 16/);
+  assert.match(src('./RecursiveMessage.js'), /cloneElement\(composer, \{ room: 360/);
   assert.match(src('./ChatScreen.js'), /room=\{composerRoom\(stageH, hideChrome \? insets\.top : headerH, footBottom \+ 20\)\}/);
 });
 

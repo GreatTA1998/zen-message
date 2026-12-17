@@ -1,7 +1,4 @@
 /** Fractal thread: no chat/thread/message split, only a message and its sub-messages (parentId). */
-export const REPLY_MIN_WIDTH = 200;
-/** Popover width: the root message row (capped for desktop) less 15 per depth level; the floor keeps deep composers legible and tappable. */
-export const replyWidth = (depth, row = 342) => Math.max(REPLY_MIN_WIDTH, Math.min(row, 480) - (Math.max(0, depth) + 1) * 15);
 export const isRoot = (m) => !m?.parentId;
 export const replyLabel = (n) => (n > 0 ? n + (n === 1 ? ' reply' : ' replies') : 'reply');
 /** parentId → replies, in list order. Roots stay in the chat list; replies only show in their parent's popover. */
@@ -17,17 +14,6 @@ export function popoverFrame({ anchor, width, height, screen, keyboard = 0, top 
   const place = (a) => { const belowTop = Math.min(restY, a.y + a.height) + gap, aboveEnd = Math.min(limitY, Math.max(minY, a.y)) - gap, below = Math.max(0, limitY - belowTop), above = Math.max(0, aboveEnd - minY), down = height <= below || (height > above && below >= above), maxHeight = down ? below : above, h = Math.min(height, maxHeight); return { left: x, top: Math.max(minY, Math.min(limitY - h, down ? belowTop : aboveEnd - h)), maxHeight, placement: down ? 'below' : 'above', room: Math.max(below, above) }; };
   const f = place(anchor), off = anchor.y + anchor.height <= minY || anchor.y >= restY;
   return off ? { ...f, top: minY, maxHeight: limitY - minY } : anchor.ty != null && f.room < Math.min(minRoom, limitY - minY) ? place({ y: anchor.ty, height: anchor.th }) : f;
-}
-
-/** How far to lift the thread (px, + = up) so a source message (window y/height) sits fully visible between minY and limitY with room for a popover of height h strictly below it. The popover gives way first (it scrolls inside); only a source taller than `share` of the band is cut, keeping its bottom part. */
-export function liftShift({ y, height, h, minY, limitY, gap = 6, share = 0.4 }) {
-  const shown = Math.min(height, Math.max(64, Math.round((limitY - minY) * share))), want = Math.max(0, Math.min(h, limitY - minY - shown - gap));
-  return Math.round(Math.max(y + height + gap + want - limitY, Math.min(0, y - minY)));
-}
-/** Reply popover frame: strictly below its source (never above, never over it), on the source's side, clamped across the screen; it scrolls inside when taller than the room. */
-export function replyFrame({ anchor, width, incoming, screenWidth, limitY, gap = 6, margin = 8 }) {
-  const top = anchor.y + anchor.height + gap, left = incoming ? anchor.x : anchor.x + anchor.width - width;
-  return { top, left: Math.max(margin, Math.min(left, screenWidth - margin - width)), maxHeight: Math.max(0, limitY - top) };
 }
 
 /** Composer input cap: the room left for the whole composer box minus its chrome (margins, tool row, previews, intents), never below one line. */

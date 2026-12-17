@@ -1,4 +1,4 @@
-import { useContext, useRef } from 'react';
+import { useContext } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { bubbleTone, linkParts, maskText, messageBubbleParts } from './messageBubble';
 import { Redact, web, photoMaxWidth, useTheme, tap } from './chatTheme';
@@ -6,15 +6,14 @@ import { useMediaUri } from './useMediaUri';
 import { ReplyTrigger } from './RecursiveMessage';
 
 /** Same view at every depth: a root in the chat list or a reply in a popover, each with its own reply trigger. */
-export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onReplies, onMore, flat = false, lifted = false }) {
-  const incoming = message.direction === 'in', { styles } = useTheme(makeStyles), box = useRef(null), again = (fn) => box.current?.measureInWindow((x, y, width, height) => fn({ x, y, width, height }));
-  const source = (cb) => (t) => again((a) => cb({ ...a, tx: t.x, tw: t.width, ty: t.y, th: t.height }, again, incoming));
+export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onReplies, onMore, flat = false, thread = null, dim = false }) {
+  const incoming = message.direction === 'in', { styles } = useTheme(makeStyles);
   const parts = messageBubbleParts(message);
   if (parts.length === 0) return null;
   const status = message._out ? <Text testID={`outbox-${message.id}`} style={[styles.menuTextQuiet, { alignSelf: 'flex-end' }]}>{message.failed || message.status === 'failed' ? 'Not sent · Tap to retry' : message.status === 'queued' ? 'Queued' : 'Sending…'}</Text> : null;
 
   return (
-    <View ref={box} style={[styles.messageStack, incoming && styles.messageStackIn, flat && styles.stackFlat, lifted && styles.stackLifted, message._out && { opacity: 0.72 }]}>
+    <View style={[styles.messageStack, incoming && styles.messageStackIn, flat && styles.stackFlat, message._out && { opacity: 0.72 }, thread && styles.card, thread && flat && styles.nested, dim && styles.dim]}>
       {parts.map((kind) =>
         kind === 'text' ? (
           <TextBubble key={`${message.id}-text`} message={message} incoming={incoming} flat={flat} />
@@ -23,7 +22,8 @@ export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onR
         )
       )}
       {message.failed ? <Pressable accessibilityRole="button" accessibilityLabel="Retry send" onPress={onRetry} hitSlop={12} style={tap()}>{status}</Pressable> : status}
-      {onReplies ? <ReplyTrigger messageId={message.id} at={message.createdAt} replies={replies} who={who} speaker={message.speaker ? who?.(message) : null} onOpen={source(onReplies)} onMore={onMore && source(onMore)} style={{ alignSelf: incoming ? 'flex-start' : 'flex-end' }} /> : null}
+      {onReplies ? <ReplyTrigger messageId={message.id} at={message.createdAt} replies={replies} who={who} speaker={message.speaker ? who?.(message) : null} onOpen={onReplies} onMore={onMore} style={{ alignSelf: incoming ? 'flex-start' : 'flex-end' }} /> : null}
+      {thread}
     </View>
   );
 }
@@ -53,9 +53,9 @@ function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto, flat }) {
   );
 }
 
-const makeStyles = ({ ink, quiet, bubble, scheduled, zen }) => StyleSheet.create({
+const makeStyles = ({ ink, quiet, bubble, scheduled, zen, lift, edge }) => StyleSheet.create({
   messageStack: { gap: 6, alignSelf: 'stretch' },
-  stackFlat: { marginTop: 0, marginLeft: 0, marginRight: 0, gap: 4 }, stackLifted: { marginTop: 0, marginLeft: 0, marginRight: 0 },
+  stackFlat: { marginTop: 0, gap: 4 }, card: { zIndex: 2, padding: 8, borderRadius: 24, borderCurve: 'continuous', backgroundColor: lift, boxShadow: `0 0 0 1px ${edge}, 0 12px 36px rgba(0,0,0,0.18)` }, dim: { opacity: 0.35 }, nested: { marginHorizontal: -8.5 },
   bubbleFlat: { alignSelf: 'stretch', maxWidth: '100%', marginTop: 0, marginBottom: 0, borderRadius: 16, borderTopLeftRadius: 16, borderBottomRightRadius: 16 },
   mediaFlat: { alignSelf: 'stretch', width: '100%', maxWidth: '100%' },
   messageStackIn: { marginTop: 10 },
