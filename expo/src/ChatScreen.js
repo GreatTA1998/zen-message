@@ -10,7 +10,7 @@ import {
 import { isGroupId } from './data/schema';
 import { GroupCreate, GroupProfile } from './GroupSheet';
 import { PersonAvatar } from './contacts';
-import { clockLabel, dailyClock, summaryAt, syncOpenedAt, threadMessages } from './delivery';
+import { clockLabel, dailyClock, summaryAt, syncOpenedAt, unreadChats, threadMessages } from './delivery';
 import { composerRoom, isRoot, repliesByParent } from './replies';
 import { ReplyPopover } from './RecursiveMessage';
 import { ActionMenu, MessageMenu, MessageSheet, ReportSheet } from './MessageActions';
@@ -31,6 +31,7 @@ import { AccountMenu, DeleteAccountSheet, ScheduleSettings } from './ChatSetting
 import { useThread } from './data/thread';
 import { normalizeCode } from './people';
 import { PlusView } from './PlusView';
+import { setBadge } from './notify';
 import { loadOpenedAt, loadOutbox, loadPickedContact, outboxMedia, saveOpenedAt, saveOutbox, savePickedContact } from './session';
 import { createOutbox } from './outbox';
 import { useKeyboardInset } from './useKeyboardInset';
@@ -57,6 +58,8 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     if (!openedLoaded) return;
     setOpenedAt((cur) => { const next = syncOpenedAt(cur || {}, contacts, state?.messages, panel === 'chat' ? selectedContactId : null); if (next !== cur) saveOpenedAt(next).catch(() => {}); return next; });
   }, [openedLoaded, contacts, state?.messages, selectedContactId, panel]);
+  useEffect(() => { if (openedLoaded) setBadge(unreadChats(contacts, panel === 'chat' ? selectedContactId : null, state?.messages, openedAt)); }, [openedLoaded, contacts, state?.messages, selectedContactId, panel, openedAt]);
+  useEffect(() => () => { setBadge(0); }, []);
   const contact = contacts.find((i) => normalizeCode(i.id) === selectedContactId) ?? null, contactActive = Boolean(contact) && (contact.status === 'active' || !contact.status), contactPendingIn = contact?.status === 'pending-in', contactPendingOut = contact?.status === 'pending-out';
   const { messages, replies, byId } = useMemo(() => {
     if (!contactActive) return { messages: [], replies: new Map(), byId: new Map() };
