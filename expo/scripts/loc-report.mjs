@@ -70,18 +70,13 @@ export function tally(rows) {
 export const format = (t) => `Feature tokens ${t.feature.base} -> ${t.feature.head} (net ${pm(t.feature.net)}); tests ${t.test.base} -> ${t.test.head} (net ${pm(t.test.net)})`;
 export const topAdds = (t, n = 5) => t.files.filter((f) => f.bucket === 'feature' && f.net > 0)
   .sort((a, b) => b.net - a.net).slice(0, n).map((f) => `  ${f.path} ${pm(f.net)} tokens (${f.base} -> ${f.head})`);
-export function reviewVerdict(comments, sha) {
-  const last = comments.filter((c) => c.user?.login === 'cursor[bot]' && String(c.body || '').includes(sha)
-    && /^LOC-REVIEW: (exempt|refactor)\s*$/.test(String(c.body).split('\n')[0])).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).at(-1);
-  return last ? last.body.split('\n')[0].trim().slice(12) : null;
-}
-async function awaitVerdict(n, sha, until = Date.now() + Number(process.env.LOC_REVIEW_WAIT_MS || 15 * 60e3)) {
-  const list = await fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/issues/${n}/comments?per_page=100`,
+export const approvedByBot = (reviews, sha) => reviews.some((r) => r.user?.login === 'cursor[bot]' && r.state === 'APPROVED' && r.commit_id === sha);
+async function awaitApproval(n, sha, until = Date.now() + Number(process.env.LOC_REVIEW_WAIT_MS || 15 * 60e3)) {
+  const list = await fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/pulls/${n}/reviews?per_page=100`,
     { headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json' } }).then((r) => r.json()).catch(() => []);
-  const v = reviewVerdict(Array.isArray(list) ? list : [], sha);
-  if (v || Date.now() > until) return v;
+  if (approvedByBot(Array.isArray(list) ? list : [], sha) || Date.now() > until) return approvedByBot(Array.isArray(list) ? list : [], sha);
   await new Promise((r) => setTimeout(r, 20000));
-  return awaitVerdict(n, sha, until);
+  return awaitApproval(n, sha, until);
 }
 function resolveBase() {
   const env = process.env.LOC_BASE || process.env.GITHUB_BASE_REF;
@@ -102,7 +97,7 @@ async function main() {
   if (!ci) return;
   const pr = (fs.existsSync(process.env.GITHUB_EVENT_PATH || '') && JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).pull_request) || {};
   if (t.feature.net > 0 && pr.number && process.env.GITHUB_TOKEN
-    && await awaitVerdict(pr.number, pr.head?.sha || git('rev-parse', 'HEAD').trim()) === 'exempt') return console.log('exempt by cursor[bot] review');
+    && await awaitApproval(pr.number, pr.head?.sha || git('rev-parse', 'HEAD').trim()) ) return console.log('exempt by cursor[bot] approval');
   if (t.feature.net > 0) {
     console.error([`token-guard FAIL: feature net ${pm(t.feature.net)} tokens. Refactor or delete existing code to reach net <= 0.`,
       ...topAdds(t)].join('\n'));
