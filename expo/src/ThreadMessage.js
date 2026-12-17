@@ -14,7 +14,7 @@ export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onR
   const status = message._out ? <Text testID={`outbox-${message.id}`} style={[styles.menuTextQuiet, { alignSelf: 'flex-end' }]}>{message.failed || message.status === 'failed' ? 'Not sent · Tap to retry' : message.status === 'queued' ? 'Queued' : 'Sending…'}</Text> : null;
 
   return (
-    <View ref={box} style={[styles.messageStack, incoming ? styles.messageStackIn : styles.messageStackOut, flat && styles.stackFlat, lifted && styles.stackLifted, message._out && { opacity: 0.72 }]}>
+    <View ref={box} style={[styles.messageStack, incoming && styles.messageStackIn, flat && styles.stackFlat, lifted && styles.stackLifted, message._out && { opacity: 0.72 }]}>
       {parts.map((kind) =>
         kind === 'text' ? (
           <TextBubble key={`${message.id}-text`} message={message} incoming={incoming} flat={flat} />
@@ -58,8 +58,7 @@ const makeStyles = ({ ink, quiet, bubble, scheduled, zen }) => StyleSheet.create
   stackFlat: { marginTop: 0, marginLeft: 0, marginRight: 0, gap: 4 }, stackLifted: { marginTop: 0, marginLeft: 0, marginRight: 0 },
   bubbleFlat: { alignSelf: 'stretch', maxWidth: '100%', marginTop: 0, marginBottom: 0, borderRadius: 16, borderTopLeftRadius: 16, borderBottomRightRadius: 16 },
   mediaFlat: { alignSelf: 'stretch', width: '100%', maxWidth: '100%' },
-  messageStackIn: { marginRight: 28, marginTop: 10 },
-  messageStackOut: { marginLeft: 28 },
+  messageStackIn: { marginTop: 10 },
   menuTextQuiet: { color: quiet, fontSize: 13, lineHeight: 17 },
   mediaBubble: { width: photoMaxWidth, maxWidth: '84%', aspectRatio: 4 / 3, borderRadius: 16, overflow: 'hidden', backgroundColor: bubble },
   stickerBubble: { width: 148, height: 148, aspectRatio: 1, backgroundColor: '#fff' },

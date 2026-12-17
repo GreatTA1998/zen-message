@@ -24,9 +24,9 @@ test('fractal grouping: roots stay in the chat list, replies group under their p
   assert.deepEqual([0, 1, 2, 5].map(replyLabel), ['reply', '1 reply', '2 replies', '5 replies']);
 });
 
-test('arbitrary depth: width = root row (≤ 480) − 30 per level, half the old 60 step, with a legible floor, no depth cap', () => {
-  assert.deepEqual([0, 1, 2].map((d) => replyWidth(d, 342)), [312, 282, 252]);
-  assert.equal(replyWidth(0, 1188), 450);
+test('arbitrary depth: width = root row (≤ 480) − 15 per level, a quarter of the old 60 step, with a legible floor, no depth cap', () => {
+  assert.deepEqual([0, 1, 2].map((d) => replyWidth(d, 342)), [327, 312, 297]);
+  assert.equal(replyWidth(0, 1188), 465);
   assert.equal(replyWidth(40, 342), REPLY_MIN_WIDTH);
   assert.ok(REPLY_MIN_WIDTH >= 200);
   assert.doesNotMatch(src('./replies.js') + src('./RecursiveMessage.js') + src('./ChatScreen.js'), /MAX_DEPTH|maxDepth/);

@@ -1,7 +1,7 @@
 /** Fractal thread: no chat/thread/message split, only a message and its sub-messages (parentId). */
 export const REPLY_MIN_WIDTH = 200;
-/** Popover width: the root message row (capped for desktop) less 30 per depth level; the floor keeps deep composers legible and tappable. */
-export const replyWidth = (depth, row = 342) => Math.max(REPLY_MIN_WIDTH, Math.min(row, 480) - (Math.max(0, depth) + 1) * 30);
+/** Popover width: the root message row (capped for desktop) less 15 per depth level; the floor keeps deep composers legible and tappable. */
+export const replyWidth = (depth, row = 342) => Math.max(REPLY_MIN_WIDTH, Math.min(row, 480) - (Math.max(0, depth) + 1) * 15);
 export const isRoot = (m) => !m?.parentId;
 export const replyLabel = (n) => (n > 0 ? n + (n === 1 ? ' reply' : ' replies') : 'reply');
 /** parentId → replies, in list order. Roots stay in the chat list; replies only show in their parent's popover. */
