@@ -1,32 +1,101 @@
 #!/usr/bin/env node
-/** PR LOC vs merge-base(main). Feature net > 0 fails unless loc-exempt. */
+/** PR code tokens vs merge-base(main). Feature net tokens > 0 fails unless loc-exempt. */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, appendFileSync } from 'node:fs';
-const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 32e6 });
+const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 64e6 });
 const skip = (p) => !p || /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?)$/.test(p)
-  || /(^|\/)(node_modules|static|\.vercel_build_output|\.expo|dist|build)(\/|$)/.test(p)
+  || /(^|\/)(node_modules|static|\.expo|dist|build)(\/|$)/.test(p)
   || /(^|\/)docs\/|\.md$|partition-test-plan|\.(png|jpe?g|gif|webp|ttf|otf|ico)$/i.test(p);
 const isTest = (p) => /(^|\/)(testing|__tests__)\/|\.(test|spec)\.[cm]?[jt]sx?$/.test(p);
 export const bucket = (path) => (skip(path) ? 'skip' : isTest(path) ? 'test' : 'feature');
-export function tally(rows) {
-  const t = { feature: { add: 0, del: 0 }, test: { add: 0, del: 0 } };
-  for (const { path, add, del } of rows) {
-    const b = bucket(path);
-    if (b === 'skip') continue;
-    t[b].add += add; t[b].del += del;
+const PUNCT = ['>>>=', '...', '===', '!==', '**=', '<<=', '>>=', '>>>', '&&=', '||=', '??=', '=>', '==', '!=', '<=', '>=', '&&', '||', '??', '?.', '++', '--', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '**', '<<', '>>'];
+const KW = /^(return|typeof|instanceof|in|of|new|delete|void|throw|case|do|else|yield|await)$/;
+const ID = /[\p{ID_Continue}$\u200c\u200d]/u;
+// JS token count ignoring whitespace and comments. Template text is folded into its delimiters.
+export function jsTokens(src) {
+  const n = src.length;
+  let count = 0, prev = '';
+  const regexOk = () => !prev || (prev === 'id' ? false : !/^([\w$)'\]`]|"|num)$/.test(prev) && !['++', '--'].includes(prev)) || KW.test(prev);
+  const template = (j) => {
+    for (j++; j < n; j++) {
+      if (src[j] === '\\') j++;
+      else if (src[j] === '`') return j + 1;
+      else if (src[j] === '$' && src[j + 1] === '{') { count++; prev = '${'; j = scan(j + 2, true) - 1; }
+    }
+    return n;
+  };
+  function scan(i, inTpl) {
+    let depth = 0;
+    while (i < n) {
+      const c = src[i], d = src[i + 1];
+      if (/\s/.test(c)) { i++; continue; }
+      if (c === '/' && d === '/') { while (i < n && src[i] !== '\n') i++; continue; }
+      if (c === '/' && d === '*') { const e = src.indexOf('*/', i + 2); i = e < 0 ? n : e + 2; continue; }
+      if (c === '}' && inTpl && depth-- === 0) { count++; prev = '}'; return i + 1; }
+      if (c === '{') depth++;
+      count++;
+      if (c === '`') { i = template(i); prev = '`'; continue; }
+      if (c === '"' || c === "'") {
+        let j = i + 1;
+        while (j < n && src[j] !== c && src[j] !== '\n') j += src[j] === '\\' ? 2 : 1;
+        i = j + 1; prev = '"'; continue;
+      }
+      if (c === '/' && regexOk()) {
+        let j = i + 1, cls = false;
+        for (; j < n && src[j] !== '\n'; j++) {
+          if (src[j] === '\\') j++;
+          else if (src[j] === '[') cls = true;
+          else if (src[j] === ']') cls = false;
+          else if (src[j] === '/' && !cls) break;
+        }
+        i = j + 1; while (/[a-z]/i.test(src[i] || '')) i++;
+        prev = 'regex'; continue;
+      }
+      const num = /^(?:\d[\d_]*\.?[\w]*|\.\d[\d_]*)/.exec(src.slice(i, i + 40));
+      if (num) { i += num[0].length; prev = 'num'; continue; }
+      if (c === '#' && d === '!' && i === 0) { while (i < n && src[i] !== '\n') i++; count--; continue; }
+      if (/[\p{ID_Start}$_#]/u.test(c)) {
+        let j = i + 1;
+        while (j < n && ID.test(src[j])) j++;
+        prev = src.slice(i, j) === 'this' || src.slice(i, j) === 'super' ? 'this' : KW.test(src.slice(i, j)) ? src.slice(i, j) : 'id';
+        i = j; continue;
+      }
+      const p = PUNCT.find((x) => src.startsWith(x, i)) || c;
+      prev = p === '?.' && /\d/.test(src[i + 2] || '') ? '?' : p;
+      i += prev.length;
+    }
+    return i;
   }
-  t.feature.net = t.feature.add - t.feature.del;
+  scan(0, false);
+  return count;
+}
+// Non-JS: whitespace-separated words.
+export const words = (src) => src.split(/\s+/).filter(Boolean).length;
+export const countTokens = (path, src) => (!src ? 0 : /\.[cm]?jsx?$/.test(path) ? jsTokens(src) : words(src));
+const pm = (n) => (n > 0 ? `+${n}` : `${n}`);
+export function tally(rows) {
+  const t = { feature: { base: 0, head: 0 }, test: { base: 0, head: 0 }, files: [] };
+  for (const r of rows) {
+    const b = bucket(r.path);
+    if (b === 'skip') continue;
+    t[b].base += r.base; t[b].head += r.head;
+    t.files.push({ ...r, bucket: b, net: r.head - r.base });
+  }
+  t.feature.net = t.feature.head - t.feature.base;
+  t.test.net = t.test.head - t.test.base;
   return t;
 }
-const pm = (n) => (n > 0 ? `+${n}` : `${n}`);
-export const format = (t) => `Feature +${t.feature.add}/-${t.feature.del} (net ${pm(t.feature.net)}); tests +${t.test.add}/-${t.test.del}`;
-export function parseNumstat(text) {
-  return text.split('\n').filter(Boolean).map((line) => {
-    const [a, d, ...rest] = line.split('\t');
-    let path = rest.join('\t');
-    if (path.includes(' => ')) path = path.replace(/^(.*)\{.* => (.*)\}(.*)$/, '$1$2$3').replace(/^.* => /, '');
-    return { path, add: a === '-' ? 0 : +a, del: d === '-' ? 0 : +d };
-  });
+export const format = (t) => `Feature tokens ${t.feature.base} -> ${t.feature.head} (net ${pm(t.feature.net)}); tests ${t.test.base} -> ${t.test.head} (net ${pm(t.test.net)})`;
+export const topAdds = (t, n = 5) => t.files.filter((f) => f.bucket === 'feature' && f.net > 0)
+  .sort((a, b) => b.net - a.net).slice(0, n).map((f) => `  ${f.path} ${pm(f.net)} tokens (${f.base} -> ${f.head})`);
+function addedLines(diff) {
+  const files = new Map();
+  let path = null;
+  for (const line of diff.split('\n')) {
+    if (line.startsWith('+++ b/')) { path = line.slice(6); files.set(path, files.get(path) || []); continue; }
+    if (path && line.startsWith('+') && !line.startsWith('+++')) files.get(path).push(line.slice(1));
+  }
+  return files;
 }
 export function swallowedCatches(src) {
   const handled = /\b(throw|console\.(log|warn|error|info|debug))/;
@@ -41,27 +110,6 @@ export function swallowedCatches(src) {
   }
   if (/\.catch\(\s*(?:\([^)]*\)|\w+)\s*=>\s*(?:\{\s*\}|null|undefined)\s*\)/.test(src)) out.push('');
   return out;
-}
-function addedLines(diff) {
-  const files = new Map();
-  let path = null;
-  for (const line of diff.split('\n')) {
-    if (line.startsWith('+++ b/')) { path = line.slice(6); files.set(path, files.get(path) || []); continue; }
-    if (path && line.startsWith('+') && !line.startsWith('+++')) files.get(path).push(line.slice(1));
-  }
-  return files;
-}
-export function topAdds(diff, n = 5) {
-  const files = new Map();
-  let f;
-  for (const line of diff.split('\n')) {
-    if (line.startsWith('+++ ')) f = line.startsWith('+++ b/') && bucket(line.slice(6)) === 'feature'
-      && (files.get(line.slice(6)) || files.set(line.slice(6), { add: 0, hunks: [] }).get(line.slice(6)));
-    const m = f && line.startsWith('@@') && /\+(\d+)(?:,(\d+))?/.exec(line);
-    if (m) { const add = m[2] === undefined ? 1 : +m[2]; f.add += add; if (add) f.hunks.push([`L${m[1]}`, add]); }
-  }
-  return [...files].filter(([, x]) => x.add).sort((a, b) => b[1].add - a[1].add).slice(0, n)
-    .map(([path, x]) => `  ${path} +${x.add}: ${x.hunks.sort((a, b) => b[1] - a[1]).slice(0, 3).map(([l, a]) => `${l} +${a}`).join(', ')}`);
 }
 export function smells(added, sources = {}) {
   const w = [];
@@ -82,6 +130,19 @@ function resolveBase() {
   }
   throw new Error('no merge base');
 }
+const show = (ref, path) => { try { return path ? git('show', `${ref}:${path}`) : ''; } catch { return ''; } };
+export function changedRows(base, head = 'HEAD') {
+  const parts = git('diff', '--name-status', '-M', '-z', base, head).split('\0');
+  const rows = [];
+  for (let i = 0; i < parts.length && parts[i];) {
+    const st = parts[i++], a = parts[i++];
+    const b = st[0] === 'R' || st[0] === 'C' ? parts[i++] : a;
+    const path = st[0] === 'D' ? a : b;
+    rows.push({ path, base: st[0] === 'A' ? 0 : countTokens(a, show(base, a)),
+      head: st[0] === 'D' ? 0 : countTokens(b, show(head, b)) });
+  }
+  return rows;
+}
 async function upsertComment(text) {
   const repo = process.env.GITHUB_REPOSITORY, token = process.env.GITHUB_TOKEN, ev = process.env.GITHUB_EVENT_PATH;
   const n = repo && token && ev && existsSync(ev) && JSON.parse(readFileSync(ev, 'utf8')).pull_request?.number;
@@ -96,22 +157,21 @@ async function upsertComment(text) {
 async function main() {
   const ci = process.argv.includes('--ci');
   const base = resolveBase();
-  const t = tally(parseNumstat(git('diff', '--numstat', `${base}...HEAD`)));
+  const t = tally(changedRows(base));
   const line = format(t);
-  const diff = git('diff', '-U0', `${base}...HEAD`);
-  const added = addedLines(diff);
+  const added = addedLines(git('diff', '-U0', `${base}...HEAD`));
   const warns = smells(added, Object.fromEntries([...added.keys()].filter((f) => bucket(f) !== 'skip' && existsSync(f))
     .map((f) => [f, readFileSync(f, 'utf8')])));
   const report = [line, ...warns.map((w) => `warn: ${w}`)].join('\n');
   console.log(report);
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## LOC\n\n\`${line}\`\n`);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Code tokens\n\n\`${line}\`\n`);
   if (!ci) return;
   await upsertComment(report.replace(/\n/g, '\n\n'));
-  const pr = process.env.GITHUB_EVENT_PATH && existsSync(process.env.GITHUB_EVENT_PATH)
-    ? JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).pull_request || {} : {};
+  const ev = process.env.GITHUB_EVENT_PATH;
+  const pr = (ev && existsSync(ev) && JSON.parse(readFileSync(ev, 'utf8')).pull_request) || {};
   if (t.feature.net > 0 && !exempt((pr.labels || []).map((l) => l.name), pr.body || '')) {
-    console.error([`loc-guard FAIL: feature net ${pm(t.feature.net)}. Refactor or delete existing code to reach net <= 0.`,
-      'Top additions (file +added: hunks):', ...topAdds(diff)].join('\n'));
+    console.error([`token-guard FAIL: feature net ${pm(t.feature.net)} tokens. Refactor or delete existing code to reach net <= 0.`,
+      'Top increases:', ...topAdds(t)].join('\n'));
     process.exit(1);
   }
 }

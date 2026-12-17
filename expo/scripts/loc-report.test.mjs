@@ -1,33 +1,36 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { exempt, format, parseNumstat, swallowedCatches, tally, topAdds } from './loc-report.mjs';
+import { bucket, countTokens, exempt, format, jsTokens, swallowedCatches, tally, topAdds, words } from './loc-report.mjs';
 
-test('net LOC counts owned feature code and reports tests separately', () => {
-  const t = tally([
-    { path: 'expo/src/a.js', add: 10, del: 6 },
-    { path: 'package-lock.json', add: 80, del: 0 },
-    { path: 'docs/notes.md', add: 4, del: 0 },
-    { path: 'docs/partition-test-plan.md', add: 2, del: 0 },
-    { path: 'static/app.js', add: 9, del: 0 },
-    { path: 'expo/src/a.test.js', add: 10, del: 0 },
-  ]);
-  assert.equal(format(t), 'Feature +10/-6 (net +4); tests +10/-0');
-  const renamed = parseNumstat('4010\t502\tstatic/app/{old.js => new.js}\n2\t5\texpo/src/delivery.js\n');
-  assert.equal(renamed[0].path, 'static/app/new.js');
-  assert.equal(tally(renamed).feature.net, -3);
+test('token count ignores whitespace, newlines and comments, so squeezing lines changes nothing', () => {
+  const multi = `// lead\nconst deadline = cond && ok\n  ? releaseAt\n  : fallback;\n/* block\n   comment */\nconst t = \`a \${x + 1} b\`;\n`;
+  const one = 'const deadline = cond && ok ? releaseAt : fallback; const t = `a \${x + 1} b`;';
+  assert.equal(jsTokens(multi), jsTokens(one));
+  assert.equal(jsTokens('a / b; r = /x\\/y/g;'), 8);
+  assert.equal(jsTokens('#!/usr/bin/env node\nx;'), 2);
+  assert.equal(jsTokens("const s = 'http://x'; // c\n"), 5);
+  assert.equal(words('a  b\n\n c '), 3);
+  assert.equal(countTokens('firestore.rules', 'a b\nc'), 3);
 });
 
-test('swallowed catch flags empty and silent handlers, not throw or log', () => {
+test('buckets: tests separate, generated static/ skipped, net tokens summed per bucket', () => {
+  assert.equal(bucket('expo/src/a.test.js'), 'test');
+  assert.equal(bucket('static/app/_expo/index-abc.js'), 'skip');
+  assert.equal(bucket('package-lock.json'), 'skip');
+  const t = tally([
+    { path: 'expo/src/a.js', base: 100, head: 90 },
+    { path: 'expo/src/b.js', base: 10, head: 25 },
+    { path: 'static/app/x.js', base: 0, head: 900 },
+    { path: 'expo/src/a.test.js', base: 5, head: 9 },
+  ]);
+  assert.equal(format(t), 'Feature tokens 110 -> 115 (net +5); tests 5 -> 9 (net +4)');
+  assert.deepEqual(topAdds(t), ['  expo/src/b.js +15 tokens (10 -> 25)']);
+});
+
+test('swallowed catch flags empty and silent handlers, not throw or log; bypasses unchanged', () => {
   assert.equal(swallowedCatches('try { x() } catch (e) {}').length, 1);
   assert.equal(swallowedCatches('try { x() } catch (e) { foo(); }').length, 1);
   assert.equal(swallowedCatches('try { x() } catch (e) { throw e; }').length, 0);
   assert.equal(swallowedCatches('try { x() } catch (e) { console.error(e); }').length, 0);
-});
-
-test('generated web output is excluded; failure lists top added feature hunks; existing bypasses unchanged', () => {
-  assert.equal(tally([{ path: 'static/app/_expo/index-abc.js', add: 900, del: 10 }, { path: '.vercel_build_output/static/a.js', add: 50, del: 0 }]).feature.net, 0);
-  const diff = ['+++ b/expo/src/a.js', '@@ -1 +1,2 @@', '@@ -9,0 +10,7 @@', '+++ b/static/app/x.js', '@@ -1 +1,99 @@',
-    '+++ b/expo/src/a.test.js', '@@ -1 +1,40 @@', '+++ b/src/lib/b.js', '@@ -3 +3,4 @@', '+++ /dev/null'].join('\n');
-  assert.deepEqual(topAdds(diff), ['  expo/src/a.js +9: L10 +7, L1 +2', '  src/lib/b.js +4: L3 +4']);
   assert.ok(exempt([], 'LOC-EXEMPT: kept for now') && exempt(['loc-exempt']) && !exempt([], 'no exemption'));
 });
