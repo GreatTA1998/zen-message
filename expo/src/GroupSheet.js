@@ -89,7 +89,7 @@ export function GroupProfile({ group, people, me, contacts, notifyOn, onNotify, 
                 </View>
               ))}
             </ScrollView>
-            <Toggle testID="group-notify" label="Every message notifies me" icon="star" value={notifyOn} onChange={onNotify} text="Every message notifies me" textStyle={styles.toggleText} />
+            <Toggle testID="group-notify" label="Every message notifies me" icon="bell" value={notifyOn} onChange={onNotify} text="Every message notifies me" textStyle={styles.toggleText} />
             {room > 0 && candidates.length ? <Pressable testID="group-add-member" accessibilityRole="button" onPress={() => setAdding(true)} style={tap(styles.btn)}><Text style={styles.text}>Add member</Text></Pressable> : room > 0 ? null : <Text style={styles.hint}>This group is full (12).</Text>}
             <View style={styles.actions}>
               <Pressable testID="group-report" accessibilityRole="button" accessibilityLabel="Report group" onPress={onReport} style={tap(styles.btn, styles.grow)}><Text style={styles.alertText}>Report</Text></Pressable>

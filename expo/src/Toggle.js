@@ -1,9 +1,8 @@
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { moon, tap, useTheme } from './chatTheme';
-import { StarIcon } from './StarIcon';
 
 /** The one switch in the app (group notify-all, bug-report messages, …): a sliding knob on a track that tints to `moon`. Anything on/off renders this. */
 export function Toggle({ testID, label, value, onChange, icon = 'moon', text, textStyle, style }) {
@@ -12,7 +11,7 @@ export function Toggle({ testID, label, value, onChange, icon = 'moon', text, te
   const knobFx = useAnimatedStyle(() => ({ transform: [{ translateX: 26 * on.value }] })), trackFx = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(on.value, [0, 1], [off, moon]) }));
   return (
     <Pressable testID={testID} accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: Boolean(value) }} hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }} onPress={() => onChange(!value)} style={tap(styles.row, style)}>
-      <Animated.View style={[styles.track, dark && styles.trackDark, trackFx]}><Animated.View style={[styles.knob, !value && dark && styles.knobDark, knobFx]}>{icon === 'star' ? <StarIcon color={value ? moon : '#9CA3AF'} /> : <Ionicons name={icon} size={17} color={value ? moon : dark ? '#636366' : '#8E8E93'} />}</Animated.View></Animated.View>
+      <Animated.View style={[styles.track, dark && styles.trackDark, trackFx]}><Animated.View style={[styles.knob, !value && dark && styles.knobDark, knobFx]}>{icon === 'bell' ? <MaterialCommunityIcons name="bell-ring" size={17} color={value ? moon : '#9CA3AF'} /> : <Ionicons name={icon} size={17} color={value ? moon : dark ? '#636366' : '#8E8E93'} />}</Animated.View></Animated.View>
       {text ? <Text style={[styles.text, textStyle]}>{text}</Text> : null}
     </Pressable>
   );

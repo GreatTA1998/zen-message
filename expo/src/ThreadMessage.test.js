@@ -94,9 +94,9 @@ test('chat switch: inverted per-contact thread starts at the newest message with
   assert.doesNotMatch(hook, /setMessages\(\[\]\)/);
 });
 
-test('contact star is the plain StarIcon (gold, red override): no circle, no white ring, and never clipped by the strip', () => {
+test('contact bell is the plain ringing bell (gold, red override): no circle, no white ring, and never clipped by the strip', () => {
   const strip = src('./ContactStrip.js');
-  assert.match(strip, /<StarIcon size=\{22\} color=\{star === 'override' \? '#b3261e' : STAR_GOLD\} \/>/);
+  assert.match(strip, /<MaterialCommunityIcons name="bell-ring" size=\{20\} color=\{star === 'override' \? '#b3261e' : '#E5A00D'\} \/>/);
   assert.doesNotMatch(strip, /starRing|starBadge|backgroundColor: '#fff'/);
   assert.match(strip, /contactStar: \{ position: 'absolute', top: 0, right: -5 \}/);
   assert.match(strip, /paddingTop: 4/);
