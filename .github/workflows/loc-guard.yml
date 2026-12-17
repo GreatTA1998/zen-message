@@ -2,16 +2,21 @@ name: loc-guard
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+  pull_request_review:
+    types: [submitted]
 permissions:
   contents: read
-  pull-requests: write
+  pull-requests: read
 jobs:
   loc:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
+      - name: fetch base
+        run: git fetch --no-tags origin ${{ github.event.pull_request.base.sha }}
       - name: fixture checks
         run: node --test expo/scripts/loc-report.test.mjs
       - name: LOC report
