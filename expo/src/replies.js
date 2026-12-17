@@ -7,13 +7,13 @@ export function repliesByParent(messages) {
   for (const m of messages || []) if (m?.parentId && m.parentId !== m.id) (map.get(m.parentId) || map.set(m.parentId, []).get(m.parentId)).push(m);
   return map;
 }
-/** Window-space frame that never covers its anchor (the whole source message): below it if the popover fits, else above it, else the roomier side shrunk to fit (its list scrolls). Only if the visible source leaves under minRoom on both sides (it fills the screen) is it placed by its trigger instead. Clamped on screen, clear of the root composer (floor); the keyboard only shrinks the room below. Centred on the trigger (anchor.tx/tw) across. */
-export function popoverFrame({ anchor, width, height, screen, keyboard = 0, top = 0, bottom = 0, floor = 0, gap = 6, margin = 8, minRoom = 96 }) {
-  const minY = top + margin, restY = screen.height - Math.max(bottom, floor) - margin, limitY = keyboard > 0 ? screen.height - keyboard - bottom - margin : restY;
-  const cx = anchor.tw ? anchor.tx + anchor.tw / 2 : anchor.x + anchor.width / 2, x = Math.min(Math.max(margin, cx - width / 2), Math.max(margin, screen.width - margin - width));
-  const place = (a) => { const belowTop = Math.min(restY, a.y + a.height) + gap, aboveEnd = Math.min(limitY, Math.max(minY, a.y)) - gap, below = Math.max(0, limitY - belowTop), above = Math.max(0, aboveEnd - minY), down = height <= below || (height > above && below >= above), maxHeight = down ? below : above, h = Math.min(height, maxHeight); return { left: x, top: Math.max(minY, Math.min(limitY - h, down ? belowTop : aboveEnd - h)), maxHeight, placement: down ? 'below' : 'above', room: Math.max(below, above) }; };
-  const f = place(anchor), off = anchor.y + anchor.height <= minY || anchor.y >= restY;
-  return off ? { ...f, top: minY, maxHeight: limitY - minY } : anchor.ty != null && f.room < Math.min(minRoom, limitY - minY) ? place({ y: anchor.ty, height: anchor.th }) : f;
+/** Window-space frame that never covers its anchor: below it if the menu fits, else above it, else the roomier side; clamped on screen. */
+export function popoverFrame({ anchor, width, height, screen, top = 0, bottom = 0, gap = 6, margin = 8 }) {
+  const minY = top + margin, limitY = screen.height - bottom - margin;
+  const cx = anchor.x + anchor.width / 2, left = Math.min(Math.max(margin, cx - width / 2), Math.max(margin, screen.width - margin - width));
+  const belowTop = Math.min(limitY, anchor.y + anchor.height) + gap, aboveEnd = Math.min(limitY, Math.max(minY, anchor.y)) - gap, below = Math.max(0, limitY - belowTop), above = Math.max(0, aboveEnd - minY), down = height <= below || (height > above && below >= above), h = Math.min(height, down ? below : above);
+  const off = anchor.y + anchor.height <= minY || anchor.y >= limitY;
+  return { left, top: off ? minY : Math.max(minY, Math.min(limitY - h, down ? belowTop : aboveEnd - h)) };
 }
 
 /** Composer input cap: the room left for the whole composer box minus its chrome (margins, tool row, previews, intents), never below one line. */
