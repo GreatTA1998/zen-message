@@ -60,7 +60,7 @@ test('composer controls get >=44pt hit areas and pressed feedback; intents wrap 
 
 test('keyboard inset eases on the UI thread; live drawing skips React state per point', () => {
   assert.match(src('./useKeyboardInset.js'), /withTiming\(px, \{ duration \}\)/);
-  assert.match(screen, /paddingBottom: freeze\.value \? 0 : keyboardEased\.value/);
+  assert.match(screen, /paddingBottom: keyboardEased\.value/);
   const draw = src('./DrawModal.js');
   assert.doesNotMatch(draw, /setLive/);
   assert.match(draw, /setNativeProps/);

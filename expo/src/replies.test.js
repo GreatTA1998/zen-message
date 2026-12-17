@@ -44,10 +44,10 @@ test('action menus (⋯, contact): anchored below their trigger, or above near t
 
 test('reply popovers freeze the thread: no header collapse, no keyboard resize, no autofocus; root typing keeps the fullscreen keyboard layout', () => {
   const chat = src('./ChatScreen.js'), rec = src('./RecursiveMessage.js');
-  assert.match(chat, /frozen = replyStack\.length > 0 \|\| \(kbHeld\.current && keyboardInset > 0\), lifted = keyboardInset > 0 && !frozen/);
+  assert.match(chat, /lifted = keyboardInset > 0,/);
   assert.match(chat, /hideChrome = Platform\.OS !== 'web' && lifted && panel === 'chat'/);
   assert.match(chat, /footBottom = lifted \|\| !insets\.bottom/);
-  assert.match(chat, /paddingBottom: freeze\.value \? 0 : keyboardEased\.value/);
+  assert.match(chat, /paddingBottom: keyboardEased\.value/);
   assert.match(chat, /thread=\{threadFor\(item, depth\)\}/);
   assert.doesNotMatch(chat + src('./ComposerFooter.js'), /autoFocus/);
   // ChatScreen never scrolls the thread programmatically.
