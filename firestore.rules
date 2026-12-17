@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Blob rules (#124) stay until cutover (P7). New collections are the Firestore-direct contract
+// Firestore-direct contract
 // (docs/realtime-delivery-architecture.md §5). Host/service account bypasses these rules.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -60,13 +60,6 @@ service cloud.firestore {
         && (!('photo' in d) || d.photo == null || mediaRef(d.photo))
         && (!('sticker' in d) || d.sticker == null || mediaRef(d.sticker))
         && !(('photo' in d) && d.photo is string && ('sticker' in d) && d.sticker is string);
-    }
-
-    match /zenExpoState/{doc} {
-      allow get: if doc in ['live', 'live-schedule'] || doc.matches('media-.+');
-      allow create, update: if (doc == 'live' && request.resource.data.keys().hasOnly(['json', 'rev']) && request.resource.data.json is string)
-        || (doc == 'live-schedule' && request.resource.data.keys().hasOnly(['nextDueAt', 'rev', 'doc']))
-        || (doc.matches('media-.+') && request.resource.data.keys().hasOnly(['data']) && request.resource.data.data is string);
     }
 
     match /zenProfiles/{id} {
