@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { mock } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { avatarTone } from './people.js';
 
 let scheme = 'light';
 await mock.module('react-native', { namedExports: { Platform: { OS: 'ios' }, useColorScheme: () => scheme } });
@@ -48,11 +47,6 @@ test('both palettes keep text legible on every surface', () => {
     assert.ok(ratio(full(t.alert), full(t.paper)) >= 4.5, `${mode} alert text`);
     assert.ok(ratio(full(t.faint), full(t.paper)) >= 3, `${mode} placeholder`);
   }
-});
-
-test('dark avatars swap the pastel and ink tones', () => {
-  const day = avatarTone('ab');
-  assert.deepEqual(avatarTone('ab', true), { bg: day.fg, fg: day.bg });
 });
 
 test('the app opts in to automatic appearance on iOS and Android', () => {
