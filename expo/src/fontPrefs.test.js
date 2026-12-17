@@ -20,9 +20,9 @@ test('default font prefs pass Text props through; scale persists and applies; bo
   const plain = { style: { fontSize: 16, lineHeight: 20 } };
   // no saved choice yet: default is the largest size, and merely loading never writes a choice
   assert.equal(mem.has('zen-message.font'), false);
-  assert.deepEqual(jsx.jsx(Text, plain).style, { fontSize: 20, lineHeight: 25 });
+  assert.deepEqual(jsx.jsx(Text, plain).style, { fontSize: 24, lineHeight: 30 });
   await loadFont();
-  assert.deepEqual(jsx.jsx(Text, plain).style, { fontSize: 20, lineHeight: 25 });
+  assert.deepEqual(jsx.jsx(Text, plain).style, { fontSize: 24, lineHeight: 30 });
   assert.equal(mem.has('zen-message.font'), false);
   setFont({ scale: 1.25, bold: true });
   await Promise.resolve();
@@ -31,7 +31,10 @@ test('default font prefs pass Text props through; scale persists and applies; bo
   assert.deepEqual(jsx.jsx(TextInput, plain).style, { fontSize: 20, lineHeight: 25 });
   mem.set('zen-message.font', JSON.stringify({ scale: 0.75, bold: true }));
   await loadFont();
-  assert.deepEqual(jsx.jsx(Text, plain).style, { fontSize: 12, lineHeight: 15 });
+  assert.deepEqual(jsx.jsx(Text, plain).style, { fontSize: 24, lineHeight: 30 });
+  mem.set('zen-message.font', JSON.stringify({ scale: 0.875 }));
+  await loadFont();
+  assert.deepEqual(jsx.jsx(Text, plain).style, { fontSize: 24, lineHeight: 30 });
   // an explicitly chosen middle size (the old default) is kept
   mem.set('zen-message.font', JSON.stringify({ scale: 1 }));
   await loadFont();
@@ -39,7 +42,7 @@ test('default font prefs pass Text props through; scale persists and applies; bo
   // a saved choice that is no longer a valid stop falls back to the default
   mem.set('zen-message.font', JSON.stringify({ scale: 3 }));
   await loadFont();
-  assert.deepEqual(jsx.jsx(Text, plain).style, { fontSize: 20, lineHeight: 25 });
+  assert.deepEqual(jsx.jsx(Text, plain).style, { fontSize: 24, lineHeight: 30 });
   // stepped slider: 5 stops across a 200pt track, stops inset by the thumb radius
   assert.equal(INSET, 11);
   assert.deepEqual([0, 11, 50, 100, 140, 189, 300].map((x) => snapStep(x, 200, 4)), [0, 0, 1, 2, 3, 4, 4]);
