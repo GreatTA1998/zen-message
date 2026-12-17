@@ -324,7 +324,7 @@ test('an outgoing message is visible and tells the sender nothing', () => {
 });
 
 test('realtime label is display-only; wire ids and aliases stay stable (R-P4 / old builds)', () => {
-  assert.deepEqual(INTENTS.map((item) => item.label), ['zen', 'flexible', 'realtime']);
+  assert.deepEqual(INTENTS.map((item) => item.label), ['zen', 'defer', 'live']);
   assert.deepEqual(INTENTS.map((item) => item.id), ['anytime', 'scheduled', 'realtime'], 'stored/sent ids unchanged for old builds');
   const urgent = send(createState(), { id: 'u', body: 'Now', intent: 'urgent' }, at(10, 15));
   assert.equal(urgent.state.messages[0].intent, 'realtime');
