@@ -74,3 +74,15 @@ test('emulator: deleting an account leaves its groups and keeps other people\'s 
   assert.deepEqual((await db.doc('zenGroups/' + G).get()).data().members, [B]);
   await done();
 });
+
+test('emulator: adding a member adds them to the group\'s earlier messages, so older app builds show the history too', { skip }, async () => {
+  const run = Date.now() % 100000, A = String(8500000 + run * 10 + 1), B = String(8500000 + run * 10 + 2), C = String(8500000 + run * 10 + 3);
+  const { db, done } = await store({ ['zenUsers/' + A + '/contacts/' + B]: { status: 'active' }, ['zenUsers/' + A + '/contacts/' + C]: { status: 'active' } });
+  const { groupId } = await saveGroup({ db, callerUid: A, name: 'History', add: [B] });
+  await db.doc('zenMessages/' + groupId + '-1').set({ from: A, to: groupId, members: [A, B], body: 'before', intent: 'realtime', createdAt: 1, routedAt: 1 });
+  await db.doc('zenMessages/dm-' + groupId).set({ from: A, to: B, members: [A, B], body: 'dm', intent: 'realtime', createdAt: 1, routedAt: 1 });
+  await saveGroup({ db, callerUid: A, groupId, add: [C] });
+  assert.deepEqual((await db.doc('zenMessages/' + groupId + '-1').get()).data().members, [A, B, C]);
+  assert.deepEqual((await db.doc('zenMessages/dm-' + groupId).get()).data().members, [A, B], 'DMs untouched');
+  await done();
+});

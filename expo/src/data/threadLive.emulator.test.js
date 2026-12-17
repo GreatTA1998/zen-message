@@ -10,7 +10,7 @@ import { connectAuthEmulator, signInWithCustomToken } from 'firebase/auth';
 import { connectFirestoreEmulator, getDocs, onSnapshot } from 'firebase/firestore';
 import { firebaseAuth, firestoreDb } from './firebase';
 import * as T from './thread.js';
-const { deletedIds, mergeThread, threadQuery } = T;
+const { deletedIds, mergeThread, threadQuery, latestInboundQuery, watchThread } = T;
 const liveCount = T.liveCount ?? (() => 10);
 
 const FS = process.env.FIRESTORE_EMULATOR_HOST, AU = process.env.FIREBASE_AUTH_EMULATOR_HOST;
@@ -59,4 +59,38 @@ test('an edit or delete of an older paged-in message reaches the thread live, fo
     assert.equal(show(6), 'edited old', uid + ': edit of an older paged-in message');
     assert.equal(show(8), 'GONE', uid + ': delete of an older paged-in message');
   }
+});
+
+test('a group whose only message the unread halo already cached still loads (server answer identical to the cache)', { skip }, async () => {
+  const run = Date.now() % 100000, A = String(5000000 + run * 10 + 1), B = String(5000000 + run * 10 + 2), G = 'G7' + run;
+  const adm = getAuth(), store = getFirestore();
+  for (const uid of [A, B]) { try { await adm.createUser({ uid }); } catch { /* exists */ } }
+  await store.doc('zenGroups/' + G).set({ members: [A, B] });
+  await store.doc('zenMessages/' + G + '-1').set({ from: B, to: G, members: [A, B], body: 'hi', intent: 'realtime', createdAt: 1, receiveBy: null, routedAt: null });
+  await signInWithCustomToken(firebaseAuth(), await adm.createCustomToken(A));
+  const db = firestoreDb(), halo = onSnapshot(latestInboundQuery(db, A, G), () => {});
+  await wait(1500); // the inbox halo caches the group's newest (only) message before the chat opens
+  const cache = {}, key = A + '/' + G, stop = watchThread(db, A, G, key, 10, { current: cache }, () => {});
+  await wait(2500);
+  stop(); halo();
+  assert.deepEqual((cache[key]?.messages ?? []).map((m) => m.body), ['hi'], 'the 1-message group shows its message');
+});
+
+test('group history reaches a member added later and a member left out of a stale snapshot; outsiders still see nothing', { skip }, async () => {
+  const run = Date.now() % 100000, U = (n) => String(4500000 + run * 10 + n), [A, B, C, X] = [1, 2, 3, 4].map(U), G = 'G5' + run;
+  const adm = getAuth(), store = getFirestore();
+  for (const uid of [A, B, C, X]) { try { await adm.createUser({ uid }); } catch { /* exists */ } }
+  await store.doc('zenGroups/' + G).set({ members: [A, B, C] }); // C was added after m1..m3; m3 also left B out (stale snapshot)
+  for (const [i, from, members] of [[1, A, [A, B]], [2, B, [A, B]], [3, A, [A]]]) await store.doc(`zenMessages/${G}-${i}`).set({ from, to: G, members, body: 'm' + i, intent: 'realtime', createdAt: i, receiveBy: null, routedAt: null });
+  const db = firestoreDb(), seen = {};
+  for (const uid of [C, B, X]) {
+    await signInWithCustomToken(firebaseAuth(), await adm.createCustomToken(uid));
+    const key = uid + '/' + G, stop = watchThread(db, uid, G, key, 10, { current: seen }, () => {});
+    await wait(3000);
+    stop();
+  }
+  const bodies = (uid) => (seen[uid + '/' + G]?.messages ?? []).map((m) => m.body);
+  assert.deepEqual(bodies(C), ['m1', 'm2', 'm3'], 'a member added later sees the earlier messages');
+  assert.deepEqual(bodies(B), ['m1', 'm2', 'm3'], 'a member left out of a stale snapshot sees that message');
+  assert.deepEqual(bodies(X), [], 'someone outside the group sees nothing');
 });

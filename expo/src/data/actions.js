@@ -4,7 +4,7 @@ import {
 import { mediaAuth } from '../mediaAuth.js';
 import { createStorageMedia, offloadMedia } from '../mediaStorage.js';
 import { firebaseAuth, firestoreDb } from './firebase';
-import { latestInboundQuery, threadQuery } from './thread.js';
+import { groupDocs, latestInboundQuery, threadQuery } from './thread.js';
 import { hostPost } from './host.js';
 import {
   CODES, GROUP, MESSAGE, PROFILE, PUSH, USER, edgeDoc, isGroupId, isUid, isZenId, messageDoc, normalizeId, profileDoc, pushDoc, settingsDoc,
@@ -168,7 +168,7 @@ export const leaveGroup = async (id) => hostPost('/api/groups', { groupId: norma
 /** The last few lines of a chat (newest last) for a report: "me:" for yours, the sender's ID for theirs; photos and drawings as a tag. */
 export async function recentContext(id, count = 6) {
   const me = requireUid();
-  return (await getDocs(threadQuery(db(), me, normalizeId(id)))).docs.slice(0, count).reverse().map((s) => {
+  return (await (isGroupId(normalizeId(id)) ? groupDocs(db(), me, normalizeId(id)) : getDocs(threadQuery(db(), me, normalizeId(id))))).docs.slice(0, count).reverse().map((s) => {
     const m = s.data();
     return `${m.from === me ? 'me' : m.from}: ${String(m.body || (m.photo ? '[photo]' : m.sticker ? '[drawing]' : '')).slice(0, 200)}`;
   });

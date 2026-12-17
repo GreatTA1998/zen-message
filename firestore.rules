@@ -97,6 +97,8 @@ service cloud.firestore {
     match /zenMessages/{m} {
       allow get: if signedIn() && (resource == null || uid() in resource.data.members);
       allow list: if signedIn() && uid() in resource.data.members;
+      // Group history belongs to the group's current members, including people added later or missing from a stale snapshot.
+      allow list: if signedIn() && groupId(resource.data.to) && uid() in get(/databases/$(database)/documents/zenGroups/$(resource.data.to)).data.members;
       // Only the sender edits (body only) or deletes; the client deletes through /api/notify/unsend, which also cleans the recipient's notify queue.
       allow update: if signedIn() && resource.data.from == uid()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['body'])

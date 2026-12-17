@@ -10,7 +10,7 @@ export const THREAD_PAGE = 10;
 
 /** One chat: caller is a member, and both ends are this pair. Desc + limit, never offset. `count` is the live listener's reach: the newest 10, widened to every loaded message once older pages are in. */
 export function threadQuery(db, uid, peer, cursor, count = THREAD_PAGE) {
-  if (isGroupId(peer)) return groupThreadQuery(db, uid, peer, cursor, count);
+  if (isGroupId(peer)) return groupQuery(db, uid, peer, cursor, count);
   const base = query(
     collection(db, MESSAGE),
     where('members', 'array-contains', uid),
@@ -30,26 +30,41 @@ export function threadQuery(db, uid, peer, cursor, count = THREAD_PAGE) {
   ) : base;
 }
 
-/** A group chat is every message to the group, whoever spoke; members-only via the message's own snapshot. */
-function groupThreadQuery(db, uid, group, cursor, count) {
+/** A group chat is every message to the group, whoever spoke. By group id, so a member added later (or left out of a
+ *  stale snapshot) still sees earlier messages; rules let current group members list by `to`. */
+function groupThreadQuery(db, uid, group, cursor, count, legacy) {
+  const own = legacy ? [where('members', 'array-contains', uid)] : [];
   return cursor ? query(
     collection(db, MESSAGE),
-    where('members', 'array-contains', uid),
+    ...own,
     where('to', '==', group),
     orderBy('createdAt', 'desc'),
     startAfter(cursor),
     limit(THREAD_PAGE),
   ) : query(
     collection(db, MESSAGE),
-    where('members', 'array-contains', uid),
+    ...own,
     where('to', '==', group),
     orderBy('createdAt', 'desc'),
     limit(count),
   );
 }
 
+// Until the rules allowing group reads by `to` are deployed, that query is denied: fall back to the members-snapshot query.
+
 export const UNREAD_WINDOW = 100; // newest messages per chat kept for unread counts
 /** Newest messages in a chat for unread halos and counts. For a group that is its newest message by anyone (mine reads as seen). */
+const legacyGroups = new Set();
+export const groupQuery = (db, uid, group, cursor, count) => groupThreadQuery(db, uid, group, cursor, count, legacyGroups.has(group));
+const denied = (e) => e?.code === 'permission-denied' || e?.code === 'failed-precondition';
+export async function groupDocs(db, uid, group, cursor) {
+  try { return await getDocs(groupQuery(db, uid, group, cursor)); } catch (e) {
+    if (!denied(e) || legacyGroups.has(group)) throw e;
+    legacyGroups.add(group);
+    return getDocs(groupQuery(db, uid, group, cursor));
+  }
+}
+
 export function latestInboundQuery(db, uid, peer) {
   if (isGroupId(peer)) {
     return query(
@@ -113,7 +128,36 @@ export function applySnapshot(cur = blank, rows, { count = THREAD_PAGE, cached =
 }
 
 /** What a cold start saves per chat: its newest page, minus server-only fields that do not survive JSON. */
+const set = (store, bump, k, next) => { store.current[k] = next; saveCache('thread.' + k, savedPage(next.messages)); bump((n) => n + 1); };
+
 export const savedPage = (messages) => messages.filter((m) => !m.local).slice(-THREAD_PAGE).map(({ sentAt, ...m }) => m);
+
+/** The live listener behind useThread; returns its unsubscribe. store is useThread's per-chat cache. */
+export function watchThread(db, uid, peer, key, count, store, bump) {
+  let first = true, held = null, wait = null;
+  const show = (snap, cached) => {
+    held = null;
+    const fresh = first && !cached;
+    const next = applySnapshot(store.current[key], snap.docs.map(row), { count, cached, fresh, gone: deletedIds(snap.docChanges(), snap.docs.map(row), count), cursor: last(snap.docs) });
+    if (!next) return;
+    if (!cached) first = false;
+    set(store, bump, key, next);
+  };
+  // Metadata changes too: a server answer identical to the cache (e.g. a 1-message group the unread halo cached) is otherwise never delivered.
+  let stop;
+  const listen = () => onSnapshot(threadQuery(db, uid, peer, undefined, count), { includeMetadataChanges: true }, (snap) => {
+    clearTimeout(wait);
+    // A partial local hit (e.g. the unread-halo doc) waits for the server; offline the server never answers, so held rows show after 1.5 s.
+    if (snap.metadata.fromCache && !(store.current[key]?.messages.length) && snap.docs.length < THREAD_PAGE) { held = snap; wait = setTimeout(() => held && show(held, false), 1500); return; }
+    show(snap, snap.metadata.fromCache);
+  }, (e) => {
+    if (!isGroupId(peer) || !denied(e) || legacyGroups.has(peer)) return console.warn(e);
+    legacyGroups.add(peer); // rules for group reads by `to` not deployed yet
+    stop = listen();
+  });
+  stop = listen();
+  return () => { stop(); clearTimeout(wait); };
+}
 
 /** Per-chat cache: a switch renders the picked chat's rows on its first frame (no stale or empty flash) and keeps its pages. */
 export function useThread(uid, peer) {
@@ -122,32 +166,21 @@ export function useThread(uid, peer) {
   const [reach, setReach] = useState({ key: '', count: THREAD_PAGE });
   const key = db && uid && peer ? uid + '/' + peer : '';
   const count = reach.key === key ? reach.count : THREAD_PAGE;
-  const set = (k, next) => { store.current[k] = next; saveCache('thread.' + k, savedPage(next.messages)); bump((n) => n + 1); };
 
   // Cold start: the chat's last saved page renders before the listener's first answer.
   useEffect(() => {
     if (key && !store.current[key]) loadCache('thread.' + key).then((rows) => { if (Array.isArray(rows) && rows.length && !store.current[key]) { store.current[key] = { ...blank, messages: rows }; bump((n) => n + 1); } });
   }, [key]);
 
-  useEffect(() => {
-    if (!key) return undefined;
-    let first = true;
-    return onSnapshot(threadQuery(db, uid, peer, undefined, count), (snap) => {
-      const rows = snap.docs.map(row), cached = snap.metadata.fromCache;
-      const next = applySnapshot(store.current[key], rows, { count, cached, fresh: first && !cached, gone: deletedIds(snap.docChanges(), rows, count), cursor: last(snap.docs) });
-      if (!next) return;
-      if (!cached) first = false;
-      set(key, next);
-    }, console.warn);
-  }, [db, uid, peer, key, count]);
+  useEffect(() => (key ? watchThread(db, uid, peer, key, count, store, bump) : undefined), [db, uid, peer, key, count]);
 
   const loadOlder = async () => {
     const k = key, cur = store.current[k];
     if (!cur?.more || !cur.cursor || loading.current) return;
     loading.current = true;
     try {
-      const snap = await getDocs(threadQuery(db, uid, peer, cur.cursor)), now = store.current[k];
-      set(k, { ...now, messages: mergeThread(now.messages, snap.docs.map(row)), paged: true, cursor: last(snap.docs) ?? now.cursor, more: snap.docs.length === THREAD_PAGE });
+      const snap = await (isGroupId(peer) ? groupDocs(db, uid, peer, cur.cursor) : getDocs(threadQuery(db, uid, peer, cur.cursor))), now = store.current[k];
+      set(store, bump, k, { ...now, messages: mergeThread(now.messages, snap.docs.map(row)), paged: true, cursor: last(snap.docs) ?? now.cursor, more: snap.docs.length === THREAD_PAGE });
     } finally { loading.current = false; }
   };
 
