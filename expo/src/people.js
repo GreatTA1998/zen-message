@@ -6,17 +6,6 @@ export const LOOKUP_MAX = 8;
 export { isUid as isLookupCode, isZenId };
 export const normalizeCode = normalizeId;
 
-const TONES = [
-  ['#3d6b5a', '#e7f1ec'],
-  ['#5a4f3d', '#f3eee6'],
-  ['#3d556b', '#e6eef4'],
-  ['#6b4a3d', '#f4ebe6'],
-  ['#4a5a3d', '#eef2e6'],
-  ['#55405a', '#f0e8f2'],
-  ['#3d5a5a', '#e6f0f0'],
-  ['#6b5a3d', '#f4f0e6'],
-];
-
 export function fnv(text) {
   let hash = 2166136261;
   for (let index = 0; index < text.length; index += 1) {
@@ -29,13 +18,6 @@ export function fnv(text) {
 export function firstName(value) {
   const word = String(value ?? '').trim().split(/\s+/)[0] || '';
   return word.slice(0, 18);
-}
-
-const avatarSeed = (id) => fnv(String(id ?? ''));
-
-export function avatarTone(id, dark = false) {
-  const [fg, bg] = TONES[avatarSeed(id) % TONES.length];
-  return dark ? { bg: fg, fg: bg } : { bg, fg };
 }
 
 /** Delete-account confirmation: trimmed, inner spaces collapsed, case-sensitive. */
