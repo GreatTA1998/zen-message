@@ -1,4 +1,3 @@
-import { pushMessage } from '../expoPush.js';
 
 /** Where effects go: `pendingEffects` (run by the phone on open, removed only when acked) and
  *  `pushOutbox` (pushes owed, removed only when Expo accepts or the token is dead). Pure; see docs. */
@@ -36,10 +35,6 @@ export function enqueuePushes(user, effects, now) {
   }
   return added.length ? { user: { ...user, pushOutbox: box.slice(-OUTBOX_CAP) }, added } : { user, added };
 }
-
-/** Wire messages for outbox entries, always addressed to the user's CURRENT token. */
-export const outboxMessages = (user, entries) =>
-  user?.pushToken ? entries.map((x) => ({ outboxId: x.id, userId: user.id, message: pushMessage(user.pushToken, x.plan) })) : [];
 
 /** Earliest outbox retry for a user, or null. */
 export const nextRetryAt = (user) => (user?.pushToken && user.pushOutbox?.length ? Math.min(...user.pushOutbox.map(retryAt)) : null);

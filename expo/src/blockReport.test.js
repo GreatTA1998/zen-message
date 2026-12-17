@@ -45,8 +45,8 @@ test('reports reuse the bug-report delivery to ID 55; "Report and block" blocks 
 });
 
 test('block, unblock, leave and the report context go through the host / the existing thread query; adding a blocked person says so', () => {
-  assert.match(actions, /hostPost\('\/api\/block', \{ peer: normalizeId\(id\), blocked \}/);
-  assert.match(actions, /hostPost\('\/api\/groups', \{ groupId: normalizeId\(id\), leave: true \}/);
+  assert.match(actions, /host\('\/api\/block', \{ peer: normalizeId\(id\), blocked \}/);
+  assert.match(actions, /host\('\/api\/groups', \{ groupId: normalizeId\(id\), leave: true \}/);
   assert.match(actions, /threadQuery\(db\(\), me, normalizeId\(id\)\)/);
   assert.match(actions, /status === 'blocked'\) fail\('blocked'\)/);
   assert.match(src('../App.js'), /error\.code === 'blocked'/);

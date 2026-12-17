@@ -34,4 +34,3 @@ test('ADD enables for numeric or legacy letter IDs; number-pad with letter paste
   assert.equal(isLookupCode('SZB'), true);
   assert.equal(isLookupCode('PPX'), true);
 });
-
