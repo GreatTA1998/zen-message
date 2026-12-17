@@ -26,7 +26,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   useEffect(() => { if (!persistDraft) return undefined; let live = true; setDraftState(''); loadDraft(persistDraft).then((t) => { if (live) setDraftState(t); }); return () => { live = false; }; }, [persistDraft]);
   const setDraft = (next) => setDraftState((cur) => { const v = typeof next === 'function' ? next(cur) : next; if (persistDraft) saveDraft(v, persistDraft).catch(() => {}); return v; });
   const now = new Date(), columns = scheduledColumns(now), choices = columns.today.concat(columns.tomorrow), selectedAt = choices.find((at) => at.getTime() === choiceAt) ?? choices[0];
-  const canSend = !disabled && (draft.trim().length > 0 || Boolean(photo) || Boolean(sticker));
+  const canSend = !disabled && (!!draft.trim() || photo || sticker);
   const send = async () => {
     if (!canSend) return;
     const sent = await onSend({ body: draft.trim(), photo: sticker ? null : photo, sticker, intent, releaseAt: intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() : null });
@@ -49,11 +49,10 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
-    const rootNode = () => composerRef.current;
-    const onFocusIn = (e) => { composerArmed.current = shouldHandleComposerPaste(rootNode(), e.target, e.target, false); };
-    const onPointerDown = (e) => { if (shouldHandleComposerPaste(rootNode(), e.target, e.target, false)) composerArmed.current = true; };
+    const onFocusIn = (e) => { composerArmed.current = shouldHandleComposerPaste(composerRef.current, e.target, e.target, false); };
+    const onPointerDown = (e) => { if (shouldHandleComposerPaste(composerRef.current, e.target, e.target, false)) composerArmed.current = true; };
     const onPaste = (e) => {
-      if (!shouldHandleComposerPaste(rootNode(), e.target, document.activeElement, composerArmed.current)) return;
+      if (!shouldHandleComposerPaste(composerRef.current, e.target, document.activeElement, composerArmed.current)) return;
       if (!imageFilesFromClipboardData(e.clipboardData).length) return;
       e.preventDefault();
       pasteRef.current({ clipboardData: e.clipboardData, text: captionTextFromClipboard(plainTextFromClipboardData(e.clipboardData)) });
@@ -62,7 +61,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
     subs.forEach(([name, fn, capture]) => document.addEventListener(name, fn, capture));
     return () => subs.forEach(([name, fn, capture]) => document.removeEventListener(name, fn, capture));
   }, []);
-  const drawEnabled = Platform.OS === 'web' || Platform.OS === 'ios';
+  const drawEnabled = Platform.OS !== 'android';
   const chooseIntent = (id) => { setIntent(id); setTimesOpen(id === 'scheduled' && !(timesOpen && intent === id)); };
   const input = (
     <TextInput ref={inputRef} testID={testID} value={draft} onChangeText={setDraft} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={faint} keyboardAppearance={mode} multiline onLayout={(e) => { inH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} style={[styles.input, { height: growH, maxHeight: composerInputMax(room, chrome) }]} />
@@ -97,7 +96,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
       {photo || sticker ? (
         <View style={styles.previewWrap}>
           <Image testID={photo ? 'photo-preview' : 'draw-preview'} source={{ uri: photo || sticker }} resizeMode={photo ? 'cover' : 'contain'} style={styles.preview} />
-          <Pressable testID={photo ? 'photo-clear' : 'draw-clear'} accessibilityRole="button" accessibilityLabel={photo ? 'Remove photo' : 'Remove drawing'} onPress={() => (photo ? setPhoto(null) : setSticker(null))} hitSlop={11} style={tap(styles.previewClear)}>
+          <Pressable testID={photo ? 'photo-clear' : 'draw-clear'} accessibilityRole="button" accessibilityLabel={photo ? 'Remove photo' : 'Remove drawing'} onPress={() => (photo ? setPhoto : setSticker)(null)} hitSlop={11} style={tap(styles.previewClear)}>
             <Feather name="x" size={14} color={ink} />
           </Pressable>
         </View>
