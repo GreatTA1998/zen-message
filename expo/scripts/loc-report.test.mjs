@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bucket, countTokens, exempt, format, jsTokens, tally, topAdds, words } from './loc-report.mjs';
+import { reviewVerdict, bucket, countTokens, format, jsTokens, tally, topAdds, words } from './loc-report.mjs';
 
 test('token count ignores whitespace, newlines and comments, so squeezing lines changes nothing', () => {
   const multi = `// lead\nconst deadline = cond && ok\n  ? releaseAt\n  : fallback;\n/* block\n   comment */\nconst t = \`a \${x + 1} b\`;\n`;
@@ -27,6 +27,13 @@ test('buckets: tests separate, generated static/ skipped, net tokens summed per 
   assert.deepEqual(topAdds(t), ['  expo/src/b.js +15 tokens (10 -> 25)']);
 });
 
-test('existing bypasses unchanged', () => {
-  assert.ok(exempt([], 'LOC-EXEMPT: kept for now') && exempt(['loc-exempt']) && !exempt([], 'no exemption'));
+test('only a cursor[bot] LOC-REVIEW comment naming the head SHA counts', () => {
+  const sha = 'a'.repeat(40), bot = { login: 'cursor[bot]' };
+  const c = (login, body, created_at) => ({ user: { login }, body, created_at });
+  assert.equal(reviewVerdict([c('GreatTA1998', `LOC-REVIEW: exempt\n${sha}`, '1')], sha), null);
+  assert.equal(reviewVerdict([c('cursor[bot]', `LOC-REVIEW: exempt\n${'b'.repeat(40)}`, '1')], sha), null);
+  assert.equal(reviewVerdict([c('cursor[bot]', `note\nLOC-REVIEW: exempt ${sha}`, '1')], sha), null);
+  assert.equal(reviewVerdict([c('cursor[bot]', `LOC-REVIEW: exempt\nhead ${sha}`, '1')], sha), 'exempt');
+  assert.equal(reviewVerdict([c('cursor[bot]', `LOC-REVIEW: exempt\n${sha}`, '1'), c('cursor[bot]', `LOC-REVIEW: refactor\n${sha}`, '2')], sha), 'refactor');
+  assert.equal(reviewVerdict([], sha), null);
 });
