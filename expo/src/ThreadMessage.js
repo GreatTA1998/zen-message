@@ -13,7 +13,7 @@ export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onR
   const status = message._out ? <Text testID={`outbox-${message.id}`} style={[styles.menuTextQuiet, { alignSelf: 'flex-end' }]}>{message.failed || message.status === 'failed' ? 'Not sent · Tap to retry' : message.status === 'queued' ? 'Queued' : 'Sending…'}</Text> : null;
 
   return (
-    <View style={[styles.messageStack, incoming && styles.messageStackIn, flat && styles.stackFlat, message._out && { opacity: 0.72 }, thread && styles.open, dim && styles.dim]}>
+    <View style={[styles.messageStack, incoming ? styles.messageStackIn : { marginRight: 10 }, flat && styles.stackFlat, message._out && { opacity: 0.72 }, thread && styles.open, dim && styles.dim]}>
       {parts.map((kind) =>
         kind === 'text' ? (
           <TextBubble key={`${message.id}-text`} message={message} incoming={incoming} open={Boolean(thread)} docked={!flat} />
@@ -47,7 +47,7 @@ function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto }) {
   const sticker = kind === 'sticker';
   const uri = useMediaUri(stored), { faint, styles } = useTheme(makeStyles), redact = useContext(Redact);
   return (
-    <Pressable testID={incoming ? `${kind}-in` : `${kind}-out`} accessibilityRole="button" accessibilityLabel={sticker ? 'View drawing' : 'View photo'} onPress={() => { if (uri) onOpenPhoto?.(uri); }} style={tap(styles.mediaBubble, sticker && styles.stickerBubble, incoming ? styles.mediaBubbleIn : styles.mediaBubbleOut)}>
+    <Pressable testID={incoming ? `${kind}-in` : `${kind}-out`} accessibilityRole="button" accessibilityLabel={sticker ? 'View drawing' : 'View photo'} onPress={() => { if (uri) onOpenPhoto?.(uri); }} style={tap(styles.mediaBubble, sticker && styles.stickerBubble, !incoming && styles.mediaBubbleOut)}>
       {redact ? null : uri ? <Image testID={sticker ? 'bubble-sticker' : 'bubble-photo'} source={{ uri }} resizeMode={sticker ? 'contain' : 'cover'} style={styles.mediaImage} /> : <ActivityIndicator testID="media-loading" style={styles.mediaImage} color={faint} />}
     </Pressable>
   );
@@ -56,11 +56,10 @@ function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto }) {
 const makeStyles = ({ ink, quiet, bubble, scheduled, zen }) => StyleSheet.create({
   messageStack: { gap: 6, alignSelf: 'stretch' },
   stackFlat: { marginTop: 0, gap: 4 }, open: { zIndex: 2, gap: 0 }, bubbleOpen: { marginBottom: 0 }, dim: { opacity: 0.35 },
-  messageStackIn: { marginTop: 10 },
+  messageStackIn: { marginLeft: 10, marginTop: 10 },
   menuTextQuiet: { color: quiet, fontSize: 13, lineHeight: 17, paddingHorizontal: 16 },
   mediaBubble: { width: photoMaxWidth, maxWidth: '84%', aspectRatio: 4 / 3, borderRadius: 16, overflow: 'hidden', backgroundColor: bubble },
   stickerBubble: { width: 148, height: 148, aspectRatio: 1, backgroundColor: '#fff' },
-  mediaBubbleIn: { alignSelf: 'flex-start' },
   mediaBubbleOut: { alignSelf: 'flex-end' },
   mediaImage: { width: '100%', height: '100%' },
   bubble: { alignSelf: 'flex-end', borderRadius: 18, backgroundColor: bubble, paddingHorizontal: 16, paddingVertical: 10, marginBottom: 4 },
