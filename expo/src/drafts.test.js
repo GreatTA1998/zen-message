@@ -32,7 +32,7 @@ test('main, reply A and reply B drafts are independent; empty prunes; teardown c
 });
 
 test('reply composers persist under the replied-to message id', () => {
-  assert.match(src('./ChatScreen.js'), /reply-composer-' \+ depth} compact disabled=\{!contactActive} persistDraft=\{item\.id}/);
+  assert.match(src('./ChatScreen.js'), /reply-composer-' \+ depth} autoFocus compact disabled=\{!contactActive} persistDraft=\{item\.id}/);
   assert.match(src('./ComposerFooter.js'), /loadDraft\(persistDraft\)/);
   assert.match(src('./ComposerFooter.js'), /saveDraft\(v, persistDraft\)/);
 });

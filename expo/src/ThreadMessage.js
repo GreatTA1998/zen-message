@@ -6,14 +6,14 @@ import { useMediaUri } from './useMediaUri';
 import { ReplyTrigger } from './RecursiveMessage';
 
 /** Same view at every depth: a root in the chat list or a reply in a popover, each with its own reply trigger. */
-export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onReplies, onMore, flat = false, thread = null, dim = false }) {
+export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onReplies, onMore, flat = false, thread = null, dim = false, boxRef }) {
   const incoming = message.direction === 'in', { styles } = useTheme(makeStyles);
   const parts = messageBubbleParts(message);
   if (parts.length === 0) return null;
   const status = message._out ? <Text testID={`outbox-${message.id}`} style={[styles.menuTextQuiet, { alignSelf: 'flex-end' }]}>{message.failed || message.status === 'failed' ? 'Not sent · Tap to retry' : message.status === 'queued' ? 'Queued' : 'Sending…'}</Text> : null;
 
   return (
-    <View style={[styles.messageStack, incoming && styles.messageStackIn, flat && styles.stackFlat, message._out && { opacity: 0.72 }, thread && styles.open, dim && styles.dim]}>
+    <View ref={boxRef} style={[styles.messageStack, incoming && styles.messageStackIn, flat && styles.stackFlat, message._out && { opacity: 0.72 }, thread && styles.open, dim && styles.dim]}>
       {parts.map((kind) =>
         kind === 'text' ? (
           <TextBubble key={`${message.id}-text`} message={message} incoming={incoming} open={Boolean(thread)} docked={!flat} />

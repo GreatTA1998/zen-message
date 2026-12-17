@@ -24,9 +24,9 @@ export function ReplyTrigger({ messageId, at, replies = [], who, speaker, onOpen
 }
 
 /** Dims (and on web blurs) the whole chat behind the open thread; tapping it closes the thread. */
-export function ReplyBackdrop({ onClose }) {
+export function ReplyBackdrop() {
   const { styles } = useTheme(makeStyles);
-  return <Pressable testID="reply-backdrop" accessibilityLabel="Close replies" onPress={onClose} style={[StyleSheet.absoluteFill, styles.scrim, styles.backdrop]} />;
+  return <View pointerEvents="none" testID="reply-backdrop" style={[StyleSheet.absoluteFill, styles.scrim, styles.backdrop]} />;
 }
 
 /** One depth of the fractal thread, indented under its source bubble and joined to it by a vertical thread line: the replies and, at the deepest open level only, the shared composer. */
