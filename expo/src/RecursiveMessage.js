@@ -1,4 +1,4 @@
-import { cloneElement, useContext, useRef } from 'react';
+import { cloneElement, createContext, useContext, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { PersonAvatar } from './contacts';
@@ -29,13 +29,19 @@ export function ReplyBackdrop({ onClose }) {
   return <Pressable testID="reply-backdrop" accessibilityLabel="Close replies" onPress={onClose} style={[StyleSheet.absoluteFill, styles.scrim, styles.backdrop]} />;
 }
 
+export const OpenRoot = createContext(null);
+export function ReplyCell({ item, ...rest }) {
+  const root = useContext(OpenRoot);
+  return <View {...rest} pointerEvents={root == null ? undefined : root === item.id ? 'box-none' : 'none'} />;
+}
+
 /** One depth of the fractal thread, indented under its source bubble and joined to it by a vertical thread line: the replies and, at the deepest open level only, the shared composer. */
 export function ReplyPopover({ depth, replies, renderMessage, composer }) {
   const { styles } = useTheme(makeStyles);
   return (
-    <View testID={'reply-popover-' + depth} style={[styles.popover, depth > 0 && styles.nested]}>
+    <View pointerEvents={composer ? undefined : 'box-none'} testID={'reply-popover-' + depth} style={[styles.popover, depth > 0 && styles.nested]}>
       <View pointerEvents="none" style={styles.line} />
-      {replies.length ? <ScrollView style={styles.list} contentContainerStyle={styles.listIn} keyboardShouldPersistTaps="handled">{replies.map(renderMessage)}</ScrollView> : null}
+      {replies.length ? <ScrollView pointerEvents={composer ? undefined : 'box-none'} style={styles.list} contentContainerStyle={styles.listIn} keyboardShouldPersistTaps="handled">{replies.map(renderMessage)}</ScrollView> : null}
       {composer ? cloneElement(composer, { room: 360 }) : null}
     </View>
   );
