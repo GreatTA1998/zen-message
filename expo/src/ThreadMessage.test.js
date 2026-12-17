@@ -71,7 +71,7 @@ test('edge-to-edge bottom: thread runs behind the composer pill and home indicat
   assert.match(src('../App.js'), /edges=\{\['top'\]\}/);
   assert.doesNotMatch(src('../App.js'), /edges=\{\['top', 'bottom'\]\}/);
   assert.match(screen, /style=\{\[styles\.footer, \{ bottom: footBottom \}\]\}/);
-  assert.match(screen, /paddingTop: \(showComposer \? composerH : 0\) \+ footBottom \+ 16/);
+  assert.match(screen, /paddingTop: \(composerOn \? composerH : 0\) \+ footBottom \+ 16 \+ reply\.pad/);
   assert.doesNotMatch(screen, /footer: \{[^}]*bottom: 0/);
   assert.match(src('./useKeyboardInset.js'), /h - safeBottom/);
 });

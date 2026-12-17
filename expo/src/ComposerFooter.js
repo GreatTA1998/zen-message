@@ -151,7 +151,7 @@ function ScheduledChoices({ columns, choiceAt, selectedAt, onChoice }) {
   );
 }
 
-const makeStyles = ({ ink, paper, well, band }) => StyleSheet.create({
+const makeStyles = ({ ink, paper, well, band, edge }) => StyleSheet.create({
   intentSlot: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 6, rowGap: 4 },
   intentWord: { minWidth: 38, maxWidth: '100%', alignItems: 'center', paddingTop: 6, paddingHorizontal: 2, paddingBottom: 4, borderBottomWidth: 2, borderBottomColor: 'transparent' }, intentOn: { borderBottomColor: ink },
   intentText: { color: ink, fontSize: 14, lineHeight: 18 }, intentTextSelected: { fontWeight: '700' },
@@ -161,7 +161,7 @@ const makeStyles = ({ ink, paper, well, band }) => StyleSheet.create({
   choiceText: { color: ink, fontSize: 15, lineHeight: 20 }, choiceTextOn: { fontWeight: '700' },
   composer: { marginHorizontal: 16, marginTop: 10, marginBottom: 10, borderRadius: 26, borderCurve: 'continuous', overflow: 'hidden' },
   webComposer: { marginHorizontal: side },
-  compact: { borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: well },
+  compact: { borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: well, boxShadow: `0 0 0 1px ${edge}` },
   previewWrap: { paddingTop: 12, paddingHorizontal: 12 },
   preview: { width: 120, height: 88, borderRadius: 12, backgroundColor: '#f3f3f3' },
   previewClear: { position: 'absolute', top: 18, left: 104, width: 22, height: 22, borderRadius: 11, backgroundColor: paper, alignItems: 'center', justifyContent: 'center' },

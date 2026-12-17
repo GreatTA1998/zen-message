@@ -6,14 +6,15 @@ import { useMediaUri } from './useMediaUri';
 import { ReplyTrigger } from './RecursiveMessage';
 
 /** Same view at every depth: a root in the chat list or a reply in a popover, each with its own reply trigger. */
-export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onReplies, onMore, flat = false }) {
-  const incoming = message.direction === 'in', { styles } = useTheme(makeStyles), box = useRef(null), source = (cb) => () => box.current.measureInWindow((x, y, width, height) => cb({ x, y, width, height }));
+export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onReplies, onMore, flat = false, lifted = false }) {
+  const incoming = message.direction === 'in', { styles } = useTheme(makeStyles), box = useRef(null), again = (fn) => box.current?.measureInWindow((x, y, width, height) => fn({ x, y, width, height }));
+  const source = (cb) => (t) => again((a) => cb({ ...a, tx: t.x, tw: t.width, ty: t.y, th: t.height }, again, incoming));
   const parts = messageBubbleParts(message);
   if (parts.length === 0) return null;
   const status = message._out ? <Text testID={`outbox-${message.id}`} style={[styles.menuTextQuiet, { alignSelf: 'flex-end' }]}>{message.failed || message.status === 'failed' ? 'Not sent · Tap to retry' : message.status === 'queued' ? 'Queued' : 'Sending…'}</Text> : null;
 
   return (
-    <View ref={box} style={[styles.messageStack, incoming ? styles.messageStackIn : styles.messageStackOut, flat && styles.stackFlat, message._out && { opacity: 0.72 }]}>
+    <View ref={box} style={[styles.messageStack, incoming ? styles.messageStackIn : styles.messageStackOut, flat && styles.stackFlat, lifted && styles.stackLifted, message._out && { opacity: 0.72 }]}>
       {parts.map((kind) =>
         kind === 'text' ? (
           <TextBubble key={`${message.id}-text`} message={message} incoming={incoming} flat={flat} />
@@ -54,7 +55,7 @@ function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto, flat }) {
 
 const makeStyles = ({ ink, quiet, bubble, scheduled, zen }) => StyleSheet.create({
   messageStack: { gap: 6, alignSelf: 'stretch' },
-  stackFlat: { marginTop: 0, marginLeft: 0, marginRight: 0, gap: 4 },
+  stackFlat: { marginTop: 0, marginLeft: 0, marginRight: 0, gap: 4 }, stackLifted: { marginTop: 0, marginLeft: 0, marginRight: 0 },
   bubbleFlat: { alignSelf: 'stretch', maxWidth: '100%', marginTop: 0, marginBottom: 0, borderRadius: 16, borderTopLeftRadius: 16, borderBottomRightRadius: 16 },
   mediaFlat: { alignSelf: 'stretch', width: '100%', maxWidth: '100%' },
   messageStackIn: { marginRight: 28, marginTop: 10 },

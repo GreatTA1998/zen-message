@@ -64,7 +64,7 @@ test('menus share one root layer above header and thread; backdrop catches every
   const layer = chat.slice(chat.indexOf('testID="menu-layer"'));
   assert.match(chat, /layer: \{ \.\.\.StyleSheet\.absoluteFill, zIndex: 10 \}/);
   assert.ok(chat.indexOf('testID="menu-layer"') > chat.indexOf('testID="thread"'));
-  for (const id of ['menu-backdrop', 'schedule-popover', 'account-popover', 'reply-backdrop-', '<ReplyPopover']) assert.ok(layer.includes(id), id);
+  for (const id of ['menu-backdrop', 'schedule-popover', 'account-popover', '<ReplyScrim', '<ReplyPopover']) assert.ok(layer.includes(id), id);
 });
 
 test('ZMB-35 account menu: ⋮ hides Delete, typed-name confirm, stepped slider, diagnostics panel; bold and OTA line gone', async () => {
