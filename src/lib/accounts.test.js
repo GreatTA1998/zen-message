@@ -23,9 +23,8 @@ test('nextAccountCode is stable for the same identity when the preferred slot is
   assert.notEqual(nextAccountCode('google', 'uid-1'), nextAccountCode('apple', 'uid-1'));
 });
 
-function fakeDb({ cutover = true, profiles = new Map(), idents = new Map(), codes = new Map() } = {}) {
+function fakeDb({ profiles = new Map(), idents = new Map(), codes = new Map() } = {}) {
   const store = {
-    'zenMeta/cutover': cutover ? { at: 1 } : null,
     ...Object.fromEntries([...profiles].map(([k, v]) => [`zenProfiles/${k}`, v])),
     ...Object.fromEntries([...idents].map(([k, v]) => [`zenIdentities/${k}`, v])),
     ...Object.fromEntries([...codes].map(([k, v]) => [`zenCodes/${k}`, v])),
@@ -67,18 +66,13 @@ function fakeDb({ cutover = true, profiles = new Map(), idents = new Map(), code
   };
 }
 
-test('mintToken refuses before cutover and creates an auto-widened account after', async () => {
+test('mintToken creates an auto-widened account', async () => {
   const verify = async () => ({ provider: 'apple', subject: 'sub-1', email: 'a@b.co' });
   const auth = { createCustomToken: async (uid) => `tok:${uid}`, deleteUser: async () => {} };
 
-  await assert.rejects(
-    () => createAccounts({ db: fakeDb({ cutover: false }), auth, verify }).mintToken({ idToken: 'x' }),
-    { code: 'not_migrated' },
-  );
-
   const profiles = new Map();
   for (let i = 0; i < 100; i += 1) profiles.set(String(i).padStart(2, '0'), { firstName: 'x' });
-  const db = fakeDb({ cutover: true, profiles });
+  const db = fakeDb({ profiles });
   const { customToken, uid } = await createAccounts({ db, auth, verify }).mintToken({ idToken: 'x', firstName: 'Ada' });
   assert.equal(uid.length, 3);
   assert.equal(customToken, `tok:${uid}`);
@@ -90,7 +84,7 @@ test('mintToken refuses before cutover and creates an auto-widened account after
 test('mintToken reuses an existing identity mapping', async () => {
   const verify = async () => ({ provider: 'google', subject: 'g1', email: '' });
   const auth = { createCustomToken: async (uid) => `tok:${uid}` };
-  const db = fakeDb({ cutover: true, idents: new Map([['google:g1', { uid: '07' }]]) });
+  const db = fakeDb({ idents: new Map([['google:g1', { uid: '07' }]]) });
   assert.deepEqual(await createAccounts({ db, auth, verify }).mintToken({ idToken: 'x' }), { customToken: 'tok:07', uid: '07' });
   assert.equal(db.writes.length, 0);
 });
@@ -100,7 +94,6 @@ test('mintToken reuses existing letter-uid identity (Apple returning user)', asy
   const verify = async () => ({ provider: 'apple', subject: 'apple-sub-szb', email: '' });
   const auth = { createCustomToken: async (uid) => `tok:${uid}` };
   const db = fakeDb({
-    cutover: true,
     profiles: new Map([['SZB', { firstName: 'Dennis' }]]),
     idents: new Map([['apple:apple-sub-szb', { uid: 'SZB' }]]),
   });
@@ -115,7 +108,7 @@ test('mintToken skips numeric slots reserved by zenCodes aliases', async () => {
   const verify = async () => ({ provider: 'apple', subject: 'alias-block', email: '' });
   const auth = { createCustomToken: async (uid) => `tok:${uid}` };
   const preferred = nextAccountCode('apple', 'alias-block');
-  const db = fakeDb({ cutover: true, codes: new Map([[preferred, { uid: 'PPX' }]]) });
+  const db = fakeDb({ codes: new Map([[preferred, { uid: 'PPX' }]]) });
   const { uid } = await createAccounts({ db, auth, verify }).mintToken({ idToken: 'x' });
   assert.notEqual(uid, preferred);
 });

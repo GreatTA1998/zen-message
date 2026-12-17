@@ -37,25 +37,6 @@ export function enqueuePushes(user, effects, now) {
   return added.length ? { user: { ...user, pushOutbox: box.slice(-OUTBOX_CAP) }, added } : { user, added };
 }
 
-/** Route effects: device instructions to pendingEffects (presents too if there is no token), presents to the outbox. */
-export function queueEffects(user, effects, now) {
-  const forDevice = user.pushToken ? effects.filter((e) => e.type !== 'present') : effects;
-  return enqueuePushes({ ...user, pendingEffects: mergeEffects(user.pendingEffects, forDevice) }, effects, now);
-}
-
-/** The phone ran `body.effects` (old builds send none → it ran all of them) and maybe armed the local
- *  notice. "Armed" is trusted only for the exact digest moment it names (old builds send no armedAt). */
-export function ackEffects(user, body) {
-  const armedAt = Number(body?.armedAt);
-  const armed = body?.armedDigest && Number.isFinite(armedAt) && user.digest && !user.digest.presented && user.digest.at === armedAt;
-  const done = Array.isArray(body?.effects) ? new Set(body.effects.map(effectKey)) : null;
-  return {
-    ...user,
-    ...(armed ? { digest: { ...user.digest, platformScheduled: true } } : {}),
-    pendingEffects: done ? (user.pendingEffects || []).filter((e) => !done.has(effectKey(e))) : [],
-  };
-}
-
 /** Wire messages for outbox entries, always addressed to the user's CURRENT token. */
 export const outboxMessages = (user, entries) =>
   user?.pushToken ? entries.map((x) => ({ outboxId: x.id, userId: user.id, message: pushMessage(user.pushToken, x.plan) })) : [];

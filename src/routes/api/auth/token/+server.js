@@ -11,7 +11,7 @@ const logAuth = (status, code, extra = {}) => {
   console.log(JSON.stringify({ route: '/api/auth/token', status, code, ...extra }));
 };
 
-/** POST {idToken, firstName?} → {customToken, uid}. 400 sign_in_unverified · 503 not_migrated. */
+/** POST {idToken, firstName?} → {customToken, uid}. 400 sign_in_unverified. */
 export async function POST({ request }) {
   const t0 = Date.now();
   const rid = Math.random().toString(36).slice(2, 10);
@@ -30,10 +30,6 @@ export async function POST({ request }) {
     if (error?.code === 'sign_in_unverified') {
       done(400, 'sign_in_unverified');
       return json({ code: 'sign_in_unverified' }, 400);
-    }
-    if (error?.code === 'not_migrated') {
-      done(503, 'not_migrated');
-      return json({ code: 'not_migrated' }, 503);
     }
     if (error?.code === 'code_exhausted') {
       done(503, 'code_exhausted');

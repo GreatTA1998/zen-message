@@ -12,7 +12,7 @@ import { READ, unreadTerms } from '../../expo/src/unread.js';
 import { holdDigest, receive, rezone, seenContact, setMode, setSchedule } from '../../expo/src/notifications/schedule.js';
 import { adminAuth, adminDb } from './admin.js';
 
-export const NOTIFY = 'zenNotify', META = 'zenMeta', CUTOVER = 'cutover', LOST_KICK_MS = 30_000;
+export const NOTIFY = 'zenNotify', LOST_KICK_MS = 30_000;
 /** Caps so a hostile/noisy client can't blow the Admin txn (500 docs) or the shared cron/Expo budget. */
 export const PENDING_CAP = 40, TOKEN_CAP = 5, PUSH_BATCH = 20, CRON_ROUTE_CAP = 25;
 const TOKEN_RE = /^ExponentPushToken\[[A-Za-z0-9_-]{8,160}\]$/;
@@ -50,11 +50,6 @@ export function trimNotify(notify) {
   const pending = list.filter((i) => i?.status === 'pending').slice(-PENDING_CAP);
   const done = list.filter((i) => i && i.status !== 'pending').slice(-20);
   return [...done, ...pending];
-}
-
-/** True once P5 wrote zenMeta/cutover (stops the blob digest cron). Missing admin → false. */
-export async function cutoverExists(db) {
-  try { return (await (db || adminDb()).doc(`${META}/${CUTOVER}`).get()).exists; } catch { return false; }
 }
 
 /** Blob-era user view. `settings` is applied (settle) or live (route). */

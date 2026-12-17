@@ -1,6 +1,6 @@
 import { isUid, isZenId, normalizeId } from './data/schema.js';
 
-/** Blob/deviceApi still mint exactly two digits; Firestore accounts auto-widen via accounts.js. */
+/** Firestore accounts auto-widen via accounts.js. */
 export const CODE_LENGTH = 2;
 export const LOOKUP_MAX = 8;
 export { isUid as isLookupCode, isZenId };

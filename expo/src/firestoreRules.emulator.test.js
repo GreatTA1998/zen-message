@@ -7,13 +7,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { createCloudApi, createFirestoreStorage } from './cloudApi.js';
 
 const FS = process.env.FIRESTORE_EMULATOR_HOST, AU = process.env.FIREBASE_AUTH_EMULATOR_HOST;
 const project = process.env.ZEN_EMULATOR_PROJECT || 'demo-zen';
 const skip = !FS && 'Firestore emulator not set';
 const skipAuth = !(FS && AU) && 'Auth+Firestore emulators not set';
-const app = { host: `http://${FS}`, project };
 const docs = `http://${FS}/v1/projects/${project}/databases/(default)/documents`;
 const name = (path) => `projects/${project}/databases/(default)/documents/${path}`;
 const status = (path, { method = 'GET', body, auth } = {}) => fetch(`${docs}${path}`, {
@@ -29,7 +27,6 @@ const batch = (writes, auth) => status(':commit', {
   body: { writes: writes.map((w) => (w.delete ? { delete: name(w.delete) } : write(w.path, w.fields, w.transforms))) },
 });
 const serverTime = (...fields) => fields.map((fieldPath) => ({ fieldPath, setToServerValue: 'REQUEST_TIME' }));
-const user = (id, contacts) => ({ id, provider: 'apple', subject: `s-${id}`, identities: [{ provider: 'apple', subject: `s-${id}` }], firstName: id, onboarded: true, mode: 'batched', dayHour: 19, dayMinute: 0, offsetMinutes: 0, contacts, messages: [], digest: null, pendingEffects: [] });
 
 function emuAuth() {
   process.env.FIREBASE_AUTH_EMULATOR_HOST = AU;
@@ -59,29 +56,10 @@ const settings = { mode: s('batched'), dayHour: n(19), dayMinute: n(0), offsetMi
 const profile = (name) => ({ firstName: s(name), avatar: nul });
 const edge = (statusName, extra = {}) => ({ status: s(statusName), ...extra });
 
-test('installed apps keep working: seed, send, inbox and the cron gate on the shared doc', { skip }, async () => {
-  const state = { users: { AAA: user('AAA', [{ id: 'BBB', status: 'active' }]), BBB: user('BBB', [{ id: 'AAA', status: 'active' }]) }, sessions: { tokA: 'AAA', tokB: 'BBB' } };
-  await createFirestoreStorage('live', app).transact((store) => store.setItem('zen-message.device', JSON.stringify(state), state));
-  const phone = createCloudApi('live', app);
-  await phone('/v1/messages', { token: 'tokA', method: 'POST', body: { clientId: 'rules-1', contactId: 'BBB', body: 'hi', intent: 'realtime' } });
-  const inbox = await createCloudApi('live', app)('/v1/inbox?offset=0', { token: 'tokB' });
-  assert.ok(inbox.state.messages.some((m) => m.id === 'rules-1'));
-  await createCloudApi('live', app).gatedTick(Date.now());
-  assert.equal(await commit('zenExpoState/live', { json: { stringValue: JSON.stringify(state) } }), 200); // pre-gate builds wrote json only
-  assert.equal(await commit('zenExpoState/media-rules-1-s', { data: { stringValue: 'data:image/png;base64,AA==' } }), 200);
-  assert.equal(await status('/zenExpoState/media-rules-1-s'), 200);
-});
-
-test('blob extras and legacy collections stay closed to the public key', { skip }, async () => {
+test('legacy collections and server-only docs stay closed to the public key', { skip }, async () => {
   const denied = {
     legacyUsers: await status('/users/legacy'),
     legacyChats: await status('/chats/legacy'),
-    list: await status('/zenExpoState'),
-    otherDoc: await status('/zenExpoState/other'),
-    deleteLive: await status('/zenExpoState/live', { method: 'DELETE' }),
-    extraLiveField: await commit('zenExpoState/live', { json: { stringValue: '{}' }, rev: { stringValue: 'r' }, admin: { booleanValue: true } }),
-    nonStringJson: await commit('zenExpoState/live', { json: { integerValue: '1' } }),
-    extraGateField: await commit('zenExpoState/live-schedule', { nextDueAt: { nullValue: null }, rev: { stringValue: 'r' }, doc: { stringValue: 'live' }, x: { stringValue: '' } }),
     unauthProfile: await status('/zenProfiles/07'),
     unauthNotify: await status('/zenNotify/07'),
   };
