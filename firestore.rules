@@ -25,7 +25,8 @@ service cloud.firestore {
       // friendCode: host-owned; clients may only preserve.
       return d.keys().hasOnly(['firstName', 'avatar', 'friendCode'])
         && d.firstName is string && d.firstName.size() <= 18
-        && (d.avatar == null || (d.avatar is string && d.avatar.size() <= 2048))
+        && (d.avatar == null || d.avatar == resource.data.get('avatar', null)
+          || d.avatar is string && d.avatar.matches('^zen-media:media/' + uid() + '/avatar-[0-9]{1,20}[.](png|jpg|webp)$'))
         && (!('friendCode' in resource.data) && !('friendCode' in d)
           || ('friendCode' in resource.data) && ('friendCode' in d)
             && d.friendCode is string && d.friendCode.matches('^[0-9]{2,}$')
@@ -50,6 +51,7 @@ service cloud.firestore {
     function validMessage() {
       let d = request.resource.data;
       return d.keys().hasOnly(['from', 'to', 'members', 'body', 'photo', 'sticker', 'intent', 'receiveBy', 'createdAt', 'sentAt', 'routedAt', 'parentId'])
+        && d.from == uid() && d.sentAt == request.time && d.routedAt == null
         && zenId(d.from) && (zenId(d.to) || groupId(d.to)) && d.from != d.to
         && d.members is list && d.members.size() >= 2 && d.members.size() <= 12
         && d.body is string && d.body.size() <= 8000
@@ -88,31 +90,27 @@ service cloud.firestore {
     }
 
     match /zenMessages/{m} {
-      allow get: if signedIn() && (resource == null || uid() in resource.data.members);
-      allow list: if signedIn() && uid() in resource.data.members;
-      // Group history belongs to the group's current members, including people added later or missing from a stale snapshot.
-      allow list: if signedIn() && groupId(resource.data.to) && uid() in get(/databases/$(database)/documents/zenGroups/$(resource.data.to)).data.members;
+      // A group's history is for its members now.
+      function canRead(d) {
+        return groupId(d.to) ? uid() in get(/databases/$(database)/documents/zenGroups/$(d.to)).data.members : uid() in d.members;
+      }
+      allow get: if signedIn() && (resource == null || canRead(resource.data));
+      allow list: if signedIn() && canRead(resource.data);
       // Only the sender edits (body only) or deletes; the client deletes through /api/notify/unsend, which also cleans the recipient's notify queue.
       allow update: if signedIn() && resource.data.from == uid()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['body'])
         && request.resource.data.body is string && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 8000;
       allow delete: if signedIn() && resource.data.from == uid();
       allow create: if signedIn()
-        && request.resource.data.from == uid()
         && request.resource.data.members == [uid(), request.resource.data.to]
-        && request.resource.data.sentAt == request.time
-        && request.resource.data.routedAt == null
         && validMessage()
         && st(edge(uid(), request.resource.data.to)) == 'active'
         && st(edge(request.resource.data.to, uid())) == 'active';
       // Group message: from a member, listing only people in the group now (a stale list is fine, a stranger is not).
       allow create: if signedIn()
-        && request.resource.data.from == uid()
         && groupId(request.resource.data.to)
         && uid() in request.resource.data.members
         && get(/databases/$(database)/documents/zenGroups/$(request.resource.data.to)).data.members.hasAll(request.resource.data.members)
-        && request.resource.data.sentAt == request.time
-        && request.resource.data.routedAt == null
         && validMessage();
     }
 

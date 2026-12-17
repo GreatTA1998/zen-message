@@ -20,7 +20,7 @@ import { ErrorBoundary, SafeMode, resolveBootPhase, safeDetail } from './src/boo
 import { ChatScreen } from './src/ChatScreen';
 import { installRelease, recordCrashError, setCrashUserId, withDiag } from './src/telemetry';
 import { isLookupCode, normalizeCode } from './src/people';
-import { clearHarnessToken, clearOutbox, loadHarness, clearDrafts, savePickedContact } from './src/session';
+import { clearHarnessToken, clearOutbox, loadHarness, clearDrafts, savePickedContact, setCacheUid } from './src/session';
 import { addPushTokenListener, readExpoPushToken } from './src/push';
 import { UpdateBanner } from './src/UpdateBanner';
 import { runningLabel } from './src/appUpdate';
@@ -63,6 +63,7 @@ function Root() {
   // Any auth teardown must clear unscoped draft/pick so the next account cannot restore them.
   const prevUid = useRef(undefined);
   useEffect(() => {
+    setCacheUid(uid);
     if (prevUid.current && !uid) {
       savePickedContact(null).catch(() => {});
       clearDrafts().catch(() => {});
