@@ -45,7 +45,16 @@ test('action menus (⋯, contact): anchored below their trigger, or above near t
 test('reply popovers freeze the thread: no header collapse, no keyboard resize, no autofocus; root typing keeps the fullscreen keyboard layout', () => {
   const chat = src('./ChatScreen.js'), rec = src('./RecursiveMessage.js');
   assert.match(chat, /lifted = keyboardInset > 0,/);
-  assert.doesNotMatch(chat, /hideChrome/);
+  // The top panel hides iff the keyboard is open on native chat, as derived state (no effect, no closeMenus).
+  assert.match(chat, /hideChrome = Platform\.OS !== 'web' && lifted && panel === 'chat', stripPad = hideChrome \? 0 : headerH/);
+  assert.match(chat, /useDerivedValue\(\(\) => withTiming\(hideChrome \? 1 : 0, \{ duration: 250 \}\)/);
+  assert.match(chat, /translateY: -headerH \* chrome\.value/);
+  assert.match(chat, /style=\{\[styles\.top, topFx,/);
+  assert.match(chat, /paddingBottom: stripPad \+ 22/);
+  assert.match(chat, /composerRoom\(stageH, hideChrome \? insets\.top : headerH/);
+  assert.doesNotMatch(chat, /useEffect\([^\n]*hideChrome|hideChrome[^\n]*closeMenus/);
+  assert.doesNotMatch(chat, /setNativeProps/);
+  assert.match(chat, /pointerEvents=\{replyStack\.length \? 'none' : undefined\} testID="schedule-panel"/);
   assert.match(chat, /footBottom = lifted \|\| !insets\.bottom/);
   assert.match(chat, /paddingBottom: keyboardEased\.value/);
   assert.match(chat, /thread=\{threadFor\(item, depth\)\}/);
@@ -120,7 +129,7 @@ test('composer cap: input may fill the room left for the composer minus its chro
   assert.equal(composerInputMax(0, 68), undefined);
   assert.equal(composerInputMax(538, 0), undefined);
   assert.match(src('./RecursiveMessage.js'), /cloneElement\(composer, \{ room: 360/);
-  assert.match(src('./ChatScreen.js'), /room=\{composerRoom\(stageH, headerH, footBottom \+ 20\)\}/);
+  assert.match(src('./ChatScreen.js'), /room=\{composerRoom\(stageH, hideChrome \? insets.top : headerH, footBottom \+ 20\)\}/);
 });
 
 test('action menus never cover their source message: below, else above, else the roomier side shrunk; only a screen-filling message falls back to its trigger', () => {
