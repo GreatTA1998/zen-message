@@ -37,14 +37,6 @@ export function enqueuePushes(user, effects, now) {
   return added.length ? { user: { ...user, pushOutbox: box.slice(-OUTBOX_CAP) }, added } : { user, added };
 }
 
-/** Wire messages for outbox entries, always addressed to the user's CURRENT token. */
-export const outboxMessages = (user, entries) =>
-  user?.pushToken ? entries.map((x) => ({ outboxId: x.id, userId: user.id, message: pushMessage(user.pushToken, x.plan) })) : [];
-
-/** Entries the scheduler should (re)send: past the retry window, so the committing client sends first. */
-export const staleOutbox = (state, now) =>
-  Object.values(state.users || {}).flatMap((user) => outboxMessages(user, (user.pushOutbox || []).filter((x) => now >= retryAt(x))));
-
 /** Earliest outbox retry for a user, or null. */
 export const nextRetryAt = (user) => (user?.pushToken && user.pushOutbox?.length ? Math.min(...user.pushOutbox.map(retryAt)) : null);
 

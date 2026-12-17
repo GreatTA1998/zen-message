@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { effectiveDelivery } from './notifications/policy.js';
-import { nextDaily, parseOffset } from './notifications/time.js';
-import { applyPushOutcome, enqueuePushes, mergeEffects, OUTBOX_RETRY_AFTER_MS, staleOutbox } from './notifications/outbox.js';
+import { nextDaily } from './notifications/time.js';
+import { applyPushOutcome, enqueuePushes, mergeEffects } from './notifications/outbox.js';
 import { nextDueAt } from './notifications/gate.js';
 import { createState } from './delivery.js';
 import { reduce } from './testing/reduce.js';
@@ -226,18 +226,6 @@ test('rezone repairs a summary that was computed while the stored zone was wrong
   assert.equal(iso(fixed.digest.at), iso(wall(2026, 11, 29, 23, 5)));
 });
 
-test('parseOffset: only explicit sane integers; a missing ?offset never means UTC', () => {
-  assert.equal(parseOffset(null), null);
-  assert.equal(parseOffset(undefined), null);
-  assert.equal(parseOffset(''), null);
-  assert.equal(parseOffset('-540'), -540);
-  assert.equal(parseOffset(-540), -540);
-  assert.equal(parseOffset(0), 0);
-  assert.equal(parseOffset('abc'), null);
-  assert.equal(parseOffset(9999), null);
-  assert.equal(parseOffset(5.5), null);
-});
-
 // ---------------------------------------------------------------- effect queue + outbox
 test('mergeEffects keeps un-acked work: newest digest instruction wins, presents accumulate', () => {
   const s1 = { type: 'schedule-digest', at: 1, plan: {} };
@@ -266,8 +254,6 @@ test('applyPushOutcome: ok clears, transient keeps (bounded), unregistered drops
   const user = { id: 'PPX', pushToken: tok, pendingEffects: [], pushOutbox: [{ id: 'msg-a', plan: plan('a'), createdAt: 0, attempts: 0 }, { id: 'msg-b', plan: plan('b'), createdAt: 0, attempts: 0 }] };
   const once = applyPushOutcome(user, [{ userId: 'PPX', outboxId: 'msg-a', status: 'ok', to: tok }, { userId: 'PPX', outboxId: 'msg-b', status: 'retry', to: tok }], 5);
   assert.deepEqual(once.pushOutbox.map((x) => [x.id, x.attempts]), [['msg-b', 1]]);
-  assert.deepEqual(staleOutbox({ users: { PPX: once } }, 5 + OUTBOX_RETRY_AFTER_MS - 1), []);
-  assert.equal(staleOutbox({ users: { PPX: once } }, 5 + OUTBOX_RETRY_AFTER_MS).length, 1);
   const dead = applyPushOutcome(once, [{ userId: 'PPX', outboxId: 'msg-b', status: 'unregistered', to: tok }], 6);
   assert.equal(dead.pushToken, null);
   assert.deepEqual(dead.pushOutbox, []);

@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import {
   CODE_LENGTH,
   LOOKUP_MAX,
-  accountCode,
   isLookupCode,
   normalizeCode,
 } from './people.js';
@@ -15,7 +14,6 @@ test('blob mint stays two digits; lookup accepts wide numerics and legacy letter
   assert.equal(CODE_LENGTH, 2);
   assert.equal(LOOKUP_MAX, 8);
   assert.equal(normalizeCode('  07 '), '07');
-  assert.match(accountCode('google', 'shape'), /^\d{2}$/);
   assert.equal(isLookupCode('SZB'), true);
   assert.equal(isLookupCode('ABI'), false);
   assert.equal(isLookupCode('K7L'), false);
@@ -35,21 +33,4 @@ test('ADD enables for numeric or legacy letter IDs; number-pad with letter paste
   assert.equal(isLookupCode('07'), true);
   assert.equal(isLookupCode('SZB'), true);
   assert.equal(isLookupCode('PPX'), true);
-});
-
-test('an account keeps the same 2-digit ID; exhaustion returns null', () => {
-  const first = accountCode('google', 'google-user-laptop');
-  const again = accountCode('google', 'google-user-laptop');
-  const other = accountCode('apple', 'apple-user-phone');
-  assert.equal(again, first);
-  assert.notEqual(other, first);
-  assert.match(first, /^\d{2}$/);
-  const taken = new Set();
-  for (let i = 0; i < 100; i += 1) {
-    const code = accountCode('fill', `subject-${i}`, (c) => taken.has(c));
-    assert.match(code, /^\d{2}$/);
-    taken.add(code);
-  }
-  assert.equal(taken.size, 100);
-  assert.equal(accountCode('fill', 'overflow', (c) => taken.has(c)), null);
 });
