@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { Keyboard, Platform } from 'react-native';
 import { useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KEYBOARD_SHIFT_TIMING } from './keyboardTiming';
 
 /** [keyboard overlap px for layout logic, shared value that eases with the keyboard animation]. */
 export function useKeyboardInset() {
   const [keyboard, setKeyboard] = useState(0), eased = useSharedValue(0), { bottom: safeBottom } = useSafeAreaInsets();
   useEffect(() => {
-    const set = (h, duration = 250) => { const px = Math.max(0, Math.round(Platform.OS === 'web' || !h ? h : h - safeBottom)); setKeyboard(px); eased.value = withTiming(px, { duration }); };
+    const set = (h, duration = KEYBOARD_SHIFT_TIMING.duration) => { const px = Math.max(0, Math.round(Platform.OS === 'web' || !h ? h : h - safeBottom)); setKeyboard(px); eased.value = withTiming(px, { duration }); };
     if (Platform.OS === 'web') {
       const vv = window.visualViewport, update = () => set(vv ? window.innerHeight - vv.height - vv.offsetTop : 0, 0), each = (m) => ['resize', 'scroll'].forEach((n) => vv?.[m](n, update));
       update(); each('addEventListener');
