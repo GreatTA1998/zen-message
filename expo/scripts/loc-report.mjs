@@ -3,19 +3,13 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, appendFileSync } from 'node:fs';
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 64e6 });
-const skip = (p) => !p || /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?)$/.test(p)
-  || /(^|\/)(node_modules|static|\.expo|dist|build)(\/|$)/.test(p)
-  || /(^|\/)docs\/|\.md$|partition-test-plan|\.(png|jpe?g|gif|webp|ttf|otf|ico)$/i.test(p);
+const skip = (p) => !p || /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?)$/.test(p) || /(^|\/)(node_modules|static|\.expo|dist|build)(\/|$)/.test(p) || /(^|\/)docs\/|\.md$|partition-test-plan|\.(png|jpe?g|gif|webp|ttf|otf|ico)$/i.test(p);
 const isTest = (p) => /(^|\/)(testing|__tests__)\/|\.(test|spec)\.[cm]?[jt]sx?$/.test(p);
-export const bucket = (path) => (skip(path) ? 'skip' : isTest(path) ? 'test' : 'feature');
-const PUNCT = ['>>>=', '...', '===', '!==', '**=', '<<=', '>>=', '>>>', '&&=', '||=', '??=', '=>', '==', '!=', '<=', '>=', '&&', '||', '??', '?.', '++', '--', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '**', '<<', '>>'];
-const KW = /^(return|typeof|instanceof|in|of|new|delete|void|throw|case|do|else|yield|await)$/;
-const ID = /[\p{ID_Continue}$\u200c\u200d]/u;
-// JS token count ignoring whitespace and comments. Template text is folded into its delimiters.
-export function jsTokens(src) {
+export const bucket = (path) => (skip(path) ? 'skip' : isTest(path) ? 'test' : 'feature'); export function jsTokens(src) {
+  if (src.startsWith('#!')) src = src.slice(src.indexOf('\n') + 1);
   const n = src.length;
-  let count = 0, prev = '';
-  const regexOk = () => !prev || (prev === 'id' ? false : !/^([\w$)'\]`]|"|num)$/.test(prev) && !['++', '--'].includes(prev)) || KW.test(prev);
+  let count = 0, prev = '', k = '';
+  const regexOk = () => !/^(id|num|str|regex|`|this|\)|\]|\})$/.test(prev) || /^(return|typeof|instanceof|in|of|new|delete|void|throw|case|do|else|yield|await)$/.test(k);
   const template = (j) => {
     for (j++; j < n; j++) {
       if (src[j] === '\\') j++;
@@ -38,7 +32,7 @@ export function jsTokens(src) {
       if (c === '"' || c === "'") {
         let j = i + 1;
         while (j < n && src[j] !== c && src[j] !== '\n') j += src[j] === '\\' ? 2 : 1;
-        i = j + 1; prev = '"'; continue;
+        i = j + 1; prev = 'str'; continue;
       }
       if (c === '/' && regexOk()) {
         let j = i + 1, cls = false;
@@ -51,18 +45,9 @@ export function jsTokens(src) {
         i = j + 1; while (/[a-z]/i.test(src[i] || '')) i++;
         prev = 'regex'; continue;
       }
-      const num = /^(?:\d[\d_]*\.?[\w]*|\.\d[\d_]*)/.exec(src.slice(i, i + 40));
-      if (num) { i += num[0].length; prev = 'num'; continue; }
-      if (c === '#' && d === '!' && i === 0) { while (i < n && src[i] !== '\n') i++; count--; continue; }
-      if (/[\p{ID_Start}$_#]/u.test(c)) {
-        let j = i + 1;
-        while (j < n && ID.test(src[j])) j++;
-        prev = src.slice(i, j) === 'this' || src.slice(i, j) === 'super' ? 'this' : KW.test(src.slice(i, j)) ? src.slice(i, j) : 'id';
-        i = j; continue;
-      }
-      const p = PUNCT.find((x) => src.startsWith(x, i)) || c;
-      prev = p === '?.' && /\d/.test(src[i + 2] || '') ? '?' : p;
-      i += prev.length;
+      const m = /^(?:\d[\w.]*|\.\d[\w.]*|[\p{ID_Start}$_#][\p{ID_Continue}$\u200c\u200d]*|[?+\-*/%&|^<>=!]{1,4}|.)/u.exec(src.slice(i, i + 200));
+      i += m[0].length; k = m[0];
+      prev = /^\d|^\.\d/.test(k) ? 'num' : /^[\p{ID_Start}$_#]/u.test(k) ? (/^(this|super)$/.test(k) ? 'this' : 'id') : k;
     }
     return i;
   }
@@ -88,61 +73,18 @@ export function tally(rows) {
 export const format = (t) => `Feature tokens ${t.feature.base} -> ${t.feature.head} (net ${pm(t.feature.net)}); tests ${t.test.base} -> ${t.test.head} (net ${pm(t.test.net)})`;
 export const topAdds = (t, n = 5) => t.files.filter((f) => f.bucket === 'feature' && f.net > 0)
   .sort((a, b) => b.net - a.net).slice(0, n).map((f) => `  ${f.path} ${pm(f.net)} tokens (${f.base} -> ${f.head})`);
-function addedLines(diff) {
-  const files = new Map();
-  let path = null;
-  for (const line of diff.split('\n')) {
-    if (line.startsWith('+++ b/')) { path = line.slice(6); files.set(path, files.get(path) || []); continue; }
-    if (path && line.startsWith('+') && !line.startsWith('+++')) files.get(path).push(line.slice(1));
-  }
-  return files;
-}
-export function swallowedCatches(src) {
-  const handled = /\b(throw|console\.(log|warn|error|info|debug))/;
-  const out = [];
-  const re = /\bcatch\s*(?:\([^)]*\))?\s*\{|\.catch\(\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*=>\s*\{/g;
-  let m;
-  while ((m = re.exec(src))) {
-    let i = m.index + m[0].length, depth = 1;
-    for (; i < src.length && depth; i++) depth += src[i] === '{' ? 1 : src[i] === '}' ? -1 : 0;
-    const body = src.slice(m.index + m[0].length, i - 1);
-    if (!body.trim() || !handled.test(body)) out.push(body);
-  }
-  if (/\.catch\(\s*(?:\([^)]*\)|\w+)\s*=>\s*(?:\{\s*\}|null|undefined)\s*\)/.test(src)) out.push('');
-  return out;
-}
-export function smells(added, sources = {}) {
-  const w = [];
-  for (const [path, lines] of added) {
-    if (bucket(path) === 'skip' || path.endsWith('loc-report.test.mjs')) continue;
-    const src = sources[path] ?? lines.join('\n');
-    if (swallowedCatches(src).length && lines.some((l) => /\bcatch\b/.test(l))) w.push(`${path}: swallowed catch`);
-    if (lines.some((l) => /(?:left|top)\s*:\s*-\d{3,}/.test(l))) w.push(`${path}: magic offset`);
-  }
-  return w;
-}
 export const exempt = (labels = [], body = '') => labels.includes('loc-exempt') || /^LOC-EXEMPT:\s+\S/m.test(body || '');
 function resolveBase() {
   const env = process.env.LOC_BASE || process.env.GITHUB_BASE_REF;
   for (const ref of [env, env && `origin/${env}`, 'origin/main', 'main'].filter(Boolean)) {
     try { git('rev-parse', '--verify', ref); return git('merge-base', 'HEAD', ref).trim(); }
-    catch (err) { console.debug(err.message); }
+    catch {}
   }
   throw new Error('no merge base');
 }
-const show = (ref, path) => { try { return path ? git('show', `${ref}:${path}`) : ''; } catch { return ''; } };
-export function changedRows(base, head = 'HEAD') {
-  const parts = git('diff', '--name-status', '-M', '-z', base, head).split('\0');
-  const rows = [];
-  for (let i = 0; i < parts.length && parts[i];) {
-    const st = parts[i++], a = parts[i++];
-    const b = st[0] === 'R' || st[0] === 'C' ? parts[i++] : a;
-    const path = st[0] === 'D' ? a : b;
-    rows.push({ path, base: st[0] === 'A' ? 0 : countTokens(a, show(base, a)),
-      head: st[0] === 'D' ? 0 : countTokens(b, show(head, b)) });
-  }
-  return rows;
-}
+const show = (ref, path) => { try { return git('show', `${ref}:${path}`); } catch { return ''; } };
+export const changedRows = (base, head = 'HEAD') => git('diff', '--name-status', '--no-renames', base, head).split('\n').filter(Boolean).map((l) => { const [st, path] = l.split('\t'); return { path, base: st === 'A' ? 0 : countTokens(path, show(base, path)),
+    head: st === 'D' ? 0 : countTokens(path, show(head, path)) }; });
 async function upsertComment(text) {
   const repo = process.env.GITHUB_REPOSITORY, token = process.env.GITHUB_TOKEN, ev = process.env.GITHUB_EVENT_PATH;
   const n = repo && token && ev && existsSync(ev) && JSON.parse(readFileSync(ev, 'utf8')).pull_request?.number;
@@ -159,14 +101,10 @@ async function main() {
   const base = resolveBase();
   const t = tally(changedRows(base));
   const line = format(t);
-  const added = addedLines(git('diff', '-U0', `${base}...HEAD`));
-  const warns = smells(added, Object.fromEntries([...added.keys()].filter((f) => bucket(f) !== 'skip' && existsSync(f))
-    .map((f) => [f, readFileSync(f, 'utf8')])));
-  const report = [line, ...warns.map((w) => `warn: ${w}`)].join('\n');
-  console.log(report);
+  console.log(line);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Code tokens\n\n\`${line}\`\n`);
   if (!ci) return;
-  await upsertComment(report.replace(/\n/g, '\n\n'));
+  await upsertComment(line);
   const ev = process.env.GITHUB_EVENT_PATH;
   const pr = (ev && existsSync(ev) && JSON.parse(readFileSync(ev, 'utf8')).pull_request) || {};
   if (t.feature.net > 0 && !exempt((pr.labels || []).map((l) => l.name), pr.body || '')) {

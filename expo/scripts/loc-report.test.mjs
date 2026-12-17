@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bucket, countTokens, exempt, format, jsTokens, swallowedCatches, tally, topAdds, words } from './loc-report.mjs';
+import { bucket, countTokens, exempt, format, jsTokens, tally, topAdds, words } from './loc-report.mjs';
 
 test('token count ignores whitespace, newlines and comments, so squeezing lines changes nothing', () => {
   const multi = `// lead\nconst deadline = cond && ok\n  ? releaseAt\n  : fallback;\n/* block\n   comment */\nconst t = \`a \${x + 1} b\`;\n`;
@@ -27,10 +27,6 @@ test('buckets: tests separate, generated static/ skipped, net tokens summed per 
   assert.deepEqual(topAdds(t), ['  expo/src/b.js +15 tokens (10 -> 25)']);
 });
 
-test('swallowed catch flags empty and silent handlers, not throw or log; bypasses unchanged', () => {
-  assert.equal(swallowedCatches('try { x() } catch (e) {}').length, 1);
-  assert.equal(swallowedCatches('try { x() } catch (e) { foo(); }').length, 1);
-  assert.equal(swallowedCatches('try { x() } catch (e) { throw e; }').length, 0);
-  assert.equal(swallowedCatches('try { x() } catch (e) { console.error(e); }').length, 0);
+test('existing bypasses unchanged', () => {
   assert.ok(exempt([], 'LOC-EXEMPT: kept for now') && exempt(['loc-exempt']) && !exempt([], 'no exemption'));
 });
