@@ -5,10 +5,10 @@ import { dailyClock, nextDaily, scheduledChoices } from './time.js';
  *  Effects: present | schedule-digest | cancel-digest. `notify` is the deferred-notify source of truth; `digest` is the next wave. */
 const NONE = (state) => ({ state, effects: [] });
 const isZen = (intent) => intent === 'anytime';
-export const isReceiveBy = isReceiveByIntent;
+const isReceiveBy = isReceiveByIntent;
 const isWaitingIntent = (intent) => isZen(intent) || isReceiveBy(intent) || intent === 'timely';
 export const heldMessages = (messages) => messages.filter((m) => isWaitingIntent(m.intent) && !m.visible);
-export const revealIds = (messages, ids) => messages.map((m) => (ids.has(m.id) ? { ...m, visible: true, releaseAt: null } : m));
+const revealIds = (messages, ids) => messages.map((m) => (ids.has(m.id) ? { ...m, visible: true, releaseAt: null } : m));
 const pending = (queue) => (queue || []).filter((i) => i && i.status === 'pending' && typeof i.dueAt === 'number');
 export const pendingNotifyIds = (state) => new Set(pending(state?.notify).map((i) => i.messageId));
 const patchQueue = (queue, ids, status, reason) => (queue || []).map((i) => (ids.has(i.messageId) && i.status === 'pending' ? { ...i, status, reason } : i));
@@ -19,8 +19,8 @@ export function immediatePlan(message, loud = false) {
   return { title: message.contactName, body: noticeText(message), quiet, data: { kind: quiet ? 'timely' : 'realtime', quiet, messageIds: [message.id] } };
 }
 /** Nothing to summarize: still sent so a quiet day is distinguishable from a broken pipeline. */
-export const EMPTY_SUMMARY_BODY = 'No new messages today';
-export const emptySummaryPlan = (at) => ({ title: 'Zen Message', body: EMPTY_SUMMARY_BODY, quiet: false, data: { kind: 'digest', quiet: false, messageIds: [], at } });
+const EMPTY_SUMMARY_BODY = 'No new messages today';
+const emptySummaryPlan = (at) => ({ title: 'Zen Message', body: EMPTY_SUMMARY_BODY, quiet: false, data: { kind: 'digest', quiet: false, messageIds: [], at } });
 export function digestPlan(messages) {
   const ordered = [...messages].sort((a, b) => a.createdAt - b.createdAt);
   const names = [...new Set(ordered.map((m) => m.contactName))];

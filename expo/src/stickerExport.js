@@ -1,6 +1,6 @@
 const ink = '#1c1c1c';
 export const STROKE_WIDTH = 4;
-export const MIN_CROP = 48;
+const MIN_CROP = 48;
 
 export function hasDrawnInk(strokes) {
   return strokes.some((stroke) => stroke.length > 1);
@@ -56,9 +56,9 @@ export function paintStrokes(ctx, strokes, width, height, origin = null, color =
 }
 
 /** Longest base64 payload a message may carry (same cap as messagePhoto in delivery.js). */
-export const STICKER_MAX_BASE64 = 900000;
+const STICKER_MAX_BASE64 = 900000;
 /** Drawings are shown at ~148pt; 2 output pixels per point is plenty. 3x phones would otherwise make 2.25x bigger PNGs. */
-export const STICKER_PX_PER_PT = 2;
+const STICKER_PX_PER_PT = 2;
 /** Factor for the off-screen export view so captured pixels = crop points × min(deviceRatio, STICKER_PX_PER_PT). */
 export function exportScale(pixelRatio, maxPxPerPt = STICKER_PX_PER_PT) {
   const ratio = Number(pixelRatio) > 0 ? Number(pixelRatio) : 1;

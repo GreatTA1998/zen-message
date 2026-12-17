@@ -2,7 +2,7 @@ import { normalizeCode } from './people.js';
 import { overrideFor } from './notifications/policy.js';
 import { receive } from './notifications/schedule.js';
 import { isMediaRef } from './mediaRef.js';
-export { DAY_HOURS, dailyClock, nextDaily, scheduledChoices, scheduledColumns } from './notifications/time.js';
+export { dailyClock, nextDaily, scheduledChoices, scheduledColumns } from './notifications/time.js';
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 // Labels are display-only. Ids stay anytime/scheduled/realtime so old builds keep parsing; urgent→realtime and receiveBy→scheduled are input aliases. Stored `timely` is a legacy quiet push, not this label.
 export const INTENTS = ['anytime', 'scheduled', 'realtime'].map((id) => ({ id, label: id === 'anytime' ? 'zen' : id === 'realtime' ? 'realtime' : 'flexible' }));
@@ -24,7 +24,7 @@ export function clockLabel(hour, minute = 0) {
   return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 export const summaryAt = (hour, minute = 0) => `Summary at ${clockLabel(hour, minute)}`;
-export function receiptPhrase(at, now = new Date(), offsetMinutes) {
+function receiptPhrase(at, now = new Date(), offsetMinutes) {
   const a = partsInZone(toDate(at), offsetMinutes), n = partsInZone(toDate(now), offsetMinutes);
   const dayDiff = dayNumber(a) - dayNumber(n);
   const when = dayDiff <= 0 ? 'today' : dayDiff === 1 ? 'tomorrow' : WEEKDAYS[a.weekday];
