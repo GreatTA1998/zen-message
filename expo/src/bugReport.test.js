@@ -49,12 +49,12 @@ test('Elton reporting from his own account copies the report instead of messagin
   await assert.rejects(deliverReport(deps({ resolve: async () => null })), /feedback_unresolved/);
 });
 
-test('header wiring: bug icon captures the screen, AccountMenu shows the same ID as PlusView, sheet draws over the shot', () => {
+test('header wiring: bug report captures the screen, AccountMenu shows the same ID as PlusView, sheet draws over the shot', () => {
   const chat = src('./ChatScreen.js');
   assert.match(chat, /myCode = inbox\?\.user\?\.friendCode \|\| accountId/);
   assert.match(chat, /<AccountMenu userId=\{myCode\}/);
   assert.match(chat, /<PlusView code=\{myCode\}/);
-  assert.match(chat, /testID="bug-report-button"[^\n]*onPress=\{openReport\}[^\n]*backgroundColor: well[^\n]*message-circle/);
+  assert.match(chat, /onReportBug=\{openReport\}/);
   assert.match(chat, /const raw = await snap\(\); setRedacted\(Boolean\(raw\)\); await settle\(\); const masked = raw && \(await snap\(\)\); setRedacted\(false\)/);
   assert.match(chat, /const settle = async \(\) => \{ await frame\(\); await new Promise\(\(done\) => setTimeout\(done, 250\)\); await frame\(\); \};/);
   assert.match(chat, /captureScreen\(\{ format: 'jpg', quality: 0\.85/);
