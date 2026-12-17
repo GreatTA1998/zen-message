@@ -42,11 +42,11 @@ export function ReplyPopover({ depth, replies, renderMessage, composer }) {
 }
 
 const makeStyles = ({ quiet, ink, well, veil, rule }) => StyleSheet.create({
-  meta: { flexDirection: 'row', alignItems: 'center', gap: 8 }, speaker: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: 160 },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 }, speaker: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: 160 },
   trigger: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10 },
   triggerOn: { backgroundColor: well }, overlap: { marginLeft: -9 },
   label: { color: quiet, fontSize: 13, lineHeight: 17 }, labelOn: { color: ink, fontWeight: '600' },
-  popover: { marginLeft: 20, paddingLeft: 16, paddingTop: 14, paddingBottom: 4, gap: 12 },
+  popover: { marginLeft: 12, paddingLeft: 14, paddingTop: 14, paddingBottom: 4, gap: 12 },
   line: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 2, borderRadius: 1, backgroundColor: rule }, nested: { marginRight: 15 },
   backdrop: { zIndex: 5 },
   scrim: { backgroundColor: veil, ...(web && { backdropFilter: 'blur(6px)' }) },

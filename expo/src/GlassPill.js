@@ -7,6 +7,6 @@ const liquid = Platform.OS === 'ios' && isLiquidGlassAvailable();
 export function GlassPill({ style, ...props }) {
   const { glass, paper } = useTheme(), redact = useContext(Redact);
   if (redact) return <View style={[{ backgroundColor: paper }, style]} {...props} />; // the masked capture must not see live glass blur of the thread beneath
-  if (liquid) return <GlassView glassEffectStyle="regular" style={style} {...props} />;
+  if (liquid) return <GlassView glassEffectStyle="clear" style={style} {...props} />;
   return <View style={[{ backgroundColor: glass, boxShadow: '0 2px 16px rgba(0,0,0,0.14)' }, web && { backdropFilter: 'blur(20px)' }, style]} {...props} />;
 }
