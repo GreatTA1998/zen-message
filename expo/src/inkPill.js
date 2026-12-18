@@ -8,13 +8,11 @@ export const INK_PILL_SPRING = Object.freeze({ stiffness: 340, damping: 38, mass
 export const INK_PILL_PALETTE = Object.freeze({
   light: Object.freeze({
     text: '#1c1c1c',
-    inactiveText: '#6a6a6a',
-    thumbShadow: '0 2px 6px rgba(0,0,0,0.16)',
+    inactiveText: 'rgba(28, 28, 28, 0.76)',
   }),
   dark: Object.freeze({
     text: '#F2F4F8',
-    inactiveText: '#9AA3B5',
-    thumbShadow: '0 2px 8px rgba(0,0,0,0.45)',
+    inactiveText: 'rgba(242, 244, 248, 0.80)',
   }),
 });
 
