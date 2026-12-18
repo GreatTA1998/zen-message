@@ -1,35 +1,44 @@
 import { cloneElement, createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { OutlineIcon } from './OutlineIcons';
 import { PersonAvatar } from './contacts';
 import { Redact, useTheme, tap, web } from './chatTheme';
 import { useCellLayout, useThreadHoldStyle, useThreadInnerRef, useThreadShiftStyle, useCellTop } from './useThreadAnchor';
-import { messageTime, replyLabel } from './replies';
+import { replyLabel } from './replies';
 
-/** Inline trigger under every message: a reply icon, or the repliers' faces + "N replies", plus "⋯" on your own. Each opens its popover anchored to its message. In a group, someone else's message leads with its speaker. */
-export function ReplyTrigger({ messageId, at, replies = [], who, speaker, onOpen, onMore, style }) {
-  const moreRef = useRef(null), { quiet, meta, styles } = useTheme(makeStyles), n = replies.length, redact = useContext(Redact);
-  const openMore = () => moreRef.current?.measureInWindow((x, y, width, height) => onMore({ x, y, width, height }));
+/** Clean frosted chip shown ONLY under messages that have existing replies (or a group speaker label). Per-message timestamp, Reply, Edit, and Delete live in the long-press menu. */
+export function ReplyTrigger({ messageId, replies = [], who, speaker, onOpen, style }) {
+  const { styles } = useTheme(makeStyles), n = replies.length, redact = useContext(Redact);
+  if (!n && !speaker) return null;
   const faces = [...new Map(replies.map((r) => [who?.(r)?.id ?? r.direction, who?.(r)])).values()].filter(Boolean).slice(-3);
   return (
     <View pointerEvents="box-none" style={[styles.meta, style]}>
-      {speaker ? <View pointerEvents="box-none" testID={'speaker-' + messageId} style={styles.speaker}><PersonAvatar id={speaker.id} name={speaker.name} uri={speaker.uri} size={18} /><Text pointerEvents="none" numberOfLines={1} style={[styles.label, styles.labelOn]}>{redact ? '••' : speaker.name || speaker.id}</Text></View> : null}
-      <Text pointerEvents="none" testID={'time-' + messageId} style={[styles.label, { color: meta }]}>{messageTime(at)}</Text>
-      <Pressable testID={'reply-' + messageId} accessibilityRole="button" accessibilityLabel={n ? replyLabel(n) : 'Reply'} hitSlop={10} onPress={onOpen} style={tap(styles.trigger, n && styles.triggerOn)}>
-        {n ? <>{faces.map((p, i) => <PersonAvatar key={p.id} id={p.id} name={p.name} uri={p.uri} size={18} style={i ? styles.overlap : null} />)}<Text style={[styles.label, styles.labelOn]}>{replyLabel(n)}</Text></> : <OutlineIcon name="corner-up-left" size={20} color={meta} />}
-      </Pressable>
-      {onMore ? <Pressable ref={moreRef} testID={'more-' + messageId} accessibilityRole="button" accessibilityLabel="More" hitSlop={10} onPress={openMore} style={tap(styles.trigger)}><OutlineIcon name="more-vertical" size={20} color={meta} /></Pressable> : null}
+      {speaker ? (
+        <View pointerEvents="none" testID={'speaker-' + messageId} style={styles.speaker}>
+          <PersonAvatar id={speaker.id} name={speaker.name} uri={speaker.uri} size={18} />
+          <Text pointerEvents="none" numberOfLines={1} style={[styles.label, styles.labelOn]}>{redact ? '••' : speaker.name || speaker.id}</Text>
+        </View>
+      ) : null}
+      {n ? (
+        <Pressable testID={'reply-' + messageId} accessibilityRole="button" accessibilityLabel={replyLabel(n)} hitSlop={8} onPress={onOpen} style={tap(styles.trigger, styles.triggerOn)}>
+          {faces.map((p, i) => <PersonAvatar key={p.id} id={p.id} name={p.name} uri={p.uri} size={18} style={i ? styles.overlap : null} />)}
+          <Text style={[styles.label, styles.labelOn]}>{replyLabel(n)}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
 
-/** replyStack is the only reply state: open(depth, id) pushes that message's thread (or closes it if already on top); close() pops one level. Everything else is derived from stack while rendering. */
+/** replyStack is the reply state: open(depth, id, { focus }) pushes that message's thread (or closes if already on top) and tracks whether the composer should auto-focus. */
 export function useReplyThread() {
-  const [stack, setStack] = useState([]);
-  const open = (depth, id) => setStack((s) => (s[depth] === id ? s.slice(0, depth) : [...s.slice(0, depth), id]));
-  const close = (depth) => setStack((s) => s.slice(0, depth ?? s.length - 1));
-  return { stack, open, close };
+  const [state, setState] = useState({ stack: [], focusTarget: null });
+  const open = (depth, id, opts = {}) => setState((cur) => {
+    const focus = Boolean(opts?.focus);
+    if (cur.stack[depth] === id) return focus ? { stack: cur.stack, focusTarget: id } : { stack: cur.stack.slice(0, depth), focusTarget: null };
+    return { stack: [...cur.stack.slice(0, depth), id], focusTarget: focus ? id : null };
+  });
+  const close = (depth) => setState((cur) => ({ stack: cur.stack.slice(0, depth ?? cur.stack.length - 1), focusTarget: null }));
+  return { stack: state.stack, focusTarget: state.focusTarget, open, close };
 }
 
 /** Id of the root message whose thread is open (null when none), read by the stable list cell wrapper. */
@@ -39,10 +48,18 @@ export function ReplyCell({ item, style, ...rest }) {
   const root = useContext(OpenRoot), cellLayout = useCellLayout(item.id), shift = useThreadShiftStyle(), innerRef = useThreadInnerRef(item.id), hold = useThreadHoldStyle();
   const layer = root == null ? null : root === item.id ? { zIndex: 2 } : { zIndex: 0 };
   const cellRef = useRef(null), cellTop = useCellTop(item.id);
-  // Read the new height in the layout effect (after commit, before the mount reaches the screen) so the anchor's correction lands in the
-  // same frame; onLayout is delivered to JS only after the new layout has been mounted, a frame later. onLayout stays as a native fallback.
-  useLayoutEffect(() => { const node = cellRef.current; if (!node) return; const h = node.offsetHeight; if (typeof h === 'number' && h > 0) reportHeight(h); if (web) cellTop?.(node.offsetTop); });
-  const reportHeight = (height) => cellLayout?.({ nativeEvent: { layout: { height } } });
+  const reportHeight = (h) => cellLayout?.({ nativeEvent: { layout: { height: h } } });
+  useLayoutEffect(() => {
+    if (!web) return;
+    const node = cellRef.current;
+    if (!node) return;
+    const measure = () => { const r = node.getBoundingClientRect?.(); if (r) reportHeight(r.height); };
+    measure();
+    if (typeof window === 'undefined' || !window.ResizeObserver) return;
+    const ro = new window.ResizeObserver(measure);
+    ro.observe(node);
+    return () => ro.disconnect();
+  }, [item.id, cellLayout]);
   const onLayout = (e) => { rest.onLayout?.(e); if (!web) { reportHeight(e.nativeEvent.layout.height); cellTop?.(e.nativeEvent.layout.y); } };
   return <View {...rest} ref={(n) => { cellRef.current = n; if (typeof rest.ref === 'function') rest.ref(n); }} onLayout={onLayout} pointerEvents={root != null && root === item.id ? 'box-none' : undefined} style={[style, layer]}><Animated.View ref={innerRef} pointerEvents="box-none" style={[shift, hold]}>{rest.children}</Animated.View></View>;
 }
@@ -69,11 +86,13 @@ export function ReplyPopover({ depth, replies, renderMessage, composer }) {
   );
 }
 
-const makeStyles = ({ quiet, ink, well, veil, rule }) => StyleSheet.create({
-  meta: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 }, speaker: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: 160 },
-  trigger: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10 },
-  triggerOn: { backgroundColor: well }, overlap: { marginLeft: -9 },
-  label: { color: quiet, fontSize: 13, lineHeight: 17 }, labelOn: { color: ink, fontWeight: '600' },
+const makeStyles = ({ quiet, ink, veil, rule, mode }) => StyleSheet.create({
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14 },
+  speaker: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: 160, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, backgroundColor: mode === 'dark' ? 'rgba(26,31,43,0.72)' : 'rgba(255,255,255,0.76)' },
+  trigger: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14, borderCurve: 'continuous' },
+  triggerOn: { backgroundColor: mode === 'dark' ? 'rgba(34,40,54,0.84)' : 'rgba(255,255,255,0.84)', shadowColor: '#000', shadowOpacity: mode === 'dark' ? 0.28 : 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, ...(web && { backdropFilter: 'blur(12px)' }) },
+  overlap: { marginLeft: -9 },
+  label: { color: quiet, fontSize: 12, lineHeight: 16 }, labelOn: { color: ink, fontWeight: '600' },
   popover: { marginLeft: 12, paddingLeft: 14, paddingTop: 14, paddingBottom: 4, gap: 12 },
   line: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 2, borderRadius: 1, backgroundColor: rule }, nested: { marginRight: 15 },
   backdrop: { zIndex: 5 },

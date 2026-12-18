@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { OutlineIcon } from './OutlineIcons';
+import { OutlineIcon, PlusIcon } from './OutlineIcons';
 import { TextInputWrapper } from 'expo-paste-input';
 import { composerInputMax } from './replies';
 import { useComposerGrow } from './composerGrow';
@@ -15,11 +15,12 @@ import { DrawModal } from './DrawModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { composerCardGeometry } from './composerGeometry';
 import { tick } from './feedback';
-const slop = { top: 8, bottom: 8, left: 3, right: 3 };
+const slop = { top: 8, bottom: 8, left: 4, right: 4 };
 
 /** The one composer: root chat and every reply popover render this, so replies keep text, photos, camera, drawing, paste and intents. */
-export function ComposerFooter({ testID, onSend, disabled = false, persistDraft = false, compact = false, room = 0 }) {
+export function ComposerFooter({ testID, onSend, disabled = false, persistDraft = false, compact = false, room = 0, autoFocus = false }) {
   const [draft, setDraftState] = useState(''), [photo, setPhoto] = useState(null), [sticker, setSticker] = useState(null), [drawOpen, setDrawOpen] = useState(false);
+  const [attachOpen, setAttachOpen] = useState(false);
   const [intent, setIntent] = useState('anytime'), [choiceAt, setChoiceAt] = useState(null), [timesOpen, setTimesOpen] = useState(false);
   const composerRef = useRef(null), inputRef = useRef(null), attachBusy = useRef(false);
   const [chrome, setChrome] = useState(0), boxH = useRef(0), inH = useRef(0);
@@ -27,11 +28,28 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   const syncChrome = () => setChrome(Math.max(0, boxH.current - inH.current));
   const composerArmed = useRef(false), { ink, paper, faint, mode, styles } = useTheme(makeStyles), insets = useSafeAreaInsets();
   useEffect(() => { if (!persistDraft) return undefined; let live = true; setDraftState(''); loadDraft(persistDraft).then((t) => { if (live) setDraftState(t); }); return () => { live = false; }; }, [persistDraft]);
+  useEffect(() => {
+    if (!autoFocus) return undefined;
+    const id = setTimeout(() => { inputRef.current?.focus?.(); }, 40);
+    return () => clearTimeout(id);
+  }, [autoFocus]);
+  useEffect(() => {
+    if (!attachOpen || Platform.OS !== 'web' || typeof window === 'undefined') return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setAttachOpen(false); };
+    const onDown = (e) => {
+      const node = composerRef.current;
+      if (node && typeof node.contains === 'function' && !node.contains(e.target)) setAttachOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onDown, true);
+    return () => { window.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDown, true); };
+  }, [attachOpen]);
   const setDraft = (next) => setDraftState((cur) => { const v = typeof next === 'function' ? next(cur) : next; if (persistDraft) saveDraft(v, persistDraft).catch(() => {}); return v; });
   const now = new Date(), columns = scheduledColumns(now), choices = columns.today.concat(columns.tomorrow), selectedAt = choices.find((at) => at.getTime() === choiceAt) ?? choices[0];
   const canSend = !disabled && (!!draft.trim() || photo || sticker);
   const send = async () => {
     if (!canSend) return;
+    setAttachOpen(false);
     const sent = await onSend({ body: draft.trim(), photo: sticker ? null : photo, sticker, intent, releaseAt: intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() : null });
     if (sent === false) return;
     tick(); setDraft(''); setPhoto(null); setSticker(null);
@@ -65,9 +83,9 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
     return () => subs.forEach(([name, fn, capture]) => document.removeEventListener(name, fn, capture));
   }, []);
   const drawEnabled = Platform.OS !== 'android';
-  const chooseIntent = (id) => { setIntent(id); setTimesOpen(id === 'scheduled' && !(timesOpen && intent === id)); };
+  const chooseIntent = (id) => { setAttachOpen(false); setIntent(id); setTimesOpen(id === 'scheduled' && !(timesOpen && intent === id)); };
   const input = (
-    <TextInput ref={inputRef} testID={testID} value={draft} onChangeText={setDraft} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={faint} keyboardAppearance={mode} multiline onLayout={(e) => { inH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} style={[styles.input, { height: growH, maxHeight: composerInputMax(room, chrome) }]} />
+    <TextInput ref={inputRef} testID={testID} value={draft} onChangeText={setDraft} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={faint} keyboardAppearance={mode} autoFocus={autoFocus} multiline onFocus={() => setAttachOpen(false)} onLayout={(e) => { inH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} style={[styles.input, { height: growH, maxHeight: composerInputMax(room, chrome) }]} />
   );
   const pasteableInput = Platform.OS === 'web' ? input : (
     <TextInputWrapper onPaste={(payload) => {
@@ -79,7 +97,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   );
 
   const intents = (
-    <View style={[styles.intentSlot, compact && styles.intentRow]}>
+    <View style={styles.intentSlot}>
       {INTENTS.map((item) => {
         const selected = item.id === intent;
         return (
@@ -92,38 +110,50 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
       })}
     </View>
   );
+  const attachItems = [
+    ...(drawEnabled ? [{ id: 'attach-draw', label: 'Draw', icon: 'edit-3', onPress: () => { setAttachOpen(false); Keyboard.dismiss(); setDrawOpen(true); } }] : []),
+    { id: 'attach-camera', label: 'Camera', icon: 'camera', onPress: () => { setAttachOpen(false); attach('camera'); } },
+    { id: 'attach-photo', label: 'Photo', icon: 'image', onPress: () => { setAttachOpen(false); attach('library'); } },
+  ];
+  const cardGeo = compact ? null : composerCardGeometry({ os: Platform.OS, bottomInset: insets.bottom });
   const Shell = compact ? View : GlassPill;
   return (
-    <Shell ref={composerRef} onLayout={(e) => { boxH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} testID={compact ? undefined : 'composer-bar'} style={compact ? styles.compact : [styles.composer, composerCardGeometry({ os: Platform.OS, bottomInset: insets.bottom })]}>
-      {timesOpen ? <ScheduledChoices columns={columns} choiceAt={choiceAt} selectedAt={selectedAt} onChoice={(at) => { setChoiceAt(at); setTimesOpen(false); }} /> : null}
-      {photo || sticker ? (
-        <View style={styles.previewWrap}>
-          <Image testID={photo ? 'photo-preview' : 'draw-preview'} source={{ uri: photo || sticker }} resizeMode={photo ? 'cover' : 'contain'} style={styles.preview} />
-          <Pressable testID={photo ? 'photo-clear' : 'draw-clear'} accessibilityRole="button" accessibilityLabel={photo ? 'Remove photo' : 'Remove drawing'} onPress={() => (photo ? setPhoto : setSticker)(null)} hitSlop={11} style={tap(styles.previewClear)}>
-            <Feather name="x" size={14} color={ink} />
-          </Pressable>
+    <View ref={composerRef} style={styles.wrap}>
+      {attachOpen ? (
+        <View testID="attach-popover" style={[styles.attachPopover, !compact && { left: cardGeo.marginHorizontal }]}>
+          <GlassPill style={styles.attachPopoverCard}>
+            {attachItems.map((item) => (
+              <Pressable key={item.id} testID={item.id} accessibilityRole="button" accessibilityLabel={item.label} onPress={item.onPress} hitSlop={4} style={tap(styles.attachRow)}>
+                <OutlineIcon name={item.icon} size={18} color={ink} />
+                <Text numberOfLines={1} style={styles.attachRowLabel}>{item.label}</Text>
+              </Pressable>
+            ))}
+          </GlassPill>
         </View>
       ) : null}
-      {pasteableInput}
-      {compact ? intents : null}
-      <View style={styles.boxTools}>
-        {drawEnabled ? (
-          <Pressable testID="attach-draw" accessibilityRole="button" accessibilityLabel="Draw" onPress={() => { Keyboard.dismiss(); setDrawOpen(true); }} hitSlop={6} style={tap(styles.photoButton)}>
-            <OutlineIcon name="brush" size={22} color={ink} />
-          </Pressable>
+      <Shell onLayout={(e) => { boxH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} testID={compact ? undefined : 'composer-bar'} style={compact ? styles.compact : [styles.composer, cardGeo]}>
+        {timesOpen ? <ScheduledChoices columns={columns} choiceAt={choiceAt} selectedAt={selectedAt} onChoice={(at) => { setChoiceAt(at); setTimesOpen(false); }} /> : null}
+        {photo || sticker ? (
+          <View style={styles.previewWrap}>
+            <Image testID={photo ? 'photo-preview' : 'draw-preview'} source={{ uri: photo || sticker }} resizeMode={photo ? 'cover' : 'contain'} style={styles.preview} />
+            <Pressable testID={photo ? 'photo-clear' : 'draw-clear'} accessibilityRole="button" accessibilityLabel={photo ? 'Remove photo' : 'Remove drawing'} onPress={() => (photo ? setPhoto : setSticker)(null)} hitSlop={11} style={tap(styles.previewClear)}>
+              <Feather name="x" size={14} color={ink} />
+            </Pressable>
+          </View>
         ) : null}
-        {[['attach-camera', 'Camera', () => attach('camera'), 'camera'], ['attach-photo', 'Photo', () => attach('library'), 'image']].map(([id, label, press, icon]) => (
-          <Pressable key={id} testID={id} accessibilityRole="button" accessibilityLabel={label} onPress={press} hitSlop={6} style={tap(styles.photoButton)}>
-            <OutlineIcon name={icon} size={22} color={ink} />
+        {pasteableInput}
+        <View style={styles.boxTools}>
+          <Pressable testID="attach-menu" accessibilityRole="button" accessibilityLabel="Attach" accessibilityState={{ expanded: attachOpen }} onPress={() => setAttachOpen((v) => !v)} hitSlop={6} style={tap(styles.attachButton, attachOpen && styles.attachButtonOn)}>
+            <PlusIcon size={19} color={ink} />
           </Pressable>
-        ))}
-        {compact ? null : intents}
-        <Pressable testID={`send${compact ? '-' + testID : ''}`} accessibilityRole="button" accessibilityLabel="Send" disabled={!canSend} onPress={send} hitSlop={4} style={tap(styles.send, canSend && styles.sendReady, compact && styles.sendEnd)}>
-          <OutlineIcon name="send" size={18} color={canSend ? paper : faint} />
-        </Pressable>
-      </View>
-      <DrawModal visible={drawOpen} onCancel={() => setDrawOpen(false)} onDone={(dataUri) => { setDrawOpen(false); const next = messageSticker(dataUri); if (next) { setPhoto(null); setSticker(next); } }} />
-    </Shell>
+          {intents}
+          <Pressable testID={`send${compact ? '-' + testID : ''}`} accessibilityRole="button" accessibilityLabel="Send" disabled={!canSend} onPress={send} hitSlop={6} style={tap(styles.send, canSend && styles.sendReady)}>
+            <OutlineIcon name="send" size={16} color={canSend ? paper : faint} />
+          </Pressable>
+        </View>
+        <DrawModal visible={drawOpen} onCancel={() => setDrawOpen(false)} onDone={(dataUri) => { setDrawOpen(false); const next = messageSticker(dataUri); if (next) { setPhoto(null); setSticker(next); } }} />
+      </Shell>
+    </View>
   );
 }
 
@@ -142,7 +172,7 @@ function ScheduledChoices({ columns, choiceAt, selectedAt, onChoice }) {
   return (
     <View testID="scheduled-choices" style={styles.choices}>
       <View style={styles.choiceColumns}>
-        {[['Today', columns.today, 0], ['Tomorrow', columns.tomorrow, columns.today.length]].map(([title, slots, offset], col) => (
+        {[['Today', columns.today, 0], ['Tomorrow', columns.tomorrow, columns.today.length]].map(([title, slots, offset]) => (
           <View key={title} style={{ flex: 1 }}>
             <Text style={[styles.choiceText, styles.choiceTextOn, styles.choiceRow]}>{title}</Text>
             <ScrollView style={styles.choiceCol} keyboardShouldPersistTaps="handled">{slots.map((at, i) => choiceCell(at, offset + i))}</ScrollView>
@@ -154,21 +184,29 @@ function ScheduledChoices({ columns, choiceAt, selectedAt, onChoice }) {
 }
 
 const makeStyles = ({ ink, quiet, paper, well, band, edge, mode }) => StyleSheet.create({
-  intentSlot: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 6, rowGap: 4 },
-  intentWord: { minWidth: 38, maxWidth: '100%', alignItems: 'center', justifyContent: 'center', paddingVertical: 5, paddingHorizontal: 11, borderRadius: 16, borderCurve: 'continuous' }, intentOn: { backgroundColor: mode === 'dark' ? band : 'rgba(60,60,67,0.08)' },
-  intentText: { color: quiet, fontSize: 14, lineHeight: 18 }, intentTextSelected: { color: ink, fontWeight: '600' },
-  choices: { padding: 8, paddingBottom: 0 }, intentRow: { flexBasis: 'auto', justifyContent: 'flex-start', paddingHorizontal: 12 }, sendEnd: { marginLeft: 'auto' },
+  wrap: { position: 'relative' },
+  attachPopover: { position: 'absolute', bottom: '100%', left: 0, marginBottom: 6, zIndex: 20, minWidth: 148 },
+  attachPopoverCard: { borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden', paddingVertical: 4 },
+  attachRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 16 },
+  attachRowLabel: { color: ink, fontSize: 15, lineHeight: 20, fontWeight: '500' },
+  intentSlot: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', justifyContent: 'center', gap: 4 },
+  intentWord: { flexShrink: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 5, paddingHorizontal: 10, borderRadius: 16, borderCurve: 'continuous' },
+  intentOn: { backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.88)', boxShadow: mode === 'dark' ? undefined : '0 1px 4px rgba(0,0,0,0.06)' },
+  intentText: { color: quiet, fontSize: 13, lineHeight: 17 },
+  intentTextSelected: { color: ink, fontWeight: '600' },
+  choices: { padding: 8, paddingBottom: 0 },
   choiceColumns: { flexDirection: 'row', gap: 8 }, choiceCol: { maxHeight: 220 },
   choiceRow: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, borderCurve: 'continuous' }, choiceRowOn: { backgroundColor: band },
   choiceText: { color: ink, fontSize: 15, lineHeight: 20 }, choiceTextOn: { fontWeight: '700' },
-  composer: { marginTop: 10, marginBottom: 10, overflow: 'hidden', boxShadow: mode === 'dark' ? '0 0 0 0.5px rgba(255,255,255,0.12), 0 10px 28px rgba(0,0,0,0.45)' : '0 0 0 0.5px rgba(60,60,67,0.12), 0 1px 2px rgba(0,0,0,0.04), 0 10px 28px rgba(0,0,0,0.08)' },
-  compact: { borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: well, boxShadow: `0 0 0 1px ${edge}` },
+  composer: { marginTop: 10, marginBottom: 10, overflow: 'hidden', boxShadow: mode === 'dark' ? '0 0 0 0.5px rgba(255,255,255,0.18), 0 10px 28px rgba(0,0,0,0.45)' : '0 0 0 0.5px rgba(255,255,255,0.78), 0 10px 28px rgba(0,0,0,0.10)' },
+  compact: { borderRadius: 22, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: mode === 'dark' ? 'rgba(26,31,43,0.92)' : 'rgba(255,255,255,0.92)', boxShadow: mode === 'dark' ? `0 0 0 0.5px ${edge}, 0 8px 20px rgba(0,0,0,0.4)` : '0 0 0 0.5px rgba(255,255,255,0.85), 0 8px 20px rgba(0,0,0,0.08)' },
   previewWrap: { paddingTop: 12, paddingHorizontal: 12 },
   preview: { width: 120, height: 88, borderRadius: 12, backgroundColor: '#f3f3f3' },
   previewClear: { position: 'absolute', top: 18, left: 104, width: 22, height: 22, borderRadius: 11, backgroundColor: paper, alignItems: 'center', justifyContent: 'center' },
-  input: { minHeight: 44, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 6, fontSize: 17, lineHeight: 22, color: ink, outlineStyle: 'none' },
-  boxTools: { flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 10, paddingTop: 2, paddingBottom: 10 },
-  photoButton: { width: 38, height: 40, alignItems: 'center', justifyContent: 'center' },
-  send: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: well },
+  input: { minHeight: 44, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 6, fontSize: 16, lineHeight: 21, color: ink, outlineStyle: 'none' },
+  boxTools: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingTop: 2, paddingBottom: 10 },
+  attachButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.64)' },
+  attachButtonOn: { backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.92)' },
+  send: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.64)' },
   sendReady: { backgroundColor: ink },
 });

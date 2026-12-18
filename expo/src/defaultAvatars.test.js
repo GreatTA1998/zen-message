@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { DEFAULT_AVATAR_COUNT, avatarSeed, defaultAvatarIndex } from './defaultAvatarPick.js';
+import { DEFAULT_AVATAR_COUNT, assignContactAvatars, avatarSeed, defaultAvatarIndex } from './defaultAvatarPick.js';
 
 const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
 
@@ -50,4 +50,24 @@ test('PersonAvatar shows the default picture instead of initials when there is n
   const c = src('./contacts.js');
   assert.match(c, /defaultAvatarFor\(avatarSeed\(id, name\)\)/);
   assert.doesNotMatch(c, /avatarGlyph/);
+});
+
+test('assignContactAvatars prevents duplicate default avatars within the visible contact strip window', () => {
+  // Find 6 ids that all hash to the exact same preferred avatar index (worst-case collision like moon-moon-moon)
+  const target = defaultAvatarIndex('MEI');
+  const colliding = [];
+  for (let i = 0; colliding.length < 6; i += 1) {
+    const id = 'USER' + i;
+    if (defaultAvatarIndex(id) === target) colliding.push({ id, firstName: 'Person ' + i });
+  }
+  const assigned = assignContactAvatars(colliding);
+  const picks = colliding.map((c) => assigned[c.id]);
+  assert.equal(new Set(picks).size, 6, 'all 6 visible contacts must receive distinct avatars');
+  // Deterministic across repeated calls
+  assert.deepEqual(assignContactAvatars(colliding), assigned);
+  // Contacts with custom avatar photos are skipped and do not reserve a default slot
+  const withCustom = [{ id: colliding[0].id, firstName: 'Photo', avatar: 'https://example.com/a.jpg' }, ...colliding.slice(1)];
+  const assignedCustom = assignContactAvatars(withCustom);
+  assert.equal(assignedCustom[colliding[0].id], undefined);
+  assert.equal(assignedCustom[colliding[1].id], target);
 });

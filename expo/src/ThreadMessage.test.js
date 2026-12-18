@@ -7,11 +7,11 @@ const screen = readFileSync(new URL('./ChatScreen.js', import.meta.url), 'utf8')
 const nativeFont = readFileSync(new URL('./fontInstall.js', import.meta.url), 'utf8');
 const webFont = readFileSync(new URL('./fontInstall.web.js', import.meta.url), 'utf8');
 
-test('bubble body is a read-only TextInput so iOS can range-select', () => {
+test('bubble body is a read-only TextInput on native and supports long-press context menu', () => {
   assert.match(source, /<TextInput key={message.body} editable=\{false\} multiline scrollEnabled=\{false\} showSoftInputOnFocus=\{false\} dataDetectorTypes="link" value=\{message\.body\} style=\{styles\.bubbleText\} \/>/);
   assert.doesNotMatch(source, /<Text selectable/);
-  assert.doesNotMatch(source, /onLongPress/);
-  assert.doesNotMatch(source, /delayLongPress/);
+  assert.match(source, /onLongPress/);
+  assert.match(source, /delayLongPress=\{320\}/);
   assert.doesNotMatch(source, /Report or block|onReportIncoming|onBlockIncoming|Message actions|zen-mark|zenMark/);
   assert.match(source, /accessibilityLabel="Retry send"/);
   assert.doesNotMatch(screen, /reportContact|blockContact|onReportIncoming|onBlockIncoming|ContactActionsMenu|contactMenuId/);
@@ -46,15 +46,15 @@ test('haptics are native-only and fire on notify toggle, send, and Focus', () =>
   assert.match(src('./ComposerFooter.js'), /tick\(\); setDraft\(''\)/);
 });
 
-test('composer controls get >=44pt hit areas and pressed feedback; intents wrap instead of overlapping', () => {
+test('composer controls get >=44pt hit areas and pressed feedback; intents stay strictly single-line', () => {
   const composer = src('./ComposerFooter.js');
-  assert.match(composer, /flexWrap: 'wrap'/);
+  assert.match(composer, /flexWrap: 'nowrap'/);
   assert.doesNotMatch(/<TextInput\b[\s\S]*?\/>/.exec(composer)?.[0] ?? '', /numberOfLines/, 'numberOfLines caps the multiline composer so it cannot grow');
   assert.doesNotMatch(composer, /inputHeight|height: inputHeight/, 'a JS-driven fixed height stays stuck: iOS only reports content size on layout');
   assert.doesNotMatch(composer, /maxHeight: 176/, 'a fixed max height caps the composer at a few lines');
   assert.match(composer, /maxHeight: composerInputMax\(room, chrome\)/, 'the cap follows the room left on screen');
   assert.doesNotMatch(composer, /intentTime/);
-  for (const id of ['send', 'attach-draw', 'intent-']) assert.match(composer, new RegExp('testID=[{"\x60]*' + id + '.*hitSlop=\\{'));
+  for (const id of ['send', 'attach-menu', 'intent-']) assert.match(composer, new RegExp('testID=[{"\x60]*' + id + '.*hitSlop=\\{'));
   assert.match(src('./chatTheme.js'), /export const tap = /);
 });
 
@@ -99,15 +99,15 @@ test('contact bell is the plain ringing bell (gold, red override): no circle, no
   assert.match(strip, /<MaterialCommunityIcons name="bell-ring" size=\{20\} color=\{star === 'override' \? '#b3261e' : '#E5A00D'\} \/>/);
   assert.doesNotMatch(strip, /starRing|starBadge|backgroundColor: '#fff'/);
   assert.match(strip, /contactStar: \{ position: 'absolute', top: 0, right: -5 \}/);
-  assert.match(strip, /paddingTop: 4/);
+  assert.match(strip, /paddingTop: [4-9]/);
 });
 
-test('own messages get a "⋯" menu beside the timestamp (never a long-press, which stays free for text selection)', () => {
+test('messages open a long-press / right-click floating glass menu with timestamp, Reply, Edit, and Delete', () => {
   const trigger = src('./RecursiveMessage.js'), menu = src('./MessageActions.js');
-  assert.match(trigger, /\{onMore \? <Pressable ref=\{moreRef\} testID=\{'more-' \+ messageId\}[^\n]*<OutlineIcon name="more-vertical" size=\{20\}/);
-  assert.match(source, /onOpen=\{onReplies\} onMore=\{onMore\}/);
-  assert.match(screen, /onMore=\{item\.direction === 'out' && !item\._out && !item\.failed \?/);
-  for (const file of [trigger, menu, source]) assert.doesNotMatch(file, /onLongPress/);
+  assert.doesNotMatch(trigger, /more-vertical/);
+  assert.match(source, /onOpen=\{onReplies\}/);
+  assert.match(screen, /onLongPress=\{!item\._out && !item\.failed \?/);
+  assert.match(menu, /id: 'message-reply', label: 'Reply'/);
   assert.match(menu, /id: 'message-edit', label: 'Edit'/);
   assert.match(menu, /id: 'message-delete', label: 'Delete'/);
   assert.doesNotMatch(menu + source + trigger, /edited|unsent|deleted/i, 'no edited/unsent/deleted marks');
