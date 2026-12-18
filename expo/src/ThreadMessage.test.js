@@ -121,3 +121,17 @@ test('notify star and group notify toggle follow only the contacts snapshot (no 
   assert.match(setNotify, /updateDoc\(contactRef\(d, me, them\), \{ notifyAll: on === true \}\)/);
   assert.doesNotMatch(setNotify, /getDoc|setDoc/);
 });
+
+test('long-press menu survives the touch lift on web, and native bubbles also time the hold from bubbled touch events', () => {
+  // Web: the compatibility click after lifting a long-press finger lands on the new menu backdrop; swallow exactly that click.
+  assert.match(screen, /const swallowLiftClick = useRef\(false\)/);
+  assert.match(screen, /onLongPress=\{!item\._out && !item\.failed \? \(anchor\) => \{ closeMenus\(\); swallowLiftClick\.current = web;/);
+  assert.match(screen, /document\.addEventListener\('click', onClick, true\)/);
+  assert.match(screen, /e\.type === 'pointerup' && e\.pointerType !== 'touch'/);
+  assert.match(screen, /e\.preventDefault\(\); e\.stopPropagation\(\);/);
+  // Native: hold timing from bubbled touches, de-duplicated with the Pressable's own onLongPress.
+  assert.match(source, /function useNativeHold\(ref, onLongPress\)/);
+  assert.equal((source.match(/\{\.\.\.useNativeHold\(ref, onLongPress\)\}/g) || []).length, 2);
+  assert.match(source, /if \(web \|\| !onLongPress\) return null;/);
+  assert.match(source, /if \(ref\.holdOpenedAt && now - ref\.holdOpenedAt < 600\) return;/);
+});
