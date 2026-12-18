@@ -114,19 +114,22 @@ function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto, onLongPress, pa
   );
 }
 
+/** Bubbles may grow to the full row width, leaving only this outer gap to each screen edge (short messages stay compact). */
+export const BUBBLE_EDGE_INSET = 4;
+
 const makeStyles = ({ ink, quiet, bubble, link, mode }) => StyleSheet.create({
-  messageStack: { gap: 6, alignSelf: 'stretch', paddingHorizontal: 14 },
+  messageStack: { gap: 6, alignSelf: 'stretch', paddingHorizontal: BUBBLE_EDGE_INSET },
   stackFlat: { marginTop: 0, gap: 4, paddingHorizontal: 0 }, open: { zIndex: 2, gap: 0 }, bubbleOpen: { marginBottom: 0 }, dim: { opacity: 0.35 },
   messageStackIn: { marginTop: 6 },
   dividerPill: { alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 14, borderCurve: 'continuous', marginVertical: 6, backgroundColor: mode === 'dark' ? 'rgba(26,31,43,0.68)' : 'rgba(255,255,255,0.64)', boxShadow: mode === 'dark' ? '0 0 0 0.5px rgba(255,255,255,0.12)' : '0 0 0 0.5px rgba(255,255,255,0.72), 0 1px 4px rgba(0,0,0,0.04)', ...(web && { backdropFilter: 'blur(12px)' }) },
   dividerText: { color: mode === 'dark' ? '#C9D0DC' : '#4A4A4F', fontSize: 11, lineHeight: 15, fontVariant: ['tabular-nums'] },
   dividerDay: { color: mode === 'dark' ? '#F2F4F8' : '#2C2C2E', fontWeight: '600' },
   menuTextQuiet: { color: quiet, fontSize: 13, lineHeight: 17, paddingHorizontal: 16 },
-  mediaBubble: { width: photoMaxWidth, maxWidth: '84%', aspectRatio: 4 / 3, borderRadius: 16, overflow: 'hidden', backgroundColor: bubble },
+  mediaBubble: { width: photoMaxWidth, maxWidth: '100%', aspectRatio: 4 / 3, borderRadius: 16, overflow: 'hidden', backgroundColor: bubble },
   stickerBubble: { width: 148, height: 148, aspectRatio: 1, backgroundColor: '#fff' },
   mediaBubbleOut: { alignSelf: 'flex-end' },
   mediaImage: { width: '100%', height: '100%' },
-  bubble: { alignSelf: 'flex-end', maxWidth: '84%', borderRadius: 18, paddingHorizontal: 16, paddingVertical: 10, marginBottom: 4, boxShadow: mode === 'dark' ? '0 0 0 0.5px rgba(255,255,255,0.10), 0 2px 10px rgba(0,0,0,0.28)' : '0 0 0 0.5px rgba(255,255,255,0.75), 0 2px 10px rgba(0,0,0,0.06)', ...(web && { backdropFilter: 'blur(14px)' }) },
+  bubble: { alignSelf: 'flex-end', maxWidth: '100%', borderRadius: 18, paddingHorizontal: 16, paddingVertical: 10, marginBottom: 4, boxShadow: mode === 'dark' ? '0 0 0 0.5px rgba(255,255,255,0.10), 0 2px 10px rgba(0,0,0,0.28)' : '0 0 0 0.5px rgba(255,255,255,0.75), 0 2px 10px rgba(0,0,0,0.06)', ...(web && { backdropFilter: 'blur(14px)' }) },
   bubbleIn: { alignSelf: 'flex-start', marginTop: 10, marginBottom: 0 },
   tail: { position: 'absolute', width: 24, height: 20 },
   tailIn: { left: 20, top: -12 },
