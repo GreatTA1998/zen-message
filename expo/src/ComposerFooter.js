@@ -21,7 +21,7 @@ const slop = { top: 8, bottom: 8, left: 4, right: 4 };
 export function ComposerFooter({ testID, onSend, disabled = false, persistDraft = false, compact = false, room = 0, autoFocus = false, attachOpen = false, onAttachMenu }) {
   const [draft, setDraftState] = useState(''), [photo, setPhoto] = useState(null), [sticker, setSticker] = useState(null), [drawOpen, setDrawOpen] = useState(false);
   const [intent, setIntent] = useState('anytime'), [choiceAt, setChoiceAt] = useState(null), [timesOpen, setTimesOpen] = useState(false);
-  const composerRef = useRef(null), inputRef = useRef(null), attachRef = useRef(null), attachBusy = useRef(false);
+  const composerRef = useRef(null), inputRef = useRef(null), attachBusy = useRef(false);
   const [chrome, setChrome] = useState(0), boxH = useRef(0), inH = useRef(0);
   const growH = useComposerGrow(inputRef, draft);
   const syncChrome = () => setChrome(Math.max(0, boxH.current - inH.current));
@@ -105,7 +105,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   ];
   const toggleAttach = () => {
     if (attachOpen) { onAttachMenu?.(testID, null); return; }
-    attachRef.current?.measureInWindow?.((x, y, width, height) => onAttachMenu?.(testID, { x, y, width, height }, attachItems));
+    composerRef.current?.measureInWindow?.((x, y, width, height) => { const inset = cardGeo?.marginHorizontal ?? 0; onAttachMenu?.(testID, { x: x + inset, y, width: width - inset, height }, attachItems); });
   };
   const cardGeo = compact ? null : composerCardGeometry({ os: Platform.OS, bottomInset: insets.bottom });
   const Shell = compact ? View : GlassPill;
@@ -123,7 +123,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
         ) : null}
         {pasteableInput}
         <View style={styles.boxTools}>
-          <Pressable ref={attachRef} testID="attach-menu" accessibilityRole="button" accessibilityLabel="Attach" accessibilityState={{ expanded: attachOpen }} onPress={toggleAttach} hitSlop={6} style={tap(styles.attachButton, attachOpen && styles.attachButtonOn)}>
+          <Pressable testID="attach-menu" accessibilityRole="button" accessibilityLabel="Attach" accessibilityState={{ expanded: attachOpen }} onPress={toggleAttach} hitSlop={6} style={tap(styles.attachButton, attachOpen && styles.attachButtonOn)}>
             <PlusIcon size={19} color={ink} />
           </Pressable>
           {intents}

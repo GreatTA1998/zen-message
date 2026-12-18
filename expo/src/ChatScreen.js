@@ -15,7 +15,7 @@ import { composerRoom, isRoot, repliesByParent } from './replies';
 import { ThreadAnchor } from './threadAnchor';
 import { useThreadAnchor } from './useThreadAnchor';
 import { backdropLayer, OpenRoot, ReplyBackdrop, ReplyCell, ReplyPopover, useReplyThread } from './RecursiveMessage';
-import { ActionMenu, MessageMenu, MessageSheet, ReportSheet } from './MessageActions';
+import { ActionMenu, ATTACH_MENU_WIDTH, MessageMenu, MessageSheet, ReportSheet } from './MessageActions';
 import { FriendRequestView } from './FriendRequestView';
 import { Redact, web, useTheme, tap, moon } from './chatTheme';
 import { ChatSceneContext, chatSceneAsset } from './chatScenes';
@@ -152,6 +152,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     const item = { id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, contactId: contact.id, contactName: contact.firstName || contact.id, body, photo, sticker, intent, createdAt: Date.now(), visible: true, releaseAt, direction: 'out', ...(parentId ? { parentId } : {}) };
     try { await outbox.enqueue(item); return true; } catch { flashNotice('Could not save message. Try again.'); return false; }
   };
+  const toggleSchedule = () => { setAccountOpen(false); setScheduleOpen((v) => !v); }, toggleAccount = () => { setScheduleOpen(false); setAccountOpen((v) => !v); };
   const toggleAttach = (key, anchor, rows) => { const same = attachMenu?.key === key; closeMenus(); if (!same && anchor) setAttachMenu({ key, anchor, rows }); };
   const deliver = (body, shot) => deliverReport({ body, shot, me: accountId, contacts, resolve: resolveUid, connect: connectFounder, add: addContact, copy: Clipboard.setStringAsync, photo: async (s) => (await ensureMessagePhoto(s)) || s, enqueue: outbox.enqueue }).catch(() => 'Could not send the report. Try again.');
   const sendReport = async ({ note, shot }) => {
@@ -232,7 +233,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
         {layerOpen ? <View ref={layerRef} onLayout={() => layerRef.current?.measureInWindow((x, y) => setLayerAt({ x, y }))} testID="menu-layer" pointerEvents="box-none" style={styles.layer}>{menuOpen || msgMenu || contactMenu || attachMenu ? <Pressable testID="menu-backdrop" accessibilityLabel="Close menu" onPress={closeMenus} style={StyleSheet.absoluteFill} /> : null}
           {scheduleOpen ? <GlassPill testID="schedule-popover" style={[styles.popover, styles.schedulePopover, { top: headerH }]}><ScheduleSettings hour={clock.hour} minute={clock.minute} onChoose={(h, m) => { setPendingClock({ hour: h, minute: m }); setSchedule(h, m).catch(() => setPendingClock(null)); }} /></GlassPill> : null}
           {accountOpen ? <GlassPill testID="account-popover" style={[styles.popover, { top: headerH }]}><AccountMenu userId={myCode} blocked={blocked} onUnblock={(p) => blockPerson(p.id, false).then(() => flashNotice(`Unblocked ${p.firstName || p.id}`, true), () => flashNotice('Could not unblock. Try again.', true))} onLogout={() => { setAccountOpen(false); onLogout(); }} onDeleteAccount={() => { setAccountOpen(false); setDeleting(true); }} onReportBug={openReport} hasPhoto={!!inbox?.user?.avatar} onPhoto={(remove) => { setAccountOpen(false); (remove ? saveAvatar(null) : pickAvatarPhoto().then((p) => p && saveAvatar(p))).catch(() => flashNotice('Could not update your photo. Try again.', true)); }} /></GlassPill> : null}
-          {attachMenu ? <ActionMenu testID="attach-popover" anchor={attachMenu.anchor} origin={layerAt} rows={attachMenu.rows} /> : null}
+          {attachMenu ? <ActionMenu testID="attach-popover" anchor={attachMenu.anchor} origin={layerAt} rows={attachMenu.rows} placement="above" align="start" width={ATTACH_MENU_WIDTH} minTop={stripPad} /> : null}
           {contactMenu && contacts.some((c) => c.id === contactMenu.id) ? <ActionMenu testID="contact-menu" anchor={contactMenu.anchor} origin={layerAt} rows={(() => { const c = contacts.find((x) => x.id === contactMenu.id); return [{ id: 'contact-report', label: 'Report', onPress: () => { setContactMenu(null); setReporting({ id: c.id, name: c.firstName || c.id, canBlock: true }); } }, { id: 'contact-block', label: 'Block', alert: true, onPress: async () => { setContactMenu(null); flashNotice(await block(c), true); } }]; })()} /> : null}
           {menuTarget ? <MessageMenu anchor={msgMenu.anchor} origin={layerAt} timestamp={formatTimeDivider(menuTarget.createdAt)?.label || ''} onReply={() => { const { id, depth } = msgMenu; setMsgMenu(null); openReplies(depth ?? 0, id, { focus: true }); }} canEdit={menuTarget.direction === 'out' && Boolean(menuTarget.body)} onEdit={() => { setMsgMenu(null); setMsgSheet({ mode: 'edit', message: menuTarget }); }} canDelete={menuTarget.direction === 'out'} onDelete={() => { setMsgMenu(null); setMsgSheet({ mode: 'delete', message: menuTarget }); }} /> : null}</View> : null}
         <Modal visible={Boolean(photoViewerUri)} transparent animationType="fade" onRequestClose={() => setPhotoViewerUri(null)}>
