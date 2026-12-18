@@ -47,7 +47,7 @@ test('reply popovers freeze the thread: no header collapse, no keyboard resize, 
   assert.match(chat, /lifted = keyboardInset > 0,/);
   // The top panel hides iff the keyboard is open on native chat, as derived state (no effect, no closeMenus).
   assert.match(chat, /hideChrome = Platform\.OS !== 'web' && lifted && panel === 'chat', stripPad = hideChrome \? 0 : headerH/);
-  assert.match(chat, /useDerivedValue\(\(\) => withTiming\(hideChrome \? 1 : 0, KEYBOARD_SHIFT_TIMING\)/);
+  assert.match(chat, /useDerivedValue\(\(\) => withTiming\(hideChrome \? 1 : 0, kbTiming\)/);
   assert.match(chat, /translateY: -headerH \* chrome\.value/);
   assert.match(chat, /style=\{\[styles\.top, topFx,/);
   assert.match(chat, /paddingBottom: stripPad \+ 22/);

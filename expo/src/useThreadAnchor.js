@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { web } from './chatTheme';
 import { KEYBOARD_SHIFT_TIMING } from './keyboardTiming';
+import { keyboardShiftConfig } from './useKeyboardInset';
 import { ThreadAnchor, holdAt, nextHold, plan } from './threadAnchor';
 
 /**
@@ -41,7 +42,7 @@ export function useThreadAnchor(openRoot) {
       offset.current = next;
       update({ offset: next });
     }
-    if (animate && web) { shift.value = shift.value + delta; for (const n of inners.current.values()) n?.style?.setProperty('transform', 'translateY(' + shift.value + 'px)'); shift.value = withTiming(0, KEYBOARD_SHIFT_TIMING); }
+    if (animate && web) { shift.value = shift.value + delta; for (const n of inners.current.values()) n?.style?.setProperty('transform', 'translateY(' + shift.value + 'px)'); shift.value = withTiming(0, keyboardShiftConfig()); }
     if (animate && !web) { drawHold(nextHold(held.current, delta)); releaseHold(); }
     if (openRoot == null) watched.current = null;
   };
