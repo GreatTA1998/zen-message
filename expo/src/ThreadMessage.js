@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { bubbleTone, linkParts, maskText, messageBubbleParts } from './messageBubble';
 import { Redact, web, photoMaxWidth, useTheme, tap } from './chatTheme';
@@ -6,7 +6,7 @@ import { ChatSceneContext } from './chatScenes';
 import { useMediaUri } from './useMediaUri';
 import { ReplyTrigger } from './RecursiveMessage';
 import { tick } from './feedback';
-import { COMPOSER_MARGIN } from './composerGeometry';
+import Svg, { G, Path } from 'react-native-svg';
 
 /** Same view at every depth: a root in the chat list or a reply in a popover, with centered time-jump divider, frosted glass bubble, and long-press/right-click context menu. */
 export function ThreadMessage({ message, timeDivider = null, onRetry, onOpenPhoto, replies, who, onReplies, onLongPress, flat = false, thread = null, dim = false, outside = false }) {
@@ -53,6 +53,7 @@ function measureAndOpen(ref, onLongPress) {
 
 function TextBubble({ message, incoming, open, onLongPress }) {
   const ref = useRef(null);
+  const [size, setSize] = useState(null);
   const scene = useContext(ChatSceneContext);
   const tone = bubbleTone(message.intent);
   const { mode, styles } = useTheme(makeStyles);
@@ -72,6 +73,7 @@ function TextBubble({ message, incoming, open, onLongPress }) {
       ref={ref}
       {...useNativeHold(ref, onLongPress)}
       testID={incoming ? 'bubble-in' : 'bubble-out'}
+      onLayout={({ nativeEvent: { layout } }) => setSize((prev) => (prev && prev.w === layout.width && prev.h === layout.height ? prev : { w: layout.width, h: layout.height }))}
       delayLongPress={320}
       onLongPress={onLongPress ? () => measureAndOpen(ref, onLongPress) : undefined}
       style={({ pressed }) => [
@@ -87,6 +89,7 @@ function TextBubble({ message, incoming, open, onLongPress }) {
         <View style={[styles.tailFill, { borderBottomColor: fill }]} />
         <View style={[styles.tailJoin, { backgroundColor: fill }]} />
       </View>
+      <BubbleOutline size={size} incoming={incoming} stroke={mode === 'dark' ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.75)'} />
       {redact ? <Text testID="masked-text" style={[styles.bubbleText, styles.masked]}>{maskText(message.body)}</Text> : <>{web ? <Text style={styles.bubbleText}>{linkParts(message.body).map((p, i) => p.url ? <Text key={i} href={p.url} hrefAttrs={{ target: '_blank', rel: 'noopener noreferrer' }} style={styles.link}>{p.text}</Text> : p.text)}</Text> : <TextInput key={message.body} editable={false} multiline scrollEnabled={false} showSoftInputOnFocus={false} dataDetectorTypes="link" value={message.body} style={styles.bubbleText} />}</>}
     </Pressable>
   );
@@ -146,8 +149,29 @@ function useNativeHold(ref, onLongPress) {
   };
 }
 
-/** Bubbles may grow to the full row width; their side gap to each screen edge matches the bottom composer's side margin (short messages stay compact). */
-export const BUBBLE_EDGE_INSET = COMPOSER_MARGIN;
+/** One hairline outline around the bubble AND its pointed tail, so the tail reads as part of the bubble instead of a piece pasted on.
+ * Tail geometry mirrors the CSS tail: incoming tip 12pt above the top, 20pt from the left, vertical left edge; outgoing is the 180° rotation at the bottom-right. */
+const TAIL_RISE = 12, TAIL_X = 20, TAIL_MEET = TAIL_X + 16 * (TAIL_RISE / 13), OUTLINE_PAD = 16;
+export function bubbleOutlinePath(w, h, incoming) {
+  const r = Math.min(18, w / 2, h / 2), f = (n) => +n.toFixed(2);
+  const corners = [`A ${r} ${r} 0 0 1 ${f(w)} ${r}`, `L ${f(w)} ${f(h - r)}`, `A ${r} ${r} 0 0 1 ${f(w - r)} ${f(h)}`];
+  if (incoming) return [`M ${r} 0`, `L ${TAIL_X} 0`, `L ${TAIL_X} ${-TAIL_RISE}`, `L ${f(TAIL_MEET)} 0`, `L ${f(w - r)} 0`, ...corners, `L ${r} ${f(h)}`, `A ${r} ${r} 0 0 1 0 ${f(h - r)}`, `L 0 ${r}`, `A ${r} ${r} 0 0 1 ${r} 0`, 'Z'].join(' ');
+  return [`M ${r} 0`, `L ${f(w - r)} 0`, ...corners.slice(0, 2), `A ${r} ${r} 0 0 1 ${f(w - r)} ${f(h)}`, `L ${f(w - TAIL_X)} ${f(h)}`, `L ${f(w - TAIL_X)} ${f(h + TAIL_RISE)}`, `L ${f(w - TAIL_MEET)} ${f(h)}`, `L ${r} ${f(h)}`, `A ${r} ${r} 0 0 1 0 ${f(h - r)}`, `L 0 ${r}`, `A ${r} ${r} 0 0 1 ${r} 0`, 'Z'].join(' ');
+}
+function BubbleOutline({ size, incoming, stroke }) {
+  if (!size) return null;
+  const { w, h } = size;
+  return (
+    <Svg pointerEvents="none" width={w + 2} height={h + OUTLINE_PAD * 2} style={{ position: 'absolute', left: -1, top: -OUTLINE_PAD, overflow: 'visible' }}>
+      <G transform={`translate(1, ${OUTLINE_PAD})`}>
+        <Path d={bubbleOutlinePath(w, h, incoming)} fill="none" stroke={stroke} strokeWidth={1} strokeLinejoin="round" />
+      </G>
+    </Svg>
+  );
+}
+
+/** Bubbles may grow to the full row width, edge to edge with the screen (0pt side gap, like YouTube feed cards); short messages stay compact. */
+export const BUBBLE_EDGE_INSET = 0;
 
 const makeStyles = ({ ink, quiet, bubble, link, mode }) => StyleSheet.create({
   messageStack: { gap: 6, alignSelf: 'stretch', paddingHorizontal: BUBBLE_EDGE_INSET },
@@ -161,7 +185,7 @@ const makeStyles = ({ ink, quiet, bubble, link, mode }) => StyleSheet.create({
   stickerBubble: { width: 148, height: 148, aspectRatio: 1, backgroundColor: '#fff' },
   mediaBubbleOut: { alignSelf: 'flex-end' },
   mediaImage: { width: '100%', height: '100%' },
-  bubble: { alignSelf: 'flex-end', maxWidth: '100%', borderRadius: 18, paddingHorizontal: 16, paddingVertical: 10, marginBottom: 4, boxShadow: mode === 'dark' ? '0 0 0 0.5px rgba(255,255,255,0.10), 0 2px 10px rgba(0,0,0,0.28)' : '0 0 0 0.5px rgba(255,255,255,0.75), 0 2px 10px rgba(0,0,0,0.06)', ...(web && { backdropFilter: 'blur(14px)' }) },
+  bubble: { alignSelf: 'flex-end', maxWidth: '100%', borderRadius: 18, paddingHorizontal: 16, paddingVertical: 10, marginBottom: 4, boxShadow: mode === 'dark' ? '0 2px 10px rgba(0,0,0,0.28)' : '0 2px 10px rgba(0,0,0,0.06)', ...(web && { backdropFilter: 'blur(14px)' }) },
   bubbleIn: { alignSelf: 'flex-start', marginTop: 10, marginBottom: 0 },
   tail: { position: 'absolute', width: 24, height: 20 },
   tailIn: { left: 20, top: -12 },
