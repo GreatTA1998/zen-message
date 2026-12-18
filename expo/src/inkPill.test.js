@@ -33,7 +33,7 @@ test('Option A Ink Pill palette defines distinct semantic fills for zen, defer, 
   assert.equal(new Set(inkPillPalette({ mode: 'light', ink: '#1c1c1c' }).text).size, 1);
   assert.equal(inkPillPalette({ mode: 'light', ink: '#1c1c1c' }).text[0], '#1c1c1c');
   assert.equal(inkPillPalette({ mode: 'dark', ink: '#ABCDEF' }).text[0], '#ABCDEF', 'selected label follows the active theme ink');
-  assert.deepEqual(INK_PILL_SPRING, { stiffness: 260, damping: 20, mass: 1 });
+  assert.deepEqual(INK_PILL_SPRING, { stiffness: 340, damping: 38, mass: 1, overshootClamping: true });
   assert.equal(INK_PILL_HEIGHT, 36);
 });
 

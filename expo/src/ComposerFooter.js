@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Keyboard, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';
 import { OutlineIcon, PlusIcon } from './OutlineIcons';
 import { TextInputWrapper } from 'expo-paste-input';
@@ -143,7 +143,6 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
   const palette = inkPillPalette(theme);
   const count = INTENTS.length, maxIdx = count - 1;
   const pos = useSharedValue(activeIndex);
-  const dragging = useSharedValue(0);
   const slotWShared = useSharedValue(0);
   const [slotPx, setSlotPx] = useState(0);
   const slotWRef = useRef(0), isDraggingRef = useRef(false), dragStartRef = useRef(activeIndex), dragNearRef = useRef(activeIndex);
@@ -163,7 +162,6 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
       isDraggingRef.current = true;
       dragStartRef.current = pos.value;
       dragNearRef.current = clamp(Math.round(pos.value), 0, maxIdx);
-      dragging.value = withTiming(1, { duration: 90 });
     },
     onPanResponderMove: (_, gs) => {
       const sw = slotWRef.current;
@@ -179,7 +177,6 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
     },
     onPanResponderRelease: (_, gs) => {
       isDraggingRef.current = false;
-      dragging.value = withTiming(0, { duration: 120 });
       const sw = slotWRef.current;
       const velSlots = sw > 0 ? (gs.vx * 1000) / sw : 0;
       const target = snapSlot(pos.value, velSlots, maxIdx);
@@ -188,18 +185,16 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
     },
     onPanResponderTerminate: () => {
       isDraggingRef.current = false;
-      dragging.value = withTiming(0, { duration: 120 });
       const target = clamp(Math.round(pos.value), 0, maxIdx);
       pos.value = withSpring(target, INK_PILL_SPRING);
       cbRef.current.onSelect(INTENTS[target].id, { fromDrag: true });
     },
-  }), [dragging, maxIdx, pos]);
+  }), [maxIdx, pos]);
 
   const thumbFx = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(pos.value, [0, 1, 2], palette.fill),
     transform: [
       { translateX: pos.value * slotWShared.value },
-      { scaleX: 1 + dragging.value * 0.04 },
     ],
   }), [palette]);
 

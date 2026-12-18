@@ -3,7 +3,7 @@ import { bubbleFill } from './messageBubble.js';
 /** Option A ("Ink Pill") delivery-mode switcher tokens and pure drag/snap math. */
 export const INK_PILL_PAD = 3;
 export const INK_PILL_HEIGHT = 36;
-export const INK_PILL_SPRING = Object.freeze({ stiffness: 260, damping: 20, mass: 1 });
+export const INK_PILL_SPRING = Object.freeze({ stiffness: 340, damping: 38, mass: 1, overshootClamping: true });
 
 export const INK_PILL_PALETTE = Object.freeze({
   light: Object.freeze({
