@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { bubbleTone, linkParts, maskText, messageBubbleParts } from './messageBubble';
+import { bubbleTone, isLiveIntent, linkParts, maskText, messageBubbleParts } from './messageBubble';
 import { Redact, web, photoMaxWidth, useTheme, tap } from './chatTheme';
 import { ChatSceneContext } from './chatScenes';
 import { useMediaUri } from './useMediaUri';
@@ -53,12 +53,15 @@ function measureAndOpen(ref, onLongPress) {
 function TextBubble({ message, incoming, open, onLongPress }) {
   const ref = useRef(null);
   const scene = useContext(ChatSceneContext);
-  const tone = bubbleTone(message.intent);
+  const tone = bubbleTone(message.intent), live = isLiveIntent(message.intent);
   const { mode, styles } = useTheme(makeStyles);
-  const inFill = mode === 'dark' ? 'rgba(34,40,54,0.86)' : 'rgba(255,255,255,0.86)';
+  const inFill = mode === 'dark' ? 'rgba(30,36,48,0.96)' : 'rgba(255,255,255,0.96)';
   const outFill = mode === 'dark' ? scene.outBubbleDark : scene.outBubbleLight;
-  const schedFill = mode === 'dark' ? 'rgba(42,35,58,0.86)' : 'rgba(227,230,245,0.88)';
-  const fill = incoming ? inFill : tone === 'scheduled' ? schedFill : outFill;
+  const schedFill = mode === 'dark' ? 'rgba(46,38,68,0.96)' : 'rgba(235,237,252,0.96)';
+  const liveFill = mode === 'dark' ? '#E2E8F0' : '#1E293B';
+  const fill = live ? liveFill : incoming ? inFill : tone === 'scheduled' ? schedFill : outFill;
+  const textStyle = live ? [styles.bubbleText, styles.liveText] : styles.bubbleText;
+  const linkStyle = live ? styles.liveLink : styles.link;
   const redact = useContext(Redact);
   const webCtx = web && onLongPress ? {
     onContextMenu: (e) => {
@@ -85,7 +88,7 @@ function TextBubble({ message, incoming, open, onLongPress }) {
       <View pointerEvents="none" testID={incoming ? 'tail-in' : 'tail-own'} style={[styles.tail, incoming ? styles.tailIn : styles.tailOut]}>
         <View style={[styles.tailFill, { borderBottomColor: fill }]} />
       </View>
-      {redact ? <Text testID="masked-text" style={[styles.bubbleText, styles.masked]}>{maskText(message.body)}</Text> : <>{web ? <Text style={styles.bubbleText}>{linkParts(message.body).map((p, i) => p.url ? <Text key={i} href={p.url} hrefAttrs={{ target: '_blank', rel: 'noopener noreferrer' }} style={styles.link}>{p.text}</Text> : p.text)}</Text> : <TextInput key={message.body} editable={false} multiline scrollEnabled={false} showSoftInputOnFocus={false} dataDetectorTypes="link" value={message.body} style={styles.bubbleText} />}</>}
+      {redact ? <Text testID="masked-text" style={[styles.bubbleText, styles.masked, live && styles.liveMasked]}>{maskText(message.body)}</Text> : <>{web ? <Text style={textStyle}>{linkParts(message.body).map((p, i) => p.url ? <Text key={i} href={p.url} hrefAttrs={{ target: '_blank', rel: 'noopener noreferrer' }} style={linkStyle}>{p.text}</Text> : p.text)}</Text> : <TextInput key={message.body} editable={false} multiline scrollEnabled={false} showSoftInputOnFocus={false} dataDetectorTypes="link" value={message.body} style={textStyle} />}</>}
     </Pressable>
   );
 }
@@ -166,7 +169,10 @@ const makeStyles = ({ ink, quiet, bubble, link, mode }) => StyleSheet.create({
   tailOut: { right: 20, bottom: -13, transform: [{ rotate: '180deg' }] },
   tailFill: { position: 'absolute', left: 0, top: 0, width: 0, height: 0, borderRightWidth: 16, borderBottomWidth: 13, borderRightColor: 'transparent' },
   bubbleText: { color: ink, fontSize: 16, lineHeight: 21, padding: 0, wordBreak: 'break-word' },
+  liveText: { color: mode === 'dark' ? '#0F172A' : '#FFFFFF' },
   /** Bug-report mask: password-style dots in the quiet colour (sized so a masked line wraps like the real text). */
   link: { color: link },
+  liveLink: { color: mode === 'dark' ? '#1D4ED8' : '#93C5FD', textDecorationLine: 'underline' },
   masked: { color: quiet, fontSize: 12, letterSpacing: 0.5 },
+  liveMasked: { color: mode === 'dark' ? 'rgba(15,23,42,0.55)' : 'rgba(255,255,255,0.65)' },
 });
