@@ -35,10 +35,20 @@ test('default font prefs pass Text props through; scale persists and applies; bo
   mem.set('zen-message.font', JSON.stringify({ scale: 0.875 }));
   await loadFont();
   assert.deepEqual(jsx.jsx(Text, plain).style, { fontSize: 20, lineHeight: 25 });
-  // an explicitly chosen middle size (the old default) is kept
+  // an explicitly chosen 1 (since removed) is no longer a stop
   mem.set('zen-message.font', JSON.stringify({ scale: 1 }));
   await loadFont();
-  assert.equal(jsx.jsx(Text, plain), plain);
+  assert.deepEqual(jsx.jsx(Text, plain).style, { fontSize: 20, lineHeight: 25 }); // removed smallest stop 1 falls back to the default
+  // every remaining/new stop is honoured, including the new largest 1.625
+  for (const [stop, size] of [[1.125, 18], [1.375, 22], [1.5, 24], [1.625, 26]]) {
+    setFont({ scale: stop });
+    await Promise.resolve();
+    assert.deepEqual(JSON.parse(mem.get('zen-message.font')), { scale: stop });
+    assert.deepEqual(jsx.jsx(Text, plain).style, { fontSize: size, lineHeight: size * 1.25 });
+  }
+  setFont({ scale: 1 });
+  await Promise.resolve();
+  assert.deepEqual(JSON.parse(mem.get('zen-message.font')), { scale: 1.625 }); // 1 is no longer selectable; the previous choice is kept
   // a saved choice that is no longer a valid stop falls back to the default
   mem.set('zen-message.font', JSON.stringify({ scale: 3 }));
   await loadFont();
