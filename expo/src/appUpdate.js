@@ -1,6 +1,8 @@
 /** Native ON_LOAD applies. JS only observes. Gate token: force-quit. */
 export const APPLIED_UPDATE_KEY = 'zen-message.applied-update';
 export const UPDATE_NOTICE_MS = 5000;
+/** The "Updated: …" notice lingers longer so people can read what changed. */
+export const APPLIED_UPDATE_NOTICE_MS = 7500;
 export const updateTitle = (manifest) => String(manifest?.extra?.expoClient?.extra?.updateTitle || '').trim();
 
 /** Version, native build, update date (Asia/Taipei) and short update hash for the menu diagnostics. */
@@ -22,7 +24,7 @@ export function bannerFromNative({
   isChecking = false, isDownloading = false, isUpdatePending = false,
 }) {
   if (updateId && !isEmbeddedLaunch && updateId !== lastSeenId) {
-    return { kind: 'applied', text: title ? `Updated: ${title}` : 'App updated.', ms: UPDATE_NOTICE_MS, spin: false };
+    return { kind: 'applied', text: title ? `Updated: ${title}` : 'App updated.', ms: APPLIED_UPDATE_NOTICE_MS, spin: false };
   }
   if (isUpdatePending) return { kind: 'pending', text: 'Force-quit and reopen the app to apply the update', ms: null, spin: false };
   if (isDownloading) return { kind: 'downloading', text: `${title ? title + '. ' : ''}Downloading update…`, ms: null, spin: true };
