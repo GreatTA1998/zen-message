@@ -159,7 +159,7 @@ const makeStyles = ({ ink, quiet, bubble, link, mode }) => StyleSheet.create({
   stickerBubble: { width: 148, height: 148, aspectRatio: 1, backgroundColor: '#fff' },
   mediaBubbleOut: { alignSelf: 'flex-end' },
   mediaImage: { width: '100%', height: '100%' },
-  bubble: { alignSelf: 'flex-end', maxWidth: '100%', borderRadius: 18, paddingHorizontal: 16, paddingVertical: 10, marginBottom: 4, boxShadow: mode === 'dark' ? '0 2px 10px rgba(0,0,0,0.28)' : '0 2px 10px rgba(0,0,0,0.06)', ...(web && { backdropFilter: 'blur(14px)' }) },
+  bubble: { alignSelf: 'flex-end', maxWidth: '100%', borderRadius: 18, paddingHorizontal: 16, paddingVertical: 10, marginBottom: 4, ...(web && { backdropFilter: 'blur(14px)' }) },
   bubbleIn: { alignSelf: 'flex-start', marginTop: 10, marginBottom: 0 },
   tail: { position: 'absolute', width: 24, height: 20 },
   tailIn: { left: 20, top: -13 },
