@@ -1,13 +1,13 @@
 import { avatarHash } from './defaultAvatarPick.js';
 
-/** Six calm, low-contrast atmospheric per-chat scenes paired with matching frosted outgoing bubble tints. */
+/** Six calm, atmospheric per-chat scenes paired with high-contrast (0.96 opacity) outgoing bubble tints that stay distinct from the wallpaper. */
 export const CHAT_SCENES = [
-  { id: 'morning-mist', outBubbleLight: 'rgba(217,236,223,0.88)', outBubbleDark: 'rgba(34,62,48,0.86)' },
-  { id: 'coastal-dusk', outBubbleLight: 'rgba(244,228,214,0.88)', outBubbleDark: 'rgba(68,48,38,0.86)' },
-  { id: 'warm-sand', outBubbleLight: 'rgba(240,233,218,0.88)', outBubbleDark: 'rgba(62,56,40,0.86)' },
-  { id: 'pale-sky', outBubbleLight: 'rgba(216,232,245,0.88)', outBubbleDark: 'rgba(32,52,72,0.86)' },
-  { id: 'lavender-mist', outBubbleLight: 'rgba(232,224,244,0.88)', outBubbleDark: 'rgba(52,42,70,0.86)' },
-  { id: 'celadon-lake', outBubbleLight: 'rgba(214,236,232,0.88)', outBubbleDark: 'rgba(30,60,56,0.86)' },
+  { id: 'morning-mist', outBubbleLight: 'rgba(226,244,233,0.96)', outBubbleDark: 'rgba(30,58,45,0.96)' },
+  { id: 'coastal-dusk', outBubbleLight: 'rgba(232,240,248,0.96)', outBubbleDark: 'rgba(36,48,62,0.96)' },
+  { id: 'warm-sand', outBubbleLight: 'rgba(229,241,234,0.96)', outBubbleDark: 'rgba(38,54,48,0.96)' },
+  { id: 'pale-sky', outBubbleLight: 'rgba(226,241,252,0.96)', outBubbleDark: 'rgba(28,50,72,0.96)' },
+  { id: 'lavender-mist', outBubbleLight: 'rgba(234,242,238,0.96)', outBubbleDark: 'rgba(36,52,50,0.96)' },
+  { id: 'celadon-lake', outBubbleLight: 'rgba(226,245,241,0.96)', outBubbleDark: 'rgba(26,56,52,0.96)' },
 ];
 
 export const CHAT_SCENE_COUNT = CHAT_SCENES.length;

@@ -10,6 +10,10 @@ export function bubbleTone(intent) {
   return intent === 'scheduled' || intent === 'receiveBy' ? 'scheduled' : intent === 'anytime' || intent === 'timely' ? 'zen' : 'normal';
 }
 
+export function isLiveIntent(intent) {
+  return intent === 'realtime' || intent === 'urgent';
+}
+
 /** Bug-report mask: every non-space character becomes a password-style dot; spaces and line breaks stay so the shape still reads as text. */
 export const maskText = (s) => String(s ?? '').replace(/\S/g, '●');
 
