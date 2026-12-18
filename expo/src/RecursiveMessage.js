@@ -4,7 +4,7 @@ import Animated from 'react-native-reanimated';
 import { MaterialIcons } from '@expo/vector-icons';
 import { PersonAvatar } from './contacts';
 import { Redact, useTheme, tap, web } from './chatTheme';
-import { useCellLayout, useThreadInnerRef, useThreadShiftStyle } from './useThreadAnchor';
+import { useCellLayout, useThreadInnerRef, useThreadShiftStyle, useCellTop } from './useThreadAnchor';
 import { messageTime, replyLabel } from './replies';
 
 /** Inline trigger under every message: a reply icon, or the repliers' faces + "N replies", plus "⋯" on your own. Each opens its popover anchored to its message. In a group, someone else's message leads with its speaker. */
@@ -38,11 +38,11 @@ export const OpenRoot = createContext(null);
 export function ReplyCell({ item, style, ...rest }) {
   const root = useContext(OpenRoot), cellLayout = useCellLayout(item.id), shift = useThreadShiftStyle(), innerRef = useThreadInnerRef(item.id);
   const layer = root == null ? null : root === item.id ? { zIndex: 2, pointerEvents: 'box-none' } : { zIndex: 0 };
-  const cellRef = useRef(null);
+  const cellRef = useRef(null), cellTop = useCellTop(item.id);
   // Web: read the new height before paint so the anchor's shift lands in the same frame (onLayout fires a frame later there). Native: onLayout.
-  useLayoutEffect(() => { if (web && cellRef.current) reportHeight(cellRef.current.offsetHeight); });
+  useLayoutEffect(() => { if (web && cellRef.current) { reportHeight(cellRef.current.offsetHeight); cellTop?.(cellRef.current.offsetTop); } });
   const reportHeight = (height) => cellLayout?.({ nativeEvent: { layout: { height } } });
-  const onLayout = (e) => { rest.onLayout?.(e); if (!web) reportHeight(e.nativeEvent.layout.height); };
+  const onLayout = (e) => { rest.onLayout?.(e); if (!web) { reportHeight(e.nativeEvent.layout.height); cellTop?.(e.nativeEvent.layout.y); } };
   return <View {...rest} ref={(n) => { cellRef.current = n; if (typeof rest.ref === 'function') rest.ref(n); }} onLayout={onLayout} style={[style, layer]}><Animated.View ref={innerRef} style={shift}>{rest.children}</Animated.View></View>;
 }
 /** Style for the list footer wrapper that holds the backdrop: fills the list content between the dimmed cells (zIndex 0) and the open root's cell (zIndex 2). */
