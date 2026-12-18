@@ -37,13 +37,13 @@ export const OpenRoot = createContext(null);
 /** List cell wrapper. While a thread is open: the open root's cell sits above the backdrop and lets empty-space touches through; every other cell sits below the backdrop, which takes its touches. */
 export function ReplyCell({ item, style, ...rest }) {
   const root = useContext(OpenRoot), cellLayout = useCellLayout(item.id), shift = useThreadShiftStyle(), innerRef = useThreadInnerRef(item.id);
-  const layer = root == null ? null : root === item.id ? { zIndex: 2, pointerEvents: 'box-none' } : { zIndex: 0 };
+  const layer = root == null ? null : root === item.id ? { zIndex: 2 } : { zIndex: 0 };
   const cellRef = useRef(null), cellTop = useCellTop(item.id);
   // Web: read the new height before paint so the anchor's shift lands in the same frame (onLayout fires a frame later there). Native: onLayout.
   useLayoutEffect(() => { if (web && cellRef.current) { reportHeight(cellRef.current.offsetHeight); cellTop?.(cellRef.current.offsetTop); } });
   const reportHeight = (height) => cellLayout?.({ nativeEvent: { layout: { height } } });
   const onLayout = (e) => { rest.onLayout?.(e); if (!web) { reportHeight(e.nativeEvent.layout.height); cellTop?.(e.nativeEvent.layout.y); } };
-  return <View {...rest} ref={(n) => { cellRef.current = n; if (typeof rest.ref === 'function') rest.ref(n); }} onLayout={onLayout} style={[style, layer]}><Animated.View ref={innerRef} style={shift}>{rest.children}</Animated.View></View>;
+  return <View {...rest} ref={(n) => { cellRef.current = n; if (typeof rest.ref === 'function') rest.ref(n); }} onLayout={onLayout} pointerEvents={root != null && root === item.id ? 'box-none' : undefined} style={[style, layer]}><Animated.View ref={innerRef} pointerEvents="box-none" style={shift}>{rest.children}</Animated.View></View>;
 }
 /** Style for the list footer wrapper that holds the backdrop: fills the list content between the dimmed cells (zIndex 0) and the open root's cell (zIndex 2). */
 export const backdropLayer = { ...StyleSheet.absoluteFill, zIndex: 1 };
@@ -58,9 +58,9 @@ export function ReplyBackdrop({ onClose }) {
 export function ReplyPopover({ depth, replies, renderMessage, composer }) {
   const { styles } = useTheme(makeStyles);
   return (
-    <View pointerEvents={composer ? undefined : 'box-none'} testID={'reply-popover-' + depth} style={[styles.popover, depth > 0 && styles.nested]}>
+    <View pointerEvents="box-none" testID={'reply-popover-' + depth} style={[styles.popover, depth > 0 && styles.nested]}>
       <View pointerEvents="none" style={styles.line} />
-      {replies.length ? <ScrollView pointerEvents={composer ? undefined : 'box-none'} style={styles.list} contentContainerStyle={styles.listIn} keyboardShouldPersistTaps="handled">{replies.map(renderMessage)}</ScrollView> : null}
+      {replies.length ? <ScrollView pointerEvents="box-none" style={styles.list} contentContainerStyle={[styles.listIn, styles.listPass]} keyboardShouldPersistTaps="handled">{replies.map(renderMessage)}</ScrollView> : null}
       {composer ? cloneElement(composer, { room: 360 }) : null}
     </View>
   );
@@ -75,5 +75,5 @@ const makeStyles = ({ quiet, ink, well, veil, rule }) => StyleSheet.create({
   line: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 2, borderRadius: 1, backgroundColor: rule }, nested: { marginRight: 15 },
   backdrop: { zIndex: 5 },
   scrim: { backgroundColor: veil, ...(web && { backdropFilter: 'blur(6px)' }) },
-  list: { flexGrow: 0, flexShrink: 1 }, listIn: { gap: 12 },
+  list: { flexGrow: 0, flexShrink: 1 }, listPass: { pointerEvents: 'box-none' }, listIn: { gap: 12 },
 });
