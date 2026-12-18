@@ -49,6 +49,7 @@ test('full-width non-island frosted top sheet over per-chat scenery and floating
   assert.match(screen, /top: \{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4, borderBottomWidth: StyleSheet\.hairlineWidth/);
   assert.doesNotMatch(screen, /top-island|topIsland|islandDivider|paddingHorizontal: 14 \}/);
   assert.match(src('./ComposerFooter.js'), /0 0 0 0\.5px rgba\(255,255,255,0\.78\)/);
+  assert.match(src('./GlassPill.js'), /glassEffectStyle="regular" tintColor=\{composer \? composerTint : undefined\}/);
 });
 
 test('clutter-free feed: centered time-jump dividers, no per-message timestamp/more rows, long-press menu with Reply auto-focus split', () => {
