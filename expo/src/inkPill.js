@@ -1,28 +1,20 @@
+import { bubbleFill } from './messageBubble.js';
+
 /** Option A ("Ink Pill") delivery-mode switcher tokens and pure drag/snap math. */
 export const INK_PILL_PAD = 3;
 export const INK_PILL_HEIGHT = 36;
-export const INK_PILL_SPRING = Object.freeze({ stiffness: 260, damping: 20, mass: 1 });
+export const INK_PILL_SPRING = Object.freeze({ stiffness: 340, damping: 38, mass: 1, overshootClamping: true });
 
 export const INK_PILL_PALETTE = Object.freeze({
   light: Object.freeze({
-    fill: Object.freeze(['#2F4F4F', '#C08A3E', '#E4604F']),
-    text: Object.freeze(['#FFFFFF', '#FFFFFF', '#FFFFFF']),
+    text: '#1c1c1c',
     inactiveText: '#6a6a6a',
-    trackBg: 'rgba(0,0,0,0.055)',
-    trackShadow: 'inset 0 1px 3px rgba(0,0,0,0.08)',
     thumbShadow: '0 2px 6px rgba(0,0,0,0.16)',
-    liveDot: '#FFFFFF',
-    sendFg: '#FFFFFF',
   }),
   dark: Object.freeze({
-    fill: Object.freeze(['#86ABA1', '#E2B568', '#FF7A68']),
-    text: Object.freeze(['#0E1A18', '#2A1D08', '#2A0E0A']),
+    text: '#F2F4F8',
     inactiveText: '#9AA3B5',
-    trackBg: 'rgba(0,0,0,0.32)',
-    trackShadow: 'inset 0 1px 3px rgba(0,0,0,0.45)',
     thumbShadow: '0 2px 8px rgba(0,0,0,0.45)',
-    liveDot: '#2A0E0A',
-    sendFg: '#0E1117',
   }),
 });
 
@@ -30,8 +22,20 @@ export function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
 
-export function inkPillPalette(mode) {
-  return mode === 'dark' ? INK_PILL_PALETTE.dark : INK_PILL_PALETTE.light;
+/**
+ * Pill fills are the active theme's outgoing chat bubble fills for zen | defer | live
+ * (bubbleFill is the single source of truth), and the selected label uses the bubble text color (theme ink).
+ */
+export function inkPillPalette(theme) {
+  const mode = (typeof theme === 'string' ? theme : theme?.mode) === 'dark' ? 'dark' : 'light';
+  const base = INK_PILL_PALETTE[mode];
+  const text = (typeof theme === 'object' && theme?.ink) || base.text;
+  return {
+    ...base,
+    fill: ['anytime', 'scheduled', 'realtime'].map((intent) => bubbleFill(intent, mode)),
+    text: [text, text, text],
+    sendFg: text,
+  };
 }
 
 export function intentIndex(intents, id) {
@@ -58,14 +62,14 @@ export function snapSlot(pos, velocitySlotsPerSec = 0, maxIndex = 2) {
 }
 
 /** Semantic Send button tone for Option A: zen keeps default ink/paper, defer & live adopt the Ink Pill fill. */
-export function inkSendTone(mode, index) {
+export function inkSendTone(theme, index) {
   if (index <= 0) return null;
-  const palette = inkPillPalette(mode);
+  const palette = inkPillPalette(theme);
   const idx = clamp(index, 0, palette.fill.length - 1);
   return { bg: palette.fill[idx], fg: palette.sendFg };
 }
 
-/** Compact label for the 1/3 Ink Pill defer slot so tomorrow times never truncate with ellipsis at 1.25x scale. */
+/** Compact label for the 1/3 Ink Pill defer slot: tomorrow becomes a trailing "+" (next day) so it never truncates with ellipsis on native iOS, even at large Dynamic Type. */
 export function compactDeferLabel(label) {
-  return String(label || 'defer').replace(/\s+tomorrow\b/i, ' tom');
+  return String(label || 'defer').replace(/\s+tomorrow\b/i, '+');
 }

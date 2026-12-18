@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Keyboard, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { Easing, interpolateColor, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';
 import { OutlineIcon, PlusIcon } from './OutlineIcons';
 import { TextInputWrapper } from 'expo-paste-input';
@@ -27,7 +27,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   const [chrome, setChrome] = useState(0), boxH = useRef(0), inH = useRef(0);
   const growH = useComposerGrow(inputRef, draft);
   const syncChrome = () => setChrome(Math.max(0, boxH.current - inH.current));
-  const composerArmed = useRef(false), { ink, paper, faint, mode, styles } = useTheme(makeStyles), insets = useSafeAreaInsets();
+  const composerArmed = useRef(false), theme = useTheme(makeStyles), { ink, paper, faint, mode, styles } = theme, insets = useSafeAreaInsets();
   useEffect(() => { if (!persistDraft) return undefined; let live = true; setDraftState(''); loadDraft(persistDraft).then((t) => { if (live) setDraftState(t); }); return () => { live = false; }; }, [persistDraft]);
   useEffect(() => {
     if (!autoFocus) return undefined;
@@ -86,7 +86,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
     setTimesOpen(false);
   };
   const activeIndex = intentIndex(INTENTS, intent);
-  const sendTone = canSend ? inkSendTone(mode, activeIndex) : null;
+  const sendTone = canSend ? inkSendTone(theme, activeIndex) : null;
   const input = (
     <TextInput ref={inputRef} testID={testID} value={draft} onChangeText={setDraft} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={faint} keyboardAppearance={mode} autoFocus={autoFocus} multiline onFocus={() => onAttachMenu?.(testID, null)} onLayout={(e) => { inH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} style={[styles.input, { height: growH, maxHeight: composerInputMax(room, chrome) }]} />
   );
@@ -127,7 +127,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
           <Pressable testID="attach-menu" accessibilityRole="button" accessibilityLabel="Attach" accessibilityState={{ expanded: attachOpen }} onPress={toggleAttach} hitSlop={6} style={tap(styles.attachButton, attachOpen && styles.attachButtonOn)}>
             <PlusIcon size={19} color={ink} />
           </Pressable>
-          <InkPillSwitcher intent={intent} activeIndex={activeIndex} mode={mode} timesOpen={timesOpen} deferLabel={compactDeferLabel(choiceLabel(selectedAt, now))} onSelect={chooseIntent} onPreview={previewIntent} styles={styles} />
+          <InkPillSwitcher intent={intent} activeIndex={activeIndex} theme={theme} timesOpen={timesOpen} deferLabel={compactDeferLabel(choiceLabel(selectedAt, now))} onSelect={chooseIntent} onPreview={previewIntent} styles={styles} />
           <Pressable testID={`send${compact ? '-' + testID : ''}`} accessibilityRole="button" accessibilityLabel="Send" disabled={!canSend} onPress={send} hitSlop={6} style={tap(styles.send, canSend && styles.sendReady, sendTone && { backgroundColor: sendTone.bg })}>
             <OutlineIcon name="send" size={16} color={sendTone ? sendTone.fg : canSend ? paper : faint} />
           </Pressable>
@@ -139,13 +139,11 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
 }
 
 /** Option A ("Ink Pill") slidable delivery-mode switcher: drag or tap across zen | defer | live with spring physics. */
-function InkPillSwitcher({ intent, activeIndex, mode, timesOpen, deferLabel, onSelect, onPreview, styles }) {
-  const palette = inkPillPalette(mode);
+function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, onSelect, onPreview, styles }) {
+  const palette = inkPillPalette(theme);
   const count = INTENTS.length, maxIdx = count - 1;
   const pos = useSharedValue(activeIndex);
-  const dragging = useSharedValue(0);
   const slotWShared = useSharedValue(0);
-  const livePulse = useSharedValue(1);
   const [slotPx, setSlotPx] = useState(0);
   const slotWRef = useRef(0), isDraggingRef = useRef(false), dragStartRef = useRef(activeIndex), dragNearRef = useRef(activeIndex);
   const cbRef = useRef({ onSelect, onPreview });
@@ -154,22 +152,6 @@ function InkPillSwitcher({ intent, activeIndex, mode, timesOpen, deferLabel, onS
   useEffect(() => {
     if (!isDraggingRef.current) pos.value = withSpring(activeIndex, INK_PILL_SPRING);
   }, [activeIndex, pos]);
-
-  useEffect(() => {
-    if (activeIndex === 2) {
-      livePulse.value = 1;
-      livePulse.value = withRepeat(
-        withSequence(
-          withTiming(0.45, { duration: 800, easing: Easing.inOut(Easing.ease) }),
-          withTiming(1, { duration: 800, easing: Easing.inOut(Easing.ease) }),
-        ),
-        -1,
-        false,
-      );
-    } else {
-      livePulse.value = 1;
-    }
-  }, [activeIndex, livePulse]);
 
   const panResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
@@ -180,7 +162,6 @@ function InkPillSwitcher({ intent, activeIndex, mode, timesOpen, deferLabel, onS
       isDraggingRef.current = true;
       dragStartRef.current = pos.value;
       dragNearRef.current = clamp(Math.round(pos.value), 0, maxIdx);
-      dragging.value = withTiming(1, { duration: 90 });
     },
     onPanResponderMove: (_, gs) => {
       const sw = slotWRef.current;
@@ -196,7 +177,6 @@ function InkPillSwitcher({ intent, activeIndex, mode, timesOpen, deferLabel, onS
     },
     onPanResponderRelease: (_, gs) => {
       isDraggingRef.current = false;
-      dragging.value = withTiming(0, { duration: 120 });
       const sw = slotWRef.current;
       const velSlots = sw > 0 ? (gs.vx * 1000) / sw : 0;
       const target = snapSlot(pos.value, velSlots, maxIdx);
@@ -205,30 +185,18 @@ function InkPillSwitcher({ intent, activeIndex, mode, timesOpen, deferLabel, onS
     },
     onPanResponderTerminate: () => {
       isDraggingRef.current = false;
-      dragging.value = withTiming(0, { duration: 120 });
       const target = clamp(Math.round(pos.value), 0, maxIdx);
       pos.value = withSpring(target, INK_PILL_SPRING);
       cbRef.current.onSelect(INTENTS[target].id, { fromDrag: true });
     },
-  }), [dragging, maxIdx, pos]);
+  }), [maxIdx, pos]);
 
   const thumbFx = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(pos.value, [0, 1, 2], palette.fill),
     transform: [
       { translateX: pos.value * slotWShared.value },
-      { scaleX: 1 + dragging.value * 0.04 },
     ],
   }), [palette]);
-
-  const liveDotFx = useAnimatedStyle(() => ({
-    opacity: livePulse.value,
-    transform: [{ scale: 0.64 + 0.36 * livePulse.value }],
-  }));
-
-  const labelFx0 = useAnimatedStyle(() => ({ color: interpolateColor(pos.value, [0, 0.55, 1], [palette.text[0], palette.inactiveText, palette.inactiveText]) }), [palette]);
-  const labelFx1 = useAnimatedStyle(() => ({ color: interpolateColor(pos.value, [0, 0.45, 1, 1.55, 2], [palette.inactiveText, palette.inactiveText, palette.text[1], palette.inactiveText, palette.inactiveText]) }), [palette]);
-  const labelFx2 = useAnimatedStyle(() => ({ color: interpolateColor(pos.value, [1, 1.45, 2], [palette.inactiveText, palette.inactiveText, palette.text[2]]) }), [palette]);
-  const labelFx = [labelFx0, labelFx1, labelFx2];
 
   const onTrackLayout = (e) => {
     const sw = slotWidth(e.nativeEvent.layout.width, count, INK_PILL_PAD);
@@ -240,17 +208,16 @@ function InkPillSwitcher({ intent, activeIndex, mode, timesOpen, deferLabel, onS
   };
 
   return (
-    <View testID="intent-switcher" onLayout={onTrackLayout} {...panResponder.panHandlers} style={[styles.intentSlot, { backgroundColor: palette.trackBg, boxShadow: palette.trackShadow }]}>
+    <View testID="intent-switcher" onLayout={onTrackLayout} {...panResponder.panHandlers} style={styles.intentSlot}>
       <Animated.View pointerEvents="none" testID="intent-thumb" style={[styles.inkThumb, { width: slotPx || '33.333%', boxShadow: palette.thumbShadow }, thumbFx]}>
-        {activeIndex === 2 ? <Animated.View testID="intent-live-dot" style={[styles.liveDot, { backgroundColor: palette.liveDot }, liveDotFx]} /> : null}
       </Animated.View>
       {INTENTS.map((item, idx) => {
         const selected = item.id === intent;
         return (
           <Pressable key={item.id} testID={`intent-${item.id}`} accessibilityRole="button" accessibilityState={{ selected, expanded: item.id === 'scheduled' ? timesOpen : undefined }} onPress={() => onSelect(item.id)} hitSlop={slop} style={styles.intentWord}>
-            <Animated.Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.intentText, selected && styles.intentTextSelected, labelFx[idx]]}>
+            <Text numberOfLines={1} style={[styles.intentText, selected && styles.intentTextSelected, { color: selected ? palette.text[idx] : palette.inactiveText }]}>
               {item.id === 'scheduled' && selected ? deferLabel : item.label}
-            </Animated.Text>
+            </Text>
           </Pressable>
         );
       })}
@@ -286,11 +253,10 @@ function ScheduledChoices({ columns, choiceAt, selectedAt, onChoice }) {
 
 const makeStyles = ({ ink, quiet, paper, band, edge, mode }) => StyleSheet.create({
   wrap: { position: 'relative' },
-  intentSlot: { position: 'relative', flex: 1, minWidth: 0, height: INK_PILL_HEIGHT, flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', padding: INK_PILL_PAD, borderRadius: 999, userSelect: 'none', touchAction: 'none', cursor: 'grab' },
+  intentSlot: { position: 'relative', flex: 1, minWidth: 0, minHeight: INK_PILL_HEIGHT, flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', padding: INK_PILL_PAD, borderRadius: 999, userSelect: 'none', touchAction: 'none', cursor: 'grab' },
   inkThumb: { position: 'absolute', top: INK_PILL_PAD, bottom: INK_PILL_PAD, left: INK_PILL_PAD, borderRadius: 999 },
-  liveDot: { position: 'absolute', right: 9, top: '50%', width: 6, height: 6, marginTop: -3, borderRadius: 3 },
-  intentWord: { flex: 1, height: '100%', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, borderRadius: 999 },
-  intentText: { color: quiet, fontSize: 13.5, lineHeight: 17, fontWeight: '500', letterSpacing: 0.1 },
+  intentWord: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, paddingVertical: 7, borderRadius: 999 },
+  intentText: { fontSize: 14, fontWeight: '500', letterSpacing: 0.1, textAlign: 'center', includeFontPadding: false },
   intentTextSelected: { fontWeight: '600' },
   choices: { padding: 8, paddingBottom: 0 },
   choiceColumns: { flexDirection: 'row', gap: 8 }, choiceCol: { maxHeight: 220 },
