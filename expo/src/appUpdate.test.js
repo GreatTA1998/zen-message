@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { UPDATE_NOTICE_MS, bannerFromNative, releaseFacts, runningLabel, updateTitle } from './appUpdate.js';
+import { APPLIED_UPDATE_NOTICE_MS, UPDATE_NOTICE_MS, bannerFromNative, releaseFacts, runningLabel, updateTitle } from './appUpdate.js';
 
 const expo = { version: '1.0.0', ios: { buildNumber: '13' } };
 const createdAt = new Date('2026-12-10T08:54:00.000Z'); // Asia/Taipei 16:54
@@ -35,7 +35,7 @@ test('checking / downloading / pending copy unchanged', () => {
 
 test('applied is plain words (no build, date or hash); priority; embedded skip', () => {
   const b = bannerFromNative({ ...base, updateId: 'ffffffff-1111-2222-3333-444444444444', lastSeenId: 'old' });
-  assert.deepEqual(b, { kind: 'applied', text: 'App updated.', ms: UPDATE_NOTICE_MS, spin: false });
+  assert.deepEqual(b, { kind: 'applied', text: 'App updated.', ms: APPLIED_UPDATE_NOTICE_MS, spin: false });
   assert.doesNotMatch(b.text, /You're on the|on the lat/);
   assert.equal(bannerFromNative({ ...base, updateId: 'new', lastSeenId: 'old', isUpdatePending: true, isDownloading: true, isChecking: true }).kind, 'applied');
   assert.equal(bannerFromNative({ ...base, isUpdatePending: true, isDownloading: true, isChecking: true }).kind, 'pending');
@@ -84,4 +84,12 @@ test('no forbidden update APIs; UpdateBanner + menu share runningLabel', () => {
   assert.doesNotMatch(read('./UpdateBanner.js'), /stickyApplied|setUpdateNotice|noticeForLaunch/);
   assert.doesNotMatch(read('../App.js'), /noticeForLaunch|updateNotice|APPLIED_UPDATE_KEY/);
   assert.doesNotMatch(read('./appUpdate.js'), /You're on the|on the lat/);
+});
+
+test('applied update notice stays 7.5s; regular snackbar default stays 5s', () => {
+  const b = bannerFromNative({ ...base, updateId: 'ffffffff-1111-2222-3333-444444444444', lastSeenId: 'old', title: 'Update snackbar stays visible 7.5s' });
+  assert.equal(b.ms, 7500);
+  assert.equal(UPDATE_NOTICE_MS, 5000);
+  const snackbar = readFileSync(new URL('./Snackbar.js', import.meta.url), 'utf8');
+  assert.match(snackbar, /durationMs = UPDATE_NOTICE_MS/);
 });
