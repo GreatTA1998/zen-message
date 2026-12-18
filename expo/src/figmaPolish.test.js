@@ -29,7 +29,7 @@ test('no harsh underlines: summary time is semibold tabular, selected contact ge
   assert.match(strip, /contactMark: \{ position: 'absolute', bottom: 3, width: 22, height: 3, borderRadius: 1\.5 \}/);
   assert.match(strip, /contactLabel: \{ marginTop: 5,/);
   assert.doesNotMatch(composer, /borderBottomWidth/);
-  assert.match(composer, /intentOn: \{ backgroundColor:/);
+  assert.match(composer, /inkThumb: \{ position: 'absolute'/);
 });
 
 test('composer footer is strictly single-line with one + attach button, zen/defer/live intents, and centred send', () => {

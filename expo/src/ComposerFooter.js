@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Image, Keyboard, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated, { Easing, interpolateColor, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';
 import { OutlineIcon, PlusIcon } from './OutlineIcons';
 import { TextInputWrapper } from 'expo-paste-input';
@@ -15,6 +16,7 @@ import { DrawModal } from './DrawModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { composerCardGeometry } from './composerGeometry';
 import { tick } from './feedback';
+import { INK_PILL_HEIGHT, INK_PILL_PAD, INK_PILL_SPRING, clamp, inkPillPalette, compactDeferLabel, inkSendTone, intentIndex, rubberBand, slotWidth, snapSlot } from './inkPill';
 const slop = { top: 8, bottom: 8, left: 4, right: 4 };
 
 /** The one composer: root chat and every reply popover render this, so replies keep text, photos, camera, drawing, paste and intents. */
@@ -71,7 +73,20 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
     return () => subs.forEach(([name, fn, capture]) => document.removeEventListener(name, fn, capture));
   }, []);
   const drawEnabled = Platform.OS !== 'android';
-  const chooseIntent = (id) => { onAttachMenu?.(testID, null); setIntent(id); setTimesOpen(id === 'scheduled' && !(timesOpen && intent === id)); };
+  const chooseIntent = (id, { fromDrag = false } = {}) => {
+    onAttachMenu?.(testID, null);
+    if (id !== intent) tick();
+    setIntent(id);
+    if (fromDrag) setTimesOpen(id === 'scheduled');
+    else setTimesOpen(id === 'scheduled' && !(timesOpen && intent === id));
+  };
+  const previewIntent = (id) => {
+    onAttachMenu?.(testID, null);
+    setIntent(id);
+    setTimesOpen(false);
+  };
+  const activeIndex = intentIndex(INTENTS, intent);
+  const sendTone = canSend ? inkSendTone(mode, activeIndex) : null;
   const input = (
     <TextInput ref={inputRef} testID={testID} value={draft} onChangeText={setDraft} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={faint} keyboardAppearance={mode} autoFocus={autoFocus} multiline onFocus={() => onAttachMenu?.(testID, null)} onLayout={(e) => { inH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} style={[styles.input, { height: growH, maxHeight: composerInputMax(room, chrome) }]} />
   );
@@ -84,20 +99,6 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
     </TextInputWrapper>
   );
 
-  const intents = (
-    <View style={styles.intentSlot}>
-      {INTENTS.map((item) => {
-        const selected = item.id === intent;
-        return (
-          <Pressable key={item.id} testID={`intent-${item.id}`} accessibilityRole="button" accessibilityState={{ selected, expanded: item.id === 'scheduled' ? timesOpen : undefined }} onPress={() => chooseIntent(item.id)} hitSlop={slop} style={tap(styles.intentWord, selected && styles.intentOn)}>
-            <Text numberOfLines={1} style={[styles.intentText, selected && styles.intentTextSelected]}>
-              {item.id === 'scheduled' && selected ? choiceLabel(selectedAt, now) : item.label}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
   const attachItems = [
     ...(drawEnabled ? [{ id: 'attach-draw', label: 'Draw', icon: 'edit-3', onPress: () => { onAttachMenu?.(testID, null); Keyboard.dismiss(); setDrawOpen(true); } }] : []),
     { id: 'attach-camera', label: 'Camera', icon: 'camera', onPress: () => { onAttachMenu?.(testID, null); attach('camera'); } },
@@ -126,13 +127,133 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
           <Pressable testID="attach-menu" accessibilityRole="button" accessibilityLabel="Attach" accessibilityState={{ expanded: attachOpen }} onPress={toggleAttach} hitSlop={6} style={tap(styles.attachButton, attachOpen && styles.attachButtonOn)}>
             <PlusIcon size={19} color={ink} />
           </Pressable>
-          {intents}
-          <Pressable testID={`send${compact ? '-' + testID : ''}`} accessibilityRole="button" accessibilityLabel="Send" disabled={!canSend} onPress={send} hitSlop={6} style={tap(styles.send, canSend && styles.sendReady)}>
-            <OutlineIcon name="send" size={16} color={canSend ? paper : faint} />
+          <InkPillSwitcher intent={intent} activeIndex={activeIndex} mode={mode} timesOpen={timesOpen} deferLabel={compactDeferLabel(choiceLabel(selectedAt, now))} onSelect={chooseIntent} onPreview={previewIntent} styles={styles} />
+          <Pressable testID={`send${compact ? '-' + testID : ''}`} accessibilityRole="button" accessibilityLabel="Send" disabled={!canSend} onPress={send} hitSlop={6} style={tap(styles.send, canSend && styles.sendReady, sendTone && { backgroundColor: sendTone.bg })}>
+            <OutlineIcon name="send" size={16} color={sendTone ? sendTone.fg : canSend ? paper : faint} />
           </Pressable>
         </View>
         <DrawModal visible={drawOpen} onCancel={() => setDrawOpen(false)} onDone={(dataUri) => { setDrawOpen(false); const next = messageSticker(dataUri); if (next) { setPhoto(null); setSticker(next); } }} />
       </Shell>
+    </View>
+  );
+}
+
+/** Option A ("Ink Pill") slidable delivery-mode switcher: drag or tap across zen | defer | live with spring physics. */
+function InkPillSwitcher({ intent, activeIndex, mode, timesOpen, deferLabel, onSelect, onPreview, styles }) {
+  const palette = inkPillPalette(mode);
+  const count = INTENTS.length, maxIdx = count - 1;
+  const pos = useSharedValue(activeIndex);
+  const dragging = useSharedValue(0);
+  const slotWShared = useSharedValue(0);
+  const livePulse = useSharedValue(1);
+  const [slotPx, setSlotPx] = useState(0);
+  const slotWRef = useRef(0), isDraggingRef = useRef(false), dragStartRef = useRef(activeIndex), dragNearRef = useRef(activeIndex);
+  const cbRef = useRef({ onSelect, onPreview });
+  cbRef.current = { onSelect, onPreview };
+
+  useEffect(() => {
+    if (!isDraggingRef.current) pos.value = withSpring(activeIndex, INK_PILL_SPRING);
+  }, [activeIndex, pos]);
+
+  useEffect(() => {
+    if (activeIndex === 2) {
+      livePulse.value = 1;
+      livePulse.value = withRepeat(
+        withSequence(
+          withTiming(0.45, { duration: 800, easing: Easing.inOut(Easing.ease) }),
+          withTiming(1, { duration: 800, easing: Easing.inOut(Easing.ease) }),
+        ),
+        -1,
+        false,
+      );
+    } else {
+      livePulse.value = 1;
+    }
+  }, [activeIndex, livePulse]);
+
+  const panResponder = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => false,
+    onMoveShouldSetPanResponder: (_, gs) => Math.abs(gs.dx) > 4 && Math.abs(gs.dx) > Math.abs(gs.dy) * 0.8,
+    onMoveShouldSetPanResponderCapture: (_, gs) => Math.abs(gs.dx) > 4 && Math.abs(gs.dx) > Math.abs(gs.dy) * 0.8,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: () => {
+      isDraggingRef.current = true;
+      dragStartRef.current = pos.value;
+      dragNearRef.current = clamp(Math.round(pos.value), 0, maxIdx);
+      dragging.value = withTiming(1, { duration: 90 });
+    },
+    onPanResponderMove: (_, gs) => {
+      const sw = slotWRef.current;
+      if (sw <= 0) return;
+      const nextPos = rubberBand(dragStartRef.current + gs.dx / sw, maxIdx);
+      pos.value = nextPos;
+      const near = clamp(Math.round(nextPos), 0, maxIdx);
+      if (near !== dragNearRef.current) {
+        dragNearRef.current = near;
+        tick();
+        cbRef.current.onPreview(INTENTS[near].id);
+      }
+    },
+    onPanResponderRelease: (_, gs) => {
+      isDraggingRef.current = false;
+      dragging.value = withTiming(0, { duration: 120 });
+      const sw = slotWRef.current;
+      const velSlots = sw > 0 ? (gs.vx * 1000) / sw : 0;
+      const target = snapSlot(pos.value, velSlots, maxIdx);
+      pos.value = withSpring(target, INK_PILL_SPRING);
+      cbRef.current.onSelect(INTENTS[target].id, { fromDrag: true });
+    },
+    onPanResponderTerminate: () => {
+      isDraggingRef.current = false;
+      dragging.value = withTiming(0, { duration: 120 });
+      const target = clamp(Math.round(pos.value), 0, maxIdx);
+      pos.value = withSpring(target, INK_PILL_SPRING);
+      cbRef.current.onSelect(INTENTS[target].id, { fromDrag: true });
+    },
+  }), [dragging, maxIdx, pos]);
+
+  const thumbFx = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(pos.value, [0, 1, 2], palette.fill),
+    transform: [
+      { translateX: pos.value * slotWShared.value },
+      { scaleX: 1 + dragging.value * 0.04 },
+    ],
+  }), [palette]);
+
+  const liveDotFx = useAnimatedStyle(() => ({
+    opacity: livePulse.value,
+    transform: [{ scale: 0.64 + 0.36 * livePulse.value }],
+  }));
+
+  const labelFx0 = useAnimatedStyle(() => ({ color: interpolateColor(pos.value, [0, 0.55, 1], [palette.text[0], palette.inactiveText, palette.inactiveText]) }), [palette]);
+  const labelFx1 = useAnimatedStyle(() => ({ color: interpolateColor(pos.value, [0, 0.45, 1, 1.55, 2], [palette.inactiveText, palette.inactiveText, palette.text[1], palette.inactiveText, palette.inactiveText]) }), [palette]);
+  const labelFx2 = useAnimatedStyle(() => ({ color: interpolateColor(pos.value, [1, 1.45, 2], [palette.inactiveText, palette.inactiveText, palette.text[2]]) }), [palette]);
+  const labelFx = [labelFx0, labelFx1, labelFx2];
+
+  const onTrackLayout = (e) => {
+    const sw = slotWidth(e.nativeEvent.layout.width, count, INK_PILL_PAD);
+    if (sw > 0 && Math.abs(sw - slotWRef.current) > 0.25) {
+      slotWRef.current = sw;
+      slotWShared.value = sw;
+      setSlotPx(sw);
+    }
+  };
+
+  return (
+    <View testID="intent-switcher" onLayout={onTrackLayout} {...panResponder.panHandlers} style={[styles.intentSlot, { backgroundColor: palette.trackBg, boxShadow: palette.trackShadow }]}>
+      <Animated.View pointerEvents="none" testID="intent-thumb" style={[styles.inkThumb, { width: slotPx || '33.333%', boxShadow: palette.thumbShadow }, thumbFx]}>
+        {activeIndex === 2 ? <Animated.View testID="intent-live-dot" style={[styles.liveDot, { backgroundColor: palette.liveDot }, liveDotFx]} /> : null}
+      </Animated.View>
+      {INTENTS.map((item, idx) => {
+        const selected = item.id === intent;
+        return (
+          <Pressable key={item.id} testID={`intent-${item.id}`} accessibilityRole="button" accessibilityState={{ selected, expanded: item.id === 'scheduled' ? timesOpen : undefined }} onPress={() => onSelect(item.id)} hitSlop={slop} style={styles.intentWord}>
+            <Animated.Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.intentText, selected && styles.intentTextSelected, labelFx[idx]]}>
+              {item.id === 'scheduled' && selected ? deferLabel : item.label}
+            </Animated.Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -163,13 +284,14 @@ function ScheduledChoices({ columns, choiceAt, selectedAt, onChoice }) {
   );
 }
 
-const makeStyles = ({ ink, quiet, paper, well, band, edge, mode }) => StyleSheet.create({
+const makeStyles = ({ ink, quiet, paper, band, edge, mode }) => StyleSheet.create({
   wrap: { position: 'relative' },
-  intentSlot: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', justifyContent: 'center', gap: 4 },
-  intentWord: { flexShrink: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 5, paddingHorizontal: 10, borderRadius: 16, borderCurve: 'continuous' },
-  intentOn: { backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.88)', boxShadow: mode === 'dark' ? undefined : '0 1px 4px rgba(0,0,0,0.06)' },
-  intentText: { color: quiet, fontSize: 13, lineHeight: 17 },
-  intentTextSelected: { color: ink, fontWeight: '600' },
+  intentSlot: { position: 'relative', flex: 1, minWidth: 0, height: INK_PILL_HEIGHT, flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', padding: INK_PILL_PAD, borderRadius: 999, userSelect: 'none', touchAction: 'none', cursor: 'grab' },
+  inkThumb: { position: 'absolute', top: INK_PILL_PAD, bottom: INK_PILL_PAD, left: INK_PILL_PAD, borderRadius: 999 },
+  liveDot: { position: 'absolute', right: 9, top: '50%', width: 6, height: 6, marginTop: -3, borderRadius: 3 },
+  intentWord: { flex: 1, height: '100%', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, borderRadius: 999 },
+  intentText: { color: quiet, fontSize: 13.5, lineHeight: 17, fontWeight: '500', letterSpacing: 0.1 },
+  intentTextSelected: { fontWeight: '600' },
   choices: { padding: 8, paddingBottom: 0 },
   choiceColumns: { flexDirection: 'row', gap: 8 }, choiceCol: { maxHeight: 220 },
   choiceRow: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, borderCurve: 'continuous' }, choiceRowOn: { backgroundColor: band },
