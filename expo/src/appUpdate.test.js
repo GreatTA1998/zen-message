@@ -80,7 +80,7 @@ test('no forbidden update APIs; UpdateBanner + menu share runningLabel', () => {
   }
   assert.match(read('./UpdateBanner.js'), /Updates\.useUpdates\(/);
   assert.doesNotMatch(read('./UpdateBanner.js'), /runningLabel/);
-  assert.match(read('./ChatSettings.js'), /releaseFacts\(expo, Updates\.createdAt, Updates\.updateId, Constants\.nativeBuildVersion\)/);
+  assert.match(read('./BugReportSheet.js'), /releaseFacts\(expo, Updates\.createdAt, Updates\.updateId, Constants\.nativeBuildVersion\)/);
   assert.doesNotMatch(read('./UpdateBanner.js'), /stickyApplied|setUpdateNotice|noticeForLaunch/);
   assert.doesNotMatch(read('../App.js'), /noticeForLaunch|updateNotice|APPLIED_UPDATE_KEY/);
   assert.doesNotMatch(read('./appUpdate.js'), /You're on the|on the lat/);

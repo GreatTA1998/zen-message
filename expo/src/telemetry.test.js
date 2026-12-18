@@ -15,7 +15,7 @@ test('crashlytics.js removed; telemetry is the single module (R25)', () => {
   assert.match(read('../App.js'), /installRelease\(/);
     assert.match(read('./data/auth.js'), /sign_in\.token_mint/);
   assert.match(read('./boot.js'), /from '\.\/telemetry'/);
-  assert.match(read('./ChatSettings.js'), /copy-diagnostics/);
+  assert.match(read('./BugReportSheet.js'), /copy-diagnostics/);
   assert.match(appJson, /@react-native-firebase\/crashlytics/);
   assert.match(appJson, /"policy": "fingerprint"/);
   assert.match(read('../.fingerprintignore'), /^src\/googleOAuth\.js$/m);

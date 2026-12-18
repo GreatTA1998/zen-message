@@ -6,18 +6,27 @@ import { DrawModal } from './DrawModal';
 import { pickLibraryPhoto } from './pickPhoto';
 import { reportShot } from './bugReport';
 import { Toggle } from './Toggle';
+import Constants from 'expo-constants';
+import * as Clipboard from 'expo-clipboard';
+import * as Updates from 'expo-updates';
+import { releaseFacts } from './appUpdate';
+import { diagnosticsText } from './telemetry';
 
-/** Bug report page sheet: one attachment card (portrait screenshot + its control rail), a compact note, and Send. */
+const expo = Constants.expoConfig;
+
+/** Give feedback page sheet (with a collapsed Diagnostics subsection at the bottom): one attachment card (portrait screenshot + its control rail), a compact note, and Send. */
 export function BugReportSheet({ visible, report, onChange, onClose, onSend }) {
-  const [note, setNote] = useState(''), [busy, setBusy] = useState(false), [drawing, setDrawing] = useState(false), { ink, paper, faint, quiet, mode, styles } = useTheme(makeStyles);
+  const [note, setNote] = useState(''), [diag, setDiag] = useState(false), [busy, setBusy] = useState(false), [drawing, setDrawing] = useState(false), { ink, paper, faint, quiet, mode, styles } = useTheme(makeStyles);
   const { raw, masked, plain } = report || {}, base = plain ? raw : masked, shot = reportShot(report), ready = !busy && Boolean(note.trim() || shot);
+  const f = releaseFacts(expo, Updates.createdAt, Updates.updateId, Constants.nativeBuildVersion);
+  const diagText = [`Build ${f.version} (${f.build})`, `Update ${f.hash}`, f.when && `Updated ${f.when}`, ...diagnosticsText().split('\n').slice(2)].filter(Boolean).join('\n');
   const send = async () => { setBusy(true); try { await onSend({ note, shot }); setNote(''); } finally { setBusy(false); } };
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View testID="bug-report" style={styles.sheet}>
         <View style={styles.head}>
           <Pressable testID="bug-cancel" accessibilityRole="button" onPress={onClose} hitSlop={8} style={tap(styles.side)}><Text style={styles.action}>Cancel</Text></Pressable>
-          <Text style={styles.title}>Report a bug</Text>
+          <Text style={styles.title}>Give feedback</Text>
           <View style={styles.side} />
         </View>
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
@@ -45,6 +54,18 @@ export function BugReportSheet({ visible, report, onChange, onClose, onSend }) {
         <Pressable testID="bug-send" accessibilityRole="button" accessibilityState={{ disabled: !ready }} disabled={!ready} onPress={send} style={tap(styles.send, ready && styles.sendReady)}>
           {busy ? <ActivityIndicator color={paper} /> : <Text style={[styles.sendText, ready && styles.sendTextReady]}>Send report</Text>}
         </Pressable>
+        <View style={styles.diagSection}>
+          <Pressable testID="show-diagnostics" accessibilityRole="button" accessibilityLabel="Diagnostics" accessibilityState={{ expanded: diag }} onPress={() => setDiag((v) => !v)} hitSlop={6} style={tap(styles.diagToggle)}>
+            <Text style={styles.diagLabel}>Diagnostics</Text>
+            <Feather name={diag ? 'chevron-up' : 'chevron-down'} size={16} color={quiet} />
+          </Pressable>
+          {diag ? (
+            <View testID="diagnostics-panel" style={styles.diag}>
+              <Text selectable testID="diagnostics-text" style={styles.diagText}>{diagText}</Text>
+              <Pressable testID="copy-diagnostics" accessibilityRole="button" accessibilityLabel="Copy diagnostics" onPress={() => { Clipboard.setStringAsync(diagText).catch(console.debug); }} hitSlop={6} style={tap(styles.copy)}><Text style={styles.copyText}>Copy</Text></Pressable>
+            </View>
+          ) : null}
+        </View>
         </ScrollView>
       </View>
       <DrawModal visible={drawing} backgroundUri={shot} onCancel={() => setDrawing(false)} onDone={(uri) => { setDrawing(false); onChange({ drawn: uri }); }} />
@@ -52,7 +73,7 @@ export function BugReportSheet({ visible, report, onChange, onClose, onSend }) {
   );
 }
 
-const makeStyles = ({ ink, paper, well, faint, band }) => StyleSheet.create({
+const makeStyles = ({ ink, paper, well, faint, quiet, band }) => StyleSheet.create({
   sheet: { flex: 1, backgroundColor: paper, padding: 16, gap: 14 }, body: { gap: 14 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, side: { minWidth: 64 },
   title: { color: ink, fontSize: 17, fontWeight: '600' }, action: { color: ink, fontSize: 16 },
@@ -65,5 +86,9 @@ const makeStyles = ({ ink, paper, well, faint, band }) => StyleSheet.create({
   pick: { justifyContent: 'center', gap: 8 }, thumb: { width: 36, height: 52, borderRadius: 6 },
   note: { height: 112, padding: 14, borderRadius: 14, borderCurve: 'continuous', backgroundColor: well, color: ink, fontSize: 16, lineHeight: 22, textAlignVertical: 'top' },
   send: { height: 52, borderRadius: 14, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: well },
+  diagSection: { marginTop: 10, gap: 8 },
+  diagToggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 8 }, diagLabel: { color: quiet, fontSize: 14, lineHeight: 18 },
+  diag: { padding: 12, gap: 10, borderRadius: 14, borderCurve: 'continuous', backgroundColor: well }, diagText: { color: quiet, fontSize: 13, lineHeight: 17 },
+  copy: { alignSelf: 'flex-start', paddingHorizontal: 14, paddingVertical: 6, borderRadius: 12, backgroundColor: ink }, copyText: { color: paper, fontSize: 14, fontWeight: '600' },
   sendReady: { backgroundColor: ink }, sendText: { color: faint, fontSize: 17, fontWeight: '600' }, sendTextReady: { color: paper },
 });
