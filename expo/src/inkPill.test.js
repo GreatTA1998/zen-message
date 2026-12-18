@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { INTENTS } from './delivery.js';
+import { bubbleFill } from './messageBubble.js';
 import {
   INK_PILL_HEIGHT,
   INK_PILL_PAD,
@@ -24,10 +25,14 @@ test('Option A Ink Pill palette defines distinct semantic fills for zen, defer, 
     assert.equal(p.fill.length, 3);
     assert.equal(p.text.length, 3);
     assert.equal(new Set(p.fill).size, 3, `${mode} fills must all be distinct`);
-    assert.ok(p.trackBg && p.thumbShadow && p.liveDot && p.sendFg);
+    assert.ok(p.thumbShadow && p.sendFg);
+    assert.ok(!p.trackBg && !p.trackShadow, 'no recessed track container');
+    // Pill fills come straight from the chat bubble fills (existing theme colors take precedence)
+    assert.deepEqual(p.fill, ['anytime', 'scheduled', 'realtime'].map((i) => bubbleFill(i, mode)));
   }
-  assert.deepEqual(INK_PILL_PALETTE.light.fill, ['#2F4F4F', '#C08A3E', '#E4604F']);
-  assert.deepEqual(INK_PILL_PALETTE.dark.fill, ['#86ABA1', '#E2B568', '#FF7A68']);
+  assert.equal(new Set(inkPillPalette({ mode: 'light', ink: '#1c1c1c' }).text).size, 1);
+  assert.equal(inkPillPalette({ mode: 'light', ink: '#1c1c1c' }).text[0], '#1c1c1c');
+  assert.equal(inkPillPalette({ mode: 'dark', ink: '#ABCDEF' }).text[0], '#ABCDEF', 'selected label follows the active theme ink');
   assert.deepEqual(INK_PILL_SPRING, { stiffness: 260, damping: 20, mass: 1 });
   assert.equal(INK_PILL_HEIGHT, 36);
 });
@@ -69,13 +74,13 @@ test('snapSlot snaps with flick velocity and clamps to [0, 2]', () => {
 test('inkSendTone keeps zen default and tints defer/live to match the Ink Pill', () => {
   assert.equal(inkSendTone('light', 0), null);
   assert.equal(inkSendTone('dark', 0), null);
-  assert.deepEqual(inkSendTone('light', 1), { bg: '#C08A3E', fg: '#FFFFFF' });
-  assert.deepEqual(inkSendTone('light', 2), { bg: '#E4604F', fg: '#FFFFFF' });
-  assert.deepEqual(inkSendTone('dark', 1), { bg: '#E2B568', fg: '#0E1117' });
-  assert.deepEqual(inkSendTone('dark', 2), { bg: '#FF7A68', fg: '#0E1117' });
+  assert.deepEqual(inkSendTone('light', 1), { bg: bubbleFill('scheduled', 'light'), fg: '#1c1c1c' });
+  assert.deepEqual(inkSendTone('light', 2), { bg: bubbleFill('realtime', 'light'), fg: '#1c1c1c' });
+  assert.deepEqual(inkSendTone('dark', 1), { bg: bubbleFill('scheduled', 'dark'), fg: '#F2F4F8' });
+  assert.deepEqual(inkSendTone('dark', 2), { bg: bubbleFill('realtime', 'dark'), fg: '#F2F4F8' });
 });
 
-test('ComposerFooter wires slidable InkPillSwitcher with spring thumb, live dot, drag PanResponder, and intact testIDs', () => {
+test('ComposerFooter wires slidable InkPillSwitcher with spring thumb, drag PanResponder, and intact testIDs', () => {
   const composer = src('./ComposerFooter.js');
   assert.match(composer, /function InkPillSwitcher/);
   assert.match(composer, /PanResponder\.create/);
@@ -83,9 +88,22 @@ test('ComposerFooter wires slidable InkPillSwitcher with spring thumb, live dot,
   assert.match(composer, /interpolateColor\(pos\.value, \[0, 1, 2\], palette\.fill\)/);
   assert.match(composer, /testID="intent-switcher"/);
   assert.match(composer, /testID="intent-thumb"/);
-  assert.match(composer, /testID="intent-live-dot"/);
   assert.match(composer, /testID=\{`intent-\$\{item\.id\}`\}/);
-  assert.match(composer, /adjustsFontSizeToFit minimumFontScale=\{0\.8\}/);
+});
+
+test('InkPillSwitcher labels are plain Text without auto-shrink, and live has no dot (native iOS regression)', () => {
+  const composer = src('./ComposerFooter.js');
+  const switcher = composer.slice(composer.indexOf('function InkPillSwitcher'), composer.indexOf('function ScheduledChoices'));
+  assert.doesNotMatch(switcher, /adjustsFontSizeToFit|minimumFontScale/);
+  assert.doesNotMatch(switcher, /Animated\.Text/);
+  assert.match(switcher, /<Text numberOfLines=\{1\} style=/);
+  assert.match(composer, /minHeight: INK_PILL_HEIGHT/);
+  assert.doesNotMatch(composer, /intentSlot: \{[^}]*[^-]height: INK_PILL_HEIGHT/);
+  assert.doesNotMatch(composer, /intent-live-dot|liveDot|livePulse/);
+  assert.doesNotMatch(src('./inkPill.js'), /liveDot/);
+  assert.doesNotMatch(composer, /trackBg|trackShadow/);
+  const intentText = composer.match(/intentText: \{([^}]*)\}/)[1];
+  assert.doesNotMatch(intentText, /lineHeight/);
 });
 
 test('compactDeferLabel keeps today times intact and shortens tomorrow to fit the 1/3 pill slot', () => {
