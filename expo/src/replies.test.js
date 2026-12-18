@@ -55,7 +55,7 @@ test('reply popovers freeze the thread: no header collapse, no keyboard resize, 
   assert.doesNotMatch(chat, /useEffect\([^\n]*hideChrome|hideChrome[^\n]*closeMenus/);
   assert.doesNotMatch(chat, /setNativeProps/);
   assert.match(chat, /pointerEvents=\{replyStack\.length \? 'none' : undefined\} testID="schedule-panel"/);
-  assert.match(chat, /footBottom = lifted \|\| !insets\.bottom/);
+  assert.match(chat, /footBottom = composerFootBottom/);
   assert.match(chat, /paddingBottom: kbShift\.value/);
   assert.match(chat, /thread=\{threadFor\(item, depth\)\}/);
   assert.doesNotMatch(chat + src('./ComposerFooter.js'), /autoFocus/);

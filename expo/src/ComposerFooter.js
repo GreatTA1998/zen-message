@@ -11,6 +11,8 @@ import { appendPastedText, captionTextFromClipboard, imageFilesFromClipboardData
 import { pickCameraPhoto, pickLibraryPhoto } from './pickPhoto';
 import { loadDraft, saveDraft } from './session';
 import { DrawModal } from './DrawModal';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { composerCardGeometry } from './composerGeometry';
 import { tick } from './feedback';
 const slop = { top: 8, bottom: 8, left: 3, right: 3 };
 
@@ -22,7 +24,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   const [chrome, setChrome] = useState(0), boxH = useRef(0), inH = useRef(0);
   const growH = useComposerGrow(inputRef, draft);
   const syncChrome = () => setChrome(Math.max(0, boxH.current - inH.current));
-  const composerArmed = useRef(false), { ink, paper, faint, mode, styles } = useTheme(makeStyles);
+  const composerArmed = useRef(false), { ink, paper, faint, mode, styles } = useTheme(makeStyles), insets = useSafeAreaInsets();
   useEffect(() => { if (!persistDraft) return undefined; let live = true; setDraftState(''); loadDraft(persistDraft).then((t) => { if (live) setDraftState(t); }); return () => { live = false; }; }, [persistDraft]);
   const setDraft = (next) => setDraftState((cur) => { const v = typeof next === 'function' ? next(cur) : next; if (persistDraft) saveDraft(v, persistDraft).catch(() => {}); return v; });
   const now = new Date(), columns = scheduledColumns(now), choices = columns.today.concat(columns.tomorrow), selectedAt = choices.find((at) => at.getTime() === choiceAt) ?? choices[0];
@@ -91,7 +93,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   );
   const Shell = compact ? View : GlassPill;
   return (
-    <Shell ref={composerRef} onLayout={(e) => { boxH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} testID={compact ? undefined : 'composer-bar'} style={compact ? styles.compact : styles.composer}>
+    <Shell ref={composerRef} onLayout={(e) => { boxH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} testID={compact ? undefined : 'composer-bar'} style={compact ? styles.compact : [styles.composer, composerCardGeometry({ os: Platform.OS, bottomInset: insets.bottom })]}>
       {timesOpen ? <ScheduledChoices columns={columns} choiceAt={choiceAt} selectedAt={selectedAt} onChoice={(at) => { setChoiceAt(at); setTimesOpen(false); }} /> : null}
       {photo || sticker ? (
         <View style={styles.previewWrap}>
@@ -158,7 +160,7 @@ const makeStyles = ({ ink, paper, well, band, edge }) => StyleSheet.create({
   choiceColumns: { flexDirection: 'row', gap: 8 }, choiceCol: { maxHeight: 220 },
   choiceRow: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, borderCurve: 'continuous' }, choiceRowOn: { backgroundColor: band },
   choiceText: { color: ink, fontSize: 15, lineHeight: 20 }, choiceTextOn: { fontWeight: '700' },
-  composer: { marginHorizontal: 16, marginTop: 10, marginBottom: 10, borderRadius: 26, borderCurve: 'continuous', overflow: 'hidden' },
+  composer: { marginTop: 10, marginBottom: 10, overflow: 'hidden' },
   compact: { borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: well, boxShadow: `0 0 0 1px ${edge}` },
   previewWrap: { paddingTop: 12, paddingHorizontal: 12 },
   preview: { width: 120, height: 88, borderRadius: 12, backgroundColor: '#f3f3f3' },
