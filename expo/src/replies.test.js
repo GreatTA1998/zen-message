@@ -146,7 +146,7 @@ test('backdrop reach: every full-width wrapper of the open root cell lets empty-
   assert.match(rec, /pointerEvents=\{root != null && root === item\.id \? 'box-none' : undefined\} style=\{\[style, layer\]\}/);
   assert.doesNotMatch(rec, /zIndex: 2, pointerEvents/);
   // The anchor's inner Animated.View (#330) spans the full cell width, so it must pass empty-space touches through too.
-  assert.match(rec, /<Animated\.View ref=\{innerRef\} pointerEvents="box-none" style=\{shift\}>/);
+  assert.match(rec, /<Animated\.View ref=\{innerRef\} pointerEvents="box-none" style=\{\[shift, hold\]\}>/);
   // Popover and replies list, including the list's content container, pass through at every depth (deepest level included).
   assert.match(rec, /<View pointerEvents="box-none" testID=\{'reply-popover-' \+ depth\}/);
   assert.match(rec, /<ScrollView pointerEvents="box-none" style=\{styles\.list\} contentContainerStyle=\{\[styles\.listIn, styles\.listPass\]\}/);
