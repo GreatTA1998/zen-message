@@ -1,4 +1,4 @@
-import { useContext, useRef } from 'react';
+import { useContext, useEffect, useRef } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { bubbleTone, linkParts, maskText, messageBubbleParts } from './messageBubble';
 import { Redact, web, photoMaxWidth, useTheme, tap } from './chatTheme';
@@ -38,6 +38,9 @@ export function ThreadMessage({ message, timeDivider = null, onRetry, onOpenPhot
 
 function measureAndOpen(ref, onLongPress) {
   if (!onLongPress) return;
+  const now = Date.now();
+  if (ref.holdOpenedAt && now - ref.holdOpenedAt < 600) return;
+  ref.holdOpenedAt = now;
   tick('Medium');
   if (ref.current?.measureInWindow) {
     ref.current.measureInWindow((x, y, width, height) => onLongPress({ x, y, width, height }));
@@ -66,6 +69,7 @@ function TextBubble({ message, incoming, open, onLongPress }) {
   return (
     <Pressable
       ref={ref}
+      {...useNativeHold(ref, onLongPress)}
       testID={incoming ? 'bubble-in' : 'bubble-out'}
       delayLongPress={320}
       onLongPress={onLongPress ? () => measureAndOpen(ref, onLongPress) : undefined}
@@ -100,6 +104,7 @@ function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto, onLongPress, pa
   return (
     <Pressable
       ref={ref}
+      {...useNativeHold(ref, onLongPress)}
       testID={incoming ? `${kind}-in` : `${kind}-out`}
       accessibilityRole="button"
       accessibilityLabel={sticker ? 'View drawing' : 'View photo'}
@@ -112,6 +117,32 @@ function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto, onLongPress, pa
       {redact ? null : uri ? <Image testID={sticker ? 'bubble-sticker' : 'bubble-photo'} source={{ uri }} resizeMode={sticker ? 'contain' : 'cover'} style={styles.mediaImage} /> : <ActivityIndicator testID="media-loading" style={styles.mediaImage} color={faint} />}
     </Pressable>
   );
+}
+
+/**
+ * iOS fallback: the read-only TextInput used for native link detection can take the touch and keep the Pressable's own
+ * onLongPress from firing. Touch events still bubble from it to the bubble, so time the hold here too (native only;
+ * measureAndOpen ignores the duplicate if both fire).
+ */
+function useNativeHold(ref, onLongPress) {
+  const timer = useRef(null), from = useRef(null);
+  const clear = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
+  useEffect(() => clear, []);
+  if (web || !onLongPress) return null;
+  return {
+    onTouchStart: (e) => {
+      const t = e.nativeEvent;
+      from.current = { x: t.pageX, y: t.pageY };
+      clear();
+      timer.current = setTimeout(() => { timer.current = null; measureAndOpen(ref, onLongPress); }, 320);
+    },
+    onTouchMove: (e) => {
+      const t = e.nativeEvent;
+      if (from.current && Math.hypot(t.pageX - from.current.x, t.pageY - from.current.y) > 10) clear();
+    },
+    onTouchEnd: clear,
+    onTouchCancel: clear,
+  };
 }
 
 /** Bubbles may grow to the full row width, leaving only this outer gap to each screen edge (short messages stay compact). */

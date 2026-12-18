@@ -122,6 +122,18 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   };
   const clearNotice = useCallback(() => setNotice({ text: '' }), []), flashNotice = (text, top) => setNotice({ text, top });
   const closeMenus = () => { setScheduleOpen(false); setAccountOpen(false); setMsgMenu(null); setContactMenu(null); };
+  // Touch long-press opens the menu while the finger is still down; lifting it then sends a compatibility click that lands on the
+  // freshly mounted menu backdrop and closed the menu at once. Swallow exactly that one click (the first click after the lift).
+  const swallowLiftClick = useRef(false);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
+    let lifted = false, timer = null;
+    // Only a touch lift is followed by a compatibility click; a mouse release must not arm the guard.
+    const onLift = (e) => { if (!swallowLiftClick.current || (e.type === 'pointerup' && e.pointerType !== 'touch')) return; lifted = true; clearTimeout(timer); timer = setTimeout(() => { swallowLiftClick.current = false; lifted = false; }, 700); };
+    const onClick = (e) => { if (!lifted) return; lifted = false; swallowLiftClick.current = false; clearTimeout(timer); e.preventDefault(); e.stopPropagation(); };
+    document.addEventListener('touchend', onLift, true); document.addEventListener('pointerup', onLift, true); document.addEventListener('click', onClick, true);
+    return () => { clearTimeout(timer); document.removeEventListener('touchend', onLift, true); document.removeEventListener('pointerup', onLift, true); document.removeEventListener('click', onClick, true); };
+  }, []);
   const closeReplies = (depth) => { Keyboard.dismiss(); popReplies(depth); };
   useEffect(() => popReplies(0), [selectedContactId, panel]);
   const syncPickedAfterRemoval = (targetId) => {
@@ -169,7 +181,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const openGroup = async ({ name, add }) => { const { groupId } = await saveGroup({ name, add }); setPickedId(groupId); savePickedContact(groupId).catch((e) => console.warn('[groups] pick', e)); setPanel('chat'); };
   const who = (m) => (m.speaker ? { id: m.speaker, name: people[m.speaker]?.firstName, uri: people[m.speaker]?.avatar || null } : m.direction === 'in' ? { id: contact?.id, name: contact?.firstName, uri: contact?.avatar } : { id: accountId, name: inbox?.user?.firstName, uri: inbox?.user?.avatar });
   const threadFor = (item, depth) => replyStack[depth] === item.id ? <ReplyPopover depth={depth} replies={(replies.get(item.id) || []).filter((m) => !replyStack.slice(0, depth + 1).includes(m.id))} renderMessage={(m) => renderMessage(m, depth + 1)} composer={depth === replyStack.length - 1 ? <ComposerFooter testID={'reply-composer-' + depth} compact disabled={!contactActive} persistDraft={item.id} autoFocus={focusTarget === item.id} onSend={(p) => send(p, item.id)} /> : null} /> : null;
-  const renderMessage = (item, depth) => <ThreadMessage key={item.id} message={item} timeDivider={depth === 0 ? timeDividers.get(item.id) : null} replies={replies.get(item.id)} who={who} onReplies={() => openReplies(depth, item.id, { focus: false })} onLongPress={!item._out && !item.failed ? (anchor) => { closeMenus(); setMsgMenu({ id: item.id, depth, anchor }); } : undefined} onRetry={item.failed ? () => outbox.retry(item.id) : undefined} onOpenPhoto={openPhoto} flat={depth > 0} outside={replyStack.length > depth + 1 && replyStack[depth] !== item.id} thread={threadFor(item, depth)} dim={depth === 0 && replyStack.length > 0 && replyStack[0] !== item.id} />;
+  const renderMessage = (item, depth) => <ThreadMessage key={item.id} message={item} timeDivider={depth === 0 ? timeDividers.get(item.id) : null} replies={replies.get(item.id)} who={who} onReplies={() => openReplies(depth, item.id, { focus: false })} onLongPress={!item._out && !item.failed ? (anchor) => { closeMenus(); swallowLiftClick.current = web; setMsgMenu({ id: item.id, depth, anchor }); } : undefined} onRetry={item.failed ? () => outbox.retry(item.id) : undefined} onOpenPhoto={openPhoto} flat={depth > 0} outside={replyStack.length > depth + 1 && replyStack[depth] !== item.id} thread={threadFor(item, depth)} dim={depth === 0 && replyStack.length > 0 && replyStack[0] !== item.id} />;
   const threadAnchor = useThreadAnchor(replyStack[0]);
   // Keyboard lift: the full keyboard in the main chat; with a reply thread open, only its overlap with the open thread (see keyboardShift).
   const threadOpen = replyStack.length > 0, kbLift = keyboardShift(threadOpen ? replyKeyboardInset(keyboardInset, insets.bottom, web) : keyboardInset, threadOpen, threadAnchor.room), kbTiming = web ? { duration: 0 } : KEYBOARD_SHIFT_TIMING;
@@ -205,7 +217,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
                 <PersonAvatar id={accountId} name={inbox?.user?.firstName} uri={inbox?.user?.avatar} size={38} />
               </Pressable>
             </View>
-          <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} unread={unread} onPick={pickContact} onHold={(item, anchor) => { tick('Medium'); if (isGroupId(item.id)) setGroupSheet(item.id); else if (anchor) { closeMenus(); setContactMenu({ id: item.id, anchor }); } }} onToggleAdd={() => setPanel((cur) => (cur === 'add' ? 'chat' : 'add'))} />
+          <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} unread={unread} onPick={pickContact} onHold={(item, anchor) => { tick('Medium'); if (isGroupId(item.id)) setGroupSheet(item.id); else if (anchor) { closeMenus(); swallowLiftClick.current = web; setContactMenu({ id: item.id, anchor }); } }} onToggleAdd={() => setPanel((cur) => (cur === 'add' ? 'chat' : 'add'))} />
         </Animated.View>
         <View style={styles.stage} onLayout={(e) => setStageH(Math.ceil(e.nativeEvent.layout.height))}>
           {panel === 'add' ? <View style={[styles.stage, { paddingTop: stripPad }]}><PlusView code={myCode} onLookup={onLookup} onNewGroup={() => setPanel('group')} onAdd={async (code) => { const result = await onAdd(code); if (!result) setPanel('chat'); return result; }} /></View> : null}
