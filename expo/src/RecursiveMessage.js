@@ -1,5 +1,5 @@
 import { cloneElement, createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { OutlineIcon } from './OutlineIcons';
 import { PersonAvatar } from './contacts';
@@ -13,9 +13,9 @@ export function ReplyTrigger({ messageId, at, replies = [], who, speaker, onOpen
   const openMore = () => moreRef.current?.measureInWindow((x, y, width, height) => onMore({ x, y, width, height }));
   const faces = [...new Map(replies.map((r) => [who?.(r)?.id ?? r.direction, who?.(r)])).values()].filter(Boolean).slice(-3);
   return (
-    <View style={[styles.meta, style]}>
-      {speaker ? <View testID={'speaker-' + messageId} style={styles.speaker}><PersonAvatar id={speaker.id} name={speaker.name} uri={speaker.uri} size={18} /><Text numberOfLines={1} style={[styles.label, styles.labelOn]}>{redact ? '••' : speaker.name || speaker.id}</Text></View> : null}
-      <Text testID={'time-' + messageId} style={[styles.label, { color: meta }]}>{messageTime(at)}</Text>
+    <View pointerEvents="box-none" style={[styles.meta, style]}>
+      {speaker ? <View pointerEvents="box-none" testID={'speaker-' + messageId} style={styles.speaker}><PersonAvatar id={speaker.id} name={speaker.name} uri={speaker.uri} size={18} /><Text pointerEvents="none" numberOfLines={1} style={[styles.label, styles.labelOn]}>{redact ? '••' : speaker.name || speaker.id}</Text></View> : null}
+      <Text pointerEvents="none" testID={'time-' + messageId} style={[styles.label, { color: meta }]}>{messageTime(at)}</Text>
       <Pressable testID={'reply-' + messageId} accessibilityRole="button" accessibilityLabel={n ? replyLabel(n) : 'Reply'} hitSlop={10} onPress={onOpen} style={tap(styles.trigger, n && styles.triggerOn)}>
         {n ? <>{faces.map((p, i) => <PersonAvatar key={p.id} id={p.id} name={p.name} uri={p.uri} size={18} style={i ? styles.overlap : null} />)}<Text style={[styles.label, styles.labelOn]}>{replyLabel(n)}</Text></> : <OutlineIcon name="corner-up-left" size={20} color={meta} />}
       </Pressable>
@@ -55,13 +55,15 @@ export function ReplyBackdrop({ onClose }) {
   return <Pressable testID="reply-backdrop" accessibilityLabel="Close replies" onPress={onClose} style={[StyleSheet.absoluteFill, styles.scrim, styles.backdrop]} />;
 }
 
+/** Replies sit in a plain View, not a ScrollView: on iOS Fabric a ScrollView's hit test returns its inner UIScrollView, which is not the component view itself,
+ * so pointerEvents="box-none" on it still claims every empty-space touch inside the thread. The chat's own list scrolls the thread instead. */
 /** One depth of the fractal thread, indented under its source bubble and joined to it by a vertical thread line: the replies and, at the deepest open level only, the shared composer. */
 export function ReplyPopover({ depth, replies, renderMessage, composer }) {
   const { styles } = useTheme(makeStyles);
   return (
     <View pointerEvents="box-none" testID={'reply-popover-' + depth} style={[styles.popover, depth > 0 && styles.nested]}>
       <View pointerEvents="none" style={styles.line} />
-      {replies.length ? <ScrollView pointerEvents="box-none" style={styles.list} contentContainerStyle={[styles.listIn, styles.listPass]} keyboardShouldPersistTaps="handled">{replies.map(renderMessage)}</ScrollView> : null}
+      {replies.length ? <View pointerEvents="box-none" style={[styles.list, styles.listIn]}>{replies.map(renderMessage)}</View> : null}
       {composer ? cloneElement(composer, { room: 360 }) : null}
     </View>
   );
@@ -76,5 +78,5 @@ const makeStyles = ({ quiet, ink, well, veil, rule }) => StyleSheet.create({
   line: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 2, borderRadius: 1, backgroundColor: rule }, nested: { marginRight: 15 },
   backdrop: { zIndex: 5 },
   scrim: { backgroundColor: veil, ...(web && { backdropFilter: 'blur(6px)' }) },
-  list: { flexGrow: 0, flexShrink: 1 }, listPass: { pointerEvents: 'box-none' }, listIn: { gap: 12 },
+  list: { flexGrow: 0, flexShrink: 1 }, listIn: { gap: 12 },
 });
