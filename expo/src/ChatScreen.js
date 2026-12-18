@@ -19,6 +19,7 @@ import { ActionMenu, MessageMenu, MessageSheet, ReportSheet } from './MessageAct
 import { FriendRequestView } from './FriendRequestView';
 import { Redact, web, useTheme, tap, moon } from './chatTheme';
 import { ComposerFooter } from './ComposerFooter';
+import { composerFootBottom } from './composerGeometry';
 import { ThreadMessage } from './ThreadMessage';
 import { ContactStrip } from './ContactStrip';
 import { GlassPill } from './GlassPill';
@@ -52,7 +53,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [headerH, setHeaderH] = useState(176), [composerH, setComposerH] = useState(128);
   const [groupSheet, setGroupSheet] = useState(null), [contactMenu, setContactMenu] = useState(null), [reporting, setReporting] = useState(null), [stageH, setStageH] = useState(0);
   const focusRequest = useRef(0), outboxRef = useRef(null), ownerRef = useRef(''), layerRef = useRef(null);
-  const [keyboardInset] = useKeyboardInset(), insets = useSafeAreaInsets(), lifted = keyboardInset > 0, footBottom = lifted || !insets.bottom ? insets.bottom : Math.max(insets.bottom - 23, 8), hideChrome = Platform.OS !== 'web' && lifted && panel === 'chat', stripPad = hideChrome ? 0 : headerH, { styles, quiet, ink, paper } = useTheme(makeStyles), { scale: fontScale } = useFont();
+  const [keyboardInset] = useKeyboardInset(), insets = useSafeAreaInsets(), lifted = keyboardInset > 0, footBottom = composerFootBottom({ bottomInset: insets.bottom, keyboardOpen: lifted }), hideChrome = Platform.OS !== 'web' && lifted && panel === 'chat', stripPad = hideChrome ? 0 : headerH, { styles, quiet, ink, paper } = useTheme(makeStyles), { scale: fontScale } = useFont();
   useEffect(() => { loadPickedContact().then((id) => { if (id) setPickedId(id); }); }, []);
   // Header collapse is derived from the keyboard: the slide eases with the keyboard-shift timing, and nothing here touches focus or menus.
   const chrome = useDerivedValue(() => withTiming(hideChrome ? 1 : 0, KEYBOARD_SHIFT_TIMING)), topFx = useAnimatedStyle(() => ({ transform: [{ translateY: -headerH * chrome.value }] }));
