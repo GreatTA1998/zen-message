@@ -41,12 +41,13 @@ test('composer footer is strictly single-line with one + attach button, zen/defe
   assert.match(composer, /composerCardGeometry/);
 });
 
-test('unified floating Liquid Glass top island over per-chat scenery and floating composer edge', () => {
+test('full-width non-island frosted top sheet over per-chat scenery and floating composer edge', () => {
   const screen = src('./ChatScreen.js');
   assert.match(screen, /testID="chat-scene"/);
-  assert.match(screen, /testID="top-island"/);
-  assert.match(screen, /topIsland: \{ borderRadius: 28, borderCurve: 'continuous'/);
-  assert.match(screen, /islandDivider: \{ height: StyleSheet\.hairlineWidth/);
+  assert.match(screen, /<GlassPill pointerEvents="none" testID="top-sheet" style=\{StyleSheet\.absoluteFill\} \/>/);
+  assert.match(screen, /style=\{\[styles\.top, topFx, \{ paddingTop: insets\.top \}\]\}/);
+  assert.match(screen, /top: \{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4, borderBottomWidth: StyleSheet\.hairlineWidth/);
+  assert.doesNotMatch(screen, /top-island|topIsland|islandDivider|paddingHorizontal: 14 \}/);
   assert.match(src('./ComposerFooter.js'), /0 0 0 0\.5px rgba\(255,255,255,0\.78\)/);
 });
 
