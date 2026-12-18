@@ -1,7 +1,7 @@
 import { cloneElement, createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { MaterialIcons } from '@expo/vector-icons';
+import { OutlineIcon } from './OutlineIcons';
 import { PersonAvatar } from './contacts';
 import { Redact, useTheme, tap, web } from './chatTheme';
 import { useCellLayout, useThreadHoldStyle, useThreadInnerRef, useThreadShiftStyle, useCellTop } from './useThreadAnchor';
@@ -9,17 +9,17 @@ import { messageTime, replyLabel } from './replies';
 
 /** Inline trigger under every message: a reply icon, or the repliers' faces + "N replies", plus "⋯" on your own. Each opens its popover anchored to its message. In a group, someone else's message leads with its speaker. */
 export function ReplyTrigger({ messageId, at, replies = [], who, speaker, onOpen, onMore, style }) {
-  const moreRef = useRef(null), { quiet, styles } = useTheme(makeStyles), n = replies.length, redact = useContext(Redact);
+  const moreRef = useRef(null), { quiet, meta, styles } = useTheme(makeStyles), n = replies.length, redact = useContext(Redact);
   const openMore = () => moreRef.current?.measureInWindow((x, y, width, height) => onMore({ x, y, width, height }));
   const faces = [...new Map(replies.map((r) => [who?.(r)?.id ?? r.direction, who?.(r)])).values()].filter(Boolean).slice(-3);
   return (
     <View style={[styles.meta, style]}>
       {speaker ? <View testID={'speaker-' + messageId} style={styles.speaker}><PersonAvatar id={speaker.id} name={speaker.name} uri={speaker.uri} size={18} /><Text numberOfLines={1} style={[styles.label, styles.labelOn]}>{redact ? '••' : speaker.name || speaker.id}</Text></View> : null}
-      <Text testID={'time-' + messageId} style={styles.label}>{messageTime(at)}</Text>
+      <Text testID={'time-' + messageId} style={[styles.label, { color: meta }]}>{messageTime(at)}</Text>
       <Pressable testID={'reply-' + messageId} accessibilityRole="button" accessibilityLabel={n ? replyLabel(n) : 'Reply'} hitSlop={10} onPress={onOpen} style={tap(styles.trigger, n && styles.triggerOn)}>
-        {n ? <>{faces.map((p, i) => <PersonAvatar key={p.id} id={p.id} name={p.name} uri={p.uri} size={18} style={i ? styles.overlap : null} />)}<Text style={[styles.label, styles.labelOn]}>{replyLabel(n)}</Text></> : <MaterialIcons name="reply" size={24} color={quiet} />}
+        {n ? <>{faces.map((p, i) => <PersonAvatar key={p.id} id={p.id} name={p.name} uri={p.uri} size={18} style={i ? styles.overlap : null} />)}<Text style={[styles.label, styles.labelOn]}>{replyLabel(n)}</Text></> : <OutlineIcon name="corner-up-left" size={20} color={meta} />}
       </Pressable>
-      {onMore ? <Pressable ref={moreRef} testID={'more-' + messageId} accessibilityRole="button" accessibilityLabel="More" hitSlop={10} onPress={openMore} style={tap(styles.trigger)}><MaterialIcons name="more-vert" size={24} color={quiet} /></Pressable> : null}
+      {onMore ? <Pressable ref={moreRef} testID={'more-' + messageId} accessibilityRole="button" accessibilityLabel="More" hitSlop={10} onPress={openMore} style={tap(styles.trigger)}><OutlineIcon name="more-vertical" size={20} color={meta} /></Pressable> : null}
     </View>
   );
 }

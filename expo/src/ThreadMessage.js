@@ -53,7 +53,7 @@ function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto, pass }) {
   );
 }
 
-const makeStyles = ({ ink, quiet, bubble, scheduled, zen }) => StyleSheet.create({
+const makeStyles = ({ ink, quiet, bubble, scheduled, zen, link }) => StyleSheet.create({
   messageStack: { gap: 6, alignSelf: 'stretch' },
   stackFlat: { marginTop: 0, gap: 4 }, open: { zIndex: 2, gap: 0 }, bubbleOpen: { marginBottom: 0 }, dim: { opacity: 0.35 },
   messageStackIn: { marginTop: 10 },
@@ -73,6 +73,6 @@ const makeStyles = ({ ink, quiet, bubble, scheduled, zen }) => StyleSheet.create
   tailJoin: { position: 'absolute', left: 0, top: 11, width: 16, height: 8 },
   bubbleText: { color: ink, fontSize: 17, lineHeight: 22, padding: 0, wordBreak: 'break-word' },
   /** Bug-report mask: password-style dots in the quiet colour (sized so a masked line wraps like the real text). */
-  link: { textDecorationLine: 'underline' },
+  link: { color: link },
   masked: { color: quiet, fontSize: 12, letterSpacing: 0.5 },
 });
