@@ -26,13 +26,13 @@ test('native hold has the web shift sign: +delta on open draws the parent back d
   assert.equal(nextHold(20, -50), -30);
 });
 
-test('native hold releases from the drawn-back position to 0 with ease-in-out, keeping its sign throughout', () => {
+test('native hold releases from the drawn-back position to 0 with cubic ease-out, keeping its sign throughout', () => {
   const d = KEYBOARD_SHIFT_TIMING.duration;
   assert.equal(holdAt(120, 0, d), 120);
-  assert.equal(holdAt(120, d / 4, d), 120 * (1 - 2 * 0.25 ** 2));
-  assert.equal(holdAt(120, d / 2, d), 60);
-  assert.equal(holdAt(120, (3 * d) / 4, d), 120 * (2 * 0.25 ** 2));
-  assert.equal(holdAt(-120, d / 2, d), -60);
+  assert.equal(holdAt(120, d / 4, d), 120 * 0.75 ** 3);
+  assert.equal(holdAt(120, d / 2, d), 120 * 0.5 ** 3);
+  assert.equal(holdAt(120, (3 * d) / 4, d), 120 * 0.25 ** 3);
+  assert.equal(holdAt(-120, d / 2, d), -120 * 0.5 ** 3);
   assert.equal(holdAt(120, d, d), 0);
   assert.equal(holdAt(120, d * 2, d), 0);
   const samples = [0, 0.1, 0.3, 0.5, 0.7, 0.9, 1].map((f) => holdAt(120, f * d, d));
@@ -43,5 +43,5 @@ test('native hold release runs over KEYBOARD_SHIFT_TIMING.duration', () => {
   const src = readFileSync(new URL('./useThreadAnchor.js', import.meta.url), 'utf8');
   assert.match(src, /duration = KEYBOARD_SHIFT_TIMING\.duration/);
   assert.match(src, /holdAt\(from, now - start, duration\)/);
-  assert.equal(holdAt(100, KEYBOARD_SHIFT_TIMING.duration / 2, KEYBOARD_SHIFT_TIMING.duration), 50);
+  assert.equal(holdAt(100, KEYBOARD_SHIFT_TIMING.duration / 2, KEYBOARD_SHIFT_TIMING.duration), 12.5);
 });

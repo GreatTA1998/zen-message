@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { keyboardShift, replyKeyboardInset, spaceBelow, REPLY_KEYBOARD_GAP } from './keyboardShift.js';
-import { KEYBOARD_SHIFT_TIMING } from './keyboardTiming.js';
+import { KEYBOARD_EASING_BEZIER, KEYBOARD_SHIFT_TIMING } from './keyboardTiming.js';
 
 test('no thread: the main chat lifts by the full keyboard inset', () => {
   assert.equal(keyboardShift(300, false, 500), 300);
@@ -40,12 +40,14 @@ test('room below = cell layout y minus scroll offset (inverted list)', () => {
   assert.equal(spaceBelow(undefined, 0), null);
 });
 
-test('keyboard shift and thread-open motion run at 125ms, and iOS keyboard events do not override it with their own duration', () => {
-  assert.equal(KEYBOARD_SHIFT_TIMING.duration, 125);
+test('keyboard shift matches iOS keyboard duration (250ms default + e.duration) and UIKit ease-out bezier curve', () => {
+  assert.equal(KEYBOARD_SHIFT_TIMING.duration, 250);
+  assert.deepEqual(KEYBOARD_EASING_BEZIER, [0.38, 0.70, 0.125, 1.0]);
   const inset = readFileSync(new URL('./useKeyboardInset.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(inset, /e\?\.duration/);
+  assert.match(inset, /e\?\.duration/);
+  assert.match(inset, /Easing\.bezier\(\.\.\.KEYBOARD_EASING_BEZIER\)/);
   const chat = readFileSync(new URL('./ChatScreen.js', import.meta.url), 'utf8');
-  assert.match(chat, /withTiming\(hideChrome \? 1 : 0, KEYBOARD_SHIFT_TIMING\)/);
+  assert.match(chat, /withTiming\(hideChrome \? 1 : 0, kbTiming\)/);
   assert.match(chat, /paddingBottom: kbShift\.value/);
   assert.match(chat, /keyboardShift\(threadOpen \? replyKeyboardInset\(keyboardInset, insets\.bottom, web\) : keyboardInset, threadOpen, threadAnchor\.room\)/);
 });

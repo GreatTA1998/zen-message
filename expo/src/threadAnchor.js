@@ -21,11 +21,11 @@ export const ThreadAnchor = createContext(null);
  */
 export const nextHold = (held, delta) => held + delta;
 
-/** Quadratic ease-in-out: the easing withTiming uses by default, shared with the keyboard shift. */
-export const easeInOutQuad = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+/** Cubic ease-out: launches smoothly with zero ease-in hesitation, matching the keyboard shift curve. */
+export const easeOutCubic = (t) => 1 - (1 - t) ** 3;
 
 /** The hold `elapsed` ms into its release: `from` eased back to 0 over `duration`, 0 once the duration has passed. */
 export function holdAt(from, elapsed, duration) {
   const t = Math.min(1, Math.max(0, elapsed / duration));
-  return t < 1 ? from * (1 - easeInOutQuad(t)) : 0;
+  return t < 1 ? from * (1 - easeOutCubic(t)) : 0;
 }
