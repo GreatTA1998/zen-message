@@ -1,21 +1,17 @@
 import { useRef, useState } from 'react';
-import { FlatList, Modal, PanResponder, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Image, Modal, PanResponder, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import Constants from 'expo-constants';
-import * as Clipboard from 'expo-clipboard';
-import * as Updates from 'expo-updates';
 import { useTheme, tap } from './chatTheme';
-import { releaseFacts } from './appUpdate';
 import { nameMatches } from './people';
 import { FONT_SCALES, INSET, setFont, snapStep, useFont } from './fontPrefs';
-import { crashTest, diagnosticsText } from './telemetry';
+import { crashTest } from './telemetry';
+import { useMediaUri } from './useMediaUri';
 import {
   HOURS24, MINUTES5, WHEEL_IDLE_MS, WHEEL_ROW, WHEEL_ROWS,
   clampHour24, initialIndex, snapMinute, valueAtOffset, wheelPad, wheelY,
 } from './schedulePicker';
 
 const DELETE_ACCOUNT_CONSEQUENCE = 'Your account, contacts, and messages are permanently removed from Zen Message and sign-in is cleared. This cannot be undone.';
-const expo = Constants.expoConfig;
 const crashTestEnabled = __DEV__ || process.env.EXPO_PUBLIC_CRASH_TEST === '1';
 const pad = wheelPad();
 const menuPress = (styles, testID, label, onPress, style) => (
@@ -24,11 +20,10 @@ const menuPress = (styles, testID, label, onPress, style) => (
   </Pressable>
 );
 
-export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDeleteAccount, onReportBug, hasPhoto, onPhoto }) {
-  const [more, setMore] = useState(false), [diag, setDiag] = useState(false), [blockedOpen, setBlockedOpen] = useState(false);
+export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDeleteAccount, onReportBug, hasPhoto, photoUri, onPhoto, onPhotoOptions }) {
+  const [more, setMore] = useState(false), [blockedOpen, setBlockedOpen] = useState(false);
   const { scale } = useFont(), { styles, quiet } = useTheme(makeStyles);
-  const f = releaseFacts(expo, Updates.createdAt, Updates.updateId, Constants.nativeBuildVersion);
-  const diagText = diag ? [`Build ${f.version} (${f.build})`, `Update ${f.hash}`, f.when && `Updated ${f.when}`, ...diagnosticsText().split('\n').slice(2)].filter(Boolean).join('\n') : '';
+  const photo = useMediaUri(hasPhoto ? photoUri : null);
   return (
     <View testID="account-menu" style={{ width: 248 }}>
       <View style={styles.idRow}>
@@ -45,17 +40,12 @@ export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDelet
           <Pressable testID={'unblock-' + p.id} accessibilityRole="button" accessibilityLabel={`Unblock ${p.firstName || p.id}`} onPress={() => onUnblock(p)} hitSlop={6} style={tap(styles.more)}><Text style={styles.menuText}>Unblock</Text></Pressable>
         </View>
       )) : null}
-      {menuPress(styles, 'profile-photo', 'Profile photo', () => onPhoto(false), styles.menuRow)}
-      {hasPhoto ? menuPress(styles, 'remove-photo', 'Remove photo', () => onPhoto(true), styles.menuRow) : null}
+      <Pressable testID="profile-photo" accessibilityRole="button" accessibilityLabel="Profile photo" onPress={hasPhoto ? onPhotoOptions : () => onPhoto(false)} style={tap([styles.menuRow, styles.photoMenuRow])}>
+        <Text style={styles.menuText}>Profile photo</Text>
+        {hasPhoto && photo ? <Image testID="profile-photo-preview" source={{ uri: photo }} resizeMode="cover" style={styles.photoPreview} /> : null}
+      </Pressable>
       <View style={styles.menuRowQuiet}><FontSlider value={scale} onChange={(step) => setFont({ scale: step })} /></View>
-      {menuPress(styles, 'show-diagnostics', diag ? 'Hide diagnostics' : 'Show diagnostics', () => setDiag((v) => !v), styles.menuRow)}
-      {diag ? (
-        <View testID="diagnostics-panel" style={styles.diag}>
-          <Text selectable testID="diagnostics-text" style={styles.menuTextQuiet}>{diagText}</Text>
-          <Pressable testID="copy-diagnostics" accessibilityRole="button" accessibilityLabel="Copy diagnostics" onPress={() => { Clipboard.setStringAsync(diagText).catch(console.debug); }} hitSlop={6} style={tap(styles.copy)}><Text style={styles.copyText}>Copy</Text></Pressable>
-        </View>
-      ) : null}
-      {menuPress(styles, 'bug-report-button', 'Report a bug', onReportBug, styles.menuRow)}
+      {menuPress(styles, 'bug-report-button', 'Give feedback', onReportBug, styles.menuRow)}
       {menuPress(styles, 'logout-button', 'Log out', onLogout, styles.menuRow)}
     </View>
   );
@@ -83,6 +73,24 @@ function FontSlider({ value, onChange }) {
       </View>
       <Text style={styles.fontBig}>A</Text>
     </View>
+  );
+}
+
+/** Profile photo already set: Change / Remove (destructive) / Cancel, same Zen card on iOS and web. Rendered by ChatScreen. */
+export function PhotoOptionsSheet({ visible, onCancel, onChange, onRemove }) {
+  const { styles } = useTheme(makeStyles), pick = (fn) => () => { onCancel(); fn(); };
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+      <Pressable testID="photo-options-backdrop" accessibilityLabel="Cancel" onPress={onCancel} style={styles.scrim} />
+      <View style={styles.sheetWrap} pointerEvents="box-none">
+        <View testID="photo-options" style={styles.photoSheet}>
+          <Pressable testID="photo-change" accessibilityRole="button" accessibilityLabel="Change photo" onPress={pick(onChange)} style={tap(styles.sheetRow)}><Text style={styles.sheetText}>Change photo</Text></Pressable>
+          <View style={styles.sheetRule} />
+          <Pressable testID="photo-remove" accessibilityRole="button" accessibilityLabel="Remove photo" onPress={pick(onRemove)} style={tap(styles.sheetRow)}><Text style={[styles.sheetText, styles.menuTextAlert]}>Remove photo</Text></Pressable>
+        </View>
+        <Pressable testID="photo-options-cancel" accessibilityRole="button" accessibilityLabel="Cancel" onPress={onCancel} style={tap([styles.photoSheet, styles.sheetRow])}><Text style={[styles.sheetText, { fontWeight: '600' }]}>Cancel</Text></Pressable>
+      </View>
+    </Modal>
   );
 }
 
@@ -143,6 +151,13 @@ const makeStyles = ({ ink, paper, well, quiet, alert, band, faint }) => StyleShe
   menuConsequence: { color: ink, fontSize: 14, lineHeight: 19 },
   menuTextAlert: { color: alert },
   menuRow: { paddingVertical: 13, paddingHorizontal: 18 },
+  photoMenuRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  photoPreview: { width: 26, height: 26, borderRadius: 13 },
+  sheetWrap: { position: 'absolute', left: 12, right: 12, bottom: 28, gap: 8 },
+  photoSheet: { borderRadius: 16, borderCurve: 'continuous', backgroundColor: paper, overflow: 'hidden' },
+  sheetRow: { minHeight: 56, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, paddingVertical: 14 },
+  sheetText: { color: ink, fontSize: 17, lineHeight: 22, textAlign: 'center' },
+  sheetRule: { height: StyleSheet.hairlineWidth, backgroundColor: faint, opacity: 0.4 },
   menuText: { color: ink, fontSize: 16, lineHeight: 21 },
   wheelCol: { flex: 1, overflow: 'hidden' },
   wheelBand: { position: 'absolute', left: 4, right: 4, borderRadius: 8, backgroundColor: band },
@@ -150,8 +165,6 @@ const makeStyles = ({ ink, paper, well, quiet, alert, band, faint }) => StyleShe
   wheelText: { color: faint, fontSize: 20, lineHeight: 24, textAlign: 'center', fontVariant: ['tabular-nums'] },
   wheelTextOn: { color: ink, fontWeight: '600' },
   idRow: { flexDirection: 'row', alignItems: 'center' }, more: { paddingHorizontal: 14, paddingVertical: 12 },
-  diag: { marginHorizontal: 12, marginBottom: 4, padding: 12, gap: 10, borderRadius: 14, borderCurve: 'continuous', backgroundColor: band },
-  copy: { alignSelf: 'flex-start', paddingHorizontal: 14, paddingVertical: 6, borderRadius: 12, backgroundColor: ink }, copyText: { color: paper, fontSize: 14, fontWeight: '600' },
   fontRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   fontSmall: { color: ink, fontSize: 14, lineHeight: 18 }, fontBig: { color: ink, fontSize: 22, lineHeight: 26 }, slider: { flex: 1, height: 32 },
   track: { position: 'absolute', left: 4, right: 4, top: 14.5, height: 3, borderRadius: 1.5, backgroundColor: faint, opacity: 0.4 },

@@ -85,8 +85,19 @@ test('ZMB-35 account menu: ⋮ hides Delete, typed-name confirm, stepped slider,
   assert.match(settings, /thumb: \{[^}]*width: 22, height: 22[^}]*boxShadow/);
   assert.match(settings, /fontSmall: \{ color: ink, fontSize: 14/);
   assert.match(settings, /fontBig: \{ color: ink, fontSize: 22/);
-  assert.match(settings, /testID="show-diagnostics"|'show-diagnostics'/);
-  assert.match(settings, /Clipboard\.setStringAsync\(diagText\)/);
+  // Consolidated menu: no Remove photo / Show diagnostics rows; diagnostics live inside Give feedback.
+  assert.doesNotMatch(settings, /remove-photo|show-diagnostics|diagnostics|Report a bug/);
+  assert.match(settings, /'bug-report-button', 'Give feedback'/);
+  assert.match(settings, /onPress=\{hasPhoto \? onPhotoOptions : \(\) => onPhoto\(false\)\}/);
+  assert.match(settings, /testID="profile-photo-preview"/);
+  assert.match(settings, /testID="photo-change".*Change photo/);
+  assert.match(settings, /testID="photo-remove".*styles\.menuTextAlert\]}>Remove photo/);
+  const feedback = readFileSync(new URL('./BugReportSheet.js', import.meta.url), 'utf8');
+  assert.match(feedback, /<Text style=\{styles\.title\}>Give feedback<\/Text>/);
+  assert.match(feedback, /testID="show-diagnostics"/);
+  assert.match(feedback, /Clipboard\.setStringAsync\(diagText\)/);
+  assert.ok(feedback.indexOf('testID="bug-send"') < feedback.indexOf('testID="show-diagnostics"'), 'Diagnostics sits at the bottom, after Send');
+  assert.match(chat, /<PhotoOptionsSheet visible=\{photoOptions\}/);
   assert.doesNotMatch(settings, /bold-font|Bold font|boldBox|app-build-line|updateTitle/);
   assert.doesNotMatch(readFileSync(new URL('./fontPrefs.js', import.meta.url), 'utf8'), /bold/);
   assert.doesNotMatch(pkg, /slider/i);
