@@ -25,7 +25,9 @@ test('Option A Ink Pill palette defines distinct semantic fills for zen, defer, 
     assert.equal(p.fill.length, 3);
     assert.equal(p.text.length, 3);
     assert.equal(new Set(p.fill).size, 3, `${mode} fills must all be distinct`);
-    assert.ok(p.thumbShadow && p.sendFg);
+    assert.ok(p.sendFg);
+    assert.equal(p.thumbShadow, undefined, 'shadow-free thumb');
+    assert.equal(p.inactiveText, mode === 'light' ? 'rgba(28, 28, 28, 0.76)' : 'rgba(242, 244, 248, 0.80)');
     assert.ok(!p.trackBg && !p.trackShadow, 'no recessed track container');
     // Pill fills come straight from the chat bubble fills (existing theme colors take precedence)
     assert.deepEqual(p.fill, ['anytime', 'scheduled', 'realtime'].map((i) => bubbleFill(i, mode)));
@@ -101,7 +103,8 @@ test('InkPillSwitcher labels are plain Text without auto-shrink, and live has no
   assert.doesNotMatch(composer, /intentSlot: \{[^}]*[^-]height: INK_PILL_HEIGHT/);
   assert.doesNotMatch(composer, /intent-live-dot|liveDot|livePulse/);
   assert.doesNotMatch(src('./inkPill.js'), /liveDot/);
-  assert.doesNotMatch(composer, /trackBg|trackShadow/);
+  assert.doesNotMatch(composer, /trackBg|trackShadow|thumbShadow/);
+  assert.match(composer, /intentTextSelected: \{ fontWeight: '700' \}/);
   const intentText = composer.match(/intentText: \{([^}]*)\}/)[1];
   assert.doesNotMatch(intentText, /lineHeight/);
 });
