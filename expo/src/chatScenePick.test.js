@@ -14,10 +14,8 @@ test('chatSceneIndex is deterministic, case-insensitive, and covers all 6 scenes
   assert.equal(seen.size, CHAT_SCENE_COUNT);
 });
 
-test('every scene has matching light/dark frosted bubble tints and an optimized JPEG asset', () => {
+test('every scene has an optimized JPEG asset', () => {
   for (const scene of CHAT_SCENES) {
-    assert.match(scene.outBubbleLight, /^rgba\(/);
-    assert.match(scene.outBubbleDark, /^rgba\(/);
     const file = new URL('../assets/scenes/' + scene.id + '.jpg', import.meta.url);
     assert.ok(existsSync(file), 'missing scene asset: ' + scene.id + '.jpg');
     assert.ok(statSync(file).size < 160_000, 'scene asset too large: ' + scene.id + '.jpg');

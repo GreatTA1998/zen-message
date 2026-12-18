@@ -18,7 +18,7 @@ import { backdropLayer, OpenRoot, ReplyBackdrop, ReplyCell, ReplyPopover, useRep
 import { ActionMenu, ATTACH_MENU_WIDTH, MessageMenu, MessageSheet, ReportSheet } from './MessageActions';
 import { FriendRequestView } from './FriendRequestView';
 import { Redact, web, useTheme, tap, moon } from './chatTheme';
-import { ChatSceneContext, chatSceneAsset } from './chatScenes';
+import { chatSceneAsset } from './chatScenes';
 import { formatTimeDivider, timeDividerMap } from './timeDividers';
 import { ComposerFooter } from './ComposerFooter';
 import { composerFootBottom } from './composerGeometry';
@@ -203,7 +203,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   }, [layerOpen, menuOpen, msgMenu, contactMenu, attachMenu, replyStack.length]);
   return (
     <Redact.Provider value={redacted}><View style={[styles.root, { marginTop: -insets.top }]}>
-      <ChatSceneContext.Provider value={scene}><Animated.View style={[styles.phone, web && styles.webScreen, padKb]}>
+      <Animated.View style={[styles.phone, web && styles.webScreen, padKb]}>
         {!redacted ? <Image testID="chat-scene" source={scene.source} resizeMode="cover" style={StyleSheet.absoluteFill} pointerEvents="none" /> : null}
         {!redacted ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.sceneVeil]} /> : null}
         <OpenRoot.Provider value={replyStack[0]}><ThreadAnchor.Provider value={threadAnchor.anchor}><Animated.View pointerEvents={replyStack.length ? 'none' : undefined} testID="schedule-panel" onLayout={(e) => setHeaderH(Math.ceil(e.nativeEvent.layout.height))} style={[styles.top, topFx, { paddingTop: insets.top }]}>
@@ -248,7 +248,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
         {reporting ? <ReportSheet key={reporting.id} name={reporting.name} canBlock={Boolean(reporting.canBlock)} onCancel={() => setReporting(null)} onSend={sendContactReport} /> : null}
         <BugReportSheet visible={Boolean(report)} report={report} onChange={(patch) => setReport((cur) => ({ ...cur, ...patch }))} onClose={() => setReport(null)} onSend={sendReport} />
         <Snackbar testID="chat-notice" text={notice.text} top={notice.top ? headerH + 8 : undefined} onDismiss={clearNotice} /></ThreadAnchor.Provider></OpenRoot.Provider>
-      </Animated.View></ChatSceneContext.Provider>
+      </Animated.View>
     </View></Redact.Provider>
   );
 }

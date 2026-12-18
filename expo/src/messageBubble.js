@@ -6,12 +6,26 @@ export function messageBubbleParts(message) {
   return parts;
 }
 
-export function bubbleTone(intent) {
-  return intent === 'scheduled' || intent === 'receiveBy' ? 'scheduled' : intent === 'anytime' || intent === 'timely' ? 'zen' : 'normal';
+/** Delivery mode of a message: zen (anytime/timely), defer (scheduled/receiveBy) or live (realtime/urgent). */
+export function bubbleMode(intent) {
+  if (intent === 'scheduled' || intent === 'receiveBy') return 'defer';
+  if (intent === 'realtime' || intent === 'urgent') return 'live';
+  return 'zen';
 }
 
-export function isLiveIntent(intent) {
-  return intent === 'realtime' || intent === 'urgent';
+/**
+ * Bubble fill depends only on delivery mode and light/dark theme, never on who sent it:
+ * who sent it is shown solely by alignment and the pointed tail.
+ * zen = crisp frosted white / dark neutral, defer = soft frosted sage, live = soft pastel lavender.
+ */
+const BUBBLE_FILLS = {
+  zen: { light: 'rgba(255,255,255,0.92)', dark: 'rgba(34,40,54,0.92)' },
+  defer: { light: 'rgba(214,238,222,0.94)', dark: 'rgba(30,60,46,0.94)' },
+  live: { light: 'rgba(227,230,245,0.94)', dark: 'rgba(46,38,68,0.94)' },
+};
+
+export function bubbleFill(intent, mode) {
+  return BUBBLE_FILLS[bubbleMode(intent)][mode === 'dark' ? 'dark' : 'light'];
 }
 
 /** Bug-report mask: every non-space character becomes a password-style dot; spaces and line breaks stay so the shape still reads as text. */
