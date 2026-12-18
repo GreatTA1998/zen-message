@@ -51,7 +51,8 @@ export function toInbox({ uid, profile, settings, edges = [], peers = {}, groups
     const p = peers[e.id] || {};
     return {
       id: e.id,
-      firstName: p.firstName || '',
+      // A deleted account's profile is gone; its edge keeps the name it had.
+      firstName: p.firstName || (e.status === 'deleted' ? e.firstName || '' : ''),
       avatar: p.avatar || null,
       status: e.status || 'active',
       notifyAll: e.notifyAll === true,

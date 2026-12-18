@@ -52,7 +52,7 @@ test('Apple errors become codes: invalid_grant is retryable, anything else is a 
 
 function deletion({ identities = ['apple:001.apple', 'email:a@b.c'], apple }) {
   const deleted = [], authDeleted = [];
-  const ref = (path) => ({ path, collection: () => ({ listDocuments: async () => [] }), update: async () => {} });
+  const ref = (path) => ({ path, get: async () => ({ exists: false, data: () => undefined }), collection: () => ({ listDocuments: async () => [] }), update: async () => {} });
   const empty = { docs: [], empty: true, size: 0 };
   const query = { get: async () => empty, limit: () => ({ get: async () => empty }) };
   const db = {
