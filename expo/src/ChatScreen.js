@@ -193,8 +193,8 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
       <ChatSceneContext.Provider value={scene}><Animated.View style={[styles.phone, web && styles.webScreen, padKb]}>
         {!redacted ? <Image testID="chat-scene" source={scene.source} resizeMode="cover" style={StyleSheet.absoluteFill} pointerEvents="none" /> : null}
         {!redacted ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.sceneVeil]} /> : null}
-        <OpenRoot.Provider value={replyStack[0]}><ThreadAnchor.Provider value={threadAnchor.anchor}><Animated.View pointerEvents={replyStack.length ? 'none' : undefined} testID="schedule-panel" onLayout={(e) => setHeaderH(Math.ceil(e.nativeEvent.layout.height))} style={[styles.top, topFx, { paddingTop: insets.top + 6 }]}>
-          <GlassPill testID="top-island" style={styles.topIsland}>
+        <OpenRoot.Provider value={replyStack[0]}><ThreadAnchor.Provider value={threadAnchor.anchor}><Animated.View pointerEvents={replyStack.length ? 'none' : undefined} testID="schedule-panel" onLayout={(e) => setHeaderH(Math.ceil(e.nativeEvent.layout.height))} style={[styles.top, topFx, { paddingTop: insets.top }]}>
+          <GlassPill pointerEvents="none" testID="top-sheet" style={StyleSheet.absoluteFill} />
             <View testID="top-bar" style={styles.header}>
               <View style={styles.headerMain}>
                 <View testID="mode-switch" style={styles.seg}>{['Summary', 'Notified by all'].map((label, i) => { const on = focused === !i; return <Pressable key={label} testID={'mode-' + label} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={on ? undefined : onToggleFocus} hitSlop={2} style={tap(styles.disc, !on && styles.discOff, on && { backgroundColor: i ? ink : moon })}>{i ? <MaterialCommunityIcons name={on ? 'bell-ring' : 'bell-outline'} size={21} color={on ? paper : quiet} /> : <Ionicons name={on ? 'moon' : 'moon-outline'} size={19} color={on ? '#fff' : quiet} />}</Pressable>; })}</View>
@@ -205,9 +205,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
                 <PersonAvatar id={accountId} name={inbox?.user?.firstName} uri={inbox?.user?.avatar} size={38} />
               </Pressable>
             </View>
-            <View pointerEvents="none" style={styles.islandDivider} />
-            <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} unread={unread} onPick={pickContact} onHold={(item, anchor) => { tick('Medium'); if (isGroupId(item.id)) setGroupSheet(item.id); else if (anchor) { closeMenus(); setContactMenu({ id: item.id, anchor }); } }} onToggleAdd={() => setPanel((cur) => (cur === 'add' ? 'chat' : 'add'))} />
-          </GlassPill>
+          <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} unread={unread} onPick={pickContact} onHold={(item, anchor) => { tick('Medium'); if (isGroupId(item.id)) setGroupSheet(item.id); else if (anchor) { closeMenus(); setContactMenu({ id: item.id, anchor }); } }} onToggleAdd={() => setPanel((cur) => (cur === 'add' ? 'chat' : 'add'))} />
         </Animated.View>
         <View style={styles.stage} onLayout={(e) => setStageH(Math.ceil(e.nativeEvent.layout.height))}>
           {panel === 'add' ? <View style={[styles.stage, { paddingTop: stripPad }]}><PlusView code={myCode} onLookup={onLookup} onNewGroup={() => setPanel('group')} onAdd={async (code) => { const result = await onAdd(code); if (!result) setPanel('chat'); return result; }} /></View> : null}
@@ -244,9 +242,7 @@ const makeStyles = ({ ink, paper, edge, well, mode }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: paper, alignItems: 'center' }, phone: { flex: 1, width: '100%', maxWidth: 480, backgroundColor: paper, overflow: 'hidden' },
   webScreen: { alignSelf: 'stretch', maxWidth: '100%', minHeight: 0 },
   sceneVeil: { backgroundColor: mode === 'dark' ? 'rgba(10,14,22,0.52)' : 'rgba(255,255,255,0.14)' },
-  top: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4, paddingHorizontal: 14 },
-  topIsland: { borderRadius: 28, borderCurve: 'continuous', overflow: 'hidden' },
-  islandDivider: { height: StyleSheet.hairlineWidth, backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.10)' : 'rgba(60,60,67,0.10)', marginHorizontal: 14 },
+  top: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: mode === 'dark' ? edge : 'rgba(60,60,67,0.14)' },
   header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 12, paddingVertical: 9, gap: 8 },
   headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
   seg: { flexDirection: 'row', gap: 6 },
