@@ -4,7 +4,7 @@ import Animated from 'react-native-reanimated';
 import { MaterialIcons } from '@expo/vector-icons';
 import { PersonAvatar } from './contacts';
 import { Redact, useTheme, tap, web } from './chatTheme';
-import { useCellLayout, useThreadInnerRef, useThreadShiftStyle, useCellTop } from './useThreadAnchor';
+import { useCellLayout, useThreadHoldStyle, useThreadInnerRef, useThreadShiftStyle, useCellTop } from './useThreadAnchor';
 import { messageTime, replyLabel } from './replies';
 
 /** Inline trigger under every message: a reply icon, or the repliers' faces + "N replies", plus "⋯" on your own. Each opens its popover anchored to its message. In a group, someone else's message leads with its speaker. */
@@ -36,14 +36,15 @@ export function useReplyThread() {
 export const OpenRoot = createContext(null);
 /** List cell wrapper. While a thread is open: the open root's cell sits above the backdrop and lets empty-space touches through; every other cell sits below the backdrop, which takes its touches. */
 export function ReplyCell({ item, style, ...rest }) {
-  const root = useContext(OpenRoot), cellLayout = useCellLayout(item.id), shift = useThreadShiftStyle(), innerRef = useThreadInnerRef(item.id);
+  const root = useContext(OpenRoot), cellLayout = useCellLayout(item.id), shift = useThreadShiftStyle(), innerRef = useThreadInnerRef(item.id), hold = useThreadHoldStyle();
   const layer = root == null ? null : root === item.id ? { zIndex: 2, pointerEvents: 'box-none' } : { zIndex: 0 };
   const cellRef = useRef(null), cellTop = useCellTop(item.id);
-  // Web: read the new height before paint so the anchor's shift lands in the same frame (onLayout fires a frame later there). Native: onLayout.
-  useLayoutEffect(() => { if (web && cellRef.current) { reportHeight(cellRef.current.offsetHeight); cellTop?.(cellRef.current.offsetTop); } });
+  // Read the new height in the layout effect (after commit, before the mount reaches the screen) so the anchor's correction lands in the
+  // same frame; onLayout is delivered to JS only after the new layout has been mounted, a frame later. onLayout stays as a native fallback.
+  useLayoutEffect(() => { const node = cellRef.current; if (!node) return; const h = node.offsetHeight; if (typeof h === 'number' && h > 0) reportHeight(h); if (web) cellTop?.(node.offsetTop); });
   const reportHeight = (height) => cellLayout?.({ nativeEvent: { layout: { height } } });
   const onLayout = (e) => { rest.onLayout?.(e); if (!web) { reportHeight(e.nativeEvent.layout.height); cellTop?.(e.nativeEvent.layout.y); } };
-  return <View {...rest} ref={(n) => { cellRef.current = n; if (typeof rest.ref === 'function') rest.ref(n); }} onLayout={onLayout} style={[style, layer]}><Animated.View ref={innerRef} style={shift}>{rest.children}</Animated.View></View>;
+  return <View {...rest} ref={(n) => { cellRef.current = n; if (typeof rest.ref === 'function') rest.ref(n); }} onLayout={onLayout} style={[style, layer]}><Animated.View ref={innerRef} style={[shift, hold]}>{rest.children}</Animated.View></View>;
 }
 /** Style for the list footer wrapper that holds the backdrop: fills the list content between the dimmed cells (zIndex 0) and the open root's cell (zIndex 2). */
 export const backdropLayer = { ...StyleSheet.absoluteFill, zIndex: 1 };
