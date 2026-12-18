@@ -88,7 +88,7 @@ test('timestamp: relative under 30 days, a date from 30 days on (year only when 
   assert.equal(messageTime(now + 5 * M, now), 'just now');
   assert.equal(messageTime(undefined, now), '');
   const rec = src('./RecursiveMessage.js');
-  assert.match(rec, /<Text testID=\{'time-' \+ messageId\}[^\n]*\{messageTime\(at\)\}<\/Text>\n\s*<Pressable testID=\{'reply-' \+ messageId\}/);
+  assert.match(rec, /<Text (pointerEvents="none" )?testID=\{'time-' \+ messageId\}[^\n]*\{messageTime\(at\)\}<\/Text>\n\s*<Pressable testID=\{'reply-' \+ messageId\}/);
   assert.match(rec, /<OutlineIcon name="corner-up-left" size=\{20\}/);
   assert.match(src('./ThreadMessage.js'), /at=\{message\.createdAt\}/);
 });
@@ -149,11 +149,32 @@ test('backdrop reach: every full-width wrapper of the open root cell lets empty-
   assert.match(rec, /<Animated\.View ref=\{innerRef\} pointerEvents="box-none" style=\{\[shift, hold\]\}>/);
   // Popover and replies list, including the list's content container, pass through at every depth (deepest level included).
   assert.match(rec, /<View pointerEvents="box-none" testID=\{'reply-popover-' \+ depth\}/);
-  assert.match(rec, /<ScrollView pointerEvents="box-none" style=\{styles\.list\} contentContainerStyle=\{\[styles\.listIn, styles\.listPass\]\}/);
-  assert.match(rec, /listPass: \{ pointerEvents: 'box-none' \}/);
+  assert.match(rec, /<View pointerEvents="box-none" style=\{\[styles\.list, styles\.listIn\]\}>\{replies\.map\(renderMessage\)\}<\/View>/);
   // Message stacks: the open source and every reply inside the thread are box-none; messages off the open path stay inert.
   assert.match(tm, /pointerEvents=\{outside \? 'none' : thread \|\| flat \? 'box-none' : undefined\}/);
   // The open source bubble and photo are hit targets again, so tapping them does not fall through and close the thread; the photo just does not open the viewer.
   assert.doesNotMatch(tm, /pointerEvents=\{open \? 'none' : undefined\}|pointerEvents=\{pass \? 'none' : undefined\}/);
   assert.match(tm, /onPress=\{pass \? undefined : \(\) => \{ if \(uri\) onOpenPhoto\?\.\(uri\); \}\}/);
+});
+
+test('backdrop rule: inside an open thread, nothing that looks like the backdrop may claim a touch: no ScrollView (its iOS hit test returns the inner UIScrollView even with box-none), every layout wrapper passes through, and non-interactive metadata text lets taps through', () => {
+  const rec = src('./RecursiveMessage.js'), tm = src('./ThreadMessage.js'), chat = src('./ChatScreen.js');
+  // iOS Fabric: RCTScrollViewComponentView.betterHitTest returns _scrollView (not self) when no child is hit, so box-none on a ScrollView still swallows the touch.
+  assert.doesNotMatch(rec, /<ScrollView|\bScrollView,|\bScrollView }/);
+  // Every layout View in the thread components declares pointerEvents, except the list cell whose box-none is conditional (checked above).
+  for (const tag of rec.match(/<(?:Animated\.)?View\b[^>]*>/g) || []) {
+    if (/pointerEvents=/.test(tag) || /\.\.\.rest/.test(tag)) continue;
+    assert.fail('RecursiveMessage layout wrapper without pointerEvents: ' + tag);
+  }
+  // Metadata row passes through; its plain text (time, speaker name) is not a target; its buttons (reply, more) keep their own taps.
+  assert.match(rec, /<View pointerEvents="box-none" style=\{\[styles\.meta, style\]\}>/);
+  assert.match(rec, /<Text pointerEvents="none" testID=\{'time-' \+ messageId\}/);
+  assert.match(rec, /<Text pointerEvents="none" numberOfLines=\{1\} style=\{\[styles\.label, styles\.labelOn\]\}>/);
+  assert.match(rec, /<Pressable testID=\{'reply-' \+ messageId\}/);
+  assert.match(tm, /<Text pointerEvents="none" testID=\{`outbox-/);
+  // Message stacks inside the thread: bubbles, photos and nested popovers are children; the stack itself passes through.
+  assert.match(tm, /pointerEvents=\{outside \? 'none' : thread \|\| flat \? 'box-none' : undefined\}/);
+  // The backdrop is the list footer under the open cell and closes the thread on press.
+  assert.match(chat, /ListFooterComponent=\{replyStack\.length \? <ReplyBackdrop onClose=\{\(\) => closeReplies\(\)\} \/> : null\}/);
+  assert.match(rec, /<Pressable testID="reply-backdrop" accessibilityLabel="Close replies" onPress=\{onClose\}/);
 });
