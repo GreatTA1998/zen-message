@@ -8,8 +8,6 @@ const LEGACY = ['LoginView.js', 'OnboardingView.js', 'FriendRequestView.js', 'bo
 // Per-line entries: [file, line pattern, why].
 const STRUCTURAL = [
   ['ChatScreen.js', /borderBottomWidth: StyleSheet\.hairlineWidth/, 'single hairline under the glass header'],
-  ['ContactStrip.js', /\bcontact(On)?:/, '2px active-chat underline on the glass edge'],
-  ['ComposerFooter.js', /\bintent(Word|On):/, '2px active intent underline'],
   ['ThreadMessage.js', /tailFill/, 'bubble tail is a CSS triangle'],
 ];
 const BORDER = /\bborder(?:Top|Bottom|Left|Right|Start|End)?(?:Width|Color|Style)\b/;

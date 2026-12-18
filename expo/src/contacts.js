@@ -1,6 +1,8 @@
 import { useContext } from 'react';
 import { Image, Text, View } from 'react-native';
-import { avatarGlyph, avatarInitialsStyle } from './people';
+import { avatarInitialsStyle } from './people';
+import { defaultAvatarFor } from './defaultAvatars';
+import { avatarSeed } from './defaultAvatarPick';
 import { useFont } from './fontPrefs';
 import { Redact, useTheme } from './chatTheme';
 import { useMediaUri } from './useMediaUri';
@@ -9,7 +11,7 @@ import { isMediaRef } from './mediaRef';
 export const LOGO = require('../assets/logo.jpg');
 const round = (d) => ({ width: d, height: d, borderRadius: d / 2, alignItems: 'center', justifyContent: 'center' });
 
-/** Photo (a zen-media ref from this person's own folder, media/<id>/, or a URL) or initials; masked while a bug-report capture redacts the screen. */
+/** Photo (a zen-media ref from this person's own folder, media/<id>/, or a URL), else this person's default zen picture; masked to a plain disc while a bug-report capture redacts the screen. */
 export function PersonAvatar({ id, name, uri: ref, size = 54, style, testID, dashed }) {
   const redact = useContext(Redact), uri = useMediaUri(redact || (isMediaRef(ref) && !ref.includes(`/${id}/`)) ? null : ref);
   const disk = dashed ? size - 8 : size;
@@ -18,9 +20,13 @@ export function PersonAvatar({ id, name, uri: ref, size = 54, style, testID, das
   const face = uri ? (
     <Image testID={testID} source={{ uri }} resizeMode="cover" style={round(disk)} />
   ) : (
-    <View testID={testID} style={[round(disk), { backgroundColor: bg }]}>
-      <Text style={{ color: fg, fontWeight: '600', ...avatarInitialsStyle(redact ? '•' : avatarGlyph(name, id), disk, scale) }}>{redact ? '•' : avatarGlyph(name, id)}</Text>
-    </View>
+    redact ? (
+      <View testID={testID} style={[round(disk), { backgroundColor: bg }]}>
+        <Text style={{ color: fg, fontWeight: '600', ...avatarInitialsStyle('•', disk, scale) }}>•</Text>
+      </View>
+    ) : (
+      <Image testID={testID} source={defaultAvatarFor(avatarSeed(id, name))} resizeMode="cover" style={[round(disk), { overflow: 'hidden', backgroundColor: bg }]} />
+    )
   );
   return (
     <View style={[round(size), { overflow: 'hidden' }, style]}>{face}</View>

@@ -232,17 +232,17 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     </View></Redact.Provider>
   );
 }
-const makeStyles = ({ ink, paper, edge, well }) => StyleSheet.create({
+const makeStyles = ({ ink, paper, edge, well, mode }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: paper, alignItems: 'center' }, phone: { flex: 1, width: '100%', maxWidth: 480, backgroundColor: paper, overflow: 'hidden' },
   webScreen: { alignSelf: 'stretch', maxWidth: '100%', minHeight: 0 },
-  top: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: edge },
+  top: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: mode === 'dark' ? edge : 'rgba(60,60,67,0.14)' },
   header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 16, paddingVertical: 8, gap: 8 },
   headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
   seg: { flexDirection: 'row', gap: 2 },
   disc: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' }, modeLabel: { flexShrink: 1, marginLeft: 4 },
   popover: { position: 'absolute', right: 16, marginTop: 8, borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden' },
   schedulePopover: { width: 268, left: 14, right: undefined }, layer: { ...StyleSheet.absoluteFill, zIndex: 10 },
-  scheduleLine: { color: ink, fontSize: 16, lineHeight: 20 }, scheduleTime: { textDecorationLine: 'underline' },
+  scheduleLine: { color: ink, fontSize: 16, lineHeight: 20 }, scheduleTime: { fontWeight: '600', fontVariant: ['tabular-nums'] },
   photoViewer: { flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }, photoViewerImage: { width: '100%', height: '100%' }, photoViewerClose: { position: 'absolute', left: 16 },
   photoViewerGlass: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: Platform.OS === 'ios' ? undefined : 'rgba(28,28,30,0.6)' },
   pendingMain: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }, pendingText: { color: ink, fontSize: 17, lineHeight: 22, textAlign: 'center' },

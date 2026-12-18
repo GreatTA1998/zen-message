@@ -89,7 +89,7 @@ test('timestamp: relative under 30 days, a date from 30 days on (year only when 
   assert.equal(messageTime(undefined, now), '');
   const rec = src('./RecursiveMessage.js');
   assert.match(rec, /<Text testID=\{'time-' \+ messageId\}[^\n]*\{messageTime\(at\)\}<\/Text>\n\s*<Pressable testID=\{'reply-' \+ messageId\}/);
-  assert.match(rec, /<MaterialIcons name="reply" size=\{24\}/);
+  assert.match(rec, /<OutlineIcon name="corner-up-left" size=\{20\}/);
   assert.match(src('./ThreadMessage.js'), /at=\{message\.createdAt\}/);
 });
 
