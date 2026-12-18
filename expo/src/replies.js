@@ -8,10 +8,10 @@ export function repliesByParent(messages) {
   return map;
 }
 /** Window-space frame that never covers its anchor: below it if the menu fits, else above it, else the roomier side; clamped on screen. */
-export function popoverFrame({ anchor, width, height, screen, top = 0, bottom = 0, gap = 6, margin = 8 }) {
+export function popoverFrame({ anchor, width, height, screen, top = 0, bottom = 0, gap = 6, margin = 8, placement = 'auto', align = 'center' }) {
   const minY = top + margin, limitY = screen.height - bottom - margin;
-  const cx = anchor.x + anchor.width / 2, left = Math.min(Math.max(margin, cx - width / 2), Math.max(margin, screen.width - margin - width));
-  const belowTop = Math.min(limitY, anchor.y + anchor.height) + gap, aboveEnd = Math.min(limitY, Math.max(minY, anchor.y)) - gap, below = Math.max(0, limitY - belowTop), above = Math.max(0, aboveEnd - minY), down = height <= below || (height > above && below >= above), h = Math.min(height, down ? below : above);
+  const cx = align === 'start' ? anchor.x + width / 2 : anchor.x + anchor.width / 2, left = Math.min(Math.max(margin, cx - width / 2), Math.max(margin, screen.width - margin - width));
+  const belowTop = Math.min(limitY, anchor.y + anchor.height) + gap, aboveEnd = Math.min(limitY, Math.max(minY, anchor.y)) - gap, below = Math.max(0, limitY - belowTop), above = Math.max(0, aboveEnd - minY), down = placement === 'above' ? height > above && below > above : height <= below || (height > above && below >= above), h = Math.min(height, down ? below : above);
   const off = anchor.y + anchor.height <= minY || anchor.y >= limitY;
   return { left, top: off ? minY : Math.max(minY, Math.min(limitY - h, down ? belowTop : aboveEnd - h)) };
 }
