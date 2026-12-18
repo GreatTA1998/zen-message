@@ -6,6 +6,7 @@ import { ChatSceneContext } from './chatScenes';
 import { useMediaUri } from './useMediaUri';
 import { ReplyTrigger } from './RecursiveMessage';
 import { tick } from './feedback';
+import { COMPOSER_MARGIN } from './composerGeometry';
 
 /** Same view at every depth: a root in the chat list or a reply in a popover, with centered time-jump divider, frosted glass bubble, and long-press/right-click context menu. */
 export function ThreadMessage({ message, timeDivider = null, onRetry, onOpenPhoto, replies, who, onReplies, onLongPress, flat = false, thread = null, dim = false, outside = false }) {
@@ -145,8 +146,8 @@ function useNativeHold(ref, onLongPress) {
   };
 }
 
-/** Bubbles may grow to the full row width, leaving only this outer gap to each screen edge (short messages stay compact). */
-export const BUBBLE_EDGE_INSET = 4;
+/** Bubbles may grow to the full row width; their side gap to each screen edge matches the bottom composer's side margin (short messages stay compact). */
+export const BUBBLE_EDGE_INSET = COMPOSER_MARGIN;
 
 const makeStyles = ({ ink, quiet, bubble, link, mode }) => StyleSheet.create({
   messageStack: { gap: 6, alignSelf: 'stretch', paddingHorizontal: BUBBLE_EDGE_INSET },
