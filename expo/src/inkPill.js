@@ -69,7 +69,7 @@ export function inkSendTone(theme, index) {
   return { bg: palette.fill[idx], fg: palette.sendFg };
 }
 
-/** Compact label for the 1/3 Ink Pill defer slot so tomorrow times never truncate with ellipsis at 1.25x scale. */
+/** Compact label for the 1/3 Ink Pill defer slot: tomorrow becomes a trailing "+" (next day) so it never truncates with ellipsis on native iOS, even at large Dynamic Type. */
 export function compactDeferLabel(label) {
-  return String(label || 'defer').replace(/\s+tomorrow\b/i, ' tom');
+  return String(label || 'defer').replace(/\s+tomorrow\b/i, '+');
 }

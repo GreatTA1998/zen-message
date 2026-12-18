@@ -108,6 +108,6 @@ test('InkPillSwitcher labels are plain Text without auto-shrink, and live has no
 
 test('compactDeferLabel keeps today times intact and shortens tomorrow to fit the 1/3 pill slot', () => {
   assert.equal(compactDeferLabel('5pm'), '5pm');
-  assert.equal(compactDeferLabel('8am tomorrow'), '8am tom');
+  assert.equal(compactDeferLabel('8am tomorrow'), '8am+');
   assert.equal(compactDeferLabel(''), 'defer');
 });
