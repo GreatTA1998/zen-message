@@ -18,6 +18,8 @@ import { backdropLayer, OpenRoot, ReplyBackdrop, ReplyCell, ReplyPopover, useRep
 import { ActionMenu, MessageMenu, MessageSheet, ReportSheet } from './MessageActions';
 import { FriendRequestView } from './FriendRequestView';
 import { Redact, web, useTheme, tap, moon } from './chatTheme';
+import { ChatSceneContext, chatSceneAsset } from './chatScenes';
+import { formatTimeDivider, timeDividerMap } from './timeDividers';
 import { ComposerFooter } from './ComposerFooter';
 import { composerFootBottom } from './composerGeometry';
 import { ThreadMessage } from './ThreadMessage';
@@ -47,7 +49,7 @@ import { tick } from './feedback';
 
 export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }) {
   const [panel, setPanel] = useState('chat'), [layerAt, setLayerAt] = useState({ x: 0, y: 0 });
-  const { stack: replyStack, open: openReplies, close: popReplies } = useReplyThread();
+  const { stack: replyStack, focusTarget, open: openReplies, close: popReplies } = useReplyThread();
   const [requestBusy, setRequestBusy] = useState(false), [pendingMode, setPendingMode] = useState(null), [pendingClock, setPendingClock] = useState(null);
   const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [notice, setNotice] = useState({ text: '' }), [report, setReport] = useState(null), [redacted, setRedacted] = useState(false), [deleting, setDeleting] = useState(false), [msgMenu, setMsgMenu] = useState(null), [msgSheet, setMsgSheet] = useState(null);
   const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [headerH, setHeaderH] = useState(176), [composerH, setComposerH] = useState(128);
@@ -89,6 +91,8 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     const all = [...base, ...pending];
     return { messages: all.filter(isRoot).reverse(), replies: repliesByParent(all), byId: new Map(all.map((m) => [m.id, m])) };
   }, [selectedContactId, contact, thread.messages, contactActive, pendingOutbound, inbox?.user?.id, blockedIds]);
+  const scene = useMemo(() => chatSceneAsset(selectedContactId), [selectedContactId]);
+  const timeDividers = useMemo(() => timeDividerMap([...messages].reverse()), [messages]);
   const mode = pendingMode ?? state?.mode ?? 'batched', focused = mode !== 'relaxed', serverClock = dailyClock(state);
   const clock = pendingClock && (pendingClock.hour !== serverClock.hour || pendingClock.minute !== serverClock.minute) ? pendingClock : serverClock;
   const time = clockLabel(clock.hour, clock.minute), accountId = inbox?.user?.id ?? '', myCode = inbox?.user?.friendCode || accountId;
@@ -164,8 +168,8 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   };
   const openGroup = async ({ name, add }) => { const { groupId } = await saveGroup({ name, add }); setPickedId(groupId); savePickedContact(groupId).catch((e) => console.warn('[groups] pick', e)); setPanel('chat'); };
   const who = (m) => (m.speaker ? { id: m.speaker, name: people[m.speaker]?.firstName, uri: people[m.speaker]?.avatar || null } : m.direction === 'in' ? { id: contact?.id, name: contact?.firstName, uri: contact?.avatar } : { id: accountId, name: inbox?.user?.firstName, uri: inbox?.user?.avatar });
-  const threadFor = (item, depth) => replyStack[depth] === item.id ? <ReplyPopover depth={depth} replies={(replies.get(item.id) || []).filter((m) => !replyStack.slice(0, depth + 1).includes(m.id))} renderMessage={(m) => renderMessage(m, depth + 1)} composer={depth === replyStack.length - 1 ? <ComposerFooter testID={'reply-composer-' + depth} compact disabled={!contactActive} persistDraft={item.id} onSend={(p) => send(p, item.id)} /> : null} /> : null;
-  const renderMessage = (item, depth) => <ThreadMessage key={item.id} message={item} replies={replies.get(item.id)} who={who} onReplies={() => openReplies(depth, item.id)} onMore={item.direction === 'out' && !item._out && !item.failed ? (anchor) => setMsgMenu({ id: item.id, anchor }) : undefined} onRetry={item.failed ? () => outbox.retry(item.id) : undefined} onOpenPhoto={openPhoto} flat={depth > 0} outside={replyStack.length > depth + 1 && replyStack[depth] !== item.id} thread={threadFor(item, depth)} dim={depth === 0 && replyStack.length > 0 && replyStack[0] !== item.id} />;
+  const threadFor = (item, depth) => replyStack[depth] === item.id ? <ReplyPopover depth={depth} replies={(replies.get(item.id) || []).filter((m) => !replyStack.slice(0, depth + 1).includes(m.id))} renderMessage={(m) => renderMessage(m, depth + 1)} composer={depth === replyStack.length - 1 ? <ComposerFooter testID={'reply-composer-' + depth} compact disabled={!contactActive} persistDraft={item.id} autoFocus={focusTarget === item.id} onSend={(p) => send(p, item.id)} /> : null} /> : null;
+  const renderMessage = (item, depth) => <ThreadMessage key={item.id} message={item} timeDivider={depth === 0 ? timeDividers.get(item.id) : null} replies={replies.get(item.id)} who={who} onReplies={() => openReplies(depth, item.id, { focus: false })} onLongPress={!item._out && !item.failed ? (anchor) => { closeMenus(); setMsgMenu({ id: item.id, depth, anchor }); } : undefined} onRetry={item.failed ? () => outbox.retry(item.id) : undefined} onOpenPhoto={openPhoto} flat={depth > 0} outside={replyStack.length > depth + 1 && replyStack[depth] !== item.id} thread={threadFor(item, depth)} dim={depth === 0 && replyStack.length > 0 && replyStack[0] !== item.id} />;
   const threadAnchor = useThreadAnchor(replyStack[0]);
   // Keyboard lift: the full keyboard in the main chat; with a reply thread open, only its overlap with the open thread (see keyboardShift).
   const kbLift = keyboardShift(keyboardInset, replyStack.length > 0, threadAnchor.room), kbTiming = web ? { duration: 0 } : KEYBOARD_SHIFT_TIMING;
@@ -186,20 +190,24 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   }, [layerOpen, menuOpen, msgMenu, contactMenu, replyStack.length]);
   return (
     <Redact.Provider value={redacted}><View style={[styles.root, { marginTop: -insets.top }]}>
-      <Animated.View style={[styles.phone, web && styles.webScreen, padKb]}>
-        <OpenRoot.Provider value={replyStack[0]}><ThreadAnchor.Provider value={threadAnchor.anchor}><Animated.View pointerEvents={replyStack.length ? 'none' : undefined} testID="schedule-panel" onLayout={(e) => setHeaderH(Math.ceil(e.nativeEvent.layout.height))} style={[styles.top, topFx, { paddingTop: insets.top }]}>
-          <GlassPill pointerEvents="none" style={StyleSheet.absoluteFill} />
-          <View testID="top-bar" style={styles.header}>
-            <View style={styles.headerMain}>
-              <View testID="mode-switch" style={styles.seg}>{['Summary', 'Notified by all'].map((label, i) => { const on = focused === !i; return <Pressable key={label} testID={'mode-' + label} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={on ? undefined : onToggleFocus} hitSlop={2} style={tap(styles.disc, on && { backgroundColor: i ? ink : moon })}>{i ? <MaterialCommunityIcons name={on ? 'bell-ring' : 'bell-outline'} size={24} color={on ? paper : quiet} /> : <Ionicons name={on ? 'moon' : 'moon-outline'} size={21} color={on ? '#fff' : quiet} />}</Pressable>; })}</View>
-              {focused ? <Pressable testID="schedule-time" accessibilityRole="button" accessibilityLabel={'Summary ' + time} hitSlop={8} onPress={toggleSchedule} style={tap(styles.modeLabel)}><Text testID="schedule-label" style={styles.scheduleLine}>Summary <Text style={styles.scheduleTime}>{time}</Text></Text></Pressable>
-                : <Text testID="schedule-label" style={[styles.scheduleLine, styles.modeLabel, { color: quiet }]}>Notified by all</Text>}
+      <ChatSceneContext.Provider value={scene}><Animated.View style={[styles.phone, web && styles.webScreen, padKb]}>
+        {!redacted ? <Image testID="chat-scene" source={scene.source} resizeMode="cover" style={StyleSheet.absoluteFill} pointerEvents="none" /> : null}
+        {!redacted ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.sceneVeil]} /> : null}
+        <OpenRoot.Provider value={replyStack[0]}><ThreadAnchor.Provider value={threadAnchor.anchor}><Animated.View pointerEvents={replyStack.length ? 'none' : undefined} testID="schedule-panel" onLayout={(e) => setHeaderH(Math.ceil(e.nativeEvent.layout.height))} style={[styles.top, topFx, { paddingTop: insets.top + 6 }]}>
+          <GlassPill testID="top-island" style={styles.topIsland}>
+            <View testID="top-bar" style={styles.header}>
+              <View style={styles.headerMain}>
+                <View testID="mode-switch" style={styles.seg}>{['Summary', 'Notified by all'].map((label, i) => { const on = focused === !i; return <Pressable key={label} testID={'mode-' + label} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={on ? undefined : onToggleFocus} hitSlop={2} style={tap(styles.disc, !on && styles.discOff, on && { backgroundColor: i ? ink : moon })}>{i ? <MaterialCommunityIcons name={on ? 'bell-ring' : 'bell-outline'} size={21} color={on ? paper : quiet} /> : <Ionicons name={on ? 'moon' : 'moon-outline'} size={19} color={on ? '#fff' : quiet} />}</Pressable>; })}</View>
+                {focused ? <Pressable testID="schedule-time" accessibilityRole="button" accessibilityLabel={'Summary ' + time} hitSlop={8} onPress={toggleSchedule} style={tap(styles.modeLabel)}><Text testID="schedule-label" style={styles.scheduleLine}>Summary <Text style={styles.scheduleTime}>{time}</Text></Text></Pressable>
+                  : <Text testID="schedule-label" style={[styles.scheduleLine, styles.modeLabel, { color: quiet }]}>Notified by all</Text>}
+              </View>
+              <Pressable testID="account-settings-button" accessibilityRole="button" accessibilityLabel="Account settings" accessibilityState={{ expanded: accountOpen }} hitSlop={6} onPress={toggleAccount} style={tap()}>
+                <PersonAvatar id={accountId} name={inbox?.user?.firstName} uri={inbox?.user?.avatar} size={38} />
+              </Pressable>
             </View>
-            <Pressable testID="account-settings-button" accessibilityRole="button" accessibilityLabel="Account settings" accessibilityState={{ expanded: accountOpen }} hitSlop={6} onPress={toggleAccount} style={tap()}>
-              <PersonAvatar id={accountId} name={inbox?.user?.firstName} uri={inbox?.user?.avatar} size={40} />
-            </Pressable>
-          </View>
-          <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} unread={unread} onPick={pickContact} onHold={(item, anchor) => { tick('Medium'); if (isGroupId(item.id)) setGroupSheet(item.id); else if (anchor) { closeMenus(); setContactMenu({ id: item.id, anchor }); } }} onToggleAdd={() => setPanel((cur) => (cur === 'add' ? 'chat' : 'add'))} />
+            <View pointerEvents="none" style={styles.islandDivider} />
+            <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} unread={unread} onPick={pickContact} onHold={(item, anchor) => { tick('Medium'); if (isGroupId(item.id)) setGroupSheet(item.id); else if (anchor) { closeMenus(); setContactMenu({ id: item.id, anchor }); } }} onToggleAdd={() => setPanel((cur) => (cur === 'add' ? 'chat' : 'add'))} />
+          </GlassPill>
         </Animated.View>
         <View style={styles.stage} onLayout={(e) => setStageH(Math.ceil(e.nativeEvent.layout.height))}>
           {panel === 'add' ? <View style={[styles.stage, { paddingTop: stripPad }]}><PlusView code={myCode} onLookup={onLookup} onNewGroup={() => setPanel('group')} onAdd={async (code) => { const result = await onAdd(code); if (!result) setPanel('chat'); return result; }} /></View> : null}
@@ -215,7 +223,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
           {scheduleOpen ? <GlassPill testID="schedule-popover" style={[styles.popover, styles.schedulePopover, { top: headerH }]}><ScheduleSettings hour={clock.hour} minute={clock.minute} onChoose={(h, m) => { setPendingClock({ hour: h, minute: m }); setSchedule(h, m).catch(() => setPendingClock(null)); }} /></GlassPill> : null}
           {accountOpen ? <GlassPill testID="account-popover" style={[styles.popover, { top: headerH }]}><AccountMenu userId={myCode} blocked={blocked} onUnblock={(p) => blockPerson(p.id, false).then(() => flashNotice(`Unblocked ${p.firstName || p.id}`, true), () => flashNotice('Could not unblock. Try again.', true))} onLogout={() => { setAccountOpen(false); onLogout(); }} onDeleteAccount={() => { setAccountOpen(false); setDeleting(true); }} onReportBug={openReport} hasPhoto={!!inbox?.user?.avatar} onPhoto={(remove) => { setAccountOpen(false); (remove ? saveAvatar(null) : pickAvatarPhoto().then((p) => p && saveAvatar(p))).catch(() => flashNotice('Could not update your photo. Try again.', true)); }} /></GlassPill> : null}
           {contactMenu && contacts.some((c) => c.id === contactMenu.id) ? <ActionMenu testID="contact-menu" anchor={contactMenu.anchor} origin={layerAt} rows={(() => { const c = contacts.find((x) => x.id === contactMenu.id); return [{ id: 'contact-report', label: 'Report', onPress: () => { setContactMenu(null); setReporting({ id: c.id, name: c.firstName || c.id, canBlock: true }); } }, { id: 'contact-block', label: 'Block', alert: true, onPress: async () => { setContactMenu(null); flashNotice(await block(c), true); } }]; })()} /> : null}
-          {menuTarget ? <MessageMenu anchor={msgMenu.anchor} origin={layerAt} canEdit={Boolean(menuTarget.body)} onEdit={() => { setMsgMenu(null); setMsgSheet({ mode: 'edit', message: menuTarget }); }} onDelete={() => { setMsgMenu(null); setMsgSheet({ mode: 'delete', message: menuTarget }); }} /> : null}</View> : null}
+          {menuTarget ? <MessageMenu anchor={msgMenu.anchor} origin={layerAt} timestamp={formatTimeDivider(menuTarget.createdAt)?.label || ''} onReply={() => { const { id, depth } = msgMenu; setMsgMenu(null); openReplies(depth ?? 0, id, { focus: true }); }} canEdit={menuTarget.direction === 'out' && Boolean(menuTarget.body)} onEdit={() => { setMsgMenu(null); setMsgSheet({ mode: 'edit', message: menuTarget }); }} canDelete={menuTarget.direction === 'out'} onDelete={() => { setMsgMenu(null); setMsgSheet({ mode: 'delete', message: menuTarget }); }} /> : null}</View> : null}
         <Modal visible={Boolean(photoViewerUri)} transparent animationType="fade" onRequestClose={() => setPhotoViewerUri(null)}>
           <Pressable testID="photo-viewer" accessibilityRole="button" accessibilityLabel="Close photo" onPress={() => setPhotoViewerUri(null)} style={styles.photoViewer}>
             {photoViewerUri ? <Image testID="photo-viewer-image" source={{ uri: photoViewerUri }} resizeMode="contain" style={styles.photoViewerImage} pointerEvents="none" /> : null}
@@ -228,18 +236,23 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
         {reporting ? <ReportSheet key={reporting.id} name={reporting.name} canBlock={Boolean(reporting.canBlock)} onCancel={() => setReporting(null)} onSend={sendContactReport} /> : null}
         <BugReportSheet visible={Boolean(report)} report={report} onChange={(patch) => setReport((cur) => ({ ...cur, ...patch }))} onClose={() => setReport(null)} onSend={sendReport} />
         <Snackbar testID="chat-notice" text={notice.text} top={notice.top ? headerH + 8 : undefined} onDismiss={clearNotice} /></ThreadAnchor.Provider></OpenRoot.Provider>
-      </Animated.View>
+      </Animated.View></ChatSceneContext.Provider>
     </View></Redact.Provider>
   );
 }
 const makeStyles = ({ ink, paper, edge, well, mode }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: paper, alignItems: 'center' }, phone: { flex: 1, width: '100%', maxWidth: 480, backgroundColor: paper, overflow: 'hidden' },
   webScreen: { alignSelf: 'stretch', maxWidth: '100%', minHeight: 0 },
-  top: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: mode === 'dark' ? edge : 'rgba(60,60,67,0.14)' },
-  header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 16, paddingVertical: 8, gap: 8 },
+  sceneVeil: { backgroundColor: mode === 'dark' ? 'rgba(10,14,22,0.52)' : 'rgba(255,255,255,0.14)' },
+  top: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4, paddingHorizontal: 14 },
+  topIsland: { borderRadius: 28, borderCurve: 'continuous', overflow: 'hidden' },
+  islandDivider: { height: StyleSheet.hairlineWidth, backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.10)' : 'rgba(60,60,67,0.10)', marginHorizontal: 14 },
+  header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 12, paddingVertical: 9, gap: 8 },
   headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
-  seg: { flexDirection: 'row', gap: 2 },
-  disc: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' }, modeLabel: { flexShrink: 1, marginLeft: 4 },
+  seg: { flexDirection: 'row', gap: 6 },
+  disc: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  discOff: { backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.68)', boxShadow: mode === 'dark' ? undefined : '0 1px 4px rgba(0,0,0,0.06)' },
+  modeLabel: { flexShrink: 1, marginLeft: 2 },
   popover: { position: 'absolute', right: 16, marginTop: 8, borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden' },
   schedulePopover: { width: 268, left: 14, right: undefined }, layer: { ...StyleSheet.absoluteFill, zIndex: 10 },
   scheduleLine: { color: ink, fontSize: 16, lineHeight: 20 }, scheduleTime: { fontWeight: '600', fontVariant: ['tabular-nums'] },

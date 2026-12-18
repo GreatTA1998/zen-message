@@ -35,7 +35,7 @@ test('block and report live on the request card, the long-press contact menu and
   assert.match(screen, /<ReportSheet key=\{reporting\.id\} name=\{reporting\.name\} canBlock=\{Boolean\(reporting\.canBlock\)\}/);
   assert.match(src('./GroupSheet.js'), /testID="group-report"[\s\S]*testID="group-leave"/);
   assert.match(src('./ChatSettings.js'), /'blocked-people'[\s\S]*'unblock-' \+ p\.id/);
-  assert.doesNotMatch(thread, /Report|Block|onLongPress/);
+  assert.doesNotMatch(thread, /Report|Block/);
 });
 
 test('reports reuse the bug-report delivery to ID 55; "Report and block" blocks only after the report is accepted', () => {

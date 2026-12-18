@@ -2,23 +2,48 @@ import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassPill } from './GlassPill';
+import { OutlineIcon } from './OutlineIcons';
 import { useTheme, tap } from './chatTheme';
 import { popoverFrame } from './replies';
 
-const MENU_WIDTH = 168;
-/** The one popover menu: rows [{ id, label, onPress, alert }] in a glass pill, anchored to what opened it. Rendered inside the ChatScreen menu layer. */
-export function ActionMenu({ testID, anchor, origin, rows }) {
-  const screen = useWindowDimensions(), insets = useSafeAreaInsets(), [height, setHeight] = useState(0), { styles } = useTheme(makeStyles);
+const MENU_WIDTH = 196;
+/** The one popover menu: optional timestamp header + rows [{ id, label, icon, onPress, alert }] in a frosted glass pill. */
+export function ActionMenu({ testID, anchor, origin, header, rows }) {
+  const screen = useWindowDimensions(), insets = useSafeAreaInsets(), [height, setHeight] = useState(0), { ink, alert: alertColor, styles } = useTheme(makeStyles);
   const f = popoverFrame({ anchor, width: MENU_WIDTH, height, screen, top: insets.top, bottom: insets.bottom });
   return (
     <View testID={testID} onLayout={(e) => setHeight(Math.ceil(e.nativeEvent.layout.height))} style={{ position: 'absolute', width: MENU_WIDTH, left: f.left - origin.x, top: f.top - origin.y, opacity: height ? 1 : 0 }}>
-      <GlassPill style={styles.menu}>{rows.map(({ id, label, onPress, alert }) => <Pressable key={id} testID={id} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={tap(styles.row)}><Text style={[styles.text, alert && styles.alert]}>{label}</Text></Pressable>)}</GlassPill>
+      <GlassPill style={styles.menu}>
+        {header ? (
+          <>
+            <View style={styles.header}><Text testID={testID + '-time'} numberOfLines={1} style={styles.headerText}>{header}</Text></View>
+            <View style={styles.divider} />
+          </>
+        ) : null}
+        {rows.map(({ id, label, icon, onPress, alert }) => (
+          <Pressable key={id} testID={id} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={tap(styles.row)}>
+            {icon ? <OutlineIcon name={icon} size={17} color={alert ? alertColor : ink} /> : null}
+            <Text style={[styles.text, alert && styles.alert]}>{label}</Text>
+          </Pressable>
+        ))}
+      </GlassPill>
     </View>
   );
 }
 
-/** "⋯" menu under your own message: Edit (text only) and Delete. */
-export const MessageMenu = ({ canEdit, onEdit, onDelete, ...at }) => <ActionMenu testID="message-menu" {...at} rows={[...(canEdit ? [{ id: 'message-edit', label: 'Edit', onPress: onEdit }] : []), { id: 'message-delete', label: 'Delete', onPress: onDelete, alert: true }]} />;
+/** Long-press / right-click floating glass menu on any message: exact timestamp + Reply, and Edit/Delete on your own messages. */
+export const MessageMenu = ({ timestamp, onReply, canEdit, onEdit, canDelete, onDelete, ...at }) => (
+  <ActionMenu
+    testID="message-menu"
+    header={timestamp}
+    {...at}
+    rows={[
+      ...(onReply ? [{ id: 'message-reply', label: 'Reply', icon: 'corner-up-left', onPress: onReply }] : []),
+      ...(canEdit ? [{ id: 'message-edit', label: 'Edit', icon: 'edit-2', onPress: onEdit }] : []),
+      ...(canDelete ? [{ id: 'message-delete', label: 'Delete', icon: 'trash-2', onPress: onDelete, alert: true }] : []),
+    ]}
+  />
+);
 
 /** Report a person or group: an optional note, then Report, or Report and block (people only). Mounted per use, so the note starts empty. */
 export function ReportSheet({ name, canBlock, onCancel, onSend }) {
@@ -60,9 +85,13 @@ export function MessageSheet({ mode, message, onCancel, onConfirm }) {
   );
 }
 
-const makeStyles = ({ ink, paper, well, alert }) => StyleSheet.create({
-  menu: { borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden' },
-  row: { paddingVertical: 13, paddingHorizontal: 18 }, text: { color: ink, fontSize: 16, lineHeight: 21 }, alert: { color: alert }, onText: { color: paper },
+const makeStyles = ({ ink, paper, well, alert, meta, mode }) => StyleSheet.create({
+  menu: { borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden', paddingVertical: 4 },
+  header: { paddingVertical: 8, paddingHorizontal: 16 },
+  headerText: { color: meta, fontSize: 12, lineHeight: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(60,60,67,0.12)', marginHorizontal: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 16 },
+  text: { color: ink, fontSize: 15, lineHeight: 20, fontWeight: '500' }, alert: { color: alert }, onText: { color: paper },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.35)' },
   card: { position: 'absolute', top: 110, left: 24, right: 24, padding: 20, gap: 12, borderRadius: 24, borderCurve: 'continuous', backgroundColor: paper },
   title: { color: ink, fontSize: 18, fontWeight: '700' }, body: { color: ink, fontSize: 14, lineHeight: 19 },

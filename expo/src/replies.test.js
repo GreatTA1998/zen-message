@@ -58,7 +58,8 @@ test('reply popovers freeze the thread: no header collapse, no keyboard resize, 
   assert.match(chat, /footBottom = composerFootBottom/);
   assert.match(chat, /paddingBottom: kbShift\.value/);
   assert.match(chat, /thread=\{threadFor\(item, depth\)\}/);
-  assert.doesNotMatch(chat + src('./ComposerFooter.js'), /autoFocus/);
+  assert.match(chat, /onReplies=\{\(\) => openReplies\(depth, item\.id, \{ focus: false \}\)\}/);
+  assert.match(chat, /autoFocus=\{focusTarget === item\.id\}/);
   // ChatScreen never scrolls the thread programmatically.
   assert.doesNotMatch(chat, /scrollToEnd|scrollToOffset|scrollToIndex/);
   assert.match(chat, /const closeReplies = \(depth\) => \{ Keyboard\.dismiss\(\)/);
@@ -87,10 +88,9 @@ test('timestamp: relative under 30 days, a date from 30 days on (year only when 
   assert.equal(messageTime(new Date(2025, 10, 12, 9).getTime(), now), 'Nov 12, 2025');
   assert.equal(messageTime(now + 5 * M, now), 'just now');
   assert.equal(messageTime(undefined, now), '');
-  const rec = src('./RecursiveMessage.js');
-  assert.match(rec, /<Text (pointerEvents="none" )?testID=\{'time-' \+ messageId\}[^\n]*\{messageTime\(at\)\}<\/Text>\n\s*<Pressable testID=\{'reply-' \+ messageId\}/);
-  assert.match(rec, /<OutlineIcon name="corner-up-left" size=\{20\}/);
-  assert.match(src('./ThreadMessage.js'), /at=\{message\.createdAt\}/);
+  const tm = src('./ThreadMessage.js'), menu = src('./MessageActions.js');
+  assert.match(tm, /testID=\{'time-divider-' \+ message\.id\}/);
+  assert.match(menu, /id: 'message-reply', label: 'Reply', icon: 'corner-up-left'/);
 });
 
 test('reply thread hangs off its source on a vertical thread line, no card: replies reuse the main chat bubble and tail', () => {
@@ -100,9 +100,9 @@ test('reply thread hangs off its source on a vertical thread line, no card: repl
   assert.match(rec, /listIn: \{ gap: 12 \}/);
   assert.match(rec, /style=\{styles\.line\}/);
   assert.match(rec, /line: \{[^}]*backgroundColor: rule/);
-  assert.doesNotMatch(rec + tm, /bubbleFlat|mediaFlat|backgroundColor: lift|boxShadow/);
+  assert.doesNotMatch(rec + tm, /bubbleFlat|mediaFlat|backgroundColor: lift/);
   assert.match(tm, /testID=\{incoming \? 'tail-in' : 'tail-own'\}/);
-  assert.match(src('./ComposerFooter.js'), /compact: \{ borderRadius: 20/);
+  assert.match(src('./ComposerFooter.js'), /compact: \{ borderRadius: 22/);
 });
 
 test('one input at a time: the bottom composer hides while any reply is open; only the deepest popover has a composer', () => {
@@ -168,7 +168,7 @@ test('backdrop rule: inside an open thread, nothing that looks like the backdrop
   }
   // Metadata row passes through; its plain text (time, speaker name) is not a target; its buttons (reply, more) keep their own taps.
   assert.match(rec, /<View pointerEvents="box-none" style=\{\[styles\.meta, style\]\}>/);
-  assert.match(rec, /<Text pointerEvents="none" testID=\{'time-' \+ messageId\}/);
+  assert.match(tm, /<View pointerEvents="none" testID=\{'time-divider-' \+ message\.id\}/);
   assert.match(rec, /<Text pointerEvents="none" numberOfLines=\{1\} style=\{\[styles\.label, styles\.labelOn\]\}>/);
   assert.match(rec, /<Pressable testID=\{'reply-' \+ messageId\}/);
   assert.match(tm, /<Text pointerEvents="none" testID=\{`outbox-/);

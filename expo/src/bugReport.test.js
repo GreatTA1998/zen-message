@@ -117,7 +117,7 @@ test('masked capture swaps live Liquid Glass for an opaque paper surface and wai
   const glass = src('./GlassPill.js'), chat = src('./ChatScreen.js');
   assert.match(glass, /redact = useContext\(Redact\)/);
   assert.ok(glass.indexOf('if (redact)') < glass.indexOf('if (liquid)'), 'opaque branch comes before GlassView');
-  assert.match(chat, /<GlassPill pointerEvents="none" style=\{StyleSheet\.absoluteFill\} \/>/);
+  assert.match(chat, /<GlassPill testID="top-island" style=\{styles\.topIsland\}>/);
   assert.match(chat, /<Redact\.Provider value=\{redacted\}>/);
   assert.doesNotMatch(src('./ComposerFooter.js'), /GlassView/);
 });

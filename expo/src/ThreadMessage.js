@@ -1,77 +1,139 @@
-import { useContext } from 'react';
+import { useContext, useRef } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { bubbleTone, linkParts, maskText, messageBubbleParts } from './messageBubble';
 import { Redact, web, photoMaxWidth, useTheme, tap } from './chatTheme';
+import { ChatSceneContext } from './chatScenes';
 import { useMediaUri } from './useMediaUri';
 import { ReplyTrigger } from './RecursiveMessage';
+import { tick } from './feedback';
 
-/** Same view at every depth: a root in the chat list or a reply in a popover, each with its own reply trigger. */
-export function ThreadMessage({ message, onRetry, onOpenPhoto, replies, who, onReplies, onMore, flat = false, thread = null, dim = false, outside = false }) {
+/** Same view at every depth: a root in the chat list or a reply in a popover, with centered time-jump divider, frosted glass bubble, and long-press/right-click context menu. */
+export function ThreadMessage({ message, timeDivider = null, onRetry, onOpenPhoto, replies, who, onReplies, onLongPress, flat = false, thread = null, dim = false, outside = false }) {
   const incoming = message.direction === 'in', { styles } = useTheme(makeStyles);
   const parts = messageBubbleParts(message);
   if (parts.length === 0) return null;
   const status = message._out ? <Text pointerEvents="none" testID={`outbox-${message.id}`} style={[styles.menuTextQuiet, { alignSelf: 'flex-end' }]}>{message.failed || message.status === 'failed' ? 'Not sent · Tap to retry' : message.status === 'queued' ? 'Queued' : 'Sending…'}</Text> : null;
+  const canHold = Boolean(onLongPress) && !thread && !outside;
 
   return (
     <View pointerEvents={outside ? 'none' : thread || flat ? 'box-none' : undefined} style={[styles.messageStack, incoming && styles.messageStackIn, flat && styles.stackFlat, message._out && { opacity: 0.72 }, thread && styles.open, dim && styles.dim]}>
+      {timeDivider && !flat ? (
+        <View pointerEvents="none" testID={'time-divider-' + message.id} style={styles.dividerPill}>
+          <Text style={styles.dividerText}><Text style={styles.dividerDay}>{timeDivider.day}</Text>{' '}{timeDivider.time}</Text>
+        </View>
+      ) : null}
       {parts.map((kind) =>
         kind === 'text' ? (
-          <TextBubble key={`${message.id}-text`} message={message} incoming={incoming} open={Boolean(thread)} />
+          <TextBubble key={`${message.id}-text`} message={message} incoming={incoming} open={Boolean(thread)} onLongPress={canHold ? onLongPress : undefined} />
         ) : (
-          <MediaBubble key={`${message.id}-${kind}`} kind={kind} uri={kind === 'sticker' ? message.sticker : message.photo} incoming={incoming} onOpenPhoto={onOpenPhoto} pass={Boolean(thread)} />
+          <MediaBubble key={`${message.id}-${kind}`} kind={kind} uri={kind === 'sticker' ? message.sticker : message.photo} incoming={incoming} onOpenPhoto={onOpenPhoto} onLongPress={canHold ? onLongPress : undefined} pass={Boolean(thread)} />
         )
       )}
       {message.failed ? <Pressable accessibilityRole="button" accessibilityLabel="Retry send" onPress={onRetry} hitSlop={12} style={tap()}>{status}</Pressable> : status}
-      {onReplies && !thread ? <ReplyTrigger messageId={message.id} at={message.createdAt} replies={replies} who={who} speaker={message.speaker ? who?.(message) : null} onOpen={onReplies} onMore={onMore} style={{ alignSelf: incoming ? 'flex-start' : 'flex-end' }} /> : null}
+      {onReplies && !thread ? <ReplyTrigger messageId={message.id} replies={replies} who={who} speaker={message.speaker ? who?.(message) : null} onOpen={onReplies} style={{ alignSelf: incoming ? 'flex-start' : 'flex-end' }} /> : null}
       {thread}
     </View>
   );
 }
 
-function TextBubble({ message, incoming, open }) {
+function measureAndOpen(ref, onLongPress) {
+  if (!onLongPress) return;
+  tick('Medium');
+  if (ref.current?.measureInWindow) {
+    ref.current.measureInWindow((x, y, width, height) => onLongPress({ x, y, width, height }));
+  } else if (web && ref.current?.getBoundingClientRect) {
+    const r = ref.current.getBoundingClientRect();
+    onLongPress({ x: r.left, y: r.top, width: r.width, height: r.height });
+  }
+}
+
+function TextBubble({ message, incoming, open, onLongPress }) {
+  const ref = useRef(null);
+  const scene = useContext(ChatSceneContext);
   const tone = bubbleTone(message.intent);
-  const zen = tone === 'zen', { bubble, zen: zenFill, scheduled, styles } = useTheme(makeStyles);
-  const fill = zen ? zenFill : tone === 'scheduled' ? scheduled : bubble, redact = useContext(Redact);
+  const { mode, styles } = useTheme(makeStyles);
+  const inFill = mode === 'dark' ? 'rgba(34,40,54,0.86)' : 'rgba(255,255,255,0.86)';
+  const outFill = mode === 'dark' ? scene.outBubbleDark : scene.outBubbleLight;
+  const schedFill = mode === 'dark' ? 'rgba(42,35,58,0.86)' : 'rgba(227,230,245,0.88)';
+  const fill = incoming ? inFill : tone === 'scheduled' ? schedFill : outFill;
+  const redact = useContext(Redact);
+  const webCtx = web && onLongPress ? {
+    onContextMenu: (e) => {
+      e.preventDefault();
+      measureAndOpen(ref, onLongPress);
+    },
+  } : undefined;
   return (
-    <View testID={incoming ? 'bubble-in' : 'bubble-out'} style={[styles.bubble, incoming && styles.bubbleIn, zen && styles.bubbleZen, tone === 'scheduled' && styles.bubbleScheduled, open && styles.bubbleOpen]}>
+    <Pressable
+      ref={ref}
+      testID={incoming ? 'bubble-in' : 'bubble-out'}
+      delayLongPress={320}
+      onLongPress={onLongPress ? () => measureAndOpen(ref, onLongPress) : undefined}
+      style={({ pressed }) => [
+        styles.bubble,
+        { backgroundColor: fill },
+        incoming && styles.bubbleIn,
+        open && styles.bubbleOpen,
+        pressed && onLongPress && { opacity: 0.92, transform: [{ scale: 0.985 }] },
+      ]}
+      {...webCtx}
+    >
       <View pointerEvents="none" testID={incoming ? 'tail-in' : 'tail-own'} style={[styles.tail, incoming ? styles.tailIn : styles.tailOut]}>
         <View style={[styles.tailFill, { borderBottomColor: fill }]} />
         <View style={[styles.tailJoin, { backgroundColor: fill }]} />
       </View>
       {redact ? <Text testID="masked-text" style={[styles.bubbleText, styles.masked]}>{maskText(message.body)}</Text> : <>{web ? <Text style={styles.bubbleText}>{linkParts(message.body).map((p, i) => p.url ? <Text key={i} href={p.url} hrefAttrs={{ target: '_blank', rel: 'noopener noreferrer' }} style={styles.link}>{p.text}</Text> : p.text)}</Text> : <TextInput key={message.body} editable={false} multiline scrollEnabled={false} showSoftInputOnFocus={false} dataDetectorTypes="link" value={message.body} style={styles.bubbleText} />}</>}
-    </View>
+    </Pressable>
   );
 }
 
-function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto, pass }) {
+function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto, onLongPress, pass }) {
+  const ref = useRef(null);
   const sticker = kind === 'sticker';
   const uri = useMediaUri(stored), { faint, styles } = useTheme(makeStyles), redact = useContext(Redact);
+  const webCtx = web && onLongPress ? {
+    onContextMenu: (e) => {
+      e.preventDefault();
+      measureAndOpen(ref, onLongPress);
+    },
+  } : undefined;
   return (
-    <Pressable testID={incoming ? `${kind}-in` : `${kind}-out`} accessibilityRole="button" accessibilityLabel={sticker ? 'View drawing' : 'View photo'} onPress={pass ? undefined : () => { if (uri) onOpenPhoto?.(uri); }} style={tap(styles.mediaBubble, sticker && styles.stickerBubble, !incoming && styles.mediaBubbleOut)}>
+    <Pressable
+      ref={ref}
+      testID={incoming ? `${kind}-in` : `${kind}-out`}
+      accessibilityRole="button"
+      accessibilityLabel={sticker ? 'View drawing' : 'View photo'}
+      delayLongPress={320}
+      onPress={pass ? undefined : () => { if (uri) onOpenPhoto?.(uri); }}
+      onLongPress={onLongPress ? () => measureAndOpen(ref, onLongPress) : undefined}
+      style={tap(styles.mediaBubble, sticker && styles.stickerBubble, !incoming && styles.mediaBubbleOut)}
+      {...webCtx}
+    >
       {redact ? null : uri ? <Image testID={sticker ? 'bubble-sticker' : 'bubble-photo'} source={{ uri }} resizeMode={sticker ? 'contain' : 'cover'} style={styles.mediaImage} /> : <ActivityIndicator testID="media-loading" style={styles.mediaImage} color={faint} />}
     </Pressable>
   );
 }
 
-const makeStyles = ({ ink, quiet, bubble, scheduled, zen, link }) => StyleSheet.create({
-  messageStack: { gap: 6, alignSelf: 'stretch' },
-  stackFlat: { marginTop: 0, gap: 4 }, open: { zIndex: 2, gap: 0 }, bubbleOpen: { marginBottom: 0 }, dim: { opacity: 0.35 },
-  messageStackIn: { marginTop: 10 },
+const makeStyles = ({ ink, quiet, bubble, link, mode }) => StyleSheet.create({
+  messageStack: { gap: 6, alignSelf: 'stretch', paddingHorizontal: 14 },
+  stackFlat: { marginTop: 0, gap: 4, paddingHorizontal: 0 }, open: { zIndex: 2, gap: 0 }, bubbleOpen: { marginBottom: 0 }, dim: { opacity: 0.35 },
+  messageStackIn: { marginTop: 6 },
+  dividerPill: { alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 14, borderCurve: 'continuous', marginVertical: 6, backgroundColor: mode === 'dark' ? 'rgba(26,31,43,0.68)' : 'rgba(255,255,255,0.64)', boxShadow: mode === 'dark' ? '0 0 0 0.5px rgba(255,255,255,0.12)' : '0 0 0 0.5px rgba(255,255,255,0.72), 0 1px 4px rgba(0,0,0,0.04)', ...(web && { backdropFilter: 'blur(12px)' }) },
+  dividerText: { color: mode === 'dark' ? '#C9D0DC' : '#4A4A4F', fontSize: 11, lineHeight: 15, fontVariant: ['tabular-nums'] },
+  dividerDay: { color: mode === 'dark' ? '#F2F4F8' : '#2C2C2E', fontWeight: '600' },
   menuTextQuiet: { color: quiet, fontSize: 13, lineHeight: 17, paddingHorizontal: 16 },
   mediaBubble: { width: photoMaxWidth, maxWidth: '84%', aspectRatio: 4 / 3, borderRadius: 16, overflow: 'hidden', backgroundColor: bubble },
   stickerBubble: { width: 148, height: 148, aspectRatio: 1, backgroundColor: '#fff' },
   mediaBubbleOut: { alignSelf: 'flex-end' },
   mediaImage: { width: '100%', height: '100%' },
-  bubble: { alignSelf: 'flex-end', borderRadius: 18, backgroundColor: bubble, paddingHorizontal: 16, paddingVertical: 10, marginBottom: 4 },
+  bubble: { alignSelf: 'flex-end', maxWidth: '84%', borderRadius: 18, paddingHorizontal: 16, paddingVertical: 10, marginBottom: 4, boxShadow: mode === 'dark' ? '0 0 0 0.5px rgba(255,255,255,0.10), 0 2px 10px rgba(0,0,0,0.28)' : '0 0 0 0.5px rgba(255,255,255,0.75), 0 2px 10px rgba(0,0,0,0.06)', ...(web && { backdropFilter: 'blur(14px)' }) },
   bubbleIn: { alignSelf: 'flex-start', marginTop: 10, marginBottom: 0 },
-  bubbleZen: { backgroundColor: zen },
-  bubbleScheduled: { backgroundColor: scheduled },
   tail: { position: 'absolute', width: 24, height: 20 },
   tailIn: { left: 20, top: -12 },
   tailOut: { right: 20, bottom: -12, transform: [{ rotate: '180deg' }] },
   tailFill: { position: 'absolute', left: 0, top: 0, width: 0, height: 0, borderRightWidth: 16, borderBottomWidth: 13, borderRightColor: 'transparent' },
   tailJoin: { position: 'absolute', left: 0, top: 11, width: 16, height: 8 },
-  bubbleText: { color: ink, fontSize: 17, lineHeight: 22, padding: 0, wordBreak: 'break-word' },
+  bubbleText: { color: ink, fontSize: 16, lineHeight: 21, padding: 0, wordBreak: 'break-word' },
   /** Bug-report mask: password-style dots in the quiet colour (sized so a masked line wraps like the real text). */
   link: { color: link },
   masked: { color: quiet, fontSize: 12, letterSpacing: 0.5 },
