@@ -8,7 +8,8 @@ const liquid = Platform.OS === 'ios' && isLiquidGlassAvailable();
 export function GlassPill({ style, ...props }) {
   const { mode, paper } = useTheme(), redact = useContext(Redact), composer = props.testID === 'composer-bar';
   if (redact) return <View style={[{ backgroundColor: paper }, style]} {...props} />; // the masked capture must not see live glass blur of the thread beneath
-  if (liquid) return <GlassView glassEffectStyle={composer ? 'clear' : 'regular'} style={style} {...props} />;
+  // The composer uses the frosted 'regular' glass too: 'clear' left scrolling chat text sharp and refracted behind the controls.
+  if (liquid) return <GlassView glassEffectStyle="regular" style={style} {...props} />;
   const bg = mode === 'dark'
     ? (composer ? 'rgba(26,31,43,0.72)' : 'rgba(26,31,43,0.80)')
     : (composer ? 'rgba(255,255,255,0.68)' : 'rgba(255,255,255,0.76)');
