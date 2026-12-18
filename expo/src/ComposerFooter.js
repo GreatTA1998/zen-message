@@ -18,11 +18,10 @@ import { tick } from './feedback';
 const slop = { top: 8, bottom: 8, left: 4, right: 4 };
 
 /** The one composer: root chat and every reply popover render this, so replies keep text, photos, camera, drawing, paste and intents. */
-export function ComposerFooter({ testID, onSend, disabled = false, persistDraft = false, compact = false, room = 0, autoFocus = false }) {
+export function ComposerFooter({ testID, onSend, disabled = false, persistDraft = false, compact = false, room = 0, autoFocus = false, attachOpen = false, onAttachMenu }) {
   const [draft, setDraftState] = useState(''), [photo, setPhoto] = useState(null), [sticker, setSticker] = useState(null), [drawOpen, setDrawOpen] = useState(false);
-  const [attachOpen, setAttachOpen] = useState(false);
   const [intent, setIntent] = useState('anytime'), [choiceAt, setChoiceAt] = useState(null), [timesOpen, setTimesOpen] = useState(false);
-  const composerRef = useRef(null), inputRef = useRef(null), attachBusy = useRef(false);
+  const composerRef = useRef(null), inputRef = useRef(null), attachRef = useRef(null), attachBusy = useRef(false);
   const [chrome, setChrome] = useState(0), boxH = useRef(0), inH = useRef(0);
   const growH = useComposerGrow(inputRef, draft);
   const syncChrome = () => setChrome(Math.max(0, boxH.current - inH.current));
@@ -33,23 +32,12 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
     const id = setTimeout(() => { inputRef.current?.focus?.(); }, 40);
     return () => clearTimeout(id);
   }, [autoFocus]);
-  useEffect(() => {
-    if (!attachOpen || Platform.OS !== 'web' || typeof window === 'undefined') return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') setAttachOpen(false); };
-    const onDown = (e) => {
-      const node = composerRef.current;
-      if (node && typeof node.contains === 'function' && !node.contains(e.target)) setAttachOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    document.addEventListener('pointerdown', onDown, true);
-    return () => { window.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDown, true); };
-  }, [attachOpen]);
   const setDraft = (next) => setDraftState((cur) => { const v = typeof next === 'function' ? next(cur) : next; if (persistDraft) saveDraft(v, persistDraft).catch(() => {}); return v; });
   const now = new Date(), columns = scheduledColumns(now), choices = columns.today.concat(columns.tomorrow), selectedAt = choices.find((at) => at.getTime() === choiceAt) ?? choices[0];
   const canSend = !disabled && (!!draft.trim() || photo || sticker);
   const send = async () => {
     if (!canSend) return;
-    setAttachOpen(false);
+    onAttachMenu?.(testID, null);
     const sent = await onSend({ body: draft.trim(), photo: sticker ? null : photo, sticker, intent, releaseAt: intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() : null });
     if (sent === false) return;
     tick(); setDraft(''); setPhoto(null); setSticker(null);
@@ -83,9 +71,9 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
     return () => subs.forEach(([name, fn, capture]) => document.removeEventListener(name, fn, capture));
   }, []);
   const drawEnabled = Platform.OS !== 'android';
-  const chooseIntent = (id) => { setAttachOpen(false); setIntent(id); setTimesOpen(id === 'scheduled' && !(timesOpen && intent === id)); };
+  const chooseIntent = (id) => { onAttachMenu?.(testID, null); setIntent(id); setTimesOpen(id === 'scheduled' && !(timesOpen && intent === id)); };
   const input = (
-    <TextInput ref={inputRef} testID={testID} value={draft} onChangeText={setDraft} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={faint} keyboardAppearance={mode} autoFocus={autoFocus} multiline onFocus={() => setAttachOpen(false)} onLayout={(e) => { inH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} style={[styles.input, { height: growH, maxHeight: composerInputMax(room, chrome) }]} />
+    <TextInput ref={inputRef} testID={testID} value={draft} onChangeText={setDraft} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={faint} keyboardAppearance={mode} autoFocus={autoFocus} multiline onFocus={() => onAttachMenu?.(testID, null)} onLayout={(e) => { inH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} style={[styles.input, { height: growH, maxHeight: composerInputMax(room, chrome) }]} />
   );
   const pasteableInput = Platform.OS === 'web' ? input : (
     <TextInputWrapper onPaste={(payload) => {
@@ -111,26 +99,18 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
     </View>
   );
   const attachItems = [
-    ...(drawEnabled ? [{ id: 'attach-draw', label: 'Draw', icon: 'edit-3', onPress: () => { setAttachOpen(false); Keyboard.dismiss(); setDrawOpen(true); } }] : []),
-    { id: 'attach-camera', label: 'Camera', icon: 'camera', onPress: () => { setAttachOpen(false); attach('camera'); } },
-    { id: 'attach-photo', label: 'Photo', icon: 'image', onPress: () => { setAttachOpen(false); attach('library'); } },
+    ...(drawEnabled ? [{ id: 'attach-draw', label: 'Draw', icon: 'edit-3', onPress: () => { onAttachMenu?.(testID, null); Keyboard.dismiss(); setDrawOpen(true); } }] : []),
+    { id: 'attach-camera', label: 'Camera', icon: 'camera', onPress: () => { onAttachMenu?.(testID, null); attach('camera'); } },
+    { id: 'attach-photo', label: 'Photo', icon: 'image', onPress: () => { onAttachMenu?.(testID, null); attach('library'); } },
   ];
+  const toggleAttach = () => {
+    if (attachOpen) { onAttachMenu?.(testID, null); return; }
+    attachRef.current?.measureInWindow?.((x, y, width, height) => onAttachMenu?.(testID, { x, y, width, height }, attachItems));
+  };
   const cardGeo = compact ? null : composerCardGeometry({ os: Platform.OS, bottomInset: insets.bottom });
   const Shell = compact ? View : GlassPill;
   return (
     <View ref={composerRef} style={styles.wrap}>
-      {attachOpen ? (
-        <View testID="attach-popover" style={[styles.attachPopover, !compact && { left: cardGeo.marginHorizontal }]}>
-          <GlassPill style={styles.attachPopoverCard}>
-            {attachItems.map((item) => (
-              <Pressable key={item.id} testID={item.id} accessibilityRole="button" accessibilityLabel={item.label} onPress={item.onPress} hitSlop={4} style={tap(styles.attachRow)}>
-                <OutlineIcon name={item.icon} size={18} color={ink} />
-                <Text numberOfLines={1} style={styles.attachRowLabel}>{item.label}</Text>
-              </Pressable>
-            ))}
-          </GlassPill>
-        </View>
-      ) : null}
       <Shell onLayout={(e) => { boxH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} testID={compact ? undefined : 'composer-bar'} style={compact ? styles.compact : [styles.composer, cardGeo]}>
         {timesOpen ? <ScheduledChoices columns={columns} choiceAt={choiceAt} selectedAt={selectedAt} onChoice={(at) => { setChoiceAt(at); setTimesOpen(false); }} /> : null}
         {photo || sticker ? (
@@ -143,7 +123,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
         ) : null}
         {pasteableInput}
         <View style={styles.boxTools}>
-          <Pressable testID="attach-menu" accessibilityRole="button" accessibilityLabel="Attach" accessibilityState={{ expanded: attachOpen }} onPress={() => setAttachOpen((v) => !v)} hitSlop={6} style={tap(styles.attachButton, attachOpen && styles.attachButtonOn)}>
+          <Pressable ref={attachRef} testID="attach-menu" accessibilityRole="button" accessibilityLabel="Attach" accessibilityState={{ expanded: attachOpen }} onPress={toggleAttach} hitSlop={6} style={tap(styles.attachButton, attachOpen && styles.attachButtonOn)}>
             <PlusIcon size={19} color={ink} />
           </Pressable>
           {intents}
@@ -185,10 +165,6 @@ function ScheduledChoices({ columns, choiceAt, selectedAt, onChoice }) {
 
 const makeStyles = ({ ink, quiet, paper, well, band, edge, mode }) => StyleSheet.create({
   wrap: { position: 'relative' },
-  attachPopover: { position: 'absolute', bottom: '100%', left: 0, marginBottom: 6, zIndex: 20, minWidth: 148 },
-  attachPopoverCard: { borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden', paddingVertical: 4 },
-  attachRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 16 },
-  attachRowLabel: { color: ink, fontSize: 15, lineHeight: 20, fontWeight: '500' },
   intentSlot: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', justifyContent: 'center', gap: 4 },
   intentWord: { flexShrink: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 5, paddingHorizontal: 10, borderRadius: 16, borderCurve: 'continuous' },
   intentOn: { backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.88)', boxShadow: mode === 'dark' ? undefined : '0 1px 4px rgba(0,0,0,0.06)' },

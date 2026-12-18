@@ -9,7 +9,7 @@ test('one outline icon family: +, draw, camera, photo, send, reply, edit, delete
   assert.doesNotMatch(composer + menu, /MaterialIcons/);
   assert.match(composer, /<PlusIcon /);
   assert.match(composer, /testID="attach-menu"/);
-  assert.match(composer, /testID="attach-popover"/);
+  assert.match(src('./ChatScreen.js'), /testID="attach-popover"/);
   assert.match(composer, /icon: 'edit-3'/);
   assert.match(composer, /icon: 'camera'/);
   assert.match(composer, /icon: 'image'/);
