@@ -3,7 +3,6 @@ import { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reani
 import { web } from './chatTheme';
 import { KEYBOARD_SHIFT_TIMING } from './keyboardTiming';
 import { ThreadAnchor, holdAt, nextHold, plan } from './threadAnchor';
-import { spaceBelow } from './keyboardShift';
 
 /**
  * Applies the plan when the watched root cell's height changes: one scroll, or one eased shift of the list drawn back and released to 0.
@@ -48,7 +47,8 @@ export function useThreadAnchor(openRoot) {
   };
   const onScroll = (e) => { offset.current = e.nativeEvent.contentOffset.y; update({ offset: offset.current }); };
   const onCellTop = (id, top) => { if (id === openRoot && geomRef.current.tops.get(id) !== top) update((g) => ({ tops: new Map(g.tops).set(id, top) })); };
-  const room = openRoot == null ? null : spaceBelow(geom.tops.get(openRoot), geom.offset);
+  // Layout room below the open root cell, independent of the scroll offset (see keyboardShift).
+  const room = openRoot == null ? null : geom.tops.get(openRoot) ?? null;
   const shiftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: shift.value }] }));
   const innerRef = (id) => (node) => { if (node) inners.current.set(id, node); else inners.current.delete(id); };
   return { list, innerRef, onScroll, room, anchor: { root: openRoot, onCellLayout, onCellTop, shiftStyle, holdStyle: web ? null : { transform: [{ translateY: hold }] }, innerRef } };

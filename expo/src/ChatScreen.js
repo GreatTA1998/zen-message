@@ -43,7 +43,7 @@ import { dropLegacyOpenedAt, takeLegacyOpenedAt, loadOutbox, loadPickedContact, 
 import { createOutbox } from './outbox';
 import { useKeyboardInset } from './useKeyboardInset';
 import { KEYBOARD_SHIFT_TIMING } from './keyboardTiming';
-import { keyboardShift } from './keyboardShift';
+import { keyboardShift, replyKeyboardInset } from './keyboardShift';
 import { Snackbar, composerLift } from './Snackbar';
 import { tick } from './feedback';
 
@@ -172,7 +172,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const renderMessage = (item, depth) => <ThreadMessage key={item.id} message={item} timeDivider={depth === 0 ? timeDividers.get(item.id) : null} replies={replies.get(item.id)} who={who} onReplies={() => openReplies(depth, item.id, { focus: false })} onLongPress={!item._out && !item.failed ? (anchor) => { closeMenus(); setMsgMenu({ id: item.id, depth, anchor }); } : undefined} onRetry={item.failed ? () => outbox.retry(item.id) : undefined} onOpenPhoto={openPhoto} flat={depth > 0} outside={replyStack.length > depth + 1 && replyStack[depth] !== item.id} thread={threadFor(item, depth)} dim={depth === 0 && replyStack.length > 0 && replyStack[0] !== item.id} />;
   const threadAnchor = useThreadAnchor(replyStack[0]);
   // Keyboard lift: the full keyboard in the main chat; with a reply thread open, only its overlap with the open thread (see keyboardShift).
-  const kbLift = keyboardShift(keyboardInset, replyStack.length > 0, threadAnchor.room), kbTiming = web ? { duration: 0 } : KEYBOARD_SHIFT_TIMING;
+  const threadOpen = replyStack.length > 0, kbLift = keyboardShift(threadOpen ? replyKeyboardInset(keyboardInset, insets.bottom, web) : keyboardInset, threadOpen, threadAnchor.room), kbTiming = web ? { duration: 0 } : KEYBOARD_SHIFT_TIMING;
   const kbShift = useDerivedValue(() => withTiming(kbLift, kbTiming), [kbLift, kbTiming.duration]);
   const padKb = useAnimatedStyle(() => ({ paddingBottom: kbShift.value }));
   const menuOpen = scheduleOpen || accountOpen, layerOpen = menuOpen || replyStack.length > 0 || Boolean(msgMenu || contactMenu), menuTarget = msgMenu && byId.get(msgMenu.id), composerOn = panel === 'chat' && !contactPendingOut && contactActive, showComposer = composerOn && !replyStack.length;
