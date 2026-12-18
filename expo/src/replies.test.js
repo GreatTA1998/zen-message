@@ -139,3 +139,21 @@ test('action menus never cover their source message: below, else above, else the
     assert.ok(f.top >= 149 && f.top <= 874 - 34 - 8 && f.left >= 8 && f.left + 300 <= 394, JSON.stringify({ y, ah, h, f }));
   }
 });
+
+test('backdrop reach: every full-width wrapper of the open root cell lets empty-space touches through to the backdrop, while the source bubble/photo still absorbs its own taps', () => {
+  const rec = src('./RecursiveMessage.js'), tm = src('./ThreadMessage.js');
+  // The open cell's box-none must be a prop: react-native-web ignores pointerEvents written in a style object.
+  assert.match(rec, /pointerEvents=\{root != null && root === item\.id \? 'box-none' : undefined\} style=\{\[style, layer\]\}/);
+  assert.doesNotMatch(rec, /zIndex: 2, pointerEvents/);
+  // The anchor's inner Animated.View (#330) spans the full cell width, so it must pass empty-space touches through too.
+  assert.match(rec, /<Animated\.View ref=\{innerRef\} pointerEvents="box-none" style=\{\[shift, hold\]\}>/);
+  // Popover and replies list, including the list's content container, pass through at every depth (deepest level included).
+  assert.match(rec, /<View pointerEvents="box-none" testID=\{'reply-popover-' \+ depth\}/);
+  assert.match(rec, /<ScrollView pointerEvents="box-none" style=\{styles\.list\} contentContainerStyle=\{\[styles\.listIn, styles\.listPass\]\}/);
+  assert.match(rec, /listPass: \{ pointerEvents: 'box-none' \}/);
+  // Message stacks: the open source and every reply inside the thread are box-none; messages off the open path stay inert.
+  assert.match(tm, /pointerEvents=\{outside \? 'none' : thread \|\| flat \? 'box-none' : undefined\}/);
+  // The open source bubble and photo are hit targets again, so tapping them does not fall through and close the thread; the photo just does not open the viewer.
+  assert.doesNotMatch(tm, /pointerEvents=\{open \? 'none' : undefined\}|pointerEvents=\{pass \? 'none' : undefined\}/);
+  assert.match(tm, /onPress=\{pass \? undefined : \(\) => \{ if \(uri\) onOpenPhoto\?\.\(uri\); \}\}/);
+});
