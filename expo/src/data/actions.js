@@ -82,6 +82,12 @@ export async function acceptRequest(id) {
   await batch.commit();
 }
 
+/** Remove chat: drop my own edge to a contact whose account was deleted (rules let the edge owner delete it). */
+export async function removeChat(id) {
+  const me = requireUid(), them = normalizeId(id);
+  await deleteDoc(contactRef(db(), me, them));
+}
+
 export async function declineRequest(id) {
   const me = requireUid(), them = normalizeId(id), d = db();
   const batch = writeBatch(d);
@@ -93,7 +99,7 @@ export async function declineRequest(id) {
 export async function openThread(id) {
   const me = requireUid(), them = normalizeId(id), d = db();
   const ref = contactRef(d, me, them), edge = await getDoc(ref);
-  if (!edge.exists()) return;
+  if (!edge.exists() || edge.data().status === 'deleted') return; // rules reject client writes to a deleted edge
   const snaps = await getDocs(latestInboundQuery(d, me, them));
   const latest = Number(snaps.docs[0]?.data()?.createdAt) || 0;
   if (latest > (Number(edge.data().readAt) || 0)) {

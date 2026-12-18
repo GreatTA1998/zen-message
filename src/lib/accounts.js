@@ -88,6 +88,8 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
       const googleSubjects = [];
       const idSnap = await idents.where('uid', '==', uid).get();
       await revokeApple(idSnap.docs.filter((doc) => doc.id.startsWith('apple:')).map((doc) => doc.id.slice(6)), { appleCode, appleUnavailable });
+      // Kept so people who had this account as a contact can see "<Name> deleted their account."
+      const firstName = String((await profiles.doc(uid).get()).data()?.firstName || '').trim();
       const batch = db.batch();
       idSnap.docs.forEach((doc) => {
         if (doc.id.startsWith('google:')) googleSubjects.push(doc.id.slice(7));
@@ -100,8 +102,16 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
 
       const contacts = await users.doc(uid).collection('contacts').listDocuments();
       for (let i = 0; i < contacts.length; i += 400) {
+        const part = contacts.slice(i, i + 400);
+        // Each remaining contact keeps their edge, marked 'deleted', until they tap Remove chat. Someone who blocked
+        // this account keeps it hidden (blocked); group edges (G…) have no reciprocal.
+        const theirs = await Promise.all(part.map((ref) => (isGroupId(ref.id) ? null : users.doc(ref.id).collection('contacts').doc(uid).get())));
         const b = db.batch();
-        contacts.slice(i, i + 400).forEach((ref) => b.delete(ref));
+        part.forEach((ref, j) => {
+          const t = theirs[j];
+          if (t?.exists && t.data()?.status !== 'blocked') b.set(t.ref, { status: 'deleted', ...(firstName ? { firstName } : {}) });
+          b.delete(ref);
+        });
         await b.commit();
       }
       await deleteQuery(db, db.collection(CODES).where('uid', '==', uid));
