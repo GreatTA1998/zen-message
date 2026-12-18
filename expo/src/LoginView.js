@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useTheme, tap } from './chatTheme';
@@ -6,6 +6,7 @@ import { LOGO } from './contacts';
 import { signInWithGoogle } from './googleSignIn';
 import { signInWithApple } from './appleSignIn';
 import { nextSignInPhase } from './signInPhase';
+import { loadLastProvider } from './session';
 
 const routeSubject = async (onSubject, result) => {
   if (result?.cancelled) return;
@@ -38,9 +39,16 @@ const SECONDARY = [];
 
 export function LoginView({ onSubject, notice, busy: parentBusy = false }) {
   const [phase, setPhase] = useState('idle');
+  const [last, setLast] = useState(null);
   const send = (event) => setPhase((current) => nextSignInPhase(current, event));
   // "Signing in…" only once the provider handed back a credential (or the parent is exchanging it), never while its sheet is open.
   const signing = parentBusy || phase === 'signing', locked = parentBusy || phase !== 'idle', { ink, paper, styles } = useTheme(makeStyles);
+  useEffect(() => {
+    let ok = true;
+    loadLastProvider().then((v) => { if (ok) setLast(v); }).catch(() => {});
+    return () => { ok = false; };
+  }, []);
+  const primary = last === 'apple' || last === 'google' ? [last, ...PRIMARY.filter((id) => id !== last)] : PRIMARY;
 
   const press = (provider, run) => async () => {
     if (locked) return;
@@ -73,7 +81,8 @@ export function LoginView({ onSubject, notice, busy: parentBusy = false }) {
     <View style={styles.screen}>
       <Image source={LOGO} style={styles.mark} />
       <Text style={styles.title}>Zen Message</Text>
-      <View style={styles.row}>{PRIMARY.map((id) => pill(id))}</View>
+      {last ? <Text testID="last-provider-hint" style={styles.hint}>Last signed in with {last === 'apple' ? 'Apple' : 'Google'}</Text> : null}
+      <View style={styles.row}>{primary.map((id) => pill(id))}</View>
       {SECONDARY.length ? <View style={styles.or}><View style={styles.orLine} /><Text style={styles.orText}>or</Text><View style={styles.orLine} /></View> : null}
       {SECONDARY.length ? <View style={styles.row}>{SECONDARY.map((id) => pill(id, true))}</View> : null}
       {signing ? (
@@ -91,6 +100,7 @@ const makeStyles = ({ ink, paper, well, rule, quiet, mode }) => StyleSheet.creat
   screen: { flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center', backgroundColor: paper, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, gap: 14 },
   mark: { width: 72, height: 72, borderRadius: 36, borderWidth: 1, borderColor: ink },
   title: { color: ink, fontSize: 28, lineHeight: 34, marginBottom: 14 },
+  hint: { color: quiet, fontSize: 15, lineHeight: 20, marginBottom: 4 },
   row: { width: '100%', maxWidth: 288, flexDirection: 'row', gap: 12 },
   pill: { minHeight: 52, borderRadius: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 12 },
   half: { flex: 1 },
