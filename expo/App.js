@@ -5,7 +5,9 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import { signInWithCustomToken } from 'firebase/auth';
-import { deleteAccount, signInWithProvider, signOutUser } from './src/data/auth';
+import { deleteAccount, linkProvider, signInWithProvider, signOutUser } from './src/data/auth';
+import { signInWithApple } from './src/appleSignIn';
+import { signInWithGoogle } from './src/googleSignIn';
 import { useAuthUser } from './src/data/useAuthUser';
 import { useInbox } from './src/data/useInbox';
 import {
@@ -253,7 +255,7 @@ function Session({
   else if (phase === 'ready') {
     body = holdOnboarding && sessionUser
       ? <OnboardingView userId={sessionUser.id} onSaveNickname={onSaveNickname} onContinue={() => setHoldOnboarding(false)} />
-      : <ChatScreen inbox={inbox} onAdd={onAdd} onLookup={onLookup} onLogout={onLogout} onDeleteAccount={onDeleteAccount} />;
+      : <ChatScreen inbox={inbox} onAdd={onAdd} onLookup={onLookup} onLogout={onLogout} onDeleteAccount={onDeleteAccount} onLinkProvider={(p) => linkProvider(p === 'apple' ? signInWithApple : signInWithGoogle)} />;
   }
   return body;
 }

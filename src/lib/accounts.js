@@ -6,6 +6,8 @@ import { createTokenVerifier } from './signInToken.js';
 
 const IDENTS = 'zenIdentities';
 const expected = (code) => Object.assign(new Error(code), { code, expected: true });
+/** IdP aliases only — ignore `email:` (ops tombstones live in `zenMeta/`, not here). */
+export const idpKeys = (ids) => ids.filter((id) => id.startsWith('apple:') || id.startsWith('google:'));
 
 async function deleteQuery(db, query) {
   for (;;) {
@@ -55,13 +57,15 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
     return null;
   }
 
-  /** Write missing identity keys; refuse if a key already points at another uid (R32). */
-  async function attachKeys(uid, keys) {
+  /** Write missing identity keys; refuse if a key already points at another uid (R32/R33). */
+  async function attachKeys(uid, keys, collide) {
     await db.runTransaction(async (tx) => {
       for (const key of keys) {
         const snap = await tx.get(idents.doc(key));
         if (snap.exists) {
-          if (snap.data().uid !== uid) throw expected('identity_collision');
+          if (snap.data().uid !== uid) {
+            throw expected(collide || (key.startsWith('email:') ? 'identity_collision' : 'provider_in_use'));
+          }
         } else tx.set(idents.doc(key), { uid });
       }
     });
@@ -92,8 +96,23 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
       const { provider, subject, email } = await verify(idToken);
       const keys = keysFor(provider, subject, email);
       const uid = (await uidFor(keys)) || (await createUid(provider, subject, email, firstName));
-      await attachKeys(uid, keys);
+      await attachKeys(uid, keys, 'identity_collision');
       return { customToken: await auth.createCustomToken(uid), uid };
+    },
+
+    /** Attach a verified Apple/Google token to the signed-in Zen uid (R33). */
+    async linkIdentity({ uid, idToken } = {}) {
+      if (!uid) throw expected('sign_in_required');
+      const { provider, subject, email } = await verify(idToken);
+      await attachKeys(uid, keysFor(provider, subject, email));
+      return { ok: true, provider };
+    },
+
+    /** Linked IdPs for a Zen uid — `apple:` / `google:` only (never `email:`). */
+    async listProviders(uid) {
+      if (!uid) return [];
+      const snap = await idents.where('uid', '==', uid).get();
+      return idpKeys(snap.docs.map((d) => d.id)).map((id) => id.slice(0, id.indexOf(':')));
     },
 
     async deleteAccount(uid, { appleCode = '', appleUnavailable = false } = {}) {
