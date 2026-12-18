@@ -4,7 +4,7 @@ import { useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KEYBOARD_SHIFT_TIMING } from './keyboardTiming';
 
-/** [keyboard overlap px for layout logic, shared value that eases with the keyboard animation]. */
+/** [keyboard overlap px for layout logic, shared value that eases over KEYBOARD_SHIFT_TIMING (not the keyboard's own, longer duration)]. */
 export function useKeyboardInset() {
   const [keyboard, setKeyboard] = useState(0), eased = useSharedValue(0), { bottom: safeBottom } = useSafeAreaInsets();
   useEffect(() => {
@@ -14,7 +14,7 @@ export function useKeyboardInset() {
       update(); each('addEventListener');
       return () => each('removeEventListener');
     }
-    const ios = Platform.OS === 'ios', subs = [Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => set(e?.endCoordinates?.height ?? 0, e?.duration || 250)), Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', (e) => set(0, e?.duration || 250))];
+    const ios = Platform.OS === 'ios', subs = [Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => set(e?.endCoordinates?.height ?? 0)), Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => set(0))];
     return () => subs.forEach((s) => s.remove());
   }, [safeBottom, eased]);
   return [keyboard, eased];
