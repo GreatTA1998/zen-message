@@ -33,7 +33,8 @@ const PROVIDERS = {
   apple: { name: 'Apple', label: 'Continue with Apple', run: signInWithApple, solid: true },
   google: { name: 'Google', label: 'Continue with Google', run: signInWithGoogle },
 };
-const PRIMARY = Platform.OS === 'ios' ? ['apple', 'google'] : ['google', 'apple'];
+// Apple sign-in is native on iOS and a popup on web; on Android it has no flow, so Android offers Google only.
+const PRIMARY = Platform.OS === 'android' ? ['google'] : Platform.OS === 'ios' ? ['apple', 'google'] : ['google', 'apple'];
 const SECONDARY = [];
 
 export function LoginView({ onSubject, notice, busy: parentBusy = false }) {
