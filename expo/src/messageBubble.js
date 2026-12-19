@@ -13,19 +13,8 @@ export function bubbleMode(intent) {
   return 'zen';
 }
 
-/**
- * Bubble fill depends only on delivery mode and light/dark theme, never on who sent it:
- * who sent it is shown solely by alignment and the pointed tail.
- * zen = crisp frosted white / dark neutral, defer = soft frosted sage, live = soft pastel lavender.
- */
-const BUBBLE_FILLS = {
-  zen: { light: 'rgba(255,255,255,0.92)', dark: 'rgba(34,40,54,0.92)' },
-  defer: { light: 'rgba(214,238,222,0.94)', dark: 'rgba(30,60,46,0.94)' },
-  live: { light: 'rgba(227,230,245,0.94)', dark: 'rgba(46,38,68,0.94)' },
-};
-
-export function bubbleFill(intent, mode) {
-  return BUBBLE_FILLS[bubbleMode(intent)][mode === 'dark' ? 'dark' : 'light'];
+export function isLiveIntent(intent) {
+  return intent === 'realtime' || intent === 'urgent';
 }
 
 /** Bug-report mask: every non-space character becomes a password-style dot; spaces and line breaks stay so the shape still reads as text. */

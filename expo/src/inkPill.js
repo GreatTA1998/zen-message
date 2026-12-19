@@ -1,18 +1,18 @@
-import { bubbleFill } from './messageBubble.js';
-
-/** Option A ("Ink Pill") delivery-mode switcher tokens and pure drag/snap math. */
+/** S1 ("Single Deep Slate Pill") delivery-mode switcher tokens and pure drag/snap math. */
 export const INK_PILL_PAD = 3;
 export const INK_PILL_HEIGHT = 36;
 export const INK_PILL_SPRING = Object.freeze({ stiffness: 340, damping: 38, mass: 1, overshootClamping: true });
 
 export const INK_PILL_PALETTE = Object.freeze({
   light: Object.freeze({
-    text: '#1c1c1c',
-    inactiveText: 'rgba(28, 28, 28, 0.76)',
+    fill: '#1E293B',
+    text: '#FFFFFF',
+    inactiveText: '#6a6a6a',
   }),
   dark: Object.freeze({
-    text: '#F2F4F8',
-    inactiveText: 'rgba(242, 244, 248, 0.80)',
+    fill: '#E2E8F0',
+    text: '#0F172A',
+    inactiveText: '#9AA3B5',
   }),
 });
 
@@ -21,18 +21,20 @@ export function clamp(v, lo, hi) {
 }
 
 /**
- * Pill fills are the active theme's outgoing chat bubble fills for zen | defer | live
- * (bubbleFill is the single source of truth), and the selected label uses the bubble text color (theme ink).
+ * Single inverted slate active pill for all 3 intents (zen | defer | live):
+ * Light: #1E293B pill / #FFFFFF active text; Dark: #E2E8F0 pill / #0F172A active text.
+ * Inactive labels stay transparent with theme quiet color.
  */
 export function inkPillPalette(theme) {
   const mode = (typeof theme === 'string' ? theme : theme?.mode) === 'dark' ? 'dark' : 'light';
   const base = INK_PILL_PALETTE[mode];
-  const text = (typeof theme === 'object' && theme?.ink) || base.text;
+  const inactiveText = (typeof theme === 'object' && theme?.quiet) || base.inactiveText;
   return {
-    ...base,
-    fill: ['anytime', 'scheduled', 'realtime'].map((intent) => bubbleFill(intent, mode)),
-    text: [text, text, text],
-    sendFg: text,
+    fill: [base.fill, base.fill, base.fill],
+    text: [base.text, base.text, base.text],
+    inactiveText,
+    sendBg: base.fill,
+    sendFg: base.text,
   };
 }
 
@@ -59,12 +61,10 @@ export function snapSlot(pos, velocitySlotsPerSec = 0, maxIndex = 2) {
   return clamp(Math.round(pos + velocitySlotsPerSec * 0.04), 0, maxIndex);
 }
 
-/** Semantic Send button tone for Option A: zen keeps default ink/paper, defer & live adopt the Ink Pill fill. */
-export function inkSendTone(theme, index) {
-  if (index <= 0) return null;
+/** Send button tone synced to the inverted slate pill pair across all intents. */
+export function inkSendTone(theme) {
   const palette = inkPillPalette(theme);
-  const idx = clamp(index, 0, palette.fill.length - 1);
-  return { bg: palette.fill[idx], fg: palette.sendFg };
+  return { bg: palette.sendBg, fg: palette.sendFg };
 }
 
 /** Compact label for the 1/3 Ink Pill defer slot: tomorrow becomes a trailing "+" (next day) so it never truncates with ellipsis on native iOS, even at large Dynamic Type. */
