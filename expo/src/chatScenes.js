@@ -1,3 +1,4 @@
+import { createContext } from 'react';
 import { CHAT_SCENES, chatSceneIndex } from './chatScenePick';
 
 export const CHAT_SCENE_ASSETS = [
@@ -15,3 +16,5 @@ export function chatSceneAsset(chatId) {
   return { ...CHAT_SCENES[idx], source: CHAT_SCENE_ASSETS[idx] };
 }
 
+/** Active chat scene metadata for high-contrast outgoing zen bubble tints at any thread depth. */
+export const ChatSceneContext = createContext(CHAT_SCENES[0]);

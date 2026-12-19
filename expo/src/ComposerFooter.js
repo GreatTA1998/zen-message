@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Keyboard, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';
 import { OutlineIcon, PlusIcon } from './OutlineIcons';
 import { TextInputWrapper } from 'expo-paste-input';
@@ -192,7 +192,7 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
   }), [maxIdx, pos]);
 
   const thumbFx = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(pos.value, [0, 1, 2], palette.fill),
+    backgroundColor: palette.fill[0],
     transform: [
       { translateX: pos.value * slotWShared.value },
     ],
@@ -257,7 +257,7 @@ const makeStyles = ({ ink, quiet, paper, band, edge, mode }) => StyleSheet.creat
   inkThumb: { position: 'absolute', top: INK_PILL_PAD, bottom: INK_PILL_PAD, left: INK_PILL_PAD, borderRadius: 999 },
   intentWord: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, paddingVertical: 7, borderRadius: 999 },
   intentText: { fontSize: 14, fontWeight: '500', letterSpacing: 0.1, textAlign: 'center', includeFontPadding: false },
-  intentTextSelected: { fontWeight: '700' },
+  intentTextSelected: { fontWeight: '600' },
   choices: { padding: 8, paddingBottom: 0 },
   choiceColumns: { flexDirection: 'row', gap: 8 }, choiceCol: { maxHeight: 220 },
   choiceRow: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, borderCurve: 'continuous' }, choiceRowOn: { backgroundColor: band },
@@ -272,5 +272,5 @@ const makeStyles = ({ ink, quiet, paper, band, edge, mode }) => StyleSheet.creat
   attachButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.64)' },
   attachButtonOn: { backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.92)' },
   send: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.64)' },
-  sendReady: { backgroundColor: ink },
+  sendReady: { backgroundColor: mode === 'dark' ? '#E2E8F0' : '#1E293B' },
 });
