@@ -8,7 +8,7 @@ const nativeFont = readFileSync(new URL('./fontInstall.js', import.meta.url), 'u
 const webFont = readFileSync(new URL('./fontInstall.web.js', import.meta.url), 'utf8');
 
 test('bubble body is a read-only TextInput on native and supports long-press context menu', () => {
-  assert.match(source, /<TextInput key={message.body} editable=\{false\} multiline scrollEnabled=\{false\} showSoftInputOnFocus=\{false\} dataDetectorTypes="link" value=\{message\.body\} style=\{textStyle\} \/>/);
+  assert.match(source, /<TextInput key={message.body} editable=\{false\} multiline scrollEnabled=\{false\} showSoftInputOnFocus=\{false\} dataDetectorTypes="link" value=\{message\.body\} style=\{styles.bubbleText\} \/>/);
   assert.doesNotMatch(source, /<Text selectable/);
   assert.match(source, /onLongPress/);
   assert.match(source, /delayLongPress=\{320\}/);
@@ -22,7 +22,7 @@ test('bubble body is a read-only TextInput on native and supports long-press con
 const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
 
 test('web bubbles render plain Text (no 2-row textarea); native keeps the selectable TextInput', () => {
-  assert.match(source, /\{web \? <Text style=\{textStyle\}>\{linkParts\(message\.body\).*<TextInput key={message.body} editable=\{false\}/);
+  assert.match(source, /\{web \? <Text style=\{styles.bubbleText\}>\{linkParts\(message\.body\).*<TextInput key={message.body} editable=\{false\}/);
 });
 
 test('empty contacts ignore a stale saved pick: no composer, clean add prompt', () => {
