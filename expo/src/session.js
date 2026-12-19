@@ -10,6 +10,7 @@ const M = 'zen-message.outbox-media.';
 const H = 'zen-message.harness';
 const F = 'zen-message.font';
 const C = 'zen-message.cache.';
+const LP = 'zen-message.last-provider';
 
 async function get(key, fallback = null) {
   try {
@@ -50,6 +51,11 @@ export async function clearHarnessToken() {
 }
 export const loadPickedContact = async () => normalizeCode(await get(P, '')) || null;
 export const savePickedContact = (id) => put(P, normalizeCode(id) || null);
+export async function loadLastProvider() {
+  const v = await get(LP, null);
+  return v === 'apple' || v === 'google' ? v : null;
+}
+export const saveLastProvider = (p) => put(LP, p === 'apple' || p === 'google' ? p : null);
 const draftKey = (scope) => (typeof scope === 'string' && scope ? D + '.' + scope : D);
 export async function loadDraft(scope) {
   const text = (await get(draftKey(scope), '')) || '';
