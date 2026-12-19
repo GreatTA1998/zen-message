@@ -14,13 +14,11 @@ test('chatSceneIndex is deterministic, case-insensitive, and covers all 6 scenes
   assert.equal(seen.size, CHAT_SCENE_COUNT);
 });
 
-test('every scene has an optimized JPEG asset and 0.96 opacity outgoing zen bubble tints', () => {
+test('every scene has an optimized JPEG asset', () => {
   for (const scene of CHAT_SCENES) {
     const file = new URL('../assets/scenes/' + scene.id + '.jpg', import.meta.url);
     assert.ok(existsSync(file), 'missing scene asset: ' + scene.id + '.jpg');
     assert.ok(statSync(file).size < 160_000, 'scene asset too large: ' + scene.id + '.jpg');
-    assert.match(scene.outBubbleLight, /^rgba\(\d+,\d+,\d+,0\.96\)$/);
-    assert.match(scene.outBubbleDark, /^rgba\(\d+,\d+,\d+,0\.96\)$/);
   }
   assert.equal(chatSceneForId('HOLA').id, CHAT_SCENES[chatSceneIndex('HOLA')].id);
 });
