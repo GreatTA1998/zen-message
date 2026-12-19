@@ -255,8 +255,8 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   );
 }
 const makeStyles = ({ ink, paper, edge, well, mode }) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: paper, alignItems: 'center' }, phone: { flex: 1, width: '100%', maxWidth: 480, backgroundColor: paper, overflow: 'hidden' },
-  webScreen: { alignSelf: 'stretch', maxWidth: '100%', minHeight: 0 },
+  root: { flex: 1, backgroundColor: paper }, phone: { flex: 1, width: '100%', backgroundColor: paper, overflow: 'hidden' },
+  webScreen: { minHeight: 0 },
   sceneVeil: { backgroundColor: mode === 'dark' ? 'rgba(10,14,22,0.52)' : 'rgba(255,255,255,0.14)' },
   top: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: mode === 'dark' ? edge : 'rgba(60,60,67,0.14)' },
   header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 12, paddingVertical: 9, gap: 8 },

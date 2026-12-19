@@ -89,7 +89,7 @@ export function LoginView({ onSubject, notice, busy: parentBusy = false }) {
 }
 
 const makeStyles = ({ ink, paper, well, rule, quiet, mode }) => StyleSheet.create({
-  screen: { flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center', backgroundColor: paper, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, gap: 14 },
+  screen: { flex: 1, width: '100%', backgroundColor: paper, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, gap: 14 },
   mark: { width: 72, height: 72, borderRadius: 36, borderWidth: 1, borderColor: ink },
   title: { color: ink, fontSize: 28, lineHeight: 34, marginBottom: 14 },
   row: { width: '100%', maxWidth: 288, flexDirection: 'row', gap: 12 },
