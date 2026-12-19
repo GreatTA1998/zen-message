@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import {
-  INTENTS, choiceLabel, composerPlaceholder,
+  INTENTS, choiceLabel, composerPlaceholder, messageTypeLabel,
   clockLabel,
   dailyClock,
   nextDaily,
@@ -351,4 +352,15 @@ test('composer placeholder follows the delivery mode and reuses the receive-by c
   assert.equal(composerPlaceholder('scheduled', at, now), "Notify before 10am");
   assert.equal(composerPlaceholder('receiveBy', tmr, now), `Notify before ${choiceLabel(tmr, now)}`);
   assert.equal(composerPlaceholder('scheduled', null, now), 'Notify at the best time');
+});
+
+test('message type label in the long-press menu maps stored intents to zen / defer / live and falls back cleanly', () => {
+  for (const i of ['anytime', 'timely']) assert.equal(messageTypeLabel(i), 'zen');
+  for (const i of ['scheduled', 'receiveBy', 'flexible']) assert.equal(messageTypeLabel(i), 'defer');
+  for (const i of ['realtime', 'urgent']) assert.equal(messageTypeLabel(i), 'live');
+  for (const i of [undefined, null, '', 'bogus']) assert.equal(messageTypeLabel(i), 'zen');
+  const menu = readFileSync(new URL('./MessageActions.js', import.meta.url), 'utf8');
+  assert.match(menu, /detail=\{messageType\}/);
+  assert.match(menu, /testID=\{testID \+ '-type'\}/);
+  assert.match(readFileSync(new URL('./ChatScreen.js', import.meta.url), 'utf8'), /messageType=\{messageTypeLabel\(menuTarget\.intent\)\}/);
 });
