@@ -58,7 +58,7 @@ test('header wiring: bug report captures the screen, AccountMenu shows the same 
   assert.match(chat, /const raw = await snap\(\); setRedacted\(Boolean\(raw\)\); await settle\(\); const masked = raw && \(await snap\(\)\); setRedacted\(false\)/);
   assert.match(chat, /const settle = async \(\) => \{ await frame\(\); await new Promise\(\(done\) => setTimeout\(done, 250\)\); await frame\(\); \};/);
   assert.match(chat, /captureScreen\(\{ format: 'jpg', quality: 0\.85/);
-  assert.match(src('./ThreadMessage.js'), /\{redact \? <Text testID="masked-text" style=\{\[styles\.bubbleText, styles\.masked\]\}>\{maskText\(message\.body\)\}<\/Text> : <>\{web \?/);
+  assert.match(src('./ThreadMessage.js'), /\{redact \? <Text testID="masked-text" style=\{\[styles\.bubbleText, styles\.masked, text \&\& \{ color: text \}\]\}>\{maskText\(message\.body\)\}<\/Text> : <>\{web \?/);
   assert.match(src('./ThreadMessage.js'), /masked: \{ color: quiet, fontSize: 12/);
   assert.doesNotMatch(src('./ThreadMessage.js'), /masked: \{[^}]*transparent/);
   assert.match(src('./GlassPill.js'), /if \(redact\) return <View style=\{\[\{ backgroundColor: paper \}, style\]\} \{\.\.\.props\} \/>;/);
