@@ -6,26 +6,21 @@ export function messageBubbleParts(message) {
   return parts;
 }
 
-/** Delivery mode of a message: zen (anytime/timely), defer (scheduled/receiveBy) or live (realtime/urgent). */
-export function bubbleMode(intent) {
-  if (intent === 'scheduled' || intent === 'receiveBy') return 'defer';
-  if (intent === 'realtime' || intent === 'urgent') return 'live';
-  return 'zen';
-}
-
 /**
- * Bubble fill depends only on delivery mode and light/dark theme, never on who sent it:
- * who sent it is shown solely by alignment and the pointed tail.
- * zen = crisp frosted white / dark neutral, defer = soft frosted sage, live = soft pastel lavender.
+ * Bubble color depends only on who sent it and light/dark theme, never on delivery mode (shown in the long-press menu).
+ * Incoming keeps the frosted neutral; outgoing is inverted (Deep Slate in light, Soft Frost in dark), matching the S1 composer pill.
  */
-const BUBBLE_FILLS = {
-  zen: { light: 'rgba(255,255,255,0.92)', dark: 'rgba(34,40,54,0.92)' },
-  defer: { light: 'rgba(214,238,222,0.94)', dark: 'rgba(30,60,46,0.94)' },
-  live: { light: 'rgba(227,230,245,0.94)', dark: 'rgba(46,38,68,0.94)' },
+const BUBBLES = {
+  in: { light: { fill: 'rgba(255,255,255,0.92)' }, dark: { fill: 'rgba(34,40,54,0.92)' } },
+  out: {
+    light: { fill: 'rgba(30,41,59,0.94)', text: '#FFFFFF', link: '#93C5FD' },
+    dark: { fill: 'rgba(226,232,240,0.94)', text: '#0F172A', link: '#1D4ED8' },
+  },
 };
 
-export function bubbleFill(intent, mode) {
-  return BUBBLE_FILLS[bubbleMode(intent)][mode === 'dark' ? 'dark' : 'light'];
+/** { fill, text?, link? }; outgoing carries its own text/link colors, incoming falls back to the theme ink/link. */
+export function bubbleColors(incoming, mode) {
+  return BUBBLES[incoming ? 'in' : 'out'][mode === 'dark' ? 'dark' : 'light'];
 }
 
 /** Bug-report mask: every non-space character becomes a password-style dot; spaces and line breaks stay so the shape still reads as text. */

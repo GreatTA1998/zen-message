@@ -10,15 +10,18 @@ const MENU_WIDTH = 196;
 /** The one popover menu: optional timestamp header + rows [{ id, label, icon, onPress, alert }] in a frosted glass pill. */
 export const ATTACH_MENU_WIDTH = 148;
 /** placement 'above' keeps the menu over its anchor's top edge (the attach menu sits above its composer); align 'start' lines its left edge up with the anchor's. */
-export function ActionMenu({ testID, anchor, origin, header, rows, placement = 'auto', align = 'center', width = MENU_WIDTH, minTop = 0 }) {
+export function ActionMenu({ testID, anchor, origin, header, detail, rows, placement = 'auto', align = 'center', width = MENU_WIDTH, minTop = 0 }) {
   const screen = useWindowDimensions(), insets = useSafeAreaInsets(), [height, setHeight] = useState(0), { ink, alert: alertColor, styles } = useTheme(makeStyles);
   const f = popoverFrame({ anchor, width, height, screen, top: Math.max(insets.top, minTop), bottom: insets.bottom, placement, align });
   return (
     <View testID={testID} onLayout={(e) => setHeight(Math.ceil(e.nativeEvent.layout.height))} style={{ position: 'absolute', width, left: f.left - origin.x, top: f.top - origin.y, opacity: height ? 1 : 0 }}>
       <GlassPill style={styles.menu}>
-        {header ? (
+        {header || detail ? (
           <>
-            <View style={styles.header}><Text testID={testID + '-time'} numberOfLines={1} style={styles.headerText}>{header}</Text></View>
+            <View style={styles.header}>
+              {header ? <Text testID={testID + '-time'} numberOfLines={1} style={styles.headerText}>{header}</Text> : null}
+              {detail ? <Text testID={testID + '-type'} numberOfLines={1} style={styles.headerText}>{detail}</Text> : null}
+            </View>
             <View style={styles.divider} />
           </>
         ) : null}
@@ -34,10 +37,11 @@ export function ActionMenu({ testID, anchor, origin, header, rows, placement = '
 }
 
 /** Long-press / right-click floating glass menu on any message: exact timestamp + Reply, and Edit/Delete on your own messages. */
-export const MessageMenu = ({ timestamp, onReply, canEdit, onEdit, canDelete, onDelete, ...at }) => (
+export const MessageMenu = ({ timestamp, messageType, onReply, canEdit, onEdit, canDelete, onDelete, ...at }) => (
   <ActionMenu
     testID="message-menu"
     header={timestamp}
+    detail={messageType}
     {...at}
     rows={[
       ...(onReply ? [{ id: 'message-reply', label: 'Reply', icon: 'corner-up-left', onPress: onReply }] : []),

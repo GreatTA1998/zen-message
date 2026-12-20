@@ -10,7 +10,7 @@ import {
 import { isGroupId } from './data/schema';
 import { GroupCreate, GroupProfile } from './GroupSheet';
 import { PersonAvatar } from './contacts';
-import { clockLabel, dailyClock, threadMessages } from './delivery';
+import { clockLabel, dailyClock, messageTypeLabel, threadMessages } from './delivery';
 import { composerRoom, isRoot, repliesByParent } from './replies';
 import { ThreadAnchor } from './threadAnchor';
 import { useThreadAnchor } from './useThreadAnchor';
@@ -236,7 +236,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
           {accountOpen ? <GlassPill testID="account-popover" style={[styles.popover, { top: headerH }]}><AccountMenu userId={myCode} blocked={blocked} onUnblock={(p) => blockPerson(p.id, false).then(() => flashNotice(`Unblocked ${p.firstName || p.id}`, true), () => flashNotice('Could not unblock. Try again.', true))} onLogout={() => { setAccountOpen(false); onLogout(); }} onDeleteAccount={() => { setAccountOpen(false); setDeleting(true); }} onReportBug={openReport} hasPhoto={!!inbox?.user?.avatar} photoUri={inbox?.user?.avatar} onPhotoOptions={() => { setAccountOpen(false); setPhotoOptions(true); }} onPhoto={(remove) => { setAccountOpen(false); (remove ? saveAvatar(null) : pickAvatarPhoto().then((p) => p && saveAvatar(p))).catch(() => flashNotice('Could not update your photo. Try again.', true)); }} /></GlassPill> : null}
           {attachMenu ? <ActionMenu testID="attach-popover" anchor={attachMenu.anchor} origin={layerAt} rows={attachMenu.rows} placement="above" align="start" width={ATTACH_MENU_WIDTH} minTop={stripPad} /> : null}
           {contactMenu && contacts.some((c) => c.id === contactMenu.id) ? <ActionMenu testID="contact-menu" anchor={contactMenu.anchor} origin={layerAt} rows={(() => { const c = contacts.find((x) => x.id === contactMenu.id); return [{ id: 'contact-report', label: 'Report', onPress: () => { setContactMenu(null); setReporting({ id: c.id, name: c.firstName || c.id, canBlock: true }); } }, { id: 'contact-block', label: 'Block', alert: true, onPress: async () => { setContactMenu(null); flashNotice(await block(c), true); } }]; })()} /> : null}
-          {menuTarget ? <MessageMenu anchor={msgMenu.anchor} origin={layerAt} timestamp={formatTimeDivider(menuTarget.createdAt)?.label || ''} onReply={() => { const { id, depth } = msgMenu; setMsgMenu(null); openReplies(depth ?? 0, id, { focus: true }); }} canEdit={menuTarget.direction === 'out' && Boolean(menuTarget.body)} onEdit={() => { setMsgMenu(null); setMsgSheet({ mode: 'edit', message: menuTarget }); }} canDelete={menuTarget.direction === 'out'} onDelete={() => { setMsgMenu(null); setMsgSheet({ mode: 'delete', message: menuTarget }); }} /> : null}</View> : null}
+          {menuTarget ? <MessageMenu anchor={msgMenu.anchor} origin={layerAt} timestamp={formatTimeDivider(menuTarget.createdAt)?.label || ''} messageType={messageTypeLabel(menuTarget.intent)} onReply={() => { const { id, depth } = msgMenu; setMsgMenu(null); openReplies(depth ?? 0, id, { focus: true }); }} canEdit={menuTarget.direction === 'out' && Boolean(menuTarget.body)} onEdit={() => { setMsgMenu(null); setMsgSheet({ mode: 'edit', message: menuTarget }); }} canDelete={menuTarget.direction === 'out'} onDelete={() => { setMsgMenu(null); setMsgSheet({ mode: 'delete', message: menuTarget }); }} /> : null}</View> : null}
         <Modal visible={Boolean(photoViewerUri)} transparent animationType="fade" onRequestClose={() => setPhotoViewerUri(null)}>
           <Pressable testID="photo-viewer" accessibilityRole="button" accessibilityLabel="Close photo" onPress={() => setPhotoViewerUri(null)} style={styles.photoViewer}>
             {photoViewerUri ? <Image testID="photo-viewer-image" source={{ uri: photoViewerUri }} resizeMode="contain" style={styles.photoViewerImage} pointerEvents="none" /> : null}
@@ -255,8 +255,8 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   );
 }
 const makeStyles = ({ ink, paper, edge, well, mode }) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: paper, alignItems: 'center' }, phone: { flex: 1, width: '100%', maxWidth: 480, backgroundColor: paper, overflow: 'hidden' },
-  webScreen: { alignSelf: 'stretch', maxWidth: '100%', minHeight: 0 },
+  root: { flex: 1, backgroundColor: paper }, phone: { flex: 1, width: '100%', backgroundColor: paper, overflow: 'hidden' },
+  webScreen: { minHeight: 0 },
   sceneVeil: { backgroundColor: mode === 'dark' ? 'rgba(10,14,22,0.52)' : 'rgba(255,255,255,0.14)' },
   top: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: mode === 'dark' ? edge : 'rgba(60,60,67,0.14)' },
   header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 12, paddingVertical: 9, gap: 8 },

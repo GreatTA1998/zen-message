@@ -4,6 +4,11 @@ export { dailyClock, nextDaily, scheduledChoices, scheduledColumns } from './not
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 // Labels are display-only. Ids stay anytime/scheduled/realtime so old builds keep parsing; urgent→realtime and receiveBy→scheduled are input aliases. Stored `timely` is a legacy quiet push, not this label.
 export const INTENTS = ['anytime', 'scheduled', 'realtime'].map((id) => ({ id, label: id === 'anytime' ? 'zen' : id === 'realtime' ? 'live' : 'defer' }));
+/** User-facing type of a stored message (zen / defer / live), reusing the composer labels; legacy aliases map like the bubble colors, and a missing or unknown intent reads as zen like its bubble. */
+export function messageTypeLabel(intent) {
+  const id = intent === 'scheduled' || intent === 'receiveBy' || intent === 'flexible' ? 'scheduled' : intent === 'realtime' || intent === 'urgent' ? 'realtime' : 'anytime';
+  return INTENTS.find((i) => i.id === id).label;
+}
 const INTENT_IDS = new Set([...INTENTS.map((i) => i.id), 'timely', 'urgent', 'receiveBy']);
 const toDate = (t) => (t instanceof Date ? t : new Date(t));
 const partsInZone = (date, off) => {
