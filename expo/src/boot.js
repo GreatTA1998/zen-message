@@ -33,11 +33,11 @@ export class ErrorBoundary extends Component {
 }
 
 const makeStyles = ({ ink, paper }) => StyleSheet.create({
-  screen: { flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center', backgroundColor: paper, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, gap: 14 },
+  screen: { flex: 1, width: '100%', backgroundColor: paper, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, gap: 14 },
   mark: { width: 72, height: 72, borderRadius: 36, borderWidth: 1, borderColor: ink },
   title: { color: ink, fontSize: 28, lineHeight: 34, marginBottom: 8 },
   detail: { color: ink, fontSize: 13, lineHeight: 18, textAlign: 'center', opacity: 0.7, marginBottom: 4 },
-  btn: { width: '100%', minHeight: 52, borderRadius: 8, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: ink, backgroundColor: paper },
+  btn: { width: '100%', maxWidth: 360, minHeight: 52, borderRadius: 8, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: ink, backgroundColor: paper },
   ink: { backgroundColor: ink },
   text: { color: ink, fontSize: 17 },
   inkText: { color: paper, fontSize: 17 },

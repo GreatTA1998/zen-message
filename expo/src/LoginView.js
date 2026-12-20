@@ -34,7 +34,8 @@ const PROVIDERS = {
   apple: { name: 'Apple', label: 'Continue with Apple', run: signInWithApple, solid: true },
   google: { name: 'Google', label: 'Continue with Google', run: signInWithGoogle },
 };
-const PRIMARY = Platform.OS === 'ios' ? ['apple', 'google'] : ['google', 'apple'];
+// Apple sign-in is native on iOS and a popup on web; on Android it has no flow, so Android offers Google only.
+const PRIMARY = Platform.OS === 'android' ? ['google'] : Platform.OS === 'ios' ? ['apple', 'google'] : ['google', 'apple'];
 const SECONDARY = [];
 
 export function LoginView({ onSubject, notice, busy: parentBusy = false }) {
@@ -97,7 +98,7 @@ export function LoginView({ onSubject, notice, busy: parentBusy = false }) {
 }
 
 const makeStyles = ({ ink, paper, well, rule, quiet, mode }) => StyleSheet.create({
-  screen: { flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center', backgroundColor: paper, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, gap: 14 },
+  screen: { flex: 1, width: '100%', backgroundColor: paper, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, gap: 14 },
   mark: { width: 72, height: 72, borderRadius: 36, borderWidth: 1, borderColor: ink },
   title: { color: ink, fontSize: 28, lineHeight: 34, marginBottom: 14 },
   hint: { color: quiet, fontSize: 15, lineHeight: 20, marginBottom: 4 },

@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { bubbleFill, linkParts, maskText, messageBubbleParts } from './messageBubble';
+import { bubbleColors, linkParts, maskText, messageBubbleParts } from './messageBubble';
 import { Redact, web, photoMaxWidth, useTheme, tap } from './chatTheme';
 import { useMediaUri } from './useMediaUri';
 import { ReplyTrigger } from './RecursiveMessage';
@@ -52,7 +52,7 @@ function measureAndOpen(ref, onLongPress) {
 function TextBubble({ message, incoming, open, onLongPress }) {
   const ref = useRef(null);
   const { mode, styles } = useTheme(makeStyles);
-  const fill = bubbleFill(message.intent, mode);
+  const { fill, text, link } = bubbleColors(incoming, mode);
   const redact = useContext(Redact);
   const webCtx = web && onLongPress ? {
     onContextMenu: (e) => {
@@ -79,7 +79,7 @@ function TextBubble({ message, incoming, open, onLongPress }) {
       <View pointerEvents="none" testID={incoming ? 'tail-in' : 'tail-own'} style={[styles.tail, incoming ? styles.tailIn : styles.tailOut]}>
         <View style={[styles.tailFill, { borderBottomColor: fill }]} />
       </View>
-      {redact ? <Text testID="masked-text" style={[styles.bubbleText, styles.masked]}>{maskText(message.body)}</Text> : <>{web ? <Text style={styles.bubbleText}>{linkParts(message.body).map((p, i) => p.url ? <Text key={i} href={p.url} hrefAttrs={{ target: '_blank', rel: 'noopener noreferrer' }} style={styles.link}>{p.text}</Text> : p.text)}</Text> : <TextInput key={message.body} editable={false} multiline scrollEnabled={false} showSoftInputOnFocus={false} dataDetectorTypes="link" value={message.body} style={styles.bubbleText} />}</>}
+      {redact ? <Text testID="masked-text" style={[styles.bubbleText, styles.masked, text && { color: text }]}>{maskText(message.body)}</Text> : <>{web ? <Text style={[styles.bubbleText, text && { color: text }]}>{linkParts(message.body).map((p, i) => p.url ? <Text key={i} href={p.url} hrefAttrs={{ target: '_blank', rel: 'noopener noreferrer' }} style={[styles.link, link && { color: link }]}>{p.text}</Text> : p.text)}</Text> : <TextInput key={message.body} editable={false} multiline scrollEnabled={false} showSoftInputOnFocus={false} dataDetectorTypes="link" value={message.body} style={[styles.bubbleText, text && { color: text }]} />}</>}
     </Pressable>
   );
 }
