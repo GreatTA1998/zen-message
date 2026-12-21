@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { pickInbox, toInbox, toMessage } from './useInbox.js';
+import { pickInbox, savedPeers, toInbox, toMessage, withKnownPeers } from './useInbox.js';
 
 test('R28: usePeerProfiles must not setReady(false) when edge ids grow', () => {
   const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'useInbox.js'), 'utf8');
@@ -98,4 +98,45 @@ test('usePeerProfiles only confirms ids from server snapshots', () => {
   assert.match(body, /includeMetadataChanges: true/);
   assert.match(body, /fromServer = snap\.metadata\?\.fromCache === false/);
   assert.match(body, /if \(fromServer\) setConfirmed/);
+});
+
+// Cold start: edges arrive from the server before zenProfiles answers for those ids.
+const coldEdges = [{ id: '14', status: 'active' }, { id: '87', status: 'active' }];
+const coldSaved = {
+  user: { id: '07' },
+  contacts: [{ id: '14', firstName: 'Kim', avatar: 'k.png' }, { id: '87', firstName: 'Rae', avatar: null }],
+  people: { 14: { firstName: 'Kim', avatar: 'k.png' }, 87: { firstName: 'Rae', avatar: null } },
+};
+const coldInbox = (peers, confirmedPeers, known) => toInbox({
+  uid: '07', profile: {}, settings: { mode: 'batched' }, edges: coldEdges,
+  peers: withKnownPeers(peers, confirmedPeers, known), confirmedPeers,
+});
+
+test('edges before peer profiles: contacts keep cached names and avatars instead of flashing raw ids', () => {
+  const known = savedPeers(coldSaved);
+  const waiting = coldInbox({}, new Set(), known);
+  assert.deepEqual(waiting.contacts.map((c) => [c.firstName || c.id, c.avatar, c.status]), [['Kim', 'k.png', 'active'], ['Rae', null, 'active']]);
+  assert.equal(waiting.people[87].firstName, 'Rae', 'group speakers keep cached names too');
+  // Older saved copies without a people map still lend their contact cards.
+  const old = coldInbox({}, new Set(), savedPeers({ ...coldSaved, people: undefined }));
+  assert.deepEqual(old.contacts.map((c) => c.firstName), ['Kim', 'Rae']);
+  // Without the fallback the same moment renders raw ids (the bug).
+  assert.deepEqual(coldInbox({}, new Set(), {}).contacts.map((c) => c.firstName || c.id), ['14', '87']);
+});
+
+test('once the server answers peer profiles, live names take over and confirmed-missing profiles show deleted', () => {
+  const known = savedPeers(coldSaved);
+  const live = coldInbox({ 87: { firstName: 'Rae Ann', avatar: 'r.png' } }, new Set(['14', '87']), known);
+  assert.deepEqual(live.contacts.map((c) => [c.firstName, c.avatar, c.status]), [['', null, 'deleted'], ['Rae Ann', 'r.png', 'active']]);
+  // A cache-only answer that lacks a profile is not a confirmation: the cached name stays.
+  const cached = coldInbox({ 87: { firstName: 'Rae' } }, new Set(), known);
+  assert.deepEqual(cached.contacts.map((c) => [c.firstName, c.status]), [['Kim', 'active'], ['Rae', 'active']]);
+});
+
+test('cold start keeps the saved copy until the server has answered peer profiles, and never caches loading names', () => {
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'useInbox.js'), 'utf8');
+  const body = src.slice(src.indexOf('export function useInbox'));
+  assert.match(body, /!settings\.cached && !edges\.cached && peersSettled\) confirmed\.current = uid/);
+  assert.match(body, /if \(live && inbox && peersSettled\) saveCache/);
+  assert.match(body, /peers: shownPeers/);
 });
