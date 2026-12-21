@@ -1,8 +1,9 @@
 import { browserPopupRedirectResolver, connectAuthEmulator, getAuth, indexedDBLocalPersistence, initializeAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore, initializeFirestore } from 'firebase/firestore';
-import { firebaseApp } from './firebaseApp.js';
+import { firebaseApp, linkAuth as sideAuth } from './firebaseApp.js';
 
 export { firebaseApp };
+export const linkAuth = () => sideAuth({ popupRedirectResolver: browserPopupRedirectResolver });
 const useEmulators = () => process.env.EXPO_PUBLIC_FIREBASE_EMULATOR === '1';
 
 export function firebaseAuth() {

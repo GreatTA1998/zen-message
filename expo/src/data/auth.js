@@ -1,5 +1,5 @@
 import { onAuthStateChanged, signInWithCustomToken, signOut } from 'firebase/auth';
-import { firebaseAuth } from './firebase';
+import { firebaseAuth, linkAuth } from './firebase';
 import { hostPost } from './host.js';
 import { isUid } from './schema.js';
 import { saveLastProvider } from '../session.js';
@@ -55,31 +55,27 @@ export async function signInWithProvider(result, { hostPostImpl = hostPost, auth
   }
 }
 
-/** Attach another IdP while signed in. Provider UI may swap Auth; on failure we sign out rather than mint a new uid. */
-export async function linkProvider(runProvider, { hostPostImpl = hostPost, auth = firebaseAuth() } = {}) {
+/** Attach another IdP while signed in. Provider UI runs on a side Auth app so mint cannot race the link. */
+export async function linkProvider(runProvider, { hostPostImpl = hostPost, auth = firebaseAuth(), sideAuth = linkAuth } = {}) {
   const user = auth?.currentUser;
   if (!user || !isUid(user.uid)) return 'Sign in first.';
-  const zenUid = user.uid;
   let zenToken;
   try { zenToken = await user.getIdToken(); } catch { return 'Sign in first.'; }
-  const dropIfSwapped = async () => { if (auth.currentUser?.uid !== zenUid) try { await signOut(auth); } catch { /* signed out */ } };
-  let result;
-  try { result = await runProvider(); } catch (error) { await dropIfSwapped(); return noticeFor(error); }
-  if (result?.cancelled || !result?.idToken) {
-    await dropIfSwapped();
-    return result?.cancelled ? '' : noticeFor(result?.error ? result : { code: 'provider_no_token' });
-  }
+  const side = typeof sideAuth === 'function' ? sideAuth() : sideAuth;
+  if (!side) return noticeFor({ error: 'firebase_auth_unavailable' });
   try {
-    await hostPostImpl('/api/auth/link', { idToken: result.idToken }, zenToken, { timeoutMs: AUTH_TOKEN_TIMEOUT_MS });
-    if (auth.currentUser?.uid !== zenUid) {
-      const outcome = await signInWithProvider(result, { hostPostImpl, auth });
-      if (outcome?.notice) { await dropIfSwapped(); return outcome.notice; }
+    let result;
+    try { result = await runProvider(side); } catch (error) { return noticeFor(error); }
+    if (result?.cancelled || !result?.idToken) {
+      return result?.cancelled ? '' : noticeFor(result?.error ? result : { code: 'provider_no_token' });
     }
+    await hostPostImpl('/api/auth/link', { idToken: result.idToken }, zenToken, { timeoutMs: AUTH_TOKEN_TIMEOUT_MS });
     if (result.provider === 'apple' || result.provider === 'google') await saveLastProvider(result.provider);
     return '';
   } catch (error) {
-    await dropIfSwapped();
     return noticeFor(error);
+  } finally {
+    if (side?.currentUser) try { await signOut(side); } catch { /* side session only */ }
   }
 }
 

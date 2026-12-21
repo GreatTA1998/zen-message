@@ -13,12 +13,12 @@ function ensureConfigured() {
   configured = true;
 }
 
-export async function signInWithGoogle(onCredential) {
+export async function signInWithGoogle(onCredential, session) {
   // Same contract as iOS: missing: google_unavailable only for a real missing prerequisite; SDK/Firebase failures
   // surface their own code as result.error so they are never hidden behind "not available right now".
   if (!GOOGLE_WEB_CLIENT_ID) return { provider: 'google', missing: 'google_unavailable' };
   try {
-    const auth = firebaseAuth();
+    const auth = session === undefined ? firebaseAuth() : session;
     if (!auth) return { provider: 'google', error: 'firebase_auth_unavailable' };
     await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
     ensureConfigured();

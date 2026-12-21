@@ -41,6 +41,7 @@ has "linkIdentity attaches a second provider" ../src/lib/accounts.test.js \
   || fail "R33 linkIdentity regression missing"
 has "last-provider-hint" src/LoginView.js || fail "R31 last-provider hint missing"
 has "/api/auth/link" src/data/auth.js || fail "R33 auth link client missing"
+has "linkAuth" src/data/auth.js || fail "R33 link must use side Auth so mint cannot race"
 has "withDiag" src/telemetry.js || fail "R24/R25 withDiag missing"
 has "AUTH_TOKEN_TIMEOUT_MS" src/data/auth.js || fail "R24 auth token timeout missing"
 has "apple_no_identity_token" src/appleSignIn.js || fail "R24 apple empty identityToken code missing"

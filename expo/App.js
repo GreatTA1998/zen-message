@@ -255,7 +255,7 @@ function Session({
   else if (phase === 'ready') {
     body = holdOnboarding && sessionUser
       ? <OnboardingView userId={sessionUser.id} onSaveNickname={onSaveNickname} onContinue={() => setHoldOnboarding(false)} />
-      : <ChatScreen inbox={inbox} onAdd={onAdd} onLookup={onLookup} onLogout={onLogout} onDeleteAccount={onDeleteAccount} onLinkProvider={(p) => linkProvider(p === 'apple' ? signInWithApple : signInWithGoogle)} />;
+      : <ChatScreen inbox={inbox} onAdd={onAdd} onLookup={onLookup} onLogout={onLogout} onDeleteAccount={onDeleteAccount} onLinkProvider={(p) => linkProvider((auth) => (p === 'apple' ? signInWithApple : signInWithGoogle)(undefined, auth))} />;
   }
   return body;
 }
