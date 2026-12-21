@@ -6,16 +6,16 @@ import { useMediaUri } from './useMediaUri';
 import { ReplyTrigger } from './RecursiveMessage';
 import { tick } from './feedback';
 
-/** Same view at every depth: a root in the chat list or a reply in a popover, with centered time-jump divider, frosted glass bubble, and long-press/right-click context menu. */
-export function ThreadMessage({ message, timeDivider = null, onRetry, onOpenPhoto, replies, who, onReplies, onLongPress, flat = false, thread = null, dim = false, outside = false }) {
+/** Same view at every depth: a root in the chat list or a nested inline reply, with centered time-jump divider, frosted glass bubble, tap-to-collapse replies, and long-press/right-click context menu. */
+export function ThreadMessage({ message, timeDivider = null, onRetry, onOpenPhoto, who, onLongPress, onToggleCollapse, collapsed = false, replyCount = 0, flat = false, thread = null }) {
   const incoming = message.direction === 'in', { styles } = useTheme(makeStyles);
   const parts = messageBubbleParts(message);
   if (parts.length === 0) return null;
-  const status = message._out ? <Text pointerEvents="none" testID={`outbox-${message.id}`} style={[styles.menuTextQuiet, { alignSelf: 'flex-end' }]}>{message.failed || message.status === 'failed' ? 'Not sent · Tap to retry' : message.status === 'queued' ? 'Queued' : 'Sending…'}</Text> : null;
-  const canHold = Boolean(onLongPress) && !thread && !outside;
+  const status = message._out ? <Text pointerEvents="none" testID={`outbox-${message.id}`} style={[styles.menuTextQuiet, { alignSelf: flat ? 'flex-start' : 'flex-end' }]}>{message.failed || message.status === 'failed' ? 'Not sent · Tap to retry' : message.status === 'queued' ? 'Queued' : 'Sending…'}</Text> : null;
+  const showTrigger = Boolean((collapsed && replyCount > 0) || message.speaker);
 
   return (
-    <View pointerEvents={outside ? 'none' : thread || flat ? 'box-none' : undefined} style={[styles.messageStack, incoming && styles.messageStackIn, flat && styles.stackFlat, message._out && { opacity: 0.72 }, thread && styles.open, dim && styles.dim]}>
+    <View style={[styles.messageStack, incoming && !flat && styles.messageStackIn, flat && styles.stackFlat, message._out && { opacity: 0.72 }]}>
       {timeDivider && !flat ? (
         <View pointerEvents="none" testID={'time-divider-' + message.id} style={styles.dividerPill}>
           <Text style={styles.dividerText}><Text style={styles.dividerDay}>{timeDivider.day}</Text>{' '}{timeDivider.time}</Text>
@@ -23,13 +23,13 @@ export function ThreadMessage({ message, timeDivider = null, onRetry, onOpenPhot
       ) : null}
       {parts.map((kind) =>
         kind === 'text' ? (
-          <TextBubble key={`${message.id}-text`} message={message} incoming={incoming} open={Boolean(thread)} onLongPress={canHold ? onLongPress : undefined} />
+          <TextBubble key={`${message.id}-text`} message={message} incoming={incoming} flat={flat} onLongPress={onLongPress} onToggleCollapse={onToggleCollapse} />
         ) : (
-          <MediaBubble key={`${message.id}-${kind}`} kind={kind} uri={kind === 'sticker' ? message.sticker : message.photo} incoming={incoming} onOpenPhoto={onOpenPhoto} onLongPress={canHold ? onLongPress : undefined} pass={Boolean(thread)} />
+          <MediaBubble key={`${message.id}-${kind}`} kind={kind} uri={kind === 'sticker' ? message.sticker : message.photo} incoming={incoming} flat={flat} onOpenPhoto={onOpenPhoto} onLongPress={onLongPress} />
         )
       )}
       {message.failed ? <Pressable accessibilityRole="button" accessibilityLabel="Retry send" onPress={onRetry} hitSlop={12} style={tap()}>{status}</Pressable> : status}
-      {onReplies && !thread ? <ReplyTrigger messageId={message.id} replies={replies} who={who} speaker={message.speaker ? who?.(message) : null} onOpen={onReplies} style={{ alignSelf: incoming ? 'flex-start' : 'flex-end' }} /> : null}
+      {showTrigger ? <ReplyTrigger messageId={message.id} replyCount={collapsed ? replyCount : 0} speaker={message.speaker ? who?.(message) : null} onOpen={onToggleCollapse} style={{ alignSelf: incoming || flat ? 'flex-start' : 'flex-end' }} /> : null}
       {thread}
     </View>
   );
@@ -49,11 +49,21 @@ function measureAndOpen(ref, onLongPress) {
   }
 }
 
-function TextBubble({ message, incoming, open, onLongPress }) {
+function TextBubble({ message, incoming, flat, onLongPress, onToggleCollapse }) {
   const ref = useRef(null);
   const { mode, styles } = useTheme(makeStyles);
   const { fill, text, link } = bubbleColors(incoming, mode);
   const redact = useContext(Redact);
+  const hasLinks = linkParts(message.body).some((p) => p.url);
+  const handleTap = (e) => {
+    if (!onToggleCollapse) return;
+    if (web && e?.target?.closest?.('a')) return;
+    const now = Date.now();
+    if (ref.holdOpenedAt && now - ref.holdOpenedAt < 650) return;
+    if (ref.tapAt && now - ref.tapAt < 350) return;
+    ref.tapAt = now;
+    onToggleCollapse();
+  };
   const webCtx = web && onLongPress ? {
     onContextMenu: (e) => {
       e.preventDefault();
@@ -63,28 +73,31 @@ function TextBubble({ message, incoming, open, onLongPress }) {
   return (
     <Pressable
       ref={ref}
-      {...useNativeHold(ref, onLongPress)}
+      {...useNativeHold(ref, onLongPress, onToggleCollapse && !hasLinks ? handleTap : undefined)}
       testID={incoming ? 'bubble-in' : 'bubble-out'}
       delayLongPress={320}
+      onPress={onToggleCollapse ? handleTap : undefined}
       onLongPress={onLongPress ? () => measureAndOpen(ref, onLongPress) : undefined}
       style={({ pressed }) => [
         styles.bubble,
         { backgroundColor: fill },
-        incoming && styles.bubbleIn,
-        open && styles.bubbleOpen,
-        pressed && onLongPress && { opacity: 0.92, transform: [{ scale: 0.985 }] },
+        incoming && !flat && styles.bubbleIn,
+        flat && styles.bubbleFlat,
+        pressed && (onLongPress || onToggleCollapse) && { opacity: 0.92, transform: [{ scale: 0.985 }] },
       ]}
       {...webCtx}
     >
-      <View pointerEvents="none" testID={incoming ? 'tail-in' : 'tail-own'} style={[styles.tail, incoming ? styles.tailIn : styles.tailOut]}>
-        <View style={[styles.tailFill, { borderBottomColor: fill }]} />
-      </View>
+      {!flat ? (
+        <View pointerEvents="none" testID={incoming ? 'tail-in' : 'tail-own'} style={[styles.tail, incoming ? styles.tailIn : styles.tailOut]}>
+          <View style={[styles.tailFill, { borderBottomColor: fill }]} />
+        </View>
+      ) : null}
       {redact ? <Text testID="masked-text" style={[styles.bubbleText, styles.masked, text && { color: text }]}>{maskText(message.body)}</Text> : <>{web ? <Text style={[styles.bubbleText, text && { color: text }]}>{linkParts(message.body).map((p, i) => p.url ? <Text key={i} href={p.url} hrefAttrs={{ target: '_blank', rel: 'noopener noreferrer' }} style={[styles.link, link && { color: link }]}>{p.text}</Text> : p.text)}</Text> : <TextInput key={message.body} editable={false} multiline scrollEnabled={false} showSoftInputOnFocus={false} dataDetectorTypes="link" value={message.body} style={[styles.bubbleText, text && { color: text }]} />}</>}
     </Pressable>
   );
 }
 
-function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto, onLongPress, pass }) {
+function MediaBubble({ kind, uri: stored, incoming, flat, onOpenPhoto, onLongPress }) {
   const ref = useRef(null);
   const sticker = kind === 'sticker';
   const uri = useMediaUri(stored), { faint, styles } = useTheme(makeStyles), redact = useContext(Redact);
@@ -102,9 +115,9 @@ function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto, onLongPress, pa
       accessibilityRole="button"
       accessibilityLabel={sticker ? 'View drawing' : 'View photo'}
       delayLongPress={320}
-      onPress={pass ? undefined : () => { if (uri) onOpenPhoto?.(uri); }}
+      onPress={() => { if (uri) onOpenPhoto?.(uri); }}
       onLongPress={onLongPress ? () => measureAndOpen(ref, onLongPress) : undefined}
-      style={tap(styles.mediaBubble, sticker && styles.stickerBubble, !incoming && styles.mediaBubbleOut)}
+      style={tap(styles.mediaBubble, sticker && styles.stickerBubble, !incoming && !flat && styles.mediaBubbleOut)}
       {...webCtx}
     >
       {redact ? null : uri ? <Image testID={sticker ? 'bubble-sticker' : 'bubble-photo'} source={{ uri }} resizeMode={sticker ? 'contain' : 'cover'} style={styles.mediaImage} /> : <ActivityIndicator testID="media-loading" style={styles.mediaImage} color={faint} />}
@@ -114,26 +127,31 @@ function MediaBubble({ kind, uri: stored, incoming, onOpenPhoto, onLongPress, pa
 
 /**
  * iOS fallback: the read-only TextInput used for native link detection can take the touch and keep the Pressable's own
- * onLongPress from firing. Touch events still bubble from it to the bubble, so time the hold here too (native only;
- * measureAndOpen ignores the duplicate if both fire).
+ * onLongPress / onPress from firing. Touch events still bubble from it to the bubble, so time holds and quick taps here too
+ * (native only; measureAndOpen and handleTap ignore duplicates if both fire).
  */
-function useNativeHold(ref, onLongPress) {
-  const timer = useRef(null), from = useRef(null);
+function useNativeHold(ref, onLongPress, onTap) {
+  const timer = useRef(null), from = useRef(null), moved = useRef(false), held = useRef(false);
   const clear = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
   useEffect(() => clear, []);
-  if (web || !onLongPress) return null;
+  if (web || (!onLongPress && !onTap)) return null;
   return {
     onTouchStart: (e) => {
       const t = e.nativeEvent;
-      from.current = { x: t.pageX, y: t.pageY };
+      from.current = { x: t.pageX, y: t.pageY, t: Date.now() };
+      moved.current = false;
+      held.current = false;
       clear();
-      timer.current = setTimeout(() => { timer.current = null; measureAndOpen(ref, onLongPress); }, 320);
+      if (onLongPress) timer.current = setTimeout(() => { timer.current = null; held.current = true; measureAndOpen(ref, onLongPress); }, 320);
     },
     onTouchMove: (e) => {
       const t = e.nativeEvent;
-      if (from.current && Math.hypot(t.pageX - from.current.x, t.pageY - from.current.y) > 10) clear();
+      if (from.current && Math.hypot(t.pageX - from.current.x, t.pageY - from.current.y) > 10) { moved.current = true; clear(); }
     },
-    onTouchEnd: clear,
+    onTouchEnd: () => {
+      clear();
+      if (!moved.current && !held.current && onTap && from.current && Date.now() - from.current.t < 300) onTap();
+    },
     onTouchCancel: clear,
   };
 }
@@ -143,7 +161,7 @@ export const BUBBLE_EDGE_INSET = 0;
 
 const makeStyles = ({ ink, quiet, bubble, link, mode }) => StyleSheet.create({
   messageStack: { gap: 6, alignSelf: 'stretch', paddingHorizontal: BUBBLE_EDGE_INSET },
-  stackFlat: { marginTop: 0, gap: 4, paddingHorizontal: 0 }, open: { zIndex: 2, gap: 0 }, bubbleOpen: { marginBottom: 0 }, dim: { opacity: 0.35 },
+  stackFlat: { marginTop: 0, gap: 6, paddingHorizontal: 0 },
   messageStackIn: { marginTop: 6 },
   dividerPill: { alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 14, borderCurve: 'continuous', marginVertical: 6, backgroundColor: mode === 'dark' ? 'rgba(26,31,43,0.68)' : 'rgba(255,255,255,0.64)', boxShadow: mode === 'dark' ? '0 0 0 0.5px rgba(255,255,255,0.12)' : '0 0 0 0.5px rgba(255,255,255,0.72), 0 1px 4px rgba(0,0,0,0.04)', ...(web && { backdropFilter: 'blur(12px)' }) },
   dividerText: { color: mode === 'dark' ? '#C9D0DC' : '#4A4A4F', fontSize: 11, lineHeight: 15, fontVariant: ['tabular-nums'] },
@@ -155,6 +173,7 @@ const makeStyles = ({ ink, quiet, bubble, link, mode }) => StyleSheet.create({
   mediaImage: { width: '100%', height: '100%' },
   bubble: { alignSelf: 'flex-end', maxWidth: '100%', borderRadius: 24, paddingHorizontal: 16, paddingVertical: 10, marginBottom: 4, ...(web && { backdropFilter: 'blur(14px)' }) },
   bubbleIn: { alignSelf: 'flex-start', marginTop: 10, marginBottom: 0 },
+  bubbleFlat: { alignSelf: 'flex-start', marginTop: 0, marginBottom: 0 },
   tail: { position: 'absolute', width: 24, height: 20 },
   tailIn: { left: 20, top: -13 },
   tailOut: { right: 20, bottom: -13, transform: [{ rotate: '180deg' }] },
