@@ -1,0 +1,110 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  applyContactOrder,
+  archiveTimestamp,
+  filterAndOrderContacts,
+  isContactArchived,
+  latestInboundByContact,
+  moveContact,
+  normalizeArchivedMap,
+  normalizeIdList,
+  reorderIds,
+  siblingShiftForIndex,
+  staleArchivedIds,
+  targetIndexFromLayouts,
+} from './contactOrder.js';
+
+const src = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+
+test('applyContactOrder preserves custom order, appends new contacts, and drops removed IDs', () => {
+  const live = [{ id: '10' }, { id: '20' }, { id: '30' }, { id: '40' }];
+  const ordered = applyContactOrder(live, ['30', '999', '10']);
+  assert.deepEqual(ordered.map((c) => c.id), ['30', '10', '20', '40']);
+});
+
+test('applyContactOrder handles empty order and normalizes legacy/case IDs', () => {
+  const live = [{ id: 'abc' }, { id: '12' }];
+  assert.deepEqual(applyContactOrder(live, []).map((c) => c.id), ['abc', '12']);
+  assert.deepEqual(applyContactOrder(live, ['12', 'ABC']).map((c) => c.id), ['12', 'abc']);
+});
+
+test('moveContact and reorderIds move items without mutating the input array', () => {
+  const list = [{ id: '1' }, { id: '2' }, { id: '3' }, { id: '4' }];
+  assert.deepEqual(moveContact(list, 0, 2).map((c) => c.id), ['2', '3', '1', '4']);
+  assert.deepEqual(moveContact(list, 3, 1).map((c) => c.id), ['1', '4', '2', '3']);
+  assert.deepEqual(list.map((c) => c.id), ['1', '2', '3', '4']);
+  assert.deepEqual(reorderIds(list, 2, 0), ['3', '1', '2', '4']);
+  assert.deepEqual(moveContact(list, -1, 2).map((c) => c.id), ['1', '2', '3', '4']);
+  assert.deepEqual(moveContact(list, 1, 9).map((c) => c.id), ['1', '2', '3', '4']);
+});
+
+test('archive hides a contact until a strictly newer inbound message arrives', () => {
+  const inbound = latestInboundByContact([
+    { contactId: '10', direction: 'in', createdAt: 1000 },
+    { contactId: '10', direction: 'out', createdAt: 5000 },
+    { contactId: '20', direction: 'in', createdAt: 2000 },
+  ]);
+  assert.deepEqual(inbound, { 10: 1000, 20: 2000 });
+
+  // Archiving at now=900 clamps to latest inbound (1000) so the already-seen message does not auto-unarchive.
+  const at10 = archiveTimestamp('10', inbound, 900);
+  assert.equal(at10, 1000);
+  const archived = { 10: at10, 20: 1500 };
+
+  assert.equal(isContactArchived('10', archived, inbound), true);
+  // Contact 20 received an inbound message at 2000 > archivedAt 1500 -> auto-unarchived.
+  assert.equal(isContactArchived('20', archived, inbound), false);
+  assert.equal(isContactArchived('30', archived, inbound), false);
+  assert.deepEqual(staleArchivedIds(archived, inbound), ['20']);
+
+  const visible = filterAndOrderContacts(
+    [{ id: '10' }, { id: '20' }, { id: '30' }],
+    { order: ['30', '20', '10'], archived, latestInbound: inbound },
+  );
+  assert.deepEqual(visible.map((c) => c.id), ['30', '20']);
+});
+
+test('normalizers drop invalid persisted values cleanly', () => {
+  assert.deepEqual(normalizeIdList([' 10 ', '10', '', null, 'g101']), ['10', 'G101']);
+  assert.deepEqual(normalizeArchivedMap({ ' 10 ': 1234, bad: -5, nan: 'x' }), { 10: 1234 });
+});
+
+test('targetIndexFromLayouts and siblingShiftForIndex preview slot swaps accurately', () => {
+  const layouts = [
+    { x: 12, width: 52 },
+    { x: 74, width: 52 },
+    { x: 136, width: 52 },
+    { x: 198, width: 52 },
+  ];
+  // Dragging slot 0 right across slot 1 and 2
+  assert.equal(targetIndexFromLayouts(0, 0, layouts), 0);
+  assert.equal(targetIndexFromLayouts(0, 70, layouts), 1);
+  assert.equal(targetIndexFromLayouts(0, 130, layouts), 2);
+  assert.equal(targetIndexFromLayouts(0, 250, layouts), 3);
+  // Dragging slot 2 left across slot 1 and 0
+  assert.equal(targetIndexFromLayouts(2, 0, layouts), 2);
+  assert.equal(targetIndexFromLayouts(2, -70, layouts), 1);
+  assert.equal(targetIndexFromLayouts(2, -140, layouts), 0);
+
+  // Sibling shifts when dragging 0 -> 2: slots 1 and 2 shift left (-62)
+  assert.equal(siblingShiftForIndex(0, 0, 2, 62), 0);
+  assert.equal(siblingShiftForIndex(1, 0, 2, 62), -62);
+  assert.equal(siblingShiftForIndex(2, 0, 2, 62), -62);
+  assert.equal(siblingShiftForIndex(3, 0, 2, 62), 0);
+  // Sibling shifts when dragging 3 -> 1: slots 1 and 2 shift right (+62)
+  assert.equal(siblingShiftForIndex(0, 3, 1, 62), 0);
+  assert.equal(siblingShiftForIndex(1, 3, 1, 62), 62);
+  assert.equal(siblingShiftForIndex(2, 3, 1, 62), 62);
+  assert.equal(siblingShiftForIndex(3, 3, 1, 62), 0);
+});
+
+test('ContactStrip and ChatScreen wire Archive action and hold-and-drag reorder without Firestore schema changes', () => {
+  const screen = src('./ChatScreen.js'), strip = src('./ContactStrip.js'), sheet = src('./GroupSheet.js');
+  assert.match(screen, /id: 'contact-archive', label: 'Archive'/);
+  assert.match(screen, /onReorder={reorderContacts}/);
+  assert.match(sheet, /testID="group-archive"/);
+  assert.match(strip, /scrollEnabled={scrollEnabled}/);
+  assert.match(strip, /DRAG_THRESHOLD/);
+});

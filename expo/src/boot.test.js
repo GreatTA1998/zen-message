@@ -42,7 +42,7 @@ test('ready allows empty contacts — ChatScreen must not crash; no poll or sess
   assert.doesNotMatch(app, /\/v1\//);
   assert.match(app, /signingIn \|\| phase === 'signedOut'/);
   assert.match(app, /cancelArmedDigest/);
-  assert.match(chat, /contacts = inbox\?\.contacts \?\? \[\]/);
+  assert.match(chat, /rawContacts = inbox\?\.contacts \?\? \[\]/);
   assert.match(chat, /sendMessage/);
   assert.doesNotMatch(chat, /from '\.\/api'|onInbox|token,/);
   const pendingNotify = null, contact = null;

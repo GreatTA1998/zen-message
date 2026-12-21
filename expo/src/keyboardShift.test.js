@@ -49,7 +49,7 @@ test('keyboard shift matches iOS keyboard duration (250ms default + e.duration) 
   const chat = readFileSync(new URL('./ChatScreen.js', import.meta.url), 'utf8');
   assert.match(chat, /withTiming\(hideChrome \? 1 : 0, kbTiming\)/);
   assert.match(chat, /paddingBottom: kbShift\.value/);
-  assert.match(chat, /keyboardShift\(threadOpen \? replyKeyboardInset\(keyboardInset, insets\.bottom, web\) : keyboardInset, threadOpen, threadAnchor\.room\)/);
+  assert.match(chat, /keyboardShift\(keyboardInset, false\)/);
 });
 
 // Phone model: iPhone with a 34pt home indicator, 874pt tall. Screen y grows downward.
@@ -100,8 +100,3 @@ test('reply inset restores the safe area on native only, and stays 0 while the k
   assert.equal(replyKeyboardInset(0, 34, false), 0);
 });
 
-test('the lift reads layout room, not scroll offset', () => {
-  const anchor = readFileSync(new URL('./useThreadAnchor.js', import.meta.url), 'utf8');
-  assert.match(anchor, /geom\.tops\.get\(openRoot\) \?\? null/);
-  assert.doesNotMatch(anchor, /spaceBelow\(/);
-});

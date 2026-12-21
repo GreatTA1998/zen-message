@@ -58,7 +58,7 @@ test('clutter-free feed: centered time-jump dividers, no per-message timestamp/m
   assert.match(msg, /testID=\{'time-divider-' \+ message\.id\}/);
   assert.match(msg, /onLongPress/);
   assert.match(msg, /onContextMenu/);
-  assert.match(screen, /onReplies=\{\(\) => openReplies\(depth, item\.id, \{ focus: false \}\)\}/);
-  assert.match(screen, /openReplies\(depth \?\? 0, id, \{ focus: true \}\)/);
-  assert.match(screen, /autoFocus=\{focusTarget === item\.id\}/);
+  assert.match(screen, /onToggleCollapse=\{hasKids \? \(\) => onToggleThread\(item\.id, depth === 0 \? item\.id : ancestors\[0\]\) : undefined\}/);
+  assert.match(screen, /setReplyingTo\(id\)/);
+  assert.match(screen, /replyTo=\{replyBar\}/);
 });

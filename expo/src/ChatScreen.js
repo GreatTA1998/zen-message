@@ -11,10 +11,8 @@ import { isGroupId } from './data/schema';
 import { GroupCreate, GroupProfile } from './GroupSheet';
 import { PersonAvatar } from './contacts';
 import { clockLabel, dailyClock, messageTypeLabel, threadMessages } from './delivery';
-import { composerRoom, isRoot, repliesByParent } from './replies';
-import { ThreadAnchor } from './threadAnchor';
-import { useThreadAnchor } from './useThreadAnchor';
-import { backdropLayer, OpenRoot, ReplyBackdrop, ReplyCell, ReplyPopover, useReplyThread } from './RecursiveMessage';
+import { composerRoom, countReplies, isRoot, repliesByParent, replyPreviewText } from './replies';
+import { InlineReplies, useCollapsedThreads } from './RecursiveMessage';
 import { ActionMenu, ATTACH_MENU_WIDTH, MessageMenu, MessageSheet, ReportSheet } from './MessageActions';
 import { FriendRequestView } from './FriendRequestView';
 import { Redact, web, useTheme, tap, moon } from './chatTheme';
@@ -23,7 +21,9 @@ import { formatTimeDivider, timeDividerMap } from './timeDividers';
 import { ComposerFooter } from './ComposerFooter';
 import { composerFootBottom } from './composerGeometry';
 import { ThreadMessage } from './ThreadMessage';
+import { beginAnchor, cancelAnchor, createAnchorState, noteCellLayout, noteContentSize, resolveAnchor } from './threadScrollAnchor';
 import { ContactStrip } from './ContactStrip';
+import { archiveTimestamp, filterAndOrderContacts, latestInboundByContact, staleArchivedIds } from './contactOrder';
 import { GlassPill } from './GlassPill';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFont } from './fontPrefs';
@@ -39,29 +39,54 @@ import { normalizeCode } from './people';
 import { PlusView } from './PlusView';
 import { setBadge } from './notify';
 import { newestByChat, unreadCounts } from './unread';
-import { dropLegacyOpenedAt, takeLegacyOpenedAt, loadOutbox, loadPickedContact, outboxMedia, saveOutbox, savePickedContact } from './session';
+import { dropLegacyOpenedAt, takeLegacyOpenedAt, loadArchivedContacts, loadContactOrder, loadOutbox, loadPickedContact, outboxMedia, saveArchivedContacts, saveContactOrder, saveOutbox, savePickedContact } from './session';
 import { createOutbox } from './outbox';
 import { keyboardShiftConfig, useKeyboardInset } from './useKeyboardInset';
-import { keyboardShift, replyKeyboardInset } from './keyboardShift';
+import { keyboardShift } from './keyboardShift';
 import { Snackbar, composerLift } from './Snackbar';
 import { tick } from './feedback';
 
 export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }) {
   const [panel, setPanel] = useState('chat'), [layerAt, setLayerAt] = useState({ x: 0, y: 0 });
-  const { stack: replyStack, focusTarget, open: openReplies, close: popReplies } = useReplyThread();
+  const { isCollapsed, toggle: toggleCollapse, expand: expandThread, reset: resetCollapsed } = useCollapsedThreads();
+  const [replyingTo, setReplyingTo] = useState(null);
   const [requestBusy, setRequestBusy] = useState(false), [pendingMode, setPendingMode] = useState(null), [pendingClock, setPendingClock] = useState(null);
   const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [notice, setNotice] = useState({ text: '' }), [report, setReport] = useState(null), [redacted, setRedacted] = useState(false), [deleting, setDeleting] = useState(false), [photoOptions, setPhotoOptions] = useState(false), [msgMenu, setMsgMenu] = useState(null), [msgSheet, setMsgSheet] = useState(null);
   const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [headerH, setHeaderH] = useState(176), [composerH, setComposerH] = useState(128);
   const [groupSheet, setGroupSheet] = useState(null), [contactMenu, setContactMenu] = useState(null), [attachMenu, setAttachMenu] = useState(null), [reporting, setReporting] = useState(null), [stageH, setStageH] = useState(0);
+  const [contactOrder, setContactOrder] = useState([]), [archivedContacts, setArchivedContacts] = useState({});
+  // Scroll anchoring for inline reply threads: in the inverted list a root cell grows upward, so after a tap
+  // toggles its replies we scroll by the cell's height delta and the tapped message stays at the same screen Y.
+  const listRef = useRef(null), scrollOffsetRef = useRef(0), anchorRef = useRef(createAnchorState()), cellHeightsRef = useRef(new Map()), anchorTimer = useRef(null);
+  const applyAnchor = (force = false) => {
+    const next = resolveAnchor(anchorRef.current, scrollOffsetRef.current, force);
+    if (next == null) return;
+    scrollOffsetRef.current = next;
+    listRef.current?.scrollToOffset({ offset: next, animated: false });
+  };
+  const armAnchorTimer = (ms, fn) => { clearTimeout(anchorTimer.current); anchorTimer.current = setTimeout(fn, ms); };
+  const onToggleThread = (messageId, rootId) => {
+    beginAnchor(anchorRef.current, rootId);
+    // Fallback: apply even if no content-size change is reported; drop the request if the cell never re-laid out.
+    armAnchorTimer(400, () => { applyAnchor(true); cancelAnchor(anchorRef.current); });
+    toggleCollapse(messageId);
+  };
+  const onRootLayout = (rootId, height) => {
+    noteCellLayout(anchorRef.current, rootId, height, cellHeightsRef.current);
+    applyAnchor();
+  };
+  const onThreadContentSize = (_w, height) => { noteContentSize(anchorRef.current, height); applyAnchor(); };
   const focusRequest = useRef(0), outboxRef = useRef(null), ownerRef = useRef(''), layerRef = useRef(null);
   const [keyboardInset, , kbDuration] = useKeyboardInset(), insets = useSafeAreaInsets(), lifted = keyboardInset > 0, footBottom = composerFootBottom({ bottomInset: insets.bottom, keyboardOpen: lifted }), hideChrome = Platform.OS !== 'web' && lifted && panel === 'chat', stripPad = hideChrome ? 0 : headerH, { styles, quiet, ink, paper } = useTheme(makeStyles), { scale: fontScale } = useFont();
   useEffect(() => { loadPickedContact().then((id) => { if (id) setPickedId(id); }); }, []);
   // Header collapse is derived from the keyboard: the slide eases with the iOS keyboard curve & duration, and nothing here touches focus or menus.
   const kbTiming = web ? { duration: 0 } : keyboardShiftConfig(kbDuration);
   const chrome = useDerivedValue(() => withTiming(hideChrome ? 1 : 0, kbTiming), [hideChrome, kbDuration]), topFx = useAnimatedStyle(() => ({ transform: [{ translateY: -headerH * chrome.value }] }));
-  const state = inbox?.state, contacts = inbox?.contacts ?? [], selectedContactId = normalizeCode(contacts.find((c) => normalizeCode(c.id) === normalizeCode(pickedId))?.id || contacts[0]?.id) || null, lastRead = inbox?.lastRead, readLoaded = lastRead !== undefined;
+  const state = inbox?.state, rawContacts = inbox?.contacts ?? [], latestInbound = useMemo(() => latestInboundByContact(state?.messages), [state?.messages]);
+  const contacts = useMemo(() => filterAndOrderContacts(rawContacts, { order: contactOrder, archived: archivedContacts, latestInbound }), [rawContacts, contactOrder, archivedContacts, latestInbound]);
+  const selectedContactId = normalizeCode(contacts.find((c) => normalizeCode(c.id) === normalizeCode(pickedId))?.id || contacts[0]?.id) || null, lastRead = inbox?.lastRead, readLoaded = lastRead !== undefined;
   const thread = useThread(inbox?.user?.id, selectedContactId);
-  const people = inbox?.people ?? {}, blocked = inbox?.blocked, blockedIds = useMemo(() => (blocked ?? []).map((b) => b.id), [blocked]), directs = contacts.filter((c) => !isGroupId(c.id) && (c.status === 'active' || !c.status)), group = contacts.find((c) => c.id === groupSheet && isGroupId(c.id));
+  const people = inbox?.people ?? {}, blocked = inbox?.blocked, blockedIds = useMemo(() => (blocked ?? []).map((b) => b.id), [blocked]), directs = rawContacts.filter((c) => !isGroupId(c.id) && (c.status === 'active' || !c.status)), group = contacts.find((c) => c.id === groupSheet && isGroupId(c.id));
   // One-time move of this device's old opened-at map into synced read state; a first doc is seeded with each chat's newest message so old history is not all unread.
   useEffect(() => {
     if (!readLoaded || !inbox?.user?.id) return undefined;
@@ -99,6 +124,27 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   ownerRef.current = accountId;
   useEffect(() => { if (accountId) syncOffset().catch(() => {}); }, [accountId]);
   useEffect(() => {
+    if (!accountId) { setContactOrder([]); setArchivedContacts({}); return undefined; }
+    let alive = true;
+    Promise.all([loadContactOrder(accountId), loadArchivedContacts(accountId)]).then(([ord, arch]) => {
+      if (!alive) return;
+      setContactOrder(ord);
+      setArchivedContacts(arch);
+    });
+    return () => { alive = false; };
+  }, [accountId]);
+  useEffect(() => {
+    const stale = staleArchivedIds(archivedContacts, latestInbound);
+    if (!stale.length) return;
+    setArchivedContacts((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      for (const id of stale) { if (id in next) { delete next[id]; changed = true; } }
+      if (changed && accountId) saveArchivedContacts(accountId, next).catch(() => {});
+      return changed ? next : prev;
+    });
+  }, [archivedContacts, latestInbound, accountId]);
+  useEffect(() => {
     if (pendingMode != null && state?.mode === pendingMode) setPendingMode(null);
   }, [state?.mode, pendingMode]);
   useEffect(() => {
@@ -134,23 +180,59 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     document.addEventListener('touchend', onLift, true); document.addEventListener('pointerup', onLift, true); document.addEventListener('click', onClick, true);
     return () => { clearTimeout(timer); document.removeEventListener('touchend', onLift, true); document.removeEventListener('pointerup', onLift, true); document.removeEventListener('click', onClick, true); };
   }, []);
-  const closeReplies = (depth) => { Keyboard.dismiss(); popReplies(depth); };
-  useEffect(() => popReplies(0), [selectedContactId, panel]);
+  useEffect(() => { setReplyingTo(null); resetCollapsed(); }, [selectedContactId, panel, resetCollapsed]);
   const syncPickedAfterRemoval = (targetId) => {
-    if (normalizeCode(pickedId) !== normalizeCode(targetId)) return;
+    if (normalizeCode(pickedId) !== normalizeCode(targetId) && normalizeCode(selectedContactId) !== normalizeCode(targetId)) return;
     const nextId = normalizeCode(contacts.find((c) => normalizeCode(c.id) !== normalizeCode(targetId))?.id) || null;
     setPickedId(nextId);
     savePickedContact(nextId).catch(() => {});
+  };
+  const archiveContact = (c) => {
+    const id = normalizeCode(c?.id);
+    if (!id) return;
+    const at = archiveTimestamp(id, latestInbound);
+    setArchivedContacts((prev) => {
+      const next = { ...prev, [id]: at };
+      if (accountId) saveArchivedContacts(accountId, next).catch(() => {});
+      return next;
+    });
+    syncPickedAfterRemoval(id);
+    setPanel('chat');
+    flashNotice(`Archived ${c.firstName || c.id}. They’ll reappear if they message you.`, true);
+  };
+  const unarchiveContact = (rawId, select = false) => {
+    const id = normalizeCode(rawId);
+    if (!id) return;
+    setArchivedContacts((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      if (accountId) saveArchivedContacts(accountId, next).catch(() => {});
+      return next;
+    });
+    if (select) {
+      setPickedId(id);
+      savePickedContact(id).catch(() => {});
+    }
+  };
+  const reorderContacts = (nextOrder) => {
+    setContactOrder(nextOrder);
+    if (accountId) saveContactOrder(accountId, nextOrder).catch(() => {});
   };
   const withRequestBusy = async (fn) => { setRequestBusy(true); try { await fn(); } finally { setRequestBusy(false); } };
   if (!outboxRef.current) outboxRef.current = createOutbox({ load: () => loadOutbox(ownerRef.current), save: (items) => saveOutbox(items, ownerRef.current), media: outboxMedia, onChange: setPendingOutbound, send: (item) => sendMessage(item) });
   const outbox = outboxRef.current;
   useEffect(() => { if (!accountId) return undefined; let alive = true; outbox.hydrate().catch(() => {}); const sub = AppState.addEventListener('change', (s) => { if (s === 'active' && alive) outbox.drain(); }); return () => { alive = false; sub.remove(); }; }, [outbox, accountId]);
-  /** Root and reply composers both land here; a reply only adds its parentId. */
-  const send = async ({ body, photo, sticker, intent, releaseAt }, parentId = null) => {
+  /** Root messages and inline replies both land here; a reply only adds its parentId. */
+  const send = async ({ body, photo, sticker, intent, releaseAt }) => {
     if (!contact) return false;
+    const parentId = replyingTo && byId.has(replyingTo) ? replyingTo : null;
     const item = { id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, contactId: contact.id, contactName: contact.firstName || contact.id, body, photo, sticker, intent, createdAt: Date.now(), visible: true, releaseAt, direction: 'out', ...(parentId ? { parentId } : {}) };
-    try { await outbox.enqueue(item); return true; } catch { flashNotice('Could not save message. Try again.'); return false; }
+    try {
+      await outbox.enqueue(item);
+      if (parentId) { expandThread(parentId); setReplyingTo(null); }
+      return true;
+    } catch { flashNotice('Could not save message. Try again.'); return false; }
   };
   const toggleSchedule = () => { setAccountOpen(false); setScheduleOpen((v) => !v); }, toggleAccount = () => { setScheduleOpen(false); setAccountOpen((v) => !v); };
   const toggleAttach = (key, anchor, rows) => { const same = attachMenu?.key === key; closeMenus(); if (!same && anchor) setAttachMenu({ key, anchor, rows }); };
@@ -172,7 +254,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const settle = async () => { await frame(); await new Promise((done) => setTimeout(done, 250)); await frame(); };
   const snap = async () => (web ? null : import('react-native-view-shot').then((m) => m.captureScreen({ format: 'jpg', quality: 0.85, result: 'data-uri' })).catch(console.debug));
   /** Unmasked frame, then one masked frame (Redact): both versions ready before the sheet opens; masked is the default. */
-  const openReport = async () => { closeMenus(); popReplies(0); await frame(); const raw = await snap(); setRedacted(Boolean(raw)); await settle(); const masked = raw && (await snap()); setRedacted(false); setReport({ raw: masked && raw, masked }); };
+  const openReport = async () => { closeMenus(); await frame(); const raw = await snap(); setRedacted(Boolean(raw)); await settle(); const masked = raw && (await snap()); setRedacted(false); setReport({ raw: masked && raw, masked }); };
   const openPhoto = (uri) => { Keyboard.dismiss(); closeMenus(); setPhotoViewerUri(uri); };
   const notifyFor = (c) => c?.notifyAll === true, notifyOn = notifyFor(contact);
   const onNotifyAll = (on, target = contact) => {
@@ -181,18 +263,23 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   };
   const openGroup = async ({ name, add }) => { const { groupId } = await saveGroup({ name, add }); setPickedId(groupId); savePickedContact(groupId).catch((e) => console.warn('[groups] pick', e)); setPanel('chat'); };
   const who = (m) => (m.speaker ? { id: m.speaker, name: people[m.speaker]?.firstName, uri: people[m.speaker]?.avatar || null } : m.direction === 'in' ? { id: contact?.id, name: contact?.firstName, uri: contact?.avatar } : { id: accountId, name: inbox?.user?.firstName, uri: inbox?.user?.avatar });
-  const threadFor = (item, depth) => replyStack[depth] === item.id ? <ReplyPopover depth={depth} replies={(replies.get(item.id) || []).filter((m) => !replyStack.slice(0, depth + 1).includes(m.id))} renderMessage={(m) => renderMessage(m, depth + 1)} composer={depth === replyStack.length - 1 ? <ComposerFooter testID={'reply-composer-' + depth} compact disabled={!contactActive} persistDraft={item.id} autoFocus={focusTarget === item.id} attachOpen={attachMenu?.key === 'reply-composer-' + depth} onAttachMenu={toggleAttach} onSend={(p) => send(p, item.id)} /> : null} /> : null;
-  const renderMessage = (item, depth) => <ThreadMessage key={item.id} message={item} timeDivider={depth === 0 ? timeDividers.get(item.id) : null} replies={replies.get(item.id)} who={who} onReplies={() => openReplies(depth, item.id, { focus: false })} onLongPress={!item._out && !item.failed ? (anchor) => { closeMenus(); swallowLiftClick.current = web; setMsgMenu({ id: item.id, depth, anchor }); } : undefined} onRetry={item.failed ? () => outbox.retry(item.id) : undefined} onOpenPhoto={openPhoto} flat={depth > 0} outside={replyStack.length > depth + 1 && replyStack[depth] !== item.id} thread={threadFor(item, depth)} dim={depth === 0 && replyStack.length > 0 && replyStack[0] !== item.id} />;
-  const threadAnchor = useThreadAnchor(replyStack[0]);
-  // Keyboard lift: the full keyboard in the main chat; with a reply thread open, only its overlap with the open thread (see keyboardShift).
-  const threadOpen = replyStack.length > 0, kbLift = keyboardShift(threadOpen ? replyKeyboardInset(keyboardInset, insets.bottom, web) : keyboardInset, threadOpen, threadAnchor.room);
+  const renderMessage = (item, depth = 0, ancestors = []) => {
+    const kids = (replies.get(item.id) || []).filter((m) => !ancestors.includes(m.id));
+    const hasKids = kids.length > 0, collapsed = hasKids && isCollapsed(item.id);
+    const childCount = collapsed ? countReplies(item.id, replies) : 0;
+    const threadNode = hasKids && !collapsed ? <InlineReplies depth={depth} replies={kids} renderMessage={(m) => renderMessage(m, depth + 1, [...ancestors, item.id])} /> : null;
+    return <ThreadMessage key={item.id} message={item} timeDivider={depth === 0 ? timeDividers.get(item.id) : null} who={who} onToggleCollapse={hasKids ? () => onToggleThread(item.id, depth === 0 ? item.id : ancestors[0]) : undefined} collapsed={collapsed} replyCount={childCount} onLongPress={!item._out && !item.failed ? (anchor) => { closeMenus(); swallowLiftClick.current = web; setMsgMenu({ id: item.id, depth, anchor }); } : undefined} onRetry={item.failed ? () => outbox.retry(item.id) : undefined} onOpenPhoto={openPhoto} flat={depth > 0} thread={threadNode} />;
+  };
+  const kbLift = keyboardShift(keyboardInset, false);
   const kbShift = useDerivedValue(() => withTiming(kbLift, kbTiming), [kbLift, kbDuration]);
   const padKb = useAnimatedStyle(() => ({ paddingBottom: kbShift.value }));
-  const menuOpen = scheduleOpen || accountOpen, layerOpen = menuOpen || replyStack.length > 0 || Boolean(msgMenu || contactMenu || attachMenu), menuTarget = msgMenu && byId.get(msgMenu.id), composerOn = panel === 'chat' && !contactPendingOut && contactActive, showComposer = composerOn && !replyStack.length;
+  const replyTarget = replyingTo ? byId.get(replyingTo) : null;
+  const replyBar = replyTarget ? { id: replyTarget.id, label: replyPreviewText(replyTarget) } : null;
+  const menuOpen = scheduleOpen || accountOpen, layerOpen = menuOpen || Boolean(msgMenu || contactMenu || attachMenu), menuTarget = msgMenu && byId.get(msgMenu.id), composerOn = panel === 'chat' && !contactPendingOut && contactActive, showComposer = composerOn;
   useEffect(() => { composerLift.value = showComposer ? composerH + footBottom : Math.max(16, insets.bottom); }, [showComposer, composerH, footBottom, insets.bottom]);
   useEffect(() => {
-    if (!layerOpen) return undefined;
-    const close = () => (menuOpen || msgMenu || contactMenu || attachMenu ? closeMenus() : closeReplies(replyStack.length - 1));
+    if (!layerOpen && !replyingTo) return undefined;
+    const close = () => (layerOpen ? closeMenus() : setReplyingTo(null));
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       const onKey = (e) => { if (e.key === 'Escape') close(); };
       window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
@@ -200,13 +287,13 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     if (Platform.OS !== 'android') return undefined;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { close(); return true; });
     return () => sub.remove();
-  }, [layerOpen, menuOpen, msgMenu, contactMenu, attachMenu, replyStack.length]);
+  }, [layerOpen, replyingTo]);
   return (
     <Redact.Provider value={redacted}><View style={[styles.root, { marginTop: -insets.top }]}>
       <Animated.View style={[styles.phone, web && styles.webScreen, padKb]}>
         {!redacted ? <Image testID="chat-scene" source={scene.source} resizeMode="cover" style={StyleSheet.absoluteFill} pointerEvents="none" /> : null}
         {!redacted ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.sceneVeil]} /> : null}
-        <OpenRoot.Provider value={replyStack[0]}><ThreadAnchor.Provider value={threadAnchor.anchor}><Animated.View pointerEvents={replyStack.length ? 'none' : undefined} testID="schedule-panel" onLayout={(e) => setHeaderH(Math.ceil(e.nativeEvent.layout.height))} style={[styles.top, topFx, { paddingTop: insets.top }]}>
+        <Animated.View testID="schedule-panel" onLayout={(e) => setHeaderH(Math.ceil(e.nativeEvent.layout.height))} style={[styles.top, topFx, { paddingTop: insets.top }]}>
           <GlassPill pointerEvents="none" testID="top-sheet" style={StyleSheet.absoluteFill} />
             <View testID="top-bar" style={styles.header}>
               <View style={styles.headerMain}>
@@ -218,38 +305,38 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
                 <PersonAvatar id={accountId} name={inbox?.user?.firstName} uri={inbox?.user?.avatar} size={38} />
               </Pressable>
             </View>
-          <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} unread={unread} onPick={pickContact} onHold={(item, anchor) => { tick('Medium'); if (isGroupId(item.id)) setGroupSheet(item.id); else if (anchor) { closeMenus(); swallowLiftClick.current = web; setContactMenu({ id: item.id, anchor }); } }} onToggleAdd={() => setPanel((cur) => (cur === 'add' ? 'chat' : 'add'))} />
+          <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} unread={unread} onPick={pickContact} onHold={(item, anchor) => { if (isGroupId(item.id)) setGroupSheet(item.id); else if (anchor) { closeMenus(); swallowLiftClick.current = web; setContactMenu({ id: item.id, anchor }); } }} onReorder={reorderContacts} onToggleAdd={() => setPanel((cur) => (cur === 'add' ? 'chat' : 'add'))} />
         </Animated.View>
         <View style={styles.stage} onLayout={(e) => setStageH(Math.ceil(e.nativeEvent.layout.height))}>
-          {panel === 'add' ? <View style={[styles.stage, { paddingTop: stripPad }]}><PlusView code={myCode} onLookup={onLookup} onNewGroup={() => setPanel('group')} onAdd={async (code) => { const result = await onAdd(code); if (!result) setPanel('chat'); return result; }} /></View> : null}
+          {panel === 'add' ? <View style={[styles.stage, { paddingTop: stripPad }]}><PlusView code={myCode} onLookup={onLookup} onNewGroup={() => setPanel('group')} onAdd={async (code) => { const result = await onAdd(code); if (!result) { const resolved = normalizeCode(await resolveUid(code).catch(() => null)) || normalizeCode(code); if (resolved) unarchiveContact(resolved, true); setPanel('chat'); } return result; }} /></View> : null}
           {panel === 'group' ? <View style={[styles.stage, { paddingTop: stripPad }]}><GroupCreate contacts={directs} onCreate={openGroup} /></View> : null}
           {panel === 'request' && contactPendingIn && contact ? <View style={[styles.stage, { paddingTop: stripPad }]}><FriendRequestView contact={contact} busy={requestBusy} onAccept={() => withRequestBusy(async () => { await acceptRequest(contact.id); setPanel('chat'); })} onDecline={() => withRequestBusy(async () => { const declinedId = contact.id; await declineRequest(declinedId); syncPickedAfterRemoval(declinedId); setPanel('chat'); })} onBlock={() => withRequestBusy(async () => flashNotice(await block(contact), true))} onReport={() => setReporting({ id: contact.id, name: contact.firstName || contact.id, canBlock: true })} /></View> : null}
           {panel === 'chat' && contactDeleted ? <View testID="thread-deleted" style={[styles.pendingMain, { paddingTop: stripPad }]}><Text style={styles.pendingText}>{contact.firstName ? (redacted ? '••' : contact.firstName) + ' deleted their account.' : 'This account was deleted.'}</Text><Pressable testID="remove-chat" accessibilityRole="button" accessibilityLabel="Remove chat" onPress={() => { const id = contact.id; removeChat(id).then(() => syncPickedAfterRemoval(id)).catch(() => flashNotice('Could not remove chat. Try again.', true)); }} style={tap(styles.removeChat)}><Text style={styles.removeChatText}>Remove chat</Text></Pressable></View> : null}
           {panel === 'chat' && !contactDeleted && (contactPendingOut || !contact) ? <View testID="thread-empty" style={[styles.pendingMain, { paddingTop: stripPad }]}><Text style={styles.pendingText}>{contact ? `Waiting for ${redacted ? '••' : contact.firstName || contact.id} to accept.` : 'Tap + new contact to add someone.'}</Text></View> : null}
           {panel === 'chat' && contact && !contactPendingOut && !contactDeleted ? (
-            <FlatList ref={threadAnchor.list} key={selectedContactId + ':' + fontScale} testID="thread" inverted data={messages} keyExtractor={(m) => m.id} renderItem={({ item }) => renderMessage(item, 0)} CellRendererComponent={ReplyCell} ListFooterComponent={replyStack.length ? <ReplyBackdrop onClose={() => closeReplies()} /> : null} ListFooterComponentStyle={backdropLayer} style={styles.stage} contentContainerStyle={[styles.threadContent, { flexGrow: 1, paddingBottom: stripPad + 22, paddingTop: (composerOn ? composerH : 0) + footBottom + 16 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false} contentInsetAdjustmentBehavior="never" scrollEventThrottle={16} onScroll={(e) => { threadAnchor.onScroll(e); const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent; if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 32) thread.loadOlder(); }} />
+            <FlatList ref={listRef} key={selectedContactId + ':' + fontScale} testID="thread" inverted data={messages} keyExtractor={(m) => m.id} renderItem={({ item }) => <View onLayout={(e) => onRootLayout(item.id, e.nativeEvent.layout.height)}>{renderMessage(item, 0)}</View>} style={styles.stage} contentContainerStyle={[styles.threadContent, { flexGrow: 1, paddingBottom: stripPad + 22, paddingTop: (composerOn ? composerH : 0) + footBottom + 16 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false} contentInsetAdjustmentBehavior="never" scrollEventThrottle={16} onContentSizeChange={onThreadContentSize} onScrollBeginDrag={() => cancelAnchor(anchorRef.current)} onScroll={(e) => { const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent; scrollOffsetRef.current = contentOffset.y; if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 32) thread.loadOlder(); }} />
           ) : null}
-          {showComposer ? <View style={[styles.footer, { bottom: footBottom }]} onLayout={(e) => setComposerH(Math.ceil(e.nativeEvent.layout.height))}><ComposerFooter testID="composer" persistDraft={"c." + selectedContactId} room={composerRoom(stageH, hideChrome ? insets.top : headerH, footBottom + 20)} disabled={!contactActive} attachOpen={attachMenu?.key === 'composer'} onAttachMenu={toggleAttach} onSend={send} /></View> : null}
+          {showComposer ? <View style={[styles.footer, { bottom: footBottom }]} onLayout={(e) => setComposerH(Math.ceil(e.nativeEvent.layout.height))}><ComposerFooter testID="composer" persistDraft={"c." + selectedContactId} room={composerRoom(stageH, hideChrome ? insets.top : headerH, footBottom + 20)} disabled={!contactActive} attachOpen={attachMenu?.key === 'composer'} onAttachMenu={toggleAttach} onSend={send} replyTo={replyBar} onCancelReply={() => setReplyingTo(null)} /></View> : null}
         </View>
         {layerOpen ? <View ref={layerRef} onLayout={() => layerRef.current?.measureInWindow((x, y) => setLayerAt({ x, y }))} testID="menu-layer" pointerEvents="box-none" style={styles.layer}>{menuOpen || msgMenu || contactMenu || attachMenu ? <Pressable testID="menu-backdrop" accessibilityLabel="Close menu" onPress={closeMenus} style={StyleSheet.absoluteFill} /> : null}
           {scheduleOpen ? <GlassPill testID="schedule-popover" style={[styles.popover, styles.schedulePopover, { top: headerH }]}><ScheduleSettings hour={clock.hour} minute={clock.minute} onChoose={(h, m) => { setPendingClock({ hour: h, minute: m }); setSchedule(h, m).catch(() => setPendingClock(null)); }} /></GlassPill> : null}
           {accountOpen ? <GlassPill testID="account-popover" style={[styles.popover, { top: headerH }]}><AccountMenu userId={myCode} blocked={blocked} onUnblock={(p) => blockPerson(p.id, false).then(() => flashNotice(`Unblocked ${p.firstName || p.id}`, true), () => flashNotice('Could not unblock. Try again.', true))} onLogout={() => { setAccountOpen(false); onLogout(); }} onDeleteAccount={() => { setAccountOpen(false); setDeleting(true); }} onReportBug={openReport} hasPhoto={!!inbox?.user?.avatar} photoUri={inbox?.user?.avatar} onPhotoOptions={() => { setAccountOpen(false); setPhotoOptions(true); }} onPhoto={(remove) => { setAccountOpen(false); (remove ? saveAvatar(null) : pickAvatarPhoto().then((p) => p && saveAvatar(p))).catch(() => flashNotice('Could not update your photo. Try again.', true)); }} /></GlassPill> : null}
           {attachMenu ? <ActionMenu testID="attach-popover" anchor={attachMenu.anchor} origin={layerAt} rows={attachMenu.rows} placement="above" align="start" width={ATTACH_MENU_WIDTH} minTop={stripPad} /> : null}
-          {contactMenu && contacts.some((c) => c.id === contactMenu.id) ? <ActionMenu testID="contact-menu" anchor={contactMenu.anchor} origin={layerAt} rows={(() => { const c = contacts.find((x) => x.id === contactMenu.id); return [{ id: 'contact-report', label: 'Report', onPress: () => { setContactMenu(null); setReporting({ id: c.id, name: c.firstName || c.id, canBlock: true }); } }, { id: 'contact-block', label: 'Block', alert: true, onPress: async () => { setContactMenu(null); flashNotice(await block(c), true); } }]; })()} /> : null}
-          {menuTarget ? <MessageMenu anchor={msgMenu.anchor} origin={layerAt} timestamp={formatTimeDivider(menuTarget.createdAt)?.label || ''} messageType={messageTypeLabel(menuTarget.intent)} onReply={() => { const { id, depth } = msgMenu; setMsgMenu(null); openReplies(depth ?? 0, id, { focus: true }); }} canEdit={menuTarget.direction === 'out' && Boolean(menuTarget.body)} onEdit={() => { setMsgMenu(null); setMsgSheet({ mode: 'edit', message: menuTarget }); }} canDelete={menuTarget.direction === 'out'} onDelete={() => { setMsgMenu(null); setMsgSheet({ mode: 'delete', message: menuTarget }); }} /> : null}</View> : null}
+          {contactMenu && contacts.some((c) => c.id === contactMenu.id) ? <ActionMenu testID="contact-menu" anchor={contactMenu.anchor} origin={layerAt} rows={(() => { const c = contacts.find((x) => x.id === contactMenu.id); return [{ id: 'contact-archive', label: 'Archive', onPress: () => { setContactMenu(null); archiveContact(c); } }, { id: 'contact-report', label: 'Report', onPress: () => { setContactMenu(null); setReporting({ id: c.id, name: c.firstName || c.id, canBlock: true }); } }, { id: 'contact-block', label: 'Block', alert: true, onPress: async () => { setContactMenu(null); flashNotice(await block(c), true); } }]; })()} /> : null}
+          {menuTarget ? <MessageMenu anchor={msgMenu.anchor} origin={layerAt} timestamp={formatTimeDivider(menuTarget.createdAt)?.label || ''} messageType={messageTypeLabel(menuTarget.intent)} onReply={() => { const { id } = msgMenu; setMsgMenu(null); setReplyingTo(id); }} canEdit={menuTarget.direction === 'out' && Boolean(menuTarget.body)} onEdit={() => { setMsgMenu(null); setMsgSheet({ mode: 'edit', message: menuTarget }); }} canDelete={menuTarget.direction === 'out'} onDelete={() => { setMsgMenu(null); setMsgSheet({ mode: 'delete', message: menuTarget }); }} /> : null}</View> : null}
         <Modal visible={Boolean(photoViewerUri)} transparent animationType="fade" onRequestClose={() => setPhotoViewerUri(null)}>
           <Pressable testID="photo-viewer" accessibilityRole="button" accessibilityLabel="Close photo" onPress={() => setPhotoViewerUri(null)} style={styles.photoViewer}>
             {photoViewerUri ? <Image testID="photo-viewer-image" source={{ uri: photoViewerUri }} resizeMode="contain" style={styles.photoViewerImage} pointerEvents="none" /> : null}
             <Pressable testID="photo-viewer-close" accessibilityRole="button" accessibilityLabel="Close" onPress={() => setPhotoViewerUri(null)} style={tap(styles.photoViewerClose, { top: insets.top + 8 })} hitSlop={8}><GlassPill colorScheme="dark" style={styles.photoViewerGlass}><Feather name="x" size={22} color="#fff" /></GlassPill></Pressable>
           </Pressable>
         </Modal>
-        {group ? <GroupProfile key={group.id} group={{ ...group, members: group.members || [] }} people={{ ...people, [accountId]: { firstName: 'You', avatar: inbox?.user?.avatar } }} me={accountId} contacts={directs} notifyOn={notifyFor(group)} onNotify={(on) => onNotifyAll(on, group)} onAdd={(add) => saveGroup({ groupId: group.id, add })} onReport={() => { setGroupSheet(null); setReporting({ id: group.id, name: group.firstName || group.id, group: true }); }} onLeave={() => { setGroupSheet(null); leaveGroup(group.id).then(() => { syncPickedAfterRemoval(group.id); flashNotice(`Left ${group.firstName || group.id}`, true); }, () => flashNotice('Could not leave. Try again.', true)); }} onClose={() => setGroupSheet(null)} /> : null}
-        {msgSheet ? <MessageSheet key={msgSheet.mode + msgSheet.message.id} {...msgSheet} onCancel={() => setMsgSheet(null)} onConfirm={(text) => { const { mode: how, message } = msgSheet; setMsgSheet(null); if (how === 'edit') { thread.patch(message.id, { body: text.trim().slice(0, 8000) }); editMessage(message.id, text).catch(() => { thread.patch(message.id, { body: message.body }); flashNotice('Could not save the edit. Try again.'); }); } else { popReplies(Math.max(0, replyStack.indexOf(message.id))); thread.patch(message.id, null); deleteMessage(message.id).catch(() => { thread.patch(message.id, message); flashNotice('Could not delete the message. Try again.'); }); } }} /> : null}
+        {group ? <GroupProfile key={group.id} group={{ ...group, members: group.members || [] }} people={{ ...people, [accountId]: { firstName: 'You', avatar: inbox?.user?.avatar } }} me={accountId} contacts={directs} notifyOn={notifyFor(group)} onNotify={(on) => onNotifyAll(on, group)} onAdd={(add) => saveGroup({ groupId: group.id, add })} onArchive={() => { setGroupSheet(null); archiveContact(group); }} onReport={() => { setGroupSheet(null); setReporting({ id: group.id, name: group.firstName || group.id, group: true }); }} onLeave={() => { setGroupSheet(null); leaveGroup(group.id).then(() => { syncPickedAfterRemoval(group.id); flashNotice(`Left ${group.firstName || group.id}`, true); }, () => flashNotice('Could not leave. Try again.', true)); }} onClose={() => setGroupSheet(null)} /> : null}
+        {msgSheet ? <MessageSheet key={msgSheet.mode + msgSheet.message.id} {...msgSheet} onCancel={() => setMsgSheet(null)} onConfirm={(text) => { const { mode: how, message } = msgSheet; setMsgSheet(null); if (how === 'edit') { thread.patch(message.id, { body: text.trim().slice(0, 8000) }); editMessage(message.id, text).catch(() => { thread.patch(message.id, { body: message.body }); flashNotice('Could not save the edit. Try again.'); }); } else { if (replyingTo === message.id) setReplyingTo(null); thread.patch(message.id, null); deleteMessage(message.id).catch(() => { thread.patch(message.id, message); flashNotice('Could not delete the message. Try again.'); }); } }} /> : null}
         <DeleteAccountSheet visible={deleting} name={String(inbox?.user?.firstName || myCode || '').trim()} onCancel={() => setDeleting(false)} onConfirm={async () => { setDeleting(false); const message = await onDeleteAccount(); if (message) flashNotice(message, true); }} />
         {reporting ? <ReportSheet key={reporting.id} name={reporting.name} canBlock={Boolean(reporting.canBlock)} onCancel={() => setReporting(null)} onSend={sendContactReport} /> : null}
         <PhotoOptionsSheet visible={photoOptions} onCancel={() => setPhotoOptions(false)} onChange={() => pickAvatarPhoto().then((p) => p && saveAvatar(p)).catch(() => flashNotice('Could not update your photo. Try again.', true))} onRemove={() => saveAvatar(null).catch(() => flashNotice('Could not update your photo. Try again.', true))} />
         <BugReportSheet visible={Boolean(report)} report={report} onChange={(patch) => setReport((cur) => ({ ...cur, ...patch }))} onClose={() => setReport(null)} onSend={sendReport} />
-        <Snackbar testID="chat-notice" text={notice.text} top={notice.top ? headerH + 8 : undefined} onDismiss={clearNotice} /></ThreadAnchor.Provider></OpenRoot.Provider>
+        <Snackbar testID="chat-notice" text={notice.text} top={notice.top ? headerH + 8 : undefined} onDismiss={clearNotice} />
       </Animated.View>
     </View></Redact.Provider>
   );

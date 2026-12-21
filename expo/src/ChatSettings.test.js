@@ -51,7 +51,7 @@ test('R34: outside tap / Escape closes menus; receive-by shares screen backdrop'
   assert.match(chat, /testID="menu-backdrop"/);
   assert.match(chat, /Escape/);
   assert.match(chat, /BackHandler/);
-  assert.match(chat, /menuOpen = scheduleOpen \|\| accountOpen, layerOpen = menuOpen \|\| replyStack\.length > 0/);
+  assert.match(chat, /menuOpen = scheduleOpen \|\| accountOpen, layerOpen = menuOpen \|\| Boolean\(msgMenu/);
   assert.doesNotMatch(chat, /timesOpen|ScheduledChoices/);
   assert.match(composer, /\{timesOpen \? <ScheduledChoices[^\n]*setTimesOpen\(false\)/);
   assert.match(composer, /testID="scheduled-choices"/);
@@ -66,7 +66,6 @@ test('menus share one root layer above header and thread; backdrop catches every
   assert.ok(chat.indexOf('testID="menu-layer"') > chat.indexOf('testID="thread"'));
   for (const id of ['menu-backdrop', 'schedule-popover', 'account-popover', 'attach-popover']) assert.ok(layer.includes(id), id);
   assert.doesNotMatch(composer, /attachPopover|setAttachOpen/);
-  assert.ok(chat.indexOf('<ReplyBackdrop') > chat.indexOf('testID="thread"'), 'reply backdrop is rendered by the list, layered over the dimmed cells');
 });
 
 test('ZMB-35 account menu: ⋮ hides Delete, typed-name confirm, stepped slider, diagnostics panel; bold and OTA line gone', async () => {

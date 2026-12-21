@@ -36,7 +36,7 @@ export function toMessage(row, uid, peers = {}) {
 }
 
 /** Pure inbox assembly for ChatScreen (no effects/digest — server pushes). */
-export function toInbox({ uid, profile, settings, edges = [], peers = {}, groups = {}, messages = [], lastRead }) {
+export function toInbox({ uid, profile, settings, edges = [], peers = {}, confirmedPeers, groups = {}, messages = [], lastRead }) {
   if (!uid || !settings) return null;
   const user = {
     id: uid,
@@ -49,12 +49,16 @@ export function toInbox({ uid, profile, settings, edges = [], peers = {}, groups
   const blocked = edges.filter((e) => e.status === 'blocked').map((e) => ({ id: e.id, firstName: peers[e.id]?.firstName || '' }));
   const contacts = edges.filter((e) => e.status !== 'blocked').map((e) => {
     const p = peers[e.id] || {};
+    // Accounts deleted before peers were marked (or when marking failed) leave an 'active' edge behind.
+    // Once the server has answered the profile query for this id and no profile came back, treat it as deleted.
+    const gone = Boolean(confirmedPeers?.has(e.id)) && !peers[e.id] && !isGroupId(e.id) && (!e.status || e.status === 'active');
+    const status = gone ? 'deleted' : e.status || 'active';
     return {
       id: e.id,
       // A deleted account's profile is gone; its edge keeps the name it had.
-      firstName: p.firstName || (e.status === 'deleted' ? e.firstName || '' : ''),
+      firstName: p.firstName || (status === 'deleted' ? e.firstName || '' : ''),
       avatar: p.avatar || null,
-      status: e.status || 'active',
+      status,
       notifyAll: e.notifyAll === true,
       ...(groups[e.id] ? { members: groups[e.id] } : {}),
       dayHour: 19,
@@ -82,6 +86,8 @@ function usePeerProfiles(ids) {
   const key = ids.slice().sort().join(',');
   const [peers, setPeers] = useState({});
   const [ready, setReady] = useState(!ids.length);
+  // Ids whose profile query the server has answered: only these may be judged missing (a cache answer can lack uncached profiles).
+  const [confirmedPeers, setConfirmed] = useState(() => new Set());
   useEffect(() => {
     // Keep ready true across edge-id growth (R28). Flipping false blanks BootPhase and
     // unmounts ChatScreen so pending-in never appears until relaunch.
@@ -89,20 +95,26 @@ function usePeerProfiles(ids) {
     const want = new Set(ids);
     const unsubs = chunk(ids).map((part) => onSnapshot(
       query(collection(db, PROFILE), where(documentId(), 'in', part)),
+      // Metadata changes too, so the server answer arrives even when it matches the cached one.
+      { includeMetadataChanges: true },
       (snap) => {
+        const fromServer = snap.metadata?.fromCache === false;
         setPeers((prev) => {
           const next = {};
           for (const id of want) if (prev[id]) next[id] = prev[id];
+          // A server answer lists every profile that exists in this chunk; drop the ones it no longer has.
+          if (fromServer) for (const id of part) delete next[id];
           for (const d of snap.docs) next[d.id] = d.data();
           return next;
         });
+        if (fromServer) setConfirmed((prev) => new Set([...prev, ...part]));
         setReady(true);
       },
       () => setReady(true),
     ));
     return () => unsubs.forEach((u) => u());
   }, [db, key]);
-  return { peers, ready };
+  return { peers, ready, confirmedPeers };
 }
 
 export function useInbox(uid) {
@@ -120,7 +132,7 @@ export function useInbox(uid) {
   const groups = useSnapshot(groupsQ, (s) => Object.fromEntries(s.docs.map((d) => [d.id, d.data().members || []])));
   const edgeIds = useMemo(() => (edges.value || []).map((e) => e.id), [edges.value]);
   const profileIds = useMemo(() => [...new Set([...edgeIds, ...Object.values(groups.value || {}).flat()])].filter((id) => id !== uid), [edgeIds, groups.value, uid]);
-  const { peers, ready: peersReady } = usePeerProfiles(profileIds);
+  const { peers, ready: peersReady, confirmedPeers } = usePeerProfiles(profileIds);
   const latest = useLatestInbound(uid, edgeIds);
 
   const ready = Boolean(uid) && settings.ready && profile.ready && edges.ready && groups.ready && latest.ready && peersReady;
@@ -131,6 +143,7 @@ export function useInbox(uid) {
       settings: settings.value || { mode: 'batched', dayHour: 19, dayMinute: 0, offsetMinutes: 0, onboarded: false },
       edges: edges.value || [],
       peers,
+      confirmedPeers,
       groups: groups.value || {},
       messages: latest.rows,
       lastRead: reads.ready && !reads.error ? reads.value : undefined,
