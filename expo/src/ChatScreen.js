@@ -21,6 +21,7 @@ import { formatTimeDivider, timeDividerMap } from './timeDividers';
 import { ComposerFooter } from './ComposerFooter';
 import { composerFootBottom } from './composerGeometry';
 import { ThreadMessage } from './ThreadMessage';
+import { beginAnchor, cancelAnchor, createAnchorState, noteCellLayout, noteContentSize, resolveAnchor } from './threadScrollAnchor';
 import { ContactStrip } from './ContactStrip';
 import { GlassPill } from './GlassPill';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -52,6 +53,27 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [notice, setNotice] = useState({ text: '' }), [report, setReport] = useState(null), [redacted, setRedacted] = useState(false), [deleting, setDeleting] = useState(false), [photoOptions, setPhotoOptions] = useState(false), [msgMenu, setMsgMenu] = useState(null), [msgSheet, setMsgSheet] = useState(null);
   const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [headerH, setHeaderH] = useState(176), [composerH, setComposerH] = useState(128);
   const [groupSheet, setGroupSheet] = useState(null), [contactMenu, setContactMenu] = useState(null), [attachMenu, setAttachMenu] = useState(null), [reporting, setReporting] = useState(null), [stageH, setStageH] = useState(0);
+  // Scroll anchoring for inline reply threads: in the inverted list a root cell grows upward, so after a tap
+  // toggles its replies we scroll by the cell's height delta and the tapped message stays at the same screen Y.
+  const listRef = useRef(null), scrollOffsetRef = useRef(0), anchorRef = useRef(createAnchorState()), cellHeightsRef = useRef(new Map()), anchorTimer = useRef(null);
+  const applyAnchor = (force = false) => {
+    const next = resolveAnchor(anchorRef.current, scrollOffsetRef.current, force);
+    if (next == null) return;
+    scrollOffsetRef.current = next;
+    listRef.current?.scrollToOffset({ offset: next, animated: false });
+  };
+  const armAnchorTimer = (ms, fn) => { clearTimeout(anchorTimer.current); anchorTimer.current = setTimeout(fn, ms); };
+  const onToggleThread = (messageId, rootId) => {
+    beginAnchor(anchorRef.current, rootId);
+    // Fallback: apply even if no content-size change is reported; drop the request if the cell never re-laid out.
+    armAnchorTimer(400, () => { applyAnchor(true); cancelAnchor(anchorRef.current); });
+    toggleCollapse(messageId);
+  };
+  const onRootLayout = (rootId, height) => {
+    noteCellLayout(anchorRef.current, rootId, height, cellHeightsRef.current);
+    applyAnchor();
+  };
+  const onThreadContentSize = (_w, height) => { noteContentSize(anchorRef.current, height); applyAnchor(); };
   const focusRequest = useRef(0), outboxRef = useRef(null), ownerRef = useRef(''), layerRef = useRef(null);
   const [keyboardInset, , kbDuration] = useKeyboardInset(), insets = useSafeAreaInsets(), lifted = keyboardInset > 0, footBottom = composerFootBottom({ bottomInset: insets.bottom, keyboardOpen: lifted }), hideChrome = Platform.OS !== 'web' && lifted && panel === 'chat', stripPad = hideChrome ? 0 : headerH, { styles, quiet, ink, paper } = useTheme(makeStyles), { scale: fontScale } = useFont();
   useEffect(() => { loadPickedContact().then((id) => { if (id) setPickedId(id); }); }, []);
@@ -189,7 +211,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     const hasKids = kids.length > 0, collapsed = hasKids && isCollapsed(item.id);
     const childCount = collapsed ? countReplies(item.id, replies) : 0;
     const threadNode = hasKids && !collapsed ? <InlineReplies depth={depth} replies={kids} renderMessage={(m) => renderMessage(m, depth + 1, [...ancestors, item.id])} /> : null;
-    return <ThreadMessage key={item.id} message={item} timeDivider={depth === 0 ? timeDividers.get(item.id) : null} who={who} onToggleCollapse={hasKids ? () => toggleCollapse(item.id) : undefined} collapsed={collapsed} replyCount={childCount} onLongPress={!item._out && !item.failed ? (anchor) => { closeMenus(); swallowLiftClick.current = web; setMsgMenu({ id: item.id, depth, anchor }); } : undefined} onRetry={item.failed ? () => outbox.retry(item.id) : undefined} onOpenPhoto={openPhoto} flat={depth > 0} thread={threadNode} />;
+    return <ThreadMessage key={item.id} message={item} timeDivider={depth === 0 ? timeDividers.get(item.id) : null} who={who} onToggleCollapse={hasKids ? () => onToggleThread(item.id, depth === 0 ? item.id : ancestors[0]) : undefined} collapsed={collapsed} replyCount={childCount} onLongPress={!item._out && !item.failed ? (anchor) => { closeMenus(); swallowLiftClick.current = web; setMsgMenu({ id: item.id, depth, anchor }); } : undefined} onRetry={item.failed ? () => outbox.retry(item.id) : undefined} onOpenPhoto={openPhoto} flat={depth > 0} thread={threadNode} />;
   };
   const kbLift = keyboardShift(keyboardInset, false);
   const kbShift = useDerivedValue(() => withTiming(kbLift, kbTiming), [kbLift, kbDuration]);
@@ -235,7 +257,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
           {panel === 'chat' && contactDeleted ? <View testID="thread-deleted" style={[styles.pendingMain, { paddingTop: stripPad }]}><Text style={styles.pendingText}>{contact.firstName ? (redacted ? '••' : contact.firstName) + ' deleted their account.' : 'This account was deleted.'}</Text><Pressable testID="remove-chat" accessibilityRole="button" accessibilityLabel="Remove chat" onPress={() => { const id = contact.id; removeChat(id).then(() => syncPickedAfterRemoval(id)).catch(() => flashNotice('Could not remove chat. Try again.', true)); }} style={tap(styles.removeChat)}><Text style={styles.removeChatText}>Remove chat</Text></Pressable></View> : null}
           {panel === 'chat' && !contactDeleted && (contactPendingOut || !contact) ? <View testID="thread-empty" style={[styles.pendingMain, { paddingTop: stripPad }]}><Text style={styles.pendingText}>{contact ? `Waiting for ${redacted ? '••' : contact.firstName || contact.id} to accept.` : 'Tap + new contact to add someone.'}</Text></View> : null}
           {panel === 'chat' && contact && !contactPendingOut && !contactDeleted ? (
-            <FlatList key={selectedContactId + ':' + fontScale} testID="thread" inverted data={messages} keyExtractor={(m) => m.id} renderItem={({ item }) => renderMessage(item, 0)} style={styles.stage} contentContainerStyle={[styles.threadContent, { flexGrow: 1, paddingBottom: stripPad + 22, paddingTop: (composerOn ? composerH : 0) + footBottom + 16 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false} contentInsetAdjustmentBehavior="never" scrollEventThrottle={16} onScroll={(e) => { const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent; if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 32) thread.loadOlder(); }} />
+            <FlatList ref={listRef} key={selectedContactId + ':' + fontScale} testID="thread" inverted data={messages} keyExtractor={(m) => m.id} renderItem={({ item }) => <View onLayout={(e) => onRootLayout(item.id, e.nativeEvent.layout.height)}>{renderMessage(item, 0)}</View>} style={styles.stage} contentContainerStyle={[styles.threadContent, { flexGrow: 1, paddingBottom: stripPad + 22, paddingTop: (composerOn ? composerH : 0) + footBottom + 16 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false} contentInsetAdjustmentBehavior="never" scrollEventThrottle={16} onContentSizeChange={onThreadContentSize} onScrollBeginDrag={() => cancelAnchor(anchorRef.current)} onScroll={(e) => { const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent; scrollOffsetRef.current = contentOffset.y; if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 32) thread.loadOlder(); }} />
           ) : null}
           {showComposer ? <View style={[styles.footer, { bottom: footBottom }]} onLayout={(e) => setComposerH(Math.ceil(e.nativeEvent.layout.height))}><ComposerFooter testID="composer" persistDraft={"c." + selectedContactId} room={composerRoom(stageH, hideChrome ? insets.top : headerH, footBottom + 20)} disabled={!contactActive} attachOpen={attachMenu?.key === 'composer'} onAttachMenu={toggleAttach} onSend={send} replyTo={replyBar} onCancelReply={() => setReplyingTo(null)} /></View> : null}
         </View>
