@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { normalizeCode } from './people.js';
 import { parseOutbox, serializeOutbox } from './outbox.js';
+import { normalizeArchivedMap, normalizeIdList } from './contactOrder.js';
 
 const P = 'zen-message.picked-contact';
 const D = 'zen-message.draft';
@@ -10,6 +11,8 @@ const M = 'zen-message.outbox-media.';
 const H = 'zen-message.harness';
 const F = 'zen-message.font';
 const C = 'zen-message.cache.';
+const R = 'zen-message.contact-order.';
+const A = 'zen-message.archived-contacts.';
 
 async function get(key, fallback = null) {
   try {
@@ -109,4 +112,30 @@ export function setCacheUid(uid) {
 export function saveCache(key, value) {
   clearTimeout(cacheTimers[key]);
   cacheTimers[key] = setTimeout(() => key.split(/[./]/)[1] === cacheUid && put(C + key, JSON.stringify(value)).catch(() => {}), 400);
+}
+
+/** Per-account custom contact strip order (array of normalized contact IDs). */
+export async function loadContactOrder(uid) {
+  const id = normalizeCode(uid);
+  if (!id) return [];
+  return normalizeIdList(await getJson(R + id));
+}
+export async function saveContactOrder(uid, ids) {
+  const id = normalizeCode(uid);
+  if (!id) return;
+  const clean = normalizeIdList(ids);
+  await put(R + id, clean.length ? JSON.stringify(clean) : null);
+}
+
+/** Per-account archived contacts map ({ [contactId]: archivedAtMs }). */
+export async function loadArchivedContacts(uid) {
+  const id = normalizeCode(uid);
+  if (!id) return {};
+  return normalizeArchivedMap(await getJson(A + id));
+}
+export async function saveArchivedContacts(uid, map) {
+  const id = normalizeCode(uid);
+  if (!id) return;
+  const clean = normalizeArchivedMap(map);
+  await put(A + id, Object.keys(clean).length ? JSON.stringify(clean) : null);
 }
