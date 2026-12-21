@@ -88,6 +88,8 @@ function usePeerProfiles(ids) {
   const [ready, setReady] = useState(!ids.length);
   // Ids whose profile query the server has answered: only these may be judged missing (a cache answer can lack uncached profiles).
   const [confirmedPeers, setConfirmed] = useState(() => new Set());
+  // Ids whose profile query has answered at all (cache, server or error): nothing more to wait for from the cache.
+  const [answeredPeers, setAnswered] = useState(() => new Set());
   useEffect(() => {
     // Keep ready true across edge-id growth (R28). Flipping false blanks BootPhase and
     // unmounts ChatScreen so pending-in never appears until relaunch.
@@ -108,13 +110,38 @@ function usePeerProfiles(ids) {
           return next;
         });
         if (fromServer) setConfirmed((prev) => new Set([...prev, ...part]));
+        setAnswered((prev) => new Set([...prev, ...part]));
         setReady(true);
       },
-      () => setReady(true),
+      () => { setAnswered((prev) => new Set([...prev, ...part])); setReady(true); },
     ));
     return () => unsubs.forEach((u) => u());
   }, [db, key]);
-  return { peers, ready, confirmedPeers };
+  return { peers, ready, confirmedPeers, answeredPeers };
+}
+
+/**
+ * Names and avatars to show while a peer profile query has not answered yet.
+ * Live profiles win; a profile the server confirmed missing stays missing (deleted-account cleanup);
+ * any other gap is filled from the last known profiles (the saved inbox copy, earlier live answers).
+ */
+export function withKnownPeers(peers = {}, confirmedPeers, known = {}) {
+  const out = { ...peers };
+  for (const [id, p] of Object.entries(known || {})) {
+    if (!p || out[id] || confirmedPeers?.has(id)) continue;
+    out[id] = p;
+  }
+  return out;
+}
+
+/** Profiles remembered from a saved inbox copy: its people map, plus contact cards for older copies without one. */
+export function savedPeers(saved) {
+  const out = {};
+  for (const c of [...(saved?.contacts || []), ...(saved?.blocked || [])]) {
+    if (c?.id && (c.firstName || c.avatar)) out[c.id] = { firstName: c.firstName || '', avatar: c.avatar || null };
+  }
+  for (const [id, p] of Object.entries(saved?.people || {})) if (p) out[id] = p;
+  return out;
 }
 
 export function useInbox(uid) {
@@ -132,8 +159,29 @@ export function useInbox(uid) {
   const groups = useSnapshot(groupsQ, (s) => Object.fromEntries(s.docs.map((d) => [d.id, d.data().members || []])));
   const edgeIds = useMemo(() => (edges.value || []).map((e) => e.id), [edges.value]);
   const profileIds = useMemo(() => [...new Set([...edgeIds, ...Object.values(groups.value || {}).flat()])].filter((id) => id !== uid), [edgeIds, groups.value, uid]);
-  const { peers, ready: peersReady, confirmedPeers } = usePeerProfiles(profileIds);
+  const { peers, ready: peersReady, confirmedPeers, answeredPeers } = usePeerProfiles(profileIds);
   const latest = useLatestInbound(uid, edgeIds);
+
+  const [saved, setSaved] = useState(null), [savedLoaded, setSavedLoaded] = useState(false), confirmed = useRef('');
+  useEffect(() => {
+    setSaved(null); setSavedLoaded(!uid);
+    if (!uid) return undefined;
+    let stop = false;
+    loadCache('inbox.' + uid).then((v) => { if (stop) return; setSaved(v?.user?.id === uid ? v : null); setSavedLoaded(true); });
+    return () => { stop = true; };
+  }, [uid]);
+
+  // Keep the last known profile of every peer, so a peer whose query has not answered yet still shows its name and avatar.
+  const known = useRef({ uid: null, peers: {} });
+  if (known.current.uid !== uid) known.current = { uid, peers: {} };
+  if (saved) known.current.peers = { ...savedPeers(saved), ...known.current.peers };
+  for (const [id, p] of Object.entries(peers)) known.current.peers[id] = p;
+  for (const id of confirmedPeers) if (!peers[id]) delete known.current.peers[id];
+  const shownPeers = withKnownPeers(peers, confirmedPeers, known.current.peers);
+  // Every peer profile query has answered from the server: only then can live profiles be judged missing or present.
+  const peersSettled = profileIds.every((id) => confirmedPeers.has(id));
+  // Every peer profile query has answered at least from the cache.
+  const peersAnswered = profileIds.every((id) => answeredPeers.has(id) || confirmedPeers.has(id));
 
   const ready = Boolean(uid) && settings.ready && profile.ready && edges.ready && groups.ready && latest.ready && peersReady;
   const inbox = ready
@@ -142,7 +190,7 @@ export function useInbox(uid) {
       profile: profile.value,
       settings: settings.value || { mode: 'batched', dayHour: 19, dayMinute: 0, offsetMinutes: 0, onboarded: false },
       edges: edges.value || [],
-      peers,
+      peers: shownPeers,
       confirmedPeers,
       groups: groups.value || {},
       messages: latest.rows,
@@ -150,12 +198,17 @@ export function useInbox(uid) {
     })
     : null;
 
-  const [saved, setSaved] = useState(null), confirmed = useRef('');
-  useEffect(() => { setSaved(null); if (uid) loadCache('inbox.' + uid).then((v) => setSaved(v?.user?.id === uid ? v : null)); }, [uid]);
-  if (inbox && !settings.cached && !edges.cached) confirmed.current = uid;
+  // The live inbox takes over only once the server has answered the peer profiles too; otherwise contacts
+  // would briefly render their raw ids (edges usually arrive before zenProfiles).
+  if (inbox && !settings.cached && !edges.cached && peersSettled) confirmed.current = uid;
   const live = confirmed.current === uid && Boolean(uid);
-  useEffect(() => { if (live && inbox) saveCache('inbox.' + uid, inbox); });
-  const shown = pickInbox({ uid, live, inbox, saved });
+  // Never save a copy whose peer profiles are still loading: it would cache empty names.
+  useEffect(() => { if (live && inbox && peersSettled) saveCache('inbox.' + uid, inbox); });
+  const savedHere = Boolean(uid) && saved?.user?.id === uid;
+  // With no saved copy to show, keep waiting (still on the saved copy or boot) until the cache has answered
+  // the saved-copy read and every peer profile query, instead of painting contacts with raw ids.
+  const hold = !live && !savedHere && (!savedLoaded || !peersAnswered);
+  const shown = pickInbox({ uid, live, inbox: hold ? null : inbox, saved });
   return { inbox: shown, ready: shown != null, error: settings.error || profile.error || edges.error || latest.error || null };
 }
 
