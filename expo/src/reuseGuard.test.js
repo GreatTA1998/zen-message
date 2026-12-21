@@ -78,7 +78,7 @@ test('one composer: only ComposerFooter.js implements it; ChatScreen renders it 
   const hits = files.flatMap((f) => composerHits(f, readFileSync(new URL(f, dir), 'utf8')));
   assert.deepEqual(hits, [], hits.map((h) => h.file + ':' + h.line + ' re-makes the composer: render <ComposerFooter>').join('\n'));
   const chat = readFileSync(new URL('ChatScreen.js', dir), 'utf8');
-  assert.equal((chat.match(/<ComposerFooter /g) || []).length, 2);
+  assert.equal((chat.match(/<ComposerFooter /g) || []).length, 1);
   assert.equal(composerHits('X.js', "import { INTENTS } from './delivery'; export const A = () => INTENTS.map((i) => i.id);").length, 1);
   assert.equal(composerHits('X.js', 'export function ReplyComposer() { return <Pressable testID="send" />; }').length, 2);
   assert.equal(composerHits('X.js', 'export const B = () => <ComposerFooter compact onSend={send} />;').length, 0);

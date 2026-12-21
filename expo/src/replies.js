@@ -1,11 +1,32 @@
 /** Fractal thread: no chat/thread/message split, only a message and its sub-messages (parentId). */
 export const isRoot = (m) => !m?.parentId;
 export const replyLabel = (n) => (n > 0 ? n + (n === 1 ? ' reply' : ' replies') : 'reply');
-/** parentId → replies, in list order. Roots stay in the chat list; replies only show in their parent's popover. */
+/** parentId → replies, in list order. Roots stay in the chat list; replies render inline under their parent. */
 export function repliesByParent(messages) {
   const map = new Map();
   for (const m of messages || []) if (m?.parentId && m.parentId !== m.id) (map.get(m.parentId) || map.set(m.parentId, []).get(m.parentId)).push(m);
   return map;
+}
+/** Total descendant reply count under a message id, guarded against cycles. */
+export function countReplies(id, map, seen = new Set()) {
+  if (!id || !map || seen.has(id)) return 0;
+  seen.add(id);
+  const kids = map.get(id);
+  if (!kids?.length) return 0;
+  let total = 0;
+  for (const m of kids) {
+    if (seen.has(m.id)) continue;
+    total += 1 + countReplies(m.id, map, seen);
+  }
+  return total;
+}
+/** Concise single-line label for the "Replying to …" bar above the composer. */
+export function replyPreviewText(message) {
+  const text = String(message?.body || '').trim().replace(/\s+/g, ' ');
+  if (text) return text;
+  if (message?.photo) return 'a photo';
+  if (message?.sticker) return 'a drawing';
+  return 'message';
 }
 /** Window-space frame that never covers its anchor: below it if the menu fits, else above it, else the roomier side; clamped on screen. */
 export function popoverFrame({ anchor, width, height, screen, top = 0, bottom = 0, gap = 6, margin = 8, placement = 'auto', align = 'center' }) {
