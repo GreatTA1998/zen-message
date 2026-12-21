@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
@@ -13,7 +13,7 @@ const typeCode = (value) => {
 };
 
 export function PlusView({ code, onLookup, onAdd, onNewGroup }) {
-  const [value, setValue] = useState('');
+  const [value, setValue] = useState(''), [adding, setAdding] = useState(false), addingRef = useRef(false);
   const [status, setStatus] = useState(''), { ink, faint, mode, styles } = useTheme(makeStyles);
   const normalized = typeCode(value);
   const ready = isLookupCode(normalized) && normalized !== normalizeCode(code);
@@ -43,13 +43,19 @@ export function PlusView({ code, onLookup, onAdd, onNewGroup }) {
             autoCapitalize="characters" autoCorrect={false} keyboardType="number-pad" textContentType="none" clearButtonMode="while-editing"
             placeholder="ID" placeholderTextColor={faint} keyboardAppearance={mode}
           />
-          <Pressable testID="add-code" accessibilityRole="button" accessibilityLabel="ADD" accessibilityState={{ disabled: !ready }} disabled={!ready} onPress={async () => {
-            if (!ready) return;
-            setStatus('…');
-            const err = await onAdd(normalized);
-            if (err) setStatus(err);
+          <Pressable testID="add-code" accessibilityRole="button" accessibilityLabel="ADD" accessibilityState={{ disabled: !ready || adding, busy: adding }} disabled={!ready || adding} onPress={async () => {
+            if (!ready || addingRef.current) return;
+            addingRef.current = true;
+            setAdding(true);
+            try {
+              const err = await onAdd(normalized);
+              if (err) setStatus(err);
+            } finally {
+              addingRef.current = false;
+              setAdding(false);
+            }
           }} style={tap(styles.add, ready && styles.addReady)}>
-            <Text style={[styles.addText, ready && styles.addTextReady]}>Add</Text>
+            <Text style={[styles.addText, ready && styles.addTextReady]}>{adding ? 'Adding…' : 'Add'}</Text>
           </Pressable>
         </View>
         <Text testID="person-lookup" numberOfLines={1} style={styles.lookup}>{status}</Text>

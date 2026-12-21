@@ -227,18 +227,20 @@ function Session({
     }
   }, [uid]);
 
+  // The server can still reject a request after it showed on this device; say so, since the add screen has closed.
+  const onLateFailure = () => addFailed.current?.();
+  const addFailed = useRef(null);
   const onAdd = async (raw) => {
     const code = normalizeCode(raw);
-    if (!isLookupCode(code)) return 'Enter a 2-digit or 3-letter ID.';
-    if (code === uid) return 'That is your ID.';
+    if (!isLookupCode(code)) return { error: 'Enter a 2-digit or 3-letter ID.' };
+    if (code === uid) return { error: 'That is your ID.' };
     try {
-      await addContact(code);
-      return '';
+      return { id: await addContact(code, { onLateFailure }) };
     } catch (error) {
-      if (error.code === 'code_invalid' || error.code === 'invalid-argument') return 'Enter a 2-digit or 3-letter ID.';
-      if (error.code === 'person_not_found' || error.code === 'not-found') return 'No one has that ID.';
-      if (error.code === 'blocked') return 'You blocked that person. Unblock them in your profile menu.';
-      return 'Could not add that ID.';
+      if (error.code === 'code_invalid' || error.code === 'invalid-argument') return { error: 'Enter a 2-digit or 3-letter ID.' };
+      if (error.code === 'person_not_found' || error.code === 'not-found') return { error: 'No one has that ID.' };
+      if (error.code === 'blocked') return { error: 'You blocked that person. Unblock them in your profile menu.' };
+      return { error: 'Could not add that ID.' };
     }
   };
 
@@ -253,7 +255,7 @@ function Session({
   else if (phase === 'ready') {
     body = holdOnboarding && sessionUser
       ? <OnboardingView userId={sessionUser.id} onSaveNickname={onSaveNickname} onContinue={() => setHoldOnboarding(false)} />
-      : <ChatScreen inbox={inbox} onAdd={onAdd} onLookup={onLookup} onLogout={onLogout} onDeleteAccount={onDeleteAccount} />;
+      : <ChatScreen inbox={inbox} onAdd={onAdd} addFailed={addFailed} onLookup={onLookup} onLogout={onLogout} onDeleteAccount={onDeleteAccount} />;
   }
   return body;
 }

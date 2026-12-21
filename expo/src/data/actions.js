@@ -1,5 +1,5 @@
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc, writeBatch,
+  collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch,
 } from 'firebase/firestore';
 import { mediaAuth } from '../mediaAuth.js';
 import { createStorageMedia, offloadMedia } from '../mediaStorage.js';
@@ -51,24 +51,50 @@ export async function lookup(code) {
   return { found: snap.exists(), name: snap.data()?.firstName || '' };
 }
 
-export async function addContact(code) {
+const LIVE = ['active', 'pending-out', 'pending-in'];
+
+/**
+ * Resolves once my edge to `them` shows the request on this device (Firestore applies a batch locally as soon
+ * as it is sent, before the server answers); rejects if the server rejects the write first. A rejection that
+ * arrives after the local edge showed up goes to `onLateFailure`, since the caller has already moved on.
+ */
+function edgeShownLocally(ref, status, sent, onLateFailure) {
+  return new Promise((resolve, reject) => {
+    let shown = false, stop = () => {};
+    const show = () => { if (!shown) { shown = true; stop(); resolve(); } };
+    stop = onSnapshot(ref, (snap) => { if (status.includes(snap.data()?.status)) show(); }, () => {});
+    sent.then(show, (error) => {
+      if (shown) { onLateFailure?.(error); return; }
+      stop(); reject(error);
+    });
+  });
+}
+
+/**
+ * Sends a contact request. Resolves with the person's Auth uid as soon as the request is on this device.
+ * The reads before the write run together, and the same-name check reads the other profiles together.
+ */
+export async function addContact(code, { onLateFailure } = {}) {
   const me = requireUid(), them = await resolveUid(code), d = db();
   if (!them || them === me) fail('person_not_found');
-  const status = (await getDoc(contactRef(d, me, them))).data()?.status, live = ['active', 'pending-out', 'pending-in'];
+  const mine = contactRef(d, me, them);
+  const [edge, name, contacts] = await Promise.all([
+    getDoc(mine), nameOf(d, them), getDocs(collection(d, USER, me, 'contacts')),
+  ]);
+  const status = edge.data()?.status;
   if (status === 'blocked') fail('blocked');
-  if (status === 'pending-in') return acceptRequest(them);
-  if (live.includes(status)) return;
+  if (status === 'pending-in') { await acceptRequest(them); return them; }
+  if (LIVE.includes(status)) return them;
   // Same display name already on strip (e.g. Google numeric + Apple letter dual accounts) → no second edge.
-  const name = await nameOf(d, them);
   if (name) {
-    for (const e of (await getDocs(collection(d, USER, me, 'contacts'))).docs) {
-      if (e.id !== them && live.includes(e.data()?.status) && (await nameOf(d, e.id)) === name) return;
-    }
+    const others = contacts.docs.filter((e) => e.id !== them && LIVE.includes(e.data()?.status));
+    if ((await Promise.all(others.map((e) => nameOf(d, e.id)))).includes(name)) return them;
   }
   const batch = writeBatch(d);
-  batch.set(contactRef(d, me, them), edgeDoc({ status: 'pending-out' }));
+  batch.set(mine, edgeDoc({ status: 'pending-out' }));
   batch.set(contactRef(d, them, me), edgeDoc({ status: 'pending-in' }));
-  await batch.commit();
+  await edgeShownLocally(mine, ['pending-out'], batch.commit(), onLateFailure);
+  return them;
 }
 
 export async function acceptRequest(id) {
