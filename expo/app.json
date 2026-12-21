@@ -21,7 +21,8 @@
       [
         "expo-notifications",
         {
-          "enableRemoteNotifications": true
+          "enableRemoteNotifications": true,
+          "sounds": ["./assets/sounds/zen_chirp.wav"]
         }
       ],
       "expo-web-browser",

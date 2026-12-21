@@ -14,6 +14,8 @@ export async function prepareNotifications() {
   try {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('zen-normal', { name: 'Messages', importance: Notifications.AndroidImportance.HIGH, sound: 'default' });
+      // Channel sounds are fixed once Android creates a channel, so the chirp lives on a new 'zen-chirp' channel.
+      await Notifications.setNotificationChannelAsync('zen-chirp', { name: 'Messages', importance: Notifications.AndroidImportance.HIGH, sound: 'zen_chirp.wav' });
       await Notifications.setNotificationChannelAsync('zen-quiet', { name: 'Quiet messages', importance: Notifications.AndroidImportance.LOW, sound: null, enableVibrate: false });
     }
     if ((await Notifications.getPermissionsAsync()).status !== 'granted') await Notifications.requestPermissionsAsync();
