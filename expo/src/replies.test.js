@@ -53,7 +53,7 @@ test('arbitrary depth inline threads: open by default, thin vertical guide line,
 
 test('tap-to-collapse and collapsed pill alignment: single tap toggles sub-messages; pill aligns under parent bubble', () => {
   const tm = src('./ThreadMessage.js'), chat = src('./ChatScreen.js'), rec = src('./RecursiveMessage.js');
-  assert.match(chat, /onToggleCollapse=\{hasKids \? \(\) => toggleCollapse\(item\.id\) : undefined\}/);
+  assert.match(chat, /onToggleCollapse=\{hasKids \? \(\) => onToggleThread\(item\.id, depth === 0 \? item\.id : ancestors\[0\]\) : undefined\}/);
   assert.match(tm, /onPress=\{onToggleCollapse \? handleTap : undefined\}/);
   assert.match(tm, /if \(web && e\?\.target\?\.closest\?\.\('a'\)\) return;/);
   assert.match(tm, /style=\{\{ alignSelf: incoming \|\| flat \? 'flex-start' : 'flex-end' \}\}/);
