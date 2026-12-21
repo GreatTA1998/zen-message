@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Keyboard, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';
@@ -7,7 +7,7 @@ import { TextInputWrapper } from 'expo-paste-input';
 import { composerInputMax } from './replies';
 import { useComposerGrow } from './composerGrow';
 import { INTENTS, choiceLabel, composerPlaceholder, dayPhrase, messageSticker, scheduledColumns } from './delivery';
-import { useTheme, tap } from './chatTheme';
+import { Redact, useTheme, tap, web } from './chatTheme';
 import { GlassPill } from './GlassPill';
 import { appendPastedText, captionTextFromClipboard, imageFilesFromClipboardData, photoFromPastePayload, plainTextFromClipboardData, shouldHandleComposerPaste } from './clipboardPhoto';
 import { pickCameraPhoto, pickLibraryPhoto } from './pickPhoto';
@@ -20,20 +20,20 @@ import { INK_PILL_HEIGHT, INK_PILL_PAD, INK_PILL_SPRING, clamp, inkPillPalette, 
 const slop = { top: 8, bottom: 8, left: 4, right: 4 };
 
 /** The one composer: root chat and every reply popover render this, so replies keep text, photos, camera, drawing, paste and intents. */
-export function ComposerFooter({ testID, onSend, disabled = false, persistDraft = false, compact = false, room = 0, autoFocus = false, attachOpen = false, onAttachMenu }) {
+export function ComposerFooter({ testID, onSend, disabled = false, persistDraft = false, compact = false, room = 0, autoFocus = false, attachOpen = false, onAttachMenu, replyTo = null, onCancelReply }) {
   const [draft, setDraftState] = useState(''), [photo, setPhoto] = useState(null), [sticker, setSticker] = useState(null), [drawOpen, setDrawOpen] = useState(false);
   const [intent, setIntent] = useState('anytime'), [choiceAt, setChoiceAt] = useState(null), [timesOpen, setTimesOpen] = useState(false);
   const composerRef = useRef(null), inputRef = useRef(null), attachBusy = useRef(false);
   const [chrome, setChrome] = useState(0), boxH = useRef(0), inH = useRef(0);
   const growH = useComposerGrow(inputRef, draft);
   const syncChrome = () => setChrome(Math.max(0, boxH.current - inH.current));
-  const composerArmed = useRef(false), theme = useTheme(makeStyles), { ink, paper, faint, mode, styles } = theme, insets = useSafeAreaInsets();
+  const composerArmed = useRef(false), theme = useTheme(makeStyles), { ink, paper, quiet, faint, mode, styles } = theme, insets = useSafeAreaInsets(), redact = useContext(Redact);
   useEffect(() => { if (!persistDraft) return undefined; let live = true; setDraftState(''); loadDraft(persistDraft).then((t) => { if (live) setDraftState(t); }); return () => { live = false; }; }, [persistDraft]);
   useEffect(() => {
-    if (!autoFocus) return undefined;
+    if (!autoFocus && !replyTo?.id) return undefined;
     const id = setTimeout(() => { inputRef.current?.focus?.(); }, 40);
     return () => clearTimeout(id);
-  }, [autoFocus]);
+  }, [autoFocus, replyTo?.id]);
   const setDraft = (next) => setDraftState((cur) => { const v = typeof next === 'function' ? next(cur) : next; if (persistDraft) saveDraft(v, persistDraft).catch(() => {}); return v; });
   const now = new Date(), columns = scheduledColumns(now), choices = columns.today.concat(columns.tomorrow), selectedAt = choices.find((at) => at.getTime() === choiceAt) ?? choices[0];
   const canSend = !disabled && (!!draft.trim() || photo || sticker);
@@ -112,6 +112,16 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   const Shell = compact ? View : GlassPill;
   return (
     <View ref={composerRef} style={styles.wrap}>
+      {replyTo ? (
+        <View testID="replying-to-bar" style={[styles.replyBar, cardGeo?.marginHorizontal != null && { marginHorizontal: cardGeo.marginHorizontal }]}>
+          <Text numberOfLines={1} ellipsizeMode="tail" style={styles.replyBarText}>
+            Replying to {redact ? '•••' : replyTo.label}
+          </Text>
+          <Pressable testID="replying-to-cancel" accessibilityRole="button" accessibilityLabel="Cancel reply" onPress={onCancelReply} hitSlop={8} style={tap(styles.replyBarClose)}>
+            <Feather name="x" size={14} color={quiet} />
+          </Pressable>
+        </View>
+      ) : null}
       <Shell onLayout={(e) => { boxH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} testID={compact ? undefined : 'composer-bar'} style={compact ? styles.compact : [styles.composer, cardGeo]}>
         {timesOpen ? <ScheduledChoices columns={columns} choiceAt={choiceAt} selectedAt={selectedAt} onChoice={(at) => { setChoiceAt(at); setTimesOpen(false); }} /> : null}
         {photo || sticker ? (
@@ -262,6 +272,9 @@ const makeStyles = ({ ink, quiet, paper, band, edge, mode }) => StyleSheet.creat
   choiceColumns: { flexDirection: 'row', gap: 8 }, choiceCol: { maxHeight: 220 },
   choiceRow: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, borderCurve: 'continuous' }, choiceRowOn: { backgroundColor: band },
   choiceText: { color: ink, fontSize: 15, lineHeight: 20 }, choiceTextOn: { fontWeight: '700' },
+  replyBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 14, paddingRight: 10, paddingVertical: 7, marginBottom: -4, borderRadius: 16, borderCurve: 'continuous', backgroundColor: mode === 'dark' ? 'rgba(26,31,43,0.88)' : 'rgba(255,255,255,0.88)', boxShadow: mode === 'dark' ? '0 0 0 0.5px rgba(255,255,255,0.16), 0 4px 12px rgba(0,0,0,0.35)' : '0 0 0 0.5px rgba(255,255,255,0.78), 0 4px 12px rgba(0,0,0,0.08)', ...(web && { backdropFilter: 'blur(14px)' }) },
+  replyBarText: { flex: 1, minWidth: 0, color: quiet, fontSize: 13, lineHeight: 18 },
+  replyBarClose: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   composer: { marginTop: 10, marginBottom: 10, overflow: 'hidden', boxShadow: mode === 'dark' ? '0 0 0 0.5px rgba(255,255,255,0.18), 0 10px 28px rgba(0,0,0,0.45)' : '0 0 0 0.5px rgba(255,255,255,0.78), 0 10px 28px rgba(0,0,0,0.10)' },
   compact: { borderRadius: 22, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: mode === 'dark' ? 'rgba(26,31,43,0.92)' : 'rgba(255,255,255,0.92)', boxShadow: mode === 'dark' ? `0 0 0 0.5px ${edge}, 0 8px 20px rgba(0,0,0,0.4)` : '0 0 0 0.5px rgba(255,255,255,0.85), 0 8px 20px rgba(0,0,0,0.08)' },
   previewWrap: { paddingTop: 12, paddingHorizontal: 12 },

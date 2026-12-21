@@ -127,11 +127,8 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
         if (doc.id.startsWith('google:')) googleSubjects.push(doc.id.slice(7));
         batch.delete(doc.ref);
       });
-      batch.delete(profiles.doc(uid));
-      batch.delete(users.doc(uid));
-      batch.delete(db.doc(`zenNotify/${uid}`));
-      await batch.commit();
-
+      // Mark peers first: the contact list and the name are only readable while this account still exists, and a
+      // failure here leaves the account intact so a retry can finish. Deleting first stranded peers with active edges.
       const contacts = await users.doc(uid).collection('contacts').listDocuments();
       for (let i = 0; i < contacts.length; i += 400) {
         const part = contacts.slice(i, i + 400);
@@ -142,8 +139,18 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
         part.forEach((ref, j) => {
           const t = theirs[j];
           if (t?.exists && t.data()?.status !== 'blocked') b.set(t.ref, { status: 'deleted', ...(firstName ? { firstName } : {}) });
-          b.delete(ref);
         });
+        await b.commit();
+      }
+
+      batch.delete(profiles.doc(uid));
+      batch.delete(users.doc(uid));
+      batch.delete(db.doc(`zenNotify/${uid}`));
+      await batch.commit();
+
+      for (let i = 0; i < contacts.length; i += 400) {
+        const b = db.batch();
+        contacts.slice(i, i + 400).forEach((ref) => b.delete(ref));
         await b.commit();
       }
       await deleteQuery(db, db.collection(CODES).where('uid', '==', uid));

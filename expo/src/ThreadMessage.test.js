@@ -105,7 +105,7 @@ test('contact bell is the plain ringing bell (gold, red override): no circle, no
 test('messages open a long-press / right-click floating glass menu with timestamp, Reply, Edit, and Delete', () => {
   const trigger = src('./RecursiveMessage.js'), menu = src('./MessageActions.js');
   assert.doesNotMatch(trigger, /more-vertical/);
-  assert.match(source, /onOpen=\{onReplies\}/);
+  assert.match(source, /onOpen=\{onToggleCollapse\}/);
   assert.match(screen, /onLongPress=\{!item\._out && !item\.failed \?/);
   assert.match(menu, /id: 'message-reply', label: 'Reply'/);
   assert.match(menu, /id: 'message-edit', label: 'Edit'/);
@@ -130,8 +130,8 @@ test('long-press menu survives the touch lift on web, and native bubbles also ti
   assert.match(screen, /e\.type === 'pointerup' && e\.pointerType !== 'touch'/);
   assert.match(screen, /e\.preventDefault\(\); e\.stopPropagation\(\);/);
   // Native: hold timing from bubbled touches, de-duplicated with the Pressable's own onLongPress.
-  assert.match(source, /function useNativeHold\(ref, onLongPress\)/);
-  assert.equal((source.match(/\{\.\.\.useNativeHold\(ref, onLongPress\)\}/g) || []).length, 2);
-  assert.match(source, /if \(web \|\| !onLongPress\) return null;/);
+  assert.match(source, /function useNativeHold\(ref, onLongPress, onTap\)/);
+  assert.equal((source.match(/\{\.\.\.useNativeHold\(ref, onLongPress/g) || []).length, 2);
+  assert.match(source, /if \(web \|\| \(!onLongPress && !onTap\)\) return null;/);
   assert.match(source, /if \(ref\.holdOpenedAt && now - ref\.holdOpenedAt < 600\) return;/);
 });
