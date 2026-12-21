@@ -54,7 +54,7 @@ export function GroupCreate({ contacts, onCreate }) {
 }
 
 /** Long-press a group in the strip: who is in it, the notify override, and Add member (from your active contacts). */
-export function GroupProfile({ group, people, me, contacts, notifyOn, onNotify, onAdd, onReport, onLeave, onClose }) {
+export function GroupProfile({ group, people, me, contacts, notifyOn, onNotify, onAdd, onArchive, onReport, onLeave, onClose }) {
   const [adding, setAdding] = useState(false), [picked, setPicked] = useState([]), [status, setStatus] = useState(''), [busy, setBusy] = useState(false), { styles, faint } = useTheme(makeStyles), redact = useContext(Redact);
   const members = [...(group.members || [])].sort((a, b) => (b === me) - (a === me)), candidates = contacts.filter((c) => !members.includes(c.id)), room = GROUP_CAP - members.length, ok = !busy && picked.length > 0;
   const add = async () => {
@@ -91,6 +91,7 @@ export function GroupProfile({ group, people, me, contacts, notifyOn, onNotify, 
             </ScrollView>
             <Toggle testID="group-notify" label="Every message notifies me" icon="bell" value={notifyOn} onChange={onNotify} text="Every message notifies me" textStyle={styles.toggleText} />
             {room > 0 && candidates.length ? <Pressable testID="group-add-member" accessibilityRole="button" onPress={() => setAdding(true)} style={tap(styles.btn)}><Text style={styles.text}>Add member</Text></Pressable> : room > 0 ? null : <Text style={styles.hint}>This group is full (12).</Text>}
+            {onArchive ? <Pressable testID="group-archive" accessibilityRole="button" accessibilityLabel="Archive group" onPress={onArchive} style={tap(styles.btn)}><Text style={styles.text}>Archive</Text></Pressable> : null}
             <View style={styles.actions}>
               <Pressable testID="group-report" accessibilityRole="button" accessibilityLabel="Report group" onPress={onReport} style={tap(styles.btn, styles.grow)}><Text style={styles.alertText}>Report</Text></Pressable>
               <Pressable testID="group-leave" accessibilityRole="button" accessibilityLabel="Leave group" onPress={onLeave} style={tap(styles.btn, styles.grow)}><Text style={styles.alertText}>Leave</Text></Pressable>

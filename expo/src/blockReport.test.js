@@ -30,7 +30,7 @@ test('the inbox keeps blocked people off the strip, lists them for unblocking, a
 test('block and report live on the request card, the long-press contact menu and the group sheet, never on a message', () => {
   assert.match(request, /testID="friend-block"[\s\S]*testID="friend-report"/);
   assert.match(screen, /onBlock=\{\(\) => withRequestBusy\(async \(\) => flashNotice\(await block\(contact\), true\)\)\} onReport=\{\(\) => setReporting\(\{ id: contact\.id/);
-  assert.match(strip, /onLongPress=\{\(\) => \(cells\.current\[id\][\s\S]*onHold\(item, /);
+  assert.match(strip, /onLongPress=\{\(\) => armDrag\(item, id, index\)\}[\s\S]*|cells\.current\[id\][\s\S]*onHoldRef\.current\?\.\(item, /);
   assert.match(screen, /id: 'contact-report'[\s\S]*id: 'contact-block'/);
   assert.match(screen, /<ReportSheet key=\{reporting\.id\} name=\{reporting\.name\} canBlock=\{Boolean\(reporting\.canBlock\)\}/);
   assert.match(src('./GroupSheet.js'), /testID="group-report"[\s\S]*testID="group-leave"/);
