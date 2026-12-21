@@ -304,7 +304,7 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
                 {['Summary', 'Notified by all'].map((label, i) => { const on = focused === !i; return <Pressable key={label} testID={'mode-' + label} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={on ? undefined : onToggleFocus} hitSlop={4} style={tap(styles.disc)}>{i ? <MaterialCommunityIcons name={on ? 'bell-ring' : 'bell-outline'} size={24} color={on ? paper : modeIcon} /> : <Ionicons name={on ? 'moon' : 'moon-outline'} size={22} color={on ? '#fff' : modeIcon} />}</Pressable>; })}
                 </View>
                 {focused ? <Pressable testID="schedule-time" accessibilityRole="button" accessibilityLabel={'Summary ' + time} hitSlop={8} onPress={toggleSchedule} style={tap(styles.modeLabel)}><Text testID="schedule-label" style={styles.scheduleLine}>Summary <Text style={styles.scheduleTime}>{time}</Text></Text></Pressable>
-                  : <Text testID="schedule-label" style={[styles.scheduleLine, styles.modeLabel, { color: quiet }]}>Notified by all</Text>}
+                  : <Text testID="schedule-label" style={[styles.scheduleLine, styles.modeLabel, { color: modeIcon }]}>Notified by all</Text>}
               </View>
               <Pressable testID="account-settings-button" accessibilityRole="button" accessibilityLabel="Account settings" accessibilityState={{ expanded: accountOpen }} hitSlop={6} onPress={toggleAccount} style={tap()}>
                 <PersonAvatar id={accountId} name={inbox?.user?.firstName} uri={inbox?.user?.avatar} size={38} />
