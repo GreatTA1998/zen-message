@@ -61,3 +61,31 @@ test('deleteAccount omits firstName when the deleted account had none', async ()
   await createAccounts({ db, auth, verify: async () => ({}) }).deleteAccount('14');
   assert.deepEqual(db.store.get('zenUsers/21/contacts/14'), { status: 'deleted' });
 });
+
+test('deleteAccount marks peers deleted before removing the profile, and a failure while marking leaves the account intact', async () => {
+  const seed = {
+    'zenProfiles/14': { firstName: 'Kai' },
+    'zenUsers/14/contacts/21': { status: 'active' },
+    'zenUsers/21/contacts/14': { status: 'active' },
+  };
+  const db = fakeDb(seed);
+  const order = [];
+  const origBatch = db.batch;
+  db.batch = () => {
+    const b = origBatch();
+    const commit = b.commit.bind(b);
+    b.commit = async () => { await commit(); order.push([...db.store.keys()].filter((k) => k === 'zenProfiles/14' || k === 'zenUsers/21/contacts/14').map((k) => k + ':' + (db.store.get(k)?.status || 'exists')).join(',')); };
+    return b;
+  };
+  await createAccounts({ db, auth, verify: async () => ({}) }).deleteAccount('14');
+  const marked = order.findIndex((o) => o.includes('zenUsers/21/contacts/14:deleted'));
+  const gone = order.findIndex((o) => !o.includes('zenProfiles/14'));
+  assert.ok(marked >= 0 && gone > marked, 'peers are marked deleted before the profile goes: ' + JSON.stringify(order));
+
+  const failing = fakeDb(seed);
+  const ob = failing.batch;
+  failing.batch = () => { const b = ob(); b.set = () => { throw new Error('write failed'); }; return b; };
+  await assert.rejects(createAccounts({ db: failing, auth, verify: async () => ({}) }).deleteAccount('14'));
+  assert.equal(failing.store.has('zenProfiles/14'), true, 'profile kept so a retry can still mark peers');
+  assert.equal(failing.store.has('zenUsers/14/contacts/21'), true, 'own edges kept so a retry still knows the peers');
+});

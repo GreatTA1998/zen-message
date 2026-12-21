@@ -68,3 +68,34 @@ test('cold start shows the saved inbox until the server answers, then the live o
   assert.equal(pickInbox({ uid: null, live: false, inbox: null, saved }), null);
   assert.equal(pickInbox({ uid: 'u1', live: false, inbox: empty, saved: null }), empty);
 });
+
+test('an active contact whose profile the server confirmed missing shows as a deleted account', () => {
+  const inbox = toInbox({
+    uid: '07', profile: {}, settings: { mode: 'batched' },
+    edges: [{ id: '14', status: 'active' }, { id: '15' }, { id: '42', status: 'active' }],
+    peers: { 42: { firstName: 'Gus' } },
+    confirmedPeers: new Set(['14', '15', '42']),
+  });
+  assert.deepEqual(inbox.contacts.map((c) => [c.id, c.firstName, c.status]), [['14', '', 'deleted'], ['15', '', 'deleted'], ['42', 'Gus', 'active']]);
+});
+
+test('missing profiles never mark contacts deleted before the server confirms, for groups, or for pending edges', () => {
+  const edges = [
+    { id: '14', status: 'active' }, { id: 'G1000', status: 'active' },
+    { id: '16', status: 'pending-in' }, { id: '17', status: 'pending-out' },
+  ];
+  const loading = toInbox({ uid: '07', profile: {}, settings: { mode: 'batched' }, edges, peers: {} });
+  assert.deepEqual(loading.contacts.map((c) => c.status), ['active', 'active', 'pending-in', 'pending-out'], 'no confirmation yet (loading or cache only)');
+  const partial = toInbox({ uid: '07', profile: {}, settings: { mode: 'batched' }, edges, peers: {}, confirmedPeers: new Set(['42']) });
+  assert.deepEqual(partial.contacts.map((c) => c.status), ['active', 'active', 'pending-in', 'pending-out'], 'a newly added id is not confirmed yet');
+  const done = toInbox({ uid: '07', profile: {}, settings: { mode: 'batched' }, edges, peers: {}, confirmedPeers: new Set(['14', 'G1000', '16', '17']) });
+  assert.deepEqual(done.contacts.map((c) => c.status), ['deleted', 'active', 'pending-in', 'pending-out']);
+});
+
+test('usePeerProfiles only confirms ids from server snapshots', () => {
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'useInbox.js'), 'utf8');
+  const body = src.slice(src.indexOf('function usePeerProfiles'), src.indexOf('export function useInbox'));
+  assert.match(body, /includeMetadataChanges: true/);
+  assert.match(body, /fromServer = snap\.metadata\?\.fromCache === false/);
+  assert.match(body, /if \(fromServer\) setConfirmed/);
+});
