@@ -50,7 +50,7 @@ test('a zen message that was opened still arrives in the 09:30 summary, exactly 
   const sent = await runMinutes(f, at(13, 20, 1), at(14, 23, 59)); // thread was opened at 21:00; cron keeps ticking
   assert.deepEqual(sent.map((s) => s.at), [at(14, 9, 30)]);
   assert.deepEqual(sent[0].push, {
-    to: TOKEN, title: 'Daily summary', body: '1 new message in 1 chat\nWren: dinner?', sound: 'default', priority: 'high', interruptionLevel: 'active', channelId: 'zen-normal',
+    to: TOKEN, title: 'Daily summary', body: '1 new message in 1 chat\nWren: dinner?', sound: 'zen_chirp.wav', priority: 'high', interruptionLevel: 'active', channelId: 'zen-chirp',
     collapseId: 'zen-digest', threadId: 'zen-summary', data: { kind: 'digest', quiet: false, messageIds: ['z1'] },
   });
   dump('summary-with-messages', sent[0].push);
@@ -72,7 +72,7 @@ test('no messages: the summary still goes out ("No new messages today") once per
   const sent = await runMinutes(f, at(13, 12, 1), at(16, 9, 30));
   assert.deepEqual(sent.map((s) => s.at), [at(14, 9, 30), at(15, 9, 30), at(16, 9, 30)]);
   for (const { at: when, push } of sent) {
-    assert.deepEqual(push, { to: TOKEN, ...EMPTY, sound: 'default', priority: 'high', interruptionLevel: 'active', channelId: 'zen-normal', collapseId: 'zen-digest', threadId: 'zen-summary', data: { kind: 'digest', quiet: false, messageIds: [], at: when } });
+    assert.deepEqual(push, { to: TOKEN, ...EMPTY, sound: 'zen_chirp.wav', priority: 'high', interruptionLevel: 'active', channelId: 'zen-chirp', collapseId: 'zen-digest', threadId: 'zen-summary', data: { kind: 'digest', quiet: false, messageIds: [], at: when } });
   }
   dump('summary-empty', sent[0].push);
   assert.equal((await f.tick(at(16, 9, 30))).settled, 0, 're-running the same minute does nothing');

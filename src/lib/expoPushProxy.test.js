@@ -79,3 +79,15 @@ test('a message whose TEXT says "relax" or "batched" is still delivered (only me
   assert.equal(messages?.length, 1);
   assert.equal(messages[0].body, 'relax, the batched photos are coming');
 });
+
+test('the browser proxy forwards the zen_chirp.wav sound and zen-chirp channel, and still drops unknown sounds', () => {
+  const [chirp] = sanitizePushMessages([message({ sound: 'zen_chirp.wav', channelId: 'zen-chirp' })]);
+  assert.equal(chirp.sound, 'zen_chirp.wav');
+  assert.equal(chirp.channelId, 'zen-chirp');
+  const [other] = sanitizePushMessages([message({ sound: 'evil.wav', channelId: 'other' })]);
+  assert.equal(other.sound, null);
+  assert.equal(other.channelId, 'zen-normal');
+  const [quiet] = sanitizePushMessages([message({ sound: null, channelId: 'zen-quiet' })]);
+  assert.equal(quiet.sound, null);
+  assert.equal(quiet.channelId, 'zen-quiet');
+});
