@@ -53,7 +53,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const [requestBusy, setRequestBusy] = useState(false), [pendingMode, setPendingMode] = useState(null), [pendingClock, setPendingClock] = useState(null);
   const [scheduleOpen, setScheduleOpen] = useState(false), [accountOpen, setAccountOpen] = useState(false), [notice, setNotice] = useState({ text: '' }), [report, setReport] = useState(null), [redacted, setRedacted] = useState(false), [deleting, setDeleting] = useState(false), [photoOptions, setPhotoOptions] = useState(false), [msgMenu, setMsgMenu] = useState(null), [msgSheet, setMsgSheet] = useState(null);
   const [photoViewerUri, setPhotoViewerUri] = useState(null), [pendingOutbound, setPendingOutbound] = useState([]), [pickedId, setPickedId] = useState(null), [headerH, setHeaderH] = useState(176), [composerH, setComposerH] = useState(128);
-  const [groupSheet, setGroupSheet] = useState(null), [contactMenu, setContactMenu] = useState(null), [attachMenu, setAttachMenu] = useState(null), [reporting, setReporting] = useState(null), [stageH, setStageH] = useState(0);
+  const [groupSheet, setGroupSheet] = useState(null), [contactMenu, setContactMenu] = useState(null), [attachMenu, setAttachMenu] = useState(null), [deferOpen, setDeferOpen] = useState(false), [deferDismiss, setDeferDismiss] = useState(0), [reporting, setReporting] = useState(null), [stageH, setStageH] = useState(0);
   const [contactOrder, setContactOrder] = useState([]), [archivedContacts, setArchivedContacts] = useState({});
   // Scroll anchoring for inline reply threads: in the inverted list a root cell grows upward, so after a tap
   // toggles its replies we scroll by the cell's height delta and the tapped message stays at the same screen Y.
@@ -168,6 +168,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   };
   const clearNotice = useCallback(() => setNotice({ text: '' }), []), flashNotice = (text, top) => setNotice({ text, top });
   const closeMenus = () => { setScheduleOpen(false); setAccountOpen(false); setMsgMenu(null); setContactMenu(null); setAttachMenu(null); };
+  const closeDeferMenu = () => setDeferDismiss((n) => n + 1), closeAllMenus = () => { closeMenus(); closeDeferMenu(); };
   // Touch long-press opens the menu while the finger is still down; lifting it then sends a compatibility click that lands on the
   // freshly mounted menu backdrop and closed the menu at once. Swallow exactly that one click (the first click after the lift).
   const swallowLiftClick = useRef(false);
@@ -234,8 +235,8 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
       return true;
     } catch { flashNotice('Could not save message. Try again.'); return false; }
   };
-  const toggleSchedule = () => { setAccountOpen(false); setScheduleOpen((v) => !v); }, toggleAccount = () => { setScheduleOpen(false); setAccountOpen((v) => !v); };
-  const toggleAttach = (key, anchor, rows) => { const same = attachMenu?.key === key; closeMenus(); if (!same && anchor) setAttachMenu({ key, anchor, rows }); };
+  const toggleSchedule = () => { closeDeferMenu(); setAccountOpen(false); setScheduleOpen((v) => !v); }, toggleAccount = () => { closeDeferMenu(); setScheduleOpen(false); setAccountOpen((v) => !v); };
+  const toggleAttach = (key, anchor, rows) => { const same = attachMenu?.key === key; closeMenus(); if (!same && anchor) { closeDeferMenu(); setAttachMenu({ key, anchor, rows }); } };
   const deliver = (body, shot) => deliverReport({ body, shot, me: accountId, contacts, resolve: resolveUid, connect: connectFounder, add: addContact, copy: Clipboard.setStringAsync, photo: async (s) => (await ensureMessagePhoto(s)) || s, enqueue: outbox.enqueue }).catch(() => 'Could not send the report. Try again.');
   const sendReport = async ({ note, shot }) => {
     flashNotice(await deliver(reportBody(note, { diagnostics: diagnosticsText(), os: Platform.OS + ' ' + Platform.Version, panel, mode }), shot), true);
@@ -275,11 +276,11 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
   const padKb = useAnimatedStyle(() => ({ paddingBottom: kbShift.value }));
   const replyTarget = replyingTo ? byId.get(replyingTo) : null;
   const replyBar = replyTarget ? { id: replyTarget.id, label: replyPreviewText(replyTarget) } : null;
-  const menuOpen = scheduleOpen || accountOpen, layerOpen = menuOpen || Boolean(msgMenu || contactMenu || attachMenu), menuTarget = msgMenu && byId.get(msgMenu.id), composerOn = panel === 'chat' && !contactPendingOut && contactActive, showComposer = composerOn;
+  const menuOpen = scheduleOpen || accountOpen, layerOpen = menuOpen || Boolean(msgMenu || contactMenu || attachMenu), deferMenuOpen = deferOpen && !layerOpen, menuTarget = msgMenu && byId.get(msgMenu.id), composerOn = panel === 'chat' && !contactPendingOut && contactActive, showComposer = composerOn;
   useEffect(() => { composerLift.value = showComposer ? composerH + footBottom : Math.max(16, insets.bottom); }, [showComposer, composerH, footBottom, insets.bottom]);
   useEffect(() => {
-    if (!layerOpen && !replyingTo) return undefined;
-    const close = () => (layerOpen ? closeMenus() : setReplyingTo(null));
+    if (!layerOpen && !deferMenuOpen && !replyingTo) return undefined;
+    const close = () => (layerOpen || deferMenuOpen ? closeAllMenus() : setReplyingTo(null));
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       const onKey = (e) => { if (e.key === 'Escape') close(); };
       window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
@@ -287,7 +288,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
     if (Platform.OS !== 'android') return undefined;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { close(); return true; });
     return () => sub.remove();
-  }, [layerOpen, replyingTo]);
+  }, [layerOpen, deferMenuOpen, replyingTo]);
   return (
     <Redact.Provider value={redacted}><View style={[styles.root, { marginTop: -insets.top }]}>
       <Animated.View style={[styles.phone, web && styles.webScreen, padKb]}>
@@ -307,7 +308,7 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
             </View>
           <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} unread={unread} onPick={pickContact} onHold={(item, anchor) => { if (isGroupId(item.id)) setGroupSheet(item.id); else if (anchor) { closeMenus(); swallowLiftClick.current = web; setContactMenu({ id: item.id, anchor }); } }} onReorder={reorderContacts} onToggleAdd={() => setPanel((cur) => (cur === 'add' ? 'chat' : 'add'))} />
         </Animated.View>
-        <View style={styles.stage} onLayout={(e) => setStageH(Math.ceil(e.nativeEvent.layout.height))}>
+        <View style={[styles.stage, deferMenuOpen && styles.deferStage]} onLayout={(e) => setStageH(Math.ceil(e.nativeEvent.layout.height))}>
           {panel === 'add' ? <View style={[styles.stage, { paddingTop: stripPad }]}><PlusView code={myCode} onLookup={onLookup} onNewGroup={() => setPanel('group')} onAdd={async (code) => { const result = await onAdd(code); if (!result) { const resolved = normalizeCode(await resolveUid(code).catch(() => null)) || normalizeCode(code); if (resolved) unarchiveContact(resolved, true); setPanel('chat'); } return result; }} /></View> : null}
           {panel === 'group' ? <View style={[styles.stage, { paddingTop: stripPad }]}><GroupCreate contacts={directs} onCreate={openGroup} /></View> : null}
           {panel === 'request' && contactPendingIn && contact ? <View style={[styles.stage, { paddingTop: stripPad }]}><FriendRequestView contact={contact} busy={requestBusy} onAccept={() => withRequestBusy(async () => { await acceptRequest(contact.id); setPanel('chat'); })} onDecline={() => withRequestBusy(async () => { const declinedId = contact.id; await declineRequest(declinedId); syncPickedAfterRemoval(declinedId); setPanel('chat'); })} onBlock={() => withRequestBusy(async () => flashNotice(await block(contact), true))} onReport={() => setReporting({ id: contact.id, name: contact.firstName || contact.id, canBlock: true })} /></View> : null}
@@ -316,9 +317,10 @@ export function ChatScreen({ inbox, onAdd, onLookup, onLogout, onDeleteAccount }
           {panel === 'chat' && contact && !contactPendingOut && !contactDeleted ? (
             <FlatList ref={listRef} key={selectedContactId + ':' + fontScale} testID="thread" inverted data={messages} keyExtractor={(m) => m.id} renderItem={({ item }) => <View onLayout={(e) => onRootLayout(item.id, e.nativeEvent.layout.height)}>{renderMessage(item, 0)}</View>} style={styles.stage} contentContainerStyle={[styles.threadContent, { flexGrow: 1, paddingBottom: stripPad + 22, paddingTop: (composerOn ? composerH : 0) + footBottom + 16 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false} contentInsetAdjustmentBehavior="never" scrollEventThrottle={16} onContentSizeChange={onThreadContentSize} onScrollBeginDrag={() => cancelAnchor(anchorRef.current)} onScroll={(e) => { const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent; scrollOffsetRef.current = contentOffset.y; if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 32) thread.loadOlder(); }} />
           ) : null}
-          {showComposer ? <View style={[styles.footer, { bottom: footBottom }]} onLayout={(e) => setComposerH(Math.ceil(e.nativeEvent.layout.height))}><ComposerFooter testID="composer" persistDraft={"c." + selectedContactId} room={composerRoom(stageH, hideChrome ? insets.top : headerH, footBottom + 20)} disabled={!contactActive} attachOpen={attachMenu?.key === 'composer'} onAttachMenu={toggleAttach} onSend={send} replyTo={replyBar} onCancelReply={() => setReplyingTo(null)} /></View> : null}
+          {deferMenuOpen ? <Pressable testID="menu-backdrop" accessibilityLabel="Close menu" onPress={closeAllMenus} style={StyleSheet.absoluteFill} /> : null}
+          {showComposer ? <View style={[styles.footer, { bottom: footBottom }]} onLayout={(e) => setComposerH(Math.ceil(e.nativeEvent.layout.height))}><ComposerFooter testID="composer" persistDraft={"c." + selectedContactId} room={composerRoom(stageH, hideChrome ? insets.top : headerH, footBottom + 20)} disabled={!contactActive} attachOpen={attachMenu?.key === 'composer'} onAttachMenu={toggleAttach} deferDismiss={deferDismiss} onDeferMenuChange={setDeferOpen} onSend={send} replyTo={replyBar} onCancelReply={() => setReplyingTo(null)} /></View> : null}
         </View>
-        {layerOpen ? <View ref={layerRef} onLayout={() => layerRef.current?.measureInWindow((x, y) => setLayerAt({ x, y }))} testID="menu-layer" pointerEvents="box-none" style={styles.layer}>{menuOpen || msgMenu || contactMenu || attachMenu ? <Pressable testID="menu-backdrop" accessibilityLabel="Close menu" onPress={closeMenus} style={StyleSheet.absoluteFill} /> : null}
+        {layerOpen ? <View ref={layerRef} onLayout={() => layerRef.current?.measureInWindow((x, y) => setLayerAt({ x, y }))} testID="menu-layer" pointerEvents="box-none" style={styles.layer}>{menuOpen || msgMenu || contactMenu || attachMenu ? <Pressable testID="menu-backdrop" accessibilityLabel="Close menu" onPress={closeAllMenus} style={StyleSheet.absoluteFill} /> : null}
           {scheduleOpen ? <GlassPill testID="schedule-popover" style={[styles.popover, styles.schedulePopover, { top: headerH }]}><ScheduleSettings hour={clock.hour} minute={clock.minute} onChoose={(h, m) => { setPendingClock({ hour: h, minute: m }); setSchedule(h, m).catch(() => setPendingClock(null)); }} /></GlassPill> : null}
           {accountOpen ? <GlassPill testID="account-popover" style={[styles.popover, { top: headerH }]}><AccountMenu userId={myCode} blocked={blocked} onUnblock={(p) => blockPerson(p.id, false).then(() => flashNotice(`Unblocked ${p.firstName || p.id}`, true), () => flashNotice('Could not unblock. Try again.', true))} onLogout={() => { setAccountOpen(false); onLogout(); }} onDeleteAccount={() => { setAccountOpen(false); setDeleting(true); }} onReportBug={openReport} hasPhoto={!!inbox?.user?.avatar} photoUri={inbox?.user?.avatar} onPhotoOptions={() => { setAccountOpen(false); setPhotoOptions(true); }} onPhoto={(remove) => { setAccountOpen(false); (remove ? saveAvatar(null) : pickAvatarPhoto().then((p) => p && saveAvatar(p))).catch(() => flashNotice('Could not update your photo. Try again.', true)); }} /></GlassPill> : null}
           {attachMenu ? <ActionMenu testID="attach-popover" anchor={attachMenu.anchor} origin={layerAt} rows={attachMenu.rows} placement="above" align="start" width={ATTACH_MENU_WIDTH} minTop={stripPad} /> : null}
@@ -359,5 +361,5 @@ const makeStyles = ({ ink, paper, edge, well, mode }) => StyleSheet.create({
   photoViewerGlass: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: Platform.OS === 'ios' ? undefined : 'rgba(28,28,30,0.6)' },
   pendingMain: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }, pendingText: { color: ink, fontSize: 17, lineHeight: 22, textAlign: 'center' },
   removeChat: { marginTop: 20, minHeight: 48, minWidth: 180, paddingHorizontal: 24, backgroundColor: ink, alignItems: 'center', justifyContent: 'center' }, removeChatText: { color: paper, fontSize: 17 },
-  stage: { flex: 1, minHeight: 0 }, threadContent: { gap: 14 }, footer: { position: 'absolute', left: 0, right: 0, zIndex: 2 },
+  stage: { flex: 1, minHeight: 0 }, deferStage: { zIndex: 11 }, threadContent: { gap: 14 }, footer: { position: 'absolute', left: 0, right: 0, zIndex: 2 },
 });

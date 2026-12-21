@@ -20,7 +20,7 @@ import { INK_PILL_HEIGHT, INK_PILL_PAD, INK_PILL_SPRING, clamp, inkPillPalette, 
 const slop = { top: 8, bottom: 8, left: 4, right: 4 };
 
 /** The one composer: root chat and every reply popover render this, so replies keep text, photos, camera, drawing, paste and intents. */
-export function ComposerFooter({ testID, onSend, disabled = false, persistDraft = false, compact = false, room = 0, autoFocus = false, attachOpen = false, onAttachMenu, replyTo = null, onCancelReply }) {
+export function ComposerFooter({ testID, onSend, disabled = false, persistDraft = false, compact = false, room = 0, autoFocus = false, attachOpen = false, onAttachMenu, replyTo = null, onCancelReply, deferDismiss = 0, onDeferMenuChange }) {
   const [draft, setDraftState] = useState(''), [photo, setPhoto] = useState(null), [sticker, setSticker] = useState(null), [drawOpen, setDrawOpen] = useState(false);
   const [intent, setIntent] = useState('anytime'), [choiceAt, setChoiceAt] = useState(null), [timesOpen, setTimesOpen] = useState(false);
   const composerRef = useRef(null), inputRef = useRef(null), attachBusy = useRef(false);
@@ -34,6 +34,11 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
     const id = setTimeout(() => { inputRef.current?.focus?.(); }, 40);
     return () => clearTimeout(id);
   }, [autoFocus, replyTo?.id]);
+  // The defer time grid lives inside the composer card, so ChatScreen learns when it is open to show its shared menu backdrop behind the composer.
+  const deferChange = useRef(onDeferMenuChange); deferChange.current = onDeferMenuChange;
+  useEffect(() => { deferChange.current?.(timesOpen); }, [timesOpen]);
+  useEffect(() => () => deferChange.current?.(false), []);
+  useEffect(() => { if (deferDismiss) setTimesOpen(false); }, [deferDismiss]);
   const setDraft = (next) => setDraftState((cur) => { const v = typeof next === 'function' ? next(cur) : next; if (persistDraft) saveDraft(v, persistDraft).catch(() => {}); return v; });
   const now = new Date(), columns = scheduledColumns(now), choices = columns.today.concat(columns.tomorrow), selectedAt = choices.find((at) => at.getTime() === choiceAt) ?? choices[0];
   const canSend = !disabled && (!!draft.trim() || photo || sticker);
