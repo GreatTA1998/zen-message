@@ -14,7 +14,7 @@ const typeCode = (value) => {
 
 export function PlusView({ code, onLookup, onAdd, onNewGroup }) {
   const [value, setValue] = useState(''), [adding, setAdding] = useState(false), addingRef = useRef(false);
-  const [status, setStatus] = useState(''), { ink, faint, mode, styles } = useTheme(makeStyles);
+  const [status, setStatus] = useState(''), { ink, faint, placeholder, mode, styles } = useTheme(makeStyles);
   const normalized = typeCode(value);
   const ready = isLookupCode(normalized) && normalized !== normalizeCode(code);
 
@@ -41,7 +41,7 @@ export function PlusView({ code, onLookup, onAdd, onNewGroup }) {
           <TextInput
             testID="person-code" value={value} onChangeText={(next) => setValue(typeCode(next))} maxLength={LOOKUP_MAX} style={styles.input}
             autoCapitalize="characters" autoCorrect={false} keyboardType="number-pad" textContentType="none" clearButtonMode="while-editing"
-            placeholder="ID" placeholderTextColor={faint} keyboardAppearance={mode}
+            placeholder="ID" placeholderTextColor={placeholder} keyboardAppearance={mode}
           />
           <Pressable testID="add-code" accessibilityRole="button" accessibilityLabel="ADD" accessibilityState={{ disabled: !ready || adding, busy: adding }} disabled={!ready || adding} onPress={async () => {
             if (!ready || addingRef.current) return;
