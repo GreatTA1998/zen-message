@@ -345,7 +345,7 @@ test('thread lists Focus-held GHV rows; pick is independent of poll contactId', 
 
 test('composer placeholder follows the delivery mode and reuses the receive-by choice label', () => {
   const now = new Date(2026, 11, 13, 9, 0), at = new Date(2026, 11, 13, 10, 0), tmr = new Date(2026, 11, 14, 8, 0);
-  assert.equal(composerPlaceholder('anytime', at, now), 'Send a zen message');
+  assert.equal(composerPlaceholder('anytime', at, now), 'Not time-sensitive');
   assert.equal(composerPlaceholder('realtime', at, now), 'Notify immediately');
   assert.equal(composerPlaceholder('urgent', at, now), 'Notify immediately');
   assert.equal(composerPlaceholder('scheduled', at, now), `Notify before ${choiceLabel(at, now)}`);

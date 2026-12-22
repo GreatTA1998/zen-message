@@ -27,7 +27,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   const [chrome, setChrome] = useState(0), boxH = useRef(0), inH = useRef(0);
   const growH = useComposerGrow(inputRef, draft);
   const syncChrome = () => setChrome(Math.max(0, boxH.current - inH.current));
-  const composerArmed = useRef(false), theme = useTheme(makeStyles), { ink, paper, quiet, faint, mode, styles } = theme, insets = useSafeAreaInsets(), redact = useContext(Redact);
+  const composerArmed = useRef(false), theme = useTheme(makeStyles), { ink, paper, quiet, faint, placeholder, mode, styles } = theme, insets = useSafeAreaInsets(), redact = useContext(Redact);
   useEffect(() => { if (!persistDraft) return undefined; let live = true; setDraftState(''); loadDraft(persistDraft).then((t) => { if (live) setDraftState(t); }); return () => { live = false; }; }, [persistDraft]);
   useEffect(() => {
     if (!autoFocus && !replyTo?.id) return undefined;
@@ -93,7 +93,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   const activeIndex = intentIndex(INTENTS, intent);
   const sendTone = canSend ? inkSendTone(theme, activeIndex) : null;
   const input = (
-    <TextInput ref={inputRef} testID={testID} value={draft} onChangeText={setDraft} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={faint} keyboardAppearance={mode} autoFocus={autoFocus} multiline onFocus={() => onAttachMenu?.(testID, null)} onLayout={(e) => { inH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} style={[styles.input, { height: growH, maxHeight: composerInputMax(room, chrome) }]} />
+    <TextInput ref={inputRef} testID={testID} value={draft} onChangeText={setDraft} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={placeholder} keyboardAppearance={mode} autoFocus={autoFocus} multiline onFocus={() => onAttachMenu?.(testID, null)} onLayout={(e) => { inH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} style={[styles.input, { height: growH, maxHeight: composerInputMax(room, chrome) }]} />
   );
   const pasteableInput = Platform.OS === 'web' ? input : (
     <TextInputWrapper onPaste={(payload) => {

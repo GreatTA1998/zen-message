@@ -53,7 +53,7 @@ export const MessageMenu = ({ timestamp, messageType, onReply, canEdit, onEdit, 
 
 /** Report a person or group: an optional note, then Report, or Report and block (people only). Mounted per use, so the note starts empty. */
 export function ReportSheet({ name, canBlock, onCancel, onSend }) {
-  const [note, setNote] = useState(''), [busy, setBusy] = useState(false), { styles, faint, mode: scheme } = useTheme(makeStyles);
+  const [note, setNote] = useState(''), [busy, setBusy] = useState(false), { styles, faint, placeholder, mode: scheme } = useTheme(makeStyles);
   const send = async (block) => { setBusy(true); try { await onSend(note.trim(), block); } finally { setBusy(false); } };
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
@@ -61,7 +61,7 @@ export function ReportSheet({ name, canBlock, onCancel, onSend }) {
       <View testID="report-sheet" style={styles.card}>
         <Text style={styles.title}>Report {name}</Text>
         <Text style={styles.body}>This sends the developer their ID and the last few messages of this chat.</Text>
-        <TextInput testID="report-note" value={note} onChangeText={setNote} multiline placeholder="Add a note (optional)" keyboardAppearance={scheme} placeholderTextColor={faint} style={styles.input} />
+        <TextInput testID="report-note" value={note} onChangeText={setNote} multiline placeholder="Add a note (optional)" keyboardAppearance={scheme} placeholderTextColor={placeholder} style={styles.input} />
         <View style={styles.actions}>
           <Pressable testID="report-cancel" accessibilityRole="button" onPress={onCancel} style={tap(styles.btn)}><Text style={styles.text}>Cancel</Text></Pressable>
           <Pressable testID="report-send" accessibilityRole="button" accessibilityLabel="Send report" disabled={busy} onPress={() => send(false)} style={tap(styles.btn, styles.btnOn)}><Text style={[styles.text, styles.onText]}>Report</Text></Pressable>
@@ -74,14 +74,14 @@ export function ReportSheet({ name, canBlock, onCancel, onSend }) {
 
 /** Edit (prefilled text) or the simple delete confirm. Mounted per use (keyed), so its draft starts from the message. */
 export function MessageSheet({ mode, message, onCancel, onConfirm }) {
-  const [text, setText] = useState(message.body || ''), { styles, faint, mode: scheme } = useTheme(makeStyles), del = mode === 'delete';
+  const [text, setText] = useState(message.body || ''), { styles, faint, placeholder, mode: scheme } = useTheme(makeStyles), del = mode === 'delete';
   const ok = del || (text.trim().length > 0 && text.trim() !== message.body);
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
       <Pressable testID="message-sheet-backdrop" accessibilityLabel="Cancel" onPress={onCancel} style={styles.scrim} />
       <View testID={del ? 'message-delete-confirm' : 'message-edit-sheet'} style={styles.card}>
         <Text style={styles.title}>{del ? 'Delete message?' : 'Edit message'}</Text>
-        {del ? <Text style={styles.body}>It is removed for both of you. This cannot be undone.</Text> : <TextInput testID="message-edit-input" value={text} onChangeText={setText} multiline autoFocus keyboardAppearance={scheme} placeholderTextColor={faint} style={styles.input} />}
+        {del ? <Text style={styles.body}>It is removed for both of you. This cannot be undone.</Text> : <TextInput testID="message-edit-input" value={text} onChangeText={setText} multiline autoFocus keyboardAppearance={scheme} placeholderTextColor={placeholder} style={styles.input} />}
         <View style={styles.actions}>
           <Pressable testID="message-sheet-cancel" accessibilityRole="button" onPress={onCancel} style={tap(styles.btn)}><Text style={styles.text}>Cancel</Text></Pressable>
           <Pressable testID="message-sheet-confirm" accessibilityRole="button" accessibilityLabel={del ? 'Delete message permanently' : 'Save'} accessibilityState={{ disabled: !ok }} disabled={!ok} onPress={() => onConfirm(text)} style={tap(styles.btn, ok && (del ? styles.btnAlert : styles.btnOn))}><Text style={[styles.text, ok ? styles.onText : { color: faint }]}>{del ? 'Delete' : 'Save'}</Text></Pressable>

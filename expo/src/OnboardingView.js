@@ -11,7 +11,7 @@ export function OnboardingView({ userId, onSaveNickname, onContinue }) {
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const ready = firstName(value).length > 0, { ink, faint, mode, styles } = useTheme(makeStyles);
+  const ready = firstName(value).length > 0, { ink, faint, placeholder, mode, styles } = useTheme(makeStyles);
 
   async function submitNickname() {
     if (!ready || busy) return;
@@ -50,7 +50,7 @@ export function OnboardingView({ userId, onSaveNickname, onContinue }) {
       <Image source={LOGO} style={styles.mark} />
       <Text style={styles.title}>Choose a nickname</Text>
       <Text style={styles.hint}>This shows under your bird.</Text>
-      <TextInput testID="onboarding-nickname" value={value} autoCorrect={false} autoCapitalize="words" maxLength={18} onChangeText={setValue} placeholder="Nickname" placeholderTextColor={faint} keyboardAppearance={mode} style={styles.input} onSubmitEditing={submitNickname} returnKeyType="done" />
+      <TextInput testID="onboarding-nickname" value={value} autoCorrect={false} autoCapitalize="words" maxLength={18} onChangeText={setValue} placeholder="Nickname" placeholderTextColor={placeholder} keyboardAppearance={mode} style={styles.input} onSubmitEditing={submitNickname} returnKeyType="done" />
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Pressable testID="onboarding-submit" accessibilityRole="button" accessibilityLabel="Submit nickname" accessibilityState={{ disabled: !ready || busy }} disabled={!ready || busy} onPress={submitNickname} style={tap(styles.submit, ready && styles.submitReady)}>
         <Text style={[styles.submitText, ready && styles.submitTextReady]}>Submit</Text>
