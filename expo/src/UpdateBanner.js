@@ -3,7 +3,7 @@ import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Snackbar } from './Snackbar';
-import { APPLIED_UPDATE_KEY, bannerFromNative, updateTitle } from './appUpdate';
+import { APPLIED_UPDATE_KEY, RESTART_HINT, bannerFromNative, updateTitle } from './appUpdate';
 
 /** Read-only useUpdates observer for native ON_LOAD. Persists applied id only on dismiss. Reloads into a pending update only on the user's tap. */
 export function UpdateBanner() {
@@ -35,7 +35,7 @@ export function UpdateBanner() {
   if (!banner || hide) return null;
   const tappable = banner.action === 'restart';
   return (
-    <Snackbar testID="app-update-notice" text={tappable && restarting ? 'Restarting…' : banner.text} durationMs={banner.ms} showSpinner={tappable && restarting ? true : banner.spin} onPress={tappable && !restarting ? restart : undefined} onDismiss={() => {
+    <Snackbar testID="app-update-notice" text={banner.text} durationMs={banner.ms} showSpinner={banner.spin} action={tappable ? { label: 'Restart', busyLabel: 'Restarting…', busy: restarting, onPress: restart, accessibilityHint: RESTART_HINT } : undefined} onDismiss={() => {
       if (banner.kind === 'applied' && id) AsyncStorage.setItem(APPLIED_UPDATE_KEY, id).then(() => setSeen(id)).catch(() => {});
       setHide(true);
     }} />

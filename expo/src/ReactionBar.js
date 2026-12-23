@@ -22,11 +22,12 @@ export function StickerThumb({ uri: stored, size = 24, style }) {
 
 /** Compact reaction pills tucked neatly under a message bubble (emoji or mini drawing + count when > 1). */
 export function ReactionPills({ reactions, myUid, incoming, flat, onToggle }) {
-  const { styles: s } = useTheme(makeStyles);
+  const { paper, styles: s } = useTheme(makeStyles);
+  const ring = { boxShadow: `0 0 0 2px ${paper}, ${s.pill.boxShadow}` };
   const entries = reactionEntries(reactions, myUid);
   if (!entries.length) return null;
   return (
-    <View testID="reaction-pills" style={[s.pillsRow, incoming || flat ? s.pillsStart : s.pillsEnd]}>
+    <View testID="reaction-pills" style={s.pillsRow}>
       {entries.map((entry) => (
         <Pressable
           key={entry.value}
@@ -36,7 +37,7 @@ export function ReactionPills({ reactions, myUid, incoming, flat, onToggle }) {
           accessibilityState={{ selected: entry.mine }}
           onPress={onToggle ? () => onToggle(entry.value) : undefined}
           hitSlop={4}
-          style={tap(s.pill, entry.mine && s.pillMine)}
+          style={tap(s.pill, ring, entry.mine && s.pillMine)}
         >
           {entry.isSticker ? (
             <StickerThumb uri={entry.value} size={18} style={s.pillThumb} />
@@ -61,6 +62,7 @@ export function ReactionStrip({ myReaction, stickers = [], onReact, onMoreSticke
       horizontal
       showsHorizontalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
+      style={s.strip}
       contentContainerStyle={s.stripContent}
       testID="reaction-strip"
     >
@@ -81,7 +83,7 @@ export function ReactionStrip({ myReaction, stickers = [], onReact, onMoreSticke
           </Pressable>
         );
       })}
-      {quickStickers.length > 0 ? <View style={s.stripSep} /> : null}
+      {quickStickers.length > 0 || onMoreStickers ? <View testID="reaction-strip-divider" style={s.stripSep} /> : null}
       {quickStickers.map((item) => {
         const ref = typeof item === 'string' ? item : item?.ref;
         if (!ref) return null;
@@ -123,9 +125,8 @@ const styles = StyleSheet.create({
 });
 
 const makeStyles = ({ ink, mode }) => StyleSheet.create({
-  pillsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: -2, marginBottom: 2 },
-  pillsStart: { alignSelf: 'flex-start', paddingLeft: 4 },
-  pillsEnd: { alignSelf: 'flex-end', paddingRight: 4 },
+  // Messenger-style: bottom-right corner of the bubble's own anchor, overlapping the bottom edge by about half the pill; marginBottom keeps the overhang clear of the next bubble.
+  pillsRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4, alignSelf: 'flex-end', marginTop: -12, marginBottom: 8, marginRight: 4, zIndex: 2 },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -144,10 +145,12 @@ const makeStyles = ({ ink, mode }) => StyleSheet.create({
   pillEmoji: { fontSize: 14, lineHeight: 18 },
   pillCount: { color: mode === 'dark' ? '#C9D0DC' : '#4A4A4F', fontSize: 12, lineHeight: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
   pillCountMine: { color: mode === 'dark' ? '#FFFFFF' : '#1E293B' },
+  // Native horizontal ScrollView defaults to flexGrow: 1, which stretched the pill vertically on iOS; pin it to one compact row.
+  strip: { flexGrow: 0, flexShrink: 0, height: 50 },
   stripContent: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 6 },
   stripBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   stripBtnOn: { backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.20)' : 'rgba(30,41,59,0.12)' },
   stripEmoji: { fontSize: 22, lineHeight: 26 },
-  stripSep: { width: StyleSheet.hairlineWidth, height: 22, marginHorizontal: 2, backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.18)' : 'rgba(60,60,67,0.18)' },
+  stripSep: { width: 1, height: 22, marginHorizontal: 2, backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.18)' : 'rgba(60,60,67,0.18)' },
   stripMore: { backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(60,60,67,0.08)' },
 });

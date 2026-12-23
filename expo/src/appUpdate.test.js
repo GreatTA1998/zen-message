@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { APPLIED_UPDATE_NOTICE_MS, UPDATE_NOTICE_MS, bannerFromNative, releaseFacts, runningLabel, updateTitle } from './appUpdate.js';
+import { APPLIED_UPDATE_NOTICE_MS, RESTART_HINT, UPDATE_NOTICE_MS, bannerFromNative, releaseFacts, runningLabel, updateTitle } from './appUpdate.js';
 
 const expo = { version: '1.0.0', ios: { buildNumber: '13' } };
 const createdAt = new Date('2026-12-10T08:54:00.000Z'); // Asia/Taipei 16:54
@@ -31,7 +31,7 @@ test('idle → null', () => assert.equal(bannerFromNative(base), null));
 test('checking / downloading / pending copy unchanged', () => {
   assert.deepEqual(bannerFromNative({ ...base, isChecking: true }), { kind: 'checking', text: 'Checking for update…', ms: null, spin: true });
   assert.deepEqual(bannerFromNative({ ...base, isDownloading: true }), { kind: 'downloading', text: 'Downloading update…', ms: null, spin: true });
-  assert.deepEqual(bannerFromNative({ ...base, isUpdatePending: true }), { kind: 'pending', text: 'Update ready · Tap to restart', action: 'restart', ms: null, spin: false });
+  assert.deepEqual(bannerFromNative({ ...base, isUpdatePending: true }), { kind: 'pending', text: 'Update ready', action: 'restart', ms: null, spin: false });
 });
 
 test('applied is plain words (no build, date or hash); priority; embedded skip', () => {
@@ -54,7 +54,7 @@ test('snackbar title on download, pending, and applied; checking stays generic',
     kind: 'downloading', text: `${titled}. Downloading update…`, ms: null, spin: true,
   });
   assert.deepEqual(bannerFromNative({ ...base, isUpdatePending: true, title: titled }), {
-    kind: 'pending', text: 'Update ready · Tap to restart', action: 'restart', ms: null, spin: false,
+    kind: 'pending', text: 'Update ready', action: 'restart', ms: null, spin: false,
   });
   const applied = bannerFromNative({ ...base, updateId: 'ffffffff-1111-2222-3333-444444444444', lastSeenId: 'old', title: titled });
   assert.equal(applied.text, `Updated: ${titled}`);
@@ -62,7 +62,7 @@ test('snackbar title on download, pending, and applied; checking stays generic',
   for (const part of ['1.0.0', '(13)', 'Dec 10', 'ffffffff', ' · ']) assert.ok(!applied.text.includes(part) && !plain.text.includes(part), part);
   assert.equal(bannerFromNative({ ...base, isChecking: true, title: titled }).text, 'Checking for update…');
   assert.equal(bannerFromNative({ ...base, isDownloading: true }).text, 'Downloading update…');
-  assert.equal(bannerFromNative({ ...base, isUpdatePending: true }).text, 'Update ready · Tap to restart');
+  assert.equal(bannerFromNative({ ...base, isUpdatePending: true }).text, 'Update ready');
   const banner = read('./UpdateBanner.js');
   assert.match(banner, /u\.isDownloading \|\| u\.isUpdatePending/);
   assert.match(banner, /downloadedUpdate \|\| u\.availableUpdate/);
@@ -73,7 +73,7 @@ test('snackbar title on download, pending, and applied; checking stays generic',
 });
 
 test('no forbidden update APIs; UpdateBanner + menu share runningLabel', () => {
-  assert.match(bannerFromNative({ ...base, isUpdatePending: true }).text, /Tap to restart/i);
+  assert.match(RESTART_HINT, /Tap to restart/i);
   assert.doesNotMatch(read('./ChatSettings.js'), /UPDATE_EXPLAIN|app-build-explain/);
   assert.doesNotMatch(read('./ChatSettings.js'), /updateTitle|app-build-line|app-build-title/);
   for (const p of ['../App.js', './boot.js', './bootPhase.js', './appUpdate.js', './ChatSettings.js', './Snackbar.js']) {
@@ -87,7 +87,8 @@ test('no forbidden update APIs; UpdateBanner + menu share runningLabel', () => {
   const restartBody = ub.slice(ub.indexOf('const restart = async () => {'), ub.indexOf('if (!banner || hide)'));
   assert.match(restartBody, /await Updates\.reloadAsync\(\)/);
   for (const effect of ub.match(/useEffect\(\(\) => \{[\s\S]*?\}, \[[^\]]*\]\);/g) || []) assert.doesNotMatch(effect, /reloadAsync|restart/);
-  assert.match(ub, /onPress=\{tappable && !restarting \? restart : undefined\}/);
+  assert.match(ub, /action=\{tappable \? \{ label: 'Restart', busyLabel: 'Restarting…', busy: restarting, onPress: restart, accessibilityHint: RESTART_HINT \} : undefined\}/);
+  assert.doesNotMatch(ub, /\sonPress=/);
   assert.match(read('./UpdateBanner.js'), /Updates\.useUpdates\(/);
   assert.doesNotMatch(read('./UpdateBanner.js'), /runningLabel/);
   assert.match(read('./BugReportSheet.js'), /releaseFacts\(expo, Updates\.createdAt, Updates\.updateId, Constants\.nativeBuildVersion\)/);
@@ -113,9 +114,9 @@ test('pending banner is a tap-to-restart action; other banners are not', () => {
 
 test('Snackbar onPress: tap on release with tiny movement, button role only when pressable, swipe dismiss kept', () => {
   const snack = read('./Snackbar.js');
-  assert.match(snack, /top, onPress \}\)/);
-  assert.match(snack, /if \(onPress && Math\.abs\(dy\) < 8\) onPress\(\)/);
-  assert.match(snack, /accessibilityRole=\{onPress \? 'button' : undefined\}/);
+  assert.match(snack, /top, onPress, action \}\)/);
+  assert.match(snack, /if \(barPress && Math\.abs\(dy\) < 8\) barPress\(\)/);
+  assert.match(snack, /accessibilityRole=\{barPress \? 'button' : undefined\}/);
   assert.match(snack, /if \(swipeDismisses\(dy\)\) onDismiss\?\.\(\)/);
 });
 
@@ -124,6 +125,14 @@ test('restart is tap-only, guarded against double taps, and recovers if reloadAs
   assert.match(ub, /if \(restartLock\.current\) return;/);
   assert.match(ub, /restartLock\.current = true;\s*setRestarting\(true\);/);
   assert.match(ub, /catch \{\s*restartLock\.current = false;\s*setRestarting\(false\);\s*\}/);
-  assert.match(ub, /tappable && restarting \? 'Restarting…' : banner\.text/);
-  assert.match(ub, /showSpinner=\{tappable && restarting \? true : banner\.spin\}/);
+  assert.match(ub, /busyLabel: 'Restarting…', busy: restarting/);
+  const snack = read('./Snackbar.js');
+  // Restart is a real pill button: button role, filled ink pill with paper label, tactile pressed state, disabled while restarting.
+  assert.match(snack, /testID=\{`\$\{testID\}-action`\} accessibilityRole="button"/);
+  assert.match(snack, /disabled=\{!!action\.busy\} onPress=\{action\.onPress\}/);
+  assert.match(snack, /style=\{tap\(s\.action\)\}/);
+  assert.match(snack, /action: \{[^}]*backgroundColor: ink/);
+  assert.match(snack, /actionText: \{ color: paper/);
+  assert.match(snack, /action\.busy \? <ActivityIndicator testID=\{`\$\{testID\}-action-spinner`\}/);
+  assert.match(snack, /const barPress = action \? undefined : onPress;/);
 });
