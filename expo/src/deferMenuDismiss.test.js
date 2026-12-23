@@ -34,3 +34,16 @@ test('defer time menu: opening another menu closes it, but composer-internal att
   assert.doesNotMatch(chat, /const closeMenus = \(\) => \{[^}]*Defer/);
   assert.match(composer, /const chooseIntent = [\s\S]*?onAttachMenu\?\.\(testID, null\)/);
 });
+
+test('hold message menu: outside taps beside the narrower action card pass through to the menu-backdrop', () => {
+  const actions = src('MessageActions.js');
+  // The hold menu wrapper is as wide as the reaction bar (332pt) but the action card is only 196pt; without box-none the empty space beside the card swallowed taps.
+  assert.match(actions, /<View\s+testID="message-menu"\s+pointerEvents="box-none"/);
+  assert.match(actions, /holdWrap: \{ position: 'absolute', gap: 8 \}/);
+  // The layer lets passthrough touches reach the backdrop, and the backdrop closes every menu.
+  assert.match(chat, /testID="menu-layer" pointerEvents="box-none"/);
+  assert.match(chat, /\{menuOpen \|\| msgMenu \|\| contactMenu \|\| attachMenu \? <Pressable testID="menu-backdrop" accessibilityLabel="Close menu" onPress=\{closeAllMenus\}/);
+  assert.match(chat, /const closeMenus = \(\) => \{[^}]*setMsgMenu\(null\)/);
+  // menu-layer (zIndex 10) sits above the header (4) and composer footer (2), so taps over them dismiss too.
+  assert.match(chat, /layer: \{ \.\.\.StyleSheet\.absoluteFill, zIndex: 10 \}/);
+});
