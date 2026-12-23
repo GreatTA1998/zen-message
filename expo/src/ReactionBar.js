@@ -10,7 +10,8 @@ export function StickerThumb({ uri: stored, size = 24, style }) {
   const { faint } = useTheme();
   const radius = Math.max(6, Math.round(size * 0.24));
   const box = { width: size, height: size, borderRadius: radius, borderCurve: 'continuous' };
-  if (uri) return <Image source={{ uri }} resizeMode="cover" style={[box, style]} />;
+  // Drawings have any aspect ratio: fit the whole drawing (contain) on the drawing's own white paper, set on the image itself.
+  if (uri) return <Image source={{ uri }} resizeMode="contain" style={[box, styles.thumbPaper, style]} />;
   return (
     <View style={[styles.thumbLoading, box, style]}>
       <ActivityIndicator size="small" color={faint} />
@@ -136,6 +137,7 @@ export function ReactionStrip({ myReaction, stickers = [], onReact, onMoreSticke
 
 const styles = StyleSheet.create({
   thumbLoading: { alignItems: 'center', justifyContent: 'center' },
+  thumbPaper: { backgroundColor: '#FFFFFF' },
 });
 
 const makeStyles = ({ ink, mode }) => StyleSheet.create({
