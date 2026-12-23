@@ -1,6 +1,7 @@
 import { decodeDataUri, isMediaRef, mediaIdFor, mediaPath, mediaPathOf, mediaRef } from './mediaRef.js';
 import { messagePhoto } from './delivery.js';
 import { STORAGE_PUT_TIMEOUT_MS, withTimeout } from './timeout.js';
+import { peekMediaUri, rememberMediaUpload, rememberMediaUrl } from './mediaCache.js';
 export const STORAGE_BUCKET = 'project-z-e00fd.appspot.com';
 const HOST = 'https://firebasestorage.googleapis.com';
 export function storageHost(env = process.env) {
@@ -58,7 +59,10 @@ export function createStorageMedia({ bucket = STORAGE_BUCKET, host = storageHost
         if (!uploadUrl) throw storageError(start.status || 502, { error: { message: 'storage_upload_url' } });
         const meta = await json(await fetchImpl(uploadUrl, { method: 'POST', headers: { 'X-Goog-Upload-Command': 'upload, finalize', 'X-Goog-Upload-Offset': '0' }, body: requestBody(decoded.bytes, decoded.mime), signal: ac?.signal }));
         const url = urlFor(path, meta); if (url) urls.set(path, url);
-        return mediaRef(path);
+        const ref = mediaRef(path);
+        // Own upload: keep small drawings locally right away so they show instantly and offline.
+        try { rememberMediaUpload(ref, dataUri, url); } catch { /* cache is best-effort */ }
+        return ref;
       })();
       try { return await withTimeout(work, timeoutMs, storageError(408, { error: { message: 'storage_timeout' } })); }
       catch (error) { ac?.abort(); throw error; }
@@ -67,10 +71,12 @@ export function createStorageMedia({ bucket = STORAGE_BUCKET, host = storageHost
       if (!isMediaRef(ref)) return typeof ref === 'string' ? ref : null;
       const path = mediaPathOf(ref);
       if (urls.has(path)) return urls.get(path);
+      const cached = peekMediaUri(ref);
+      if (cached && !cached.startsWith('data:')) { urls.set(path, cached); return cached; }
       const who = await auth?.();
       const response = await fetchImpl(`${base}/${encodeURIComponent(path)}`, { headers: headers(who?.token) });
       if (response.status === 404) return null;
-      const url = urlFor(path, await json(response)); if (url) urls.set(path, url);
+      const url = urlFor(path, await json(response)); if (url) { urls.set(path, url); rememberMediaUrl(ref, url); }
       return url;
     },
   };
