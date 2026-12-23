@@ -112,7 +112,10 @@ test('UI wiring: Messenger hold menu, Copy, Save sticker, StickerTray, and activ
   assert.match(menu, /id: 'message-remove-sticker', label: 'Remove sticker'/);
   assert.match(menu, /id: 'message-reply', label: 'Reply'/);
 
-  assert.match(composer, /testID="stickers-button"/);
+  assert.match(composer, /id: 'attach-stickers', label: 'Stickers', icon: 'smile'/);
+  assert.doesNotMatch(composer, /stickers-button/);
+  assert.match(composer, /attachButton: \{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' \}/);
+  assert.doesNotMatch(composer, /attachButtonOn/);
   assert.match(composer, /onIntentChange/);
   assert.match(tray, /Saved/);
   assert.match(tray, /From this chat/);

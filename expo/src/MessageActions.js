@@ -99,9 +99,9 @@ export function MessageMenu({
       <GlassPill style={[styles.menu, { width: MENU_WIDTH }]}>
         {timestamp || messageType ? (
           <>
-            <View style={styles.header}>
-              {timestamp ? <Text testID="message-menu-time" numberOfLines={1} style={styles.headerText}>{timestamp}</Text> : null}
-              {messageType ? <Text testID="message-menu-type" numberOfLines={1} style={styles.headerText}>{messageType}</Text> : null}
+            <View style={[styles.header, styles.headerRow]}>
+              {timestamp ? <Text testID="message-menu-time" numberOfLines={1} style={[styles.headerText, styles.headerTime]}>{timestamp}</Text> : null}
+              {messageType ? <View testID="message-menu-type-badge" style={styles.typeBadge}><Text testID="message-menu-type" numberOfLines={1} style={[styles.headerText, styles.typeBadgeText]}>{messageType}</Text></View> : null}
             </View>
             <View style={styles.divider} />
           </>
@@ -161,9 +161,13 @@ const makeStyles = ({ ink, paper, well, alert, meta, mode }) => StyleSheet.creat
   holdWrap: { position: 'absolute', gap: 8 },
   holdAlignStart: { alignItems: 'flex-start' },
   holdAlignEnd: { alignItems: 'flex-end' },
-  reactionPill: { maxWidth: '100%', borderRadius: 26, borderCurve: 'continuous', overflow: 'hidden', boxShadow: mode === 'dark' ? '0 6px 20px rgba(0,0,0,0.45)' : '0 6px 20px rgba(0,0,0,0.14)' },
+  reactionPill: { height: 50, flexGrow: 0, maxWidth: '100%', borderRadius: 25, borderCurve: 'continuous', overflow: 'hidden', boxShadow: mode === 'dark' ? '0 6px 20px rgba(0,0,0,0.45)' : '0 6px 20px rgba(0,0,0,0.14)' },
   menu: { borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden', paddingVertical: 4, boxShadow: mode === 'dark' ? '0 6px 20px rgba(0,0,0,0.45)' : '0 6px 20px rgba(0,0,0,0.14)' },
   header: { paddingVertical: 8, paddingHorizontal: 16 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  headerTime: { flexShrink: 1 },
+  typeBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.10)' : 'rgba(60,60,67,0.08)' },
+  typeBadgeText: { fontSize: 11, lineHeight: 14, fontWeight: '600' },
   headerText: { color: meta, fontSize: 12, lineHeight: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(60,60,67,0.12)', marginHorizontal: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 16 },

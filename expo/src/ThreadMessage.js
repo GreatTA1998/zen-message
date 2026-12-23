@@ -22,22 +22,27 @@ export function ThreadMessage({ message, myUid = '', timeDivider = null, onRetry
           <Text style={styles.dividerText}><Text style={styles.dividerDay}>{timeDivider.day}</Text>{' '}{timeDivider.time}</Text>
         </View>
       ) : null}
-      {parts.map((kind) =>
-        kind === 'text' ? (
+      {parts.map((kind, i) => {
+        const bubble = kind === 'text' ? (
           <TextBubble key={`${message.id}-text`} message={message} incoming={incoming} flat={flat} onLongPress={onLongPress} onToggleCollapse={onToggleCollapse} />
         ) : (
           <MediaBubble key={`${message.id}-${kind}`} kind={kind} uri={kind === 'sticker' ? message.sticker : message.photo} incoming={incoming} flat={flat} onOpenPhoto={onOpenPhoto} onLongPress={onLongPress} />
-        )
-      )}
-      {!message._out ? (
-        <ReactionPills
-          reactions={message.reactions}
-          myUid={myUid}
-          incoming={incoming}
-          flat={flat}
-          onToggle={onToggleReaction ? (value) => onToggleReaction(message.id, value) : undefined}
-        />
-      ) : null}
+        );
+        // The reaction pills live in the last bubble's own shrink-wrapped anchor, so they sit on that bubble's bottom-right corner (incoming and outgoing alike).
+        if (i !== parts.length - 1 || message._out) return bubble;
+        return (
+          <View key={`${message.id}-reacted`} style={[styles.reactionAnchor, incoming || flat ? styles.anchorStart : styles.anchorEnd]}>
+            {bubble}
+            <ReactionPills
+              reactions={message.reactions}
+              myUid={myUid}
+              incoming={incoming}
+              flat={flat}
+              onToggle={onToggleReaction ? (value) => onToggleReaction(message.id, value) : undefined}
+            />
+          </View>
+        );
+      })}
       {message.failed ? <Pressable accessibilityRole="button" accessibilityLabel="Retry send" onPress={onRetry} hitSlop={12} style={tap()}>{status}</Pressable> : status}
       {showTrigger ? <ReplyTrigger messageId={message.id} replyCount={collapsed ? replyCount : 0} speaker={message.speaker ? who?.(message) : null} onOpen={onToggleCollapse} style={{ alignSelf: incoming || flat ? 'flex-start' : 'flex-end' }} /> : null}
       {thread}
@@ -151,6 +156,7 @@ function MediaBubble({ kind, uri: stored, incoming, flat, onOpenPhoto, onLongPre
 export const BUBBLE_EDGE_INSET = 0;
 
 const makeStyles = ({ ink, quiet, bubble, link, mode }) => StyleSheet.create({
+  reactionAnchor: { maxWidth: '100%' }, anchorStart: { alignSelf: 'flex-start' }, anchorEnd: { alignSelf: 'flex-end' },
   messageStack: { gap: 6, alignSelf: 'stretch', paddingHorizontal: BUBBLE_EDGE_INSET },
   stackFlat: { marginTop: 0, gap: 6, paddingHorizontal: 0 },
   messageStackIn: { marginTop: 6 },
