@@ -8,6 +8,7 @@ import { useTheme, tap } from './chatTheme';
 import { popoverFrame } from './replies';
 
 const MENU_WIDTH = 196;
+const HOLD_MENU_WIDTH = 228; // wide enough for 'Today 11:17 AM' + the mode badge on one line at 1.25x text
 const REACTION_MENU_WIDTH = 332;
 /** The one popover menu: optional timestamp header + rows [{ id, label, icon, onPress, alert }] in a frosted glass pill. */
 export const ATTACH_MENU_WIDTH = 148;
@@ -97,7 +98,7 @@ export function MessageMenu({
           />
         </GlassPill>
       ) : null}
-      <GlassPill style={[styles.menu, { width: MENU_WIDTH }]}>
+      <GlassPill style={[styles.menu, styles.holdCard, { width: Math.min(HOLD_MENU_WIDTH, maxWidth) }]}>
         {timestamp || messageType ? (
           <>
             <View style={[styles.header, styles.headerRow]}>
@@ -163,12 +164,14 @@ const makeStyles = ({ ink, paper, well, alert, meta, mode }) => StyleSheet.creat
   holdAlignStart: { alignItems: 'flex-start' },
   holdAlignEnd: { alignItems: 'flex-end' },
   reactionPill: { height: 50, flexGrow: 0, maxWidth: '100%', borderRadius: 25, borderCurve: 'continuous', overflow: 'hidden', boxShadow: mode === 'dark' ? '0 6px 20px rgba(0,0,0,0.45)' : '0 6px 20px rgba(0,0,0,0.14)' },
+  // Near-opaque surface so the header stays crisp when the card floats over a dark navy bubble (Liquid Glass / frosted glass let it bleed through).
+  holdCard: { backgroundColor: mode === 'dark' ? 'rgba(26,31,43,0.92)' : 'rgba(255,255,255,0.92)' },
   menu: { borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden', paddingVertical: 4, boxShadow: mode === 'dark' ? '0 6px 20px rgba(0,0,0,0.45)' : '0 6px 20px rgba(0,0,0,0.14)' },
   header: { paddingVertical: 8, paddingHorizontal: 16 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  headerTime: { flexShrink: 1 },
-  typeBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.10)' : 'rgba(60,60,67,0.08)' },
-  typeBadgeText: { fontSize: 11, lineHeight: 14, fontWeight: '600' },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  headerTime: { flexShrink: 1, color: ink },
+  typeBadge: { flexShrink: 0, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: mode === 'dark' ? '#E2E8F0' : '#1E293B' },
+  typeBadgeText: { fontSize: 11, lineHeight: 14, fontWeight: '600', color: mode === 'dark' ? '#0F172A' : '#FFFFFF' },
   headerText: { color: meta, fontSize: 12, lineHeight: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(60,60,67,0.12)', marginHorizontal: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 16 },
