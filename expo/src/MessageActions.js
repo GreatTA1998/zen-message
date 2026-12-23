@@ -79,6 +79,7 @@ export function MessageMenu({
   return (
     <View
       testID="message-menu"
+      pointerEvents="box-none"
       onLayout={(e) => setHeight(Math.ceil(e.nativeEvent.layout.height))}
       style={[
         styles.holdWrap,
