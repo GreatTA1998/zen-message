@@ -1,5 +1,5 @@
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch,
+  collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch,
 } from 'firebase/firestore';
 import { mediaAuth } from '../mediaAuth.js';
 import { createStorageMedia, offloadMedia } from '../mediaStorage.js';
@@ -7,7 +7,7 @@ import { firebaseAuth, firestoreDb } from './firebase';
 import { groupDocs, latestInboundQuery, threadQuery } from './thread.js';
 import { hostPost } from './host.js';
 import {
-  CODES, GROUP, MESSAGE, PROFILE, PUSH, USER, edgeDoc, isGroupId, isUid, isZenId, messageDoc, normalizeId, profileDoc, pushDoc, settingsDoc,
+  CODES, GROUP, MESSAGE, PROFILE, PUSH, STICKERS, USER, edgeDoc, isGroupId, isReactionValue, isUid, isZenId, messageDoc, normalizeId, profileDoc, pushDoc, settingsDoc, stickerDoc, stickerDocId,
 } from './schema.js';
 import { READ } from '../unread.js';
 
@@ -233,4 +233,29 @@ export async function registerPushToken(t) {
 export async function unregisterPushToken(t) {
   if (typeof t !== 'string' || !t.trim()) return;
   await deleteDoc(doc(db(), PUSH, t.trim()));
+}
+
+/** Save a drawing mediaRef into the current user's personal cross-chat sticker shelf. */
+export async function saveSticker(ref) {
+  const me = requireUid();
+  const id = stickerDocId(ref);
+  const payload = stickerDoc({ ref, createdAt: Date.now() });
+  if (!id || !payload) fail('sticker_invalid');
+  await setDoc(doc(db(), USER, me, STICKERS, id), payload);
+}
+
+/** Remove a drawing mediaRef from the current user's personal sticker shelf. */
+export async function removeSticker(ref) {
+  const me = requireUid();
+  const id = stickerDocId(ref);
+  if (!id) fail('sticker_invalid');
+  await deleteDoc(doc(db(), USER, me, STICKERS, id));
+}
+
+/** Set, switch, or clear the current user's reaction on a message (emoji or drawing mediaRef). */
+export async function toggleReaction(messageId, value, currentValue = null) {
+  const me = requireUid();
+  if (!messageId || !isReactionValue(value)) fail('reaction_invalid');
+  const next = currentValue === value ? deleteField() : value;
+  await updateDoc(doc(db(), MESSAGE, messageId), { [`reactions.${me}`]: next });
 }

@@ -7,9 +7,10 @@ const screen = readFileSync(new URL('./ChatScreen.js', import.meta.url), 'utf8')
 const nativeFont = readFileSync(new URL('./fontInstall.js', import.meta.url), 'utf8');
 const webFont = readFileSync(new URL('./fontInstall.web.js', import.meta.url), 'utf8');
 
-test('bubble body is a read-only TextInput on native and supports long-press context menu', () => {
-  assert.match(source, /<TextInput key={message.body} editable=\{false\} multiline scrollEnabled=\{false\} showSoftInputOnFocus=\{false\} dataDetectorTypes="link" value=\{message\.body\} style=\{\[styles\.bubbleText, text \&\& \{ color: text \}\]\} \/>/);
-  assert.doesNotMatch(source, /<Text selectable/);
+test('bubble body uses non-selectable Text (no TextInput selection hijack) and supports long-press hold menu', () => {
+  assert.doesNotMatch(source, /<TextInput/);
+  assert.doesNotMatch(source, /<Text[^>]*\bselectable\b/);
+  assert.match(source, /noSelect: \{ userSelect: 'none' \}/);
   assert.match(source, /onLongPress/);
   assert.match(source, /delayLongPress=\{320\}/);
   assert.doesNotMatch(source, /Report or block|onReportIncoming|onBlockIncoming|Message actions|zen-mark|zenMark/);
@@ -21,8 +22,10 @@ test('bubble body is a read-only TextInput on native and supports long-press con
 
 const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
 
-test('web bubbles render plain Text (no 2-row textarea); native keeps the selectable TextInput', () => {
-  assert.match(source, /\{web \? <Text style=\{\[styles\.bubbleText, text \&\& \{ color: text \}\]\}>\{linkParts\(message\.body\).*<TextInput key={message.body} editable=\{false\}/);
+test('web and native bubbles both render non-selectable Text with clickable links', () => {
+  assert.match(source, /href=\{p\.url\}/);
+  assert.match(source, /Linking\.openURL\(url\)/);
+  assert.match(source, /<ReactionPills/);
 });
 
 test('empty contacts ignore a stale saved pick: no composer, clean add prompt', () => {
@@ -122,16 +125,10 @@ test('notify star and group notify toggle follow only the contacts snapshot (no 
   assert.doesNotMatch(setNotify, /getDoc|setDoc/);
 });
 
-test('long-press menu survives the touch lift on web, and native bubbles also time the hold from bubbled touch events', () => {
-  // Web: the compatibility click after lifting a long-press finger lands on the new menu backdrop; swallow exactly that click.
-  assert.match(screen, /const swallowLiftClick = useRef\(false\)/);
-  assert.match(screen, /onLongPress=\{!item\._out && !item\.failed \? \(anchor\) => \{ closeMenus\(\); swallowLiftClick\.current = web;/);
+test('long-press menu survives the touch lift on web, and native bubbles use Pressable onLongPress directly without TextInput hijack', () => {
+  assert.match(screen, /swallowLiftClick\.current = web/);
   assert.match(screen, /document\.addEventListener\('click', onClick, true\)/);
-  assert.match(screen, /e\.type === 'pointerup' && e\.pointerType !== 'touch'/);
-  assert.match(screen, /e\.preventDefault\(\); e\.stopPropagation\(\);/);
-  // Native: hold timing from bubbled touches, de-duplicated with the Pressable's own onLongPress.
-  assert.match(source, /function useNativeHold\(ref, onLongPress, onTap\)/);
-  assert.equal((source.match(/\{\.\.\.useNativeHold\(ref, onLongPress/g) || []).length, 2);
-  assert.match(source, /if \(web \|\| \(!onLongPress && !onTap\)\) return null;/);
-  assert.match(source, /if \(ref\.holdOpenedAt && now - ref\.holdOpenedAt < 600\) return;/);
+  assert.match(screen, /e\.pointerType !== 'touch'/);
+  assert.doesNotMatch(source, /useNativeHold/);
+  assert.equal((source.match(/delayLongPress=\{320\}/g) || []).length, 2, 'text and media bubbles both support 320ms hold');
 });

@@ -53,3 +53,16 @@ test('messageDoc: a group "to" carries its member snapshot (sender in it, 2..12 
   assert.equal(messageDoc({ from: '07', to: 'G1000', members: ['07', ...Array.from({ length: 12 }, (_, i) => String(100 + i))], body: 'x', intent: 'anytime' }), null, 'cap 12');
   assert.deepEqual(messageDoc({ from: '07', to: '42', body: 'x', intent: 'anytime' }).members, ['07', '42'], 'DMs unchanged');
 });
+
+test('stickerDoc, stickerDocId, and isReactionValue validate stickers and reactions', async () => {
+  const { isReactionValue, stickerDoc, stickerDocId } = await import('./schema.js');
+  const ref = 'zen-media:media/07/abc-s.png';
+  assert.equal(stickerDocId(ref), 'media_07_abc-s.png');
+  assert.equal(stickerDocId('data:image/png;base64,AA=='), null);
+  assert.deepEqual(stickerDoc({ ref, createdAt: 123 }), { ref, createdAt: 123 });
+  assert.equal(stickerDoc({ ref: 'bad' }), null);
+  assert.equal(isReactionValue('❤️'), true);
+  assert.equal(isReactionValue(ref), true);
+  assert.equal(isReactionValue('zen-media:bad'), false);
+  assert.equal(isReactionValue(''), false);
+});

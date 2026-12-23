@@ -8,6 +8,7 @@
  * `zenCodes` aliases + optional `friendCode` cover number-pad lookup/display.
  */
 import { isMediaRef } from '../mediaRef.js';
+export { STICKERS, isReactionValue, stickerDoc, stickerDocId } from '../stickers.js';
 
 export const PROFILE = 'zenProfiles';
 export const USER = 'zenUsers';
