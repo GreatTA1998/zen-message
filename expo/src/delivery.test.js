@@ -360,7 +360,7 @@ test('message type label in the long-press menu maps stored intents to zen / def
   for (const i of ['realtime', 'urgent']) assert.equal(messageTypeLabel(i), 'live');
   for (const i of [undefined, null, '', 'bogus']) assert.equal(messageTypeLabel(i), 'zen');
   const menu = readFileSync(new URL('./MessageActions.js', import.meta.url), 'utf8');
-  assert.match(menu, /detail=\{messageType\}/);
+  assert.match(menu, /testID="message-menu-type"[^>]*>\{messageType\}<\/Text>/);
   assert.match(menu, /testID=\{testID \+ '-type'\}/);
   assert.match(readFileSync(new URL('./ChatScreen.js', import.meta.url), 'utf8'), /messageType=\{messageTypeLabel\(menuTarget\.intent\)\}/);
 });

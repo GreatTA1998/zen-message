@@ -20,10 +20,11 @@ import { INK_PILL_HEIGHT, INK_PILL_PAD, INK_PILL_SPRING, clamp, inkPillPalette, 
 const slop = { top: 8, bottom: 8, left: 4, right: 4 };
 
 /** The one composer: root chat and every reply popover render this, so replies keep text, photos, camera, drawing, paste and intents. */
-export function ComposerFooter({ testID, onSend, disabled = false, persistDraft = false, compact = false, room = 0, autoFocus = false, attachOpen = false, onAttachMenu, replyTo = null, onCancelReply, deferDismiss = 0, onDeferMenuChange }) {
+export function ComposerFooter({ testID, onSend, disabled = false, persistDraft = false, compact = false, room = 0, autoFocus = false, attachOpen = false, onAttachMenu, onOpenStickers, onIntentChange, drawRequest = 0, replyTo = null, onCancelReply, deferDismiss = 0, onDeferMenuChange }) {
   const [draft, setDraftState] = useState(''), [photo, setPhoto] = useState(null), [sticker, setSticker] = useState(null), [drawOpen, setDrawOpen] = useState(false);
   const [intent, setIntent] = useState('anytime'), [choiceAt, setChoiceAt] = useState(null), [timesOpen, setTimesOpen] = useState(false);
   const composerRef = useRef(null), inputRef = useRef(null), attachBusy = useRef(false);
+  const drawEnabled = Platform.OS !== 'android';
   const [chrome, setChrome] = useState(0), boxH = useRef(0), inH = useRef(0);
   const growH = useComposerGrow(inputRef, draft);
   const syncChrome = () => setChrome(Math.max(0, boxH.current - inH.current));
@@ -39,6 +40,10 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   useEffect(() => { deferChange.current?.(timesOpen); }, [timesOpen]);
   useEffect(() => () => deferChange.current?.(false), []);
   useEffect(() => { if (deferDismiss) setTimesOpen(false); }, [deferDismiss]);
+  useEffect(() => { if (drawRequest && drawEnabled) { Keyboard.dismiss(); setDrawOpen(true); } }, [drawRequest, drawEnabled]);
+  const intentChangeRef = useRef(onIntentChange); intentChangeRef.current = onIntentChange;
+  const scheduledAtMs = intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() ?? null : null;
+  useEffect(() => { intentChangeRef.current?.({ intent, releaseAt: scheduledAtMs }); }, [intent, scheduledAtMs]);
   const setDraft = (next) => setDraftState((cur) => { const v = typeof next === 'function' ? next(cur) : next; if (persistDraft) saveDraft(v, persistDraft).catch(() => {}); return v; });
   const now = new Date(), columns = scheduledColumns(now), choices = columns.today.concat(columns.tomorrow), selectedAt = choices.find((at) => at.getTime() === choiceAt) ?? choices[0];
   const canSend = !disabled && (!!draft.trim() || photo || sticker);
@@ -77,7 +82,6 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
     subs.forEach(([name, fn, capture]) => document.addEventListener(name, fn, capture));
     return () => subs.forEach(([name, fn, capture]) => document.removeEventListener(name, fn, capture));
   }, []);
-  const drawEnabled = Platform.OS !== 'android';
   const chooseIntent = (id, { fromDrag = false } = {}) => {
     onAttachMenu?.(testID, null);
     if (id !== intent) tick();
@@ -142,6 +146,11 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
           <Pressable testID="attach-menu" accessibilityRole="button" accessibilityLabel="Attach" accessibilityState={{ expanded: attachOpen }} onPress={toggleAttach} hitSlop={6} style={tap(styles.attachButton, attachOpen && styles.attachButtonOn)}>
             <PlusIcon size={19} color={ink} />
           </Pressable>
+          {onOpenStickers ? (
+            <Pressable testID="stickers-button" accessibilityRole="button" accessibilityLabel="Stickers" onPress={() => { onAttachMenu?.(testID, null); Keyboard.dismiss(); onOpenStickers(); }} hitSlop={6} style={tap(styles.attachButton)}>
+              <OutlineIcon name="smile" size={18} color={ink} />
+            </Pressable>
+          ) : null}
           <InkPillSwitcher intent={intent} activeIndex={activeIndex} theme={theme} timesOpen={timesOpen} deferLabel={compactDeferLabel(choiceLabel(selectedAt, now))} onSelect={chooseIntent} onPreview={previewIntent} styles={styles} />
           <Pressable testID={`send${compact ? '-' + testID : ''}`} accessibilityRole="button" accessibilityLabel="Send" disabled={!canSend} onPress={send} hitSlop={6} style={tap(styles.send, canSend && styles.sendReady, sendTone && { backgroundColor: sendTone.bg })}>
             <OutlineIcon name="send" size={16} color={sendTone ? sendTone.fg : canSend ? paper : faint} />
