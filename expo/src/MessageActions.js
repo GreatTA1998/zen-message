@@ -163,7 +163,8 @@ const makeStyles = ({ ink, paper, well, alert, meta, mode }) => StyleSheet.creat
   holdWrap: { position: 'absolute', gap: 8 },
   holdAlignStart: { alignItems: 'flex-start' },
   holdAlignEnd: { alignItems: 'flex-end' },
-  reactionPill: { height: 50, flexGrow: 0, maxWidth: '100%', borderRadius: 25, borderCurve: 'continuous', overflow: 'hidden', boxShadow: mode === 'dark' ? '0 6px 20px rgba(0,0,0,0.45)' : '0 6px 20px rgba(0,0,0,0.14)' },
+  // Same near-opaque backing as the hold card so message text behind the reaction bar does not bleed through.
+  reactionPill: { height: 50, flexGrow: 0, maxWidth: '100%', borderRadius: 25, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: mode === 'dark' ? 'rgba(26,31,43,0.92)' : 'rgba(255,255,255,0.92)', boxShadow: mode === 'dark' ? '0 6px 20px rgba(0,0,0,0.45)' : '0 6px 20px rgba(0,0,0,0.14)' },
   // Near-opaque surface so the header stays crisp when the card floats over a dark navy bubble (Liquid Glass / frosted glass let it bleed through).
   holdCard: { backgroundColor: mode === 'dark' ? 'rgba(26,31,43,0.92)' : 'rgba(255,255,255,0.92)' },
   menu: { borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden', paddingVertical: 4, boxShadow: mode === 'dark' ? '0 6px 20px rgba(0,0,0,0.45)' : '0 6px 20px rgba(0,0,0,0.14)' },
