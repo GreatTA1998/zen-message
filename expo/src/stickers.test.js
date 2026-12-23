@@ -4,6 +4,9 @@ import { readFileSync } from 'node:fs';
 import {
   DEFAULT_REACTIONS,
   collectChatStickers,
+  collectOwnDrawings,
+  collectPeerChatStickers,
+  mergeStickerLists,
   isReactionValue,
   isStickerRef,
   isStickerSaved,
@@ -126,4 +129,38 @@ test('UI wiring: Messenger hold menu, Copy, Save sticker, StickerTray, and activ
 
   assert.match(rules, /match \/stickers\/\{s\}/);
   assert.match(rules, /affectedKeys\(\)\.hasOnly\(\['reactions'\]\)/);
+});
+
+const A1 = 'zen-media:media/07/own-a-s.jpg';
+const A2 = 'zen-media:media/07/own-b-s.png';
+const B1 = 'zen-media:media/42/peer-b-s.png';
+const C1 = 'zen-media:media/55/peer-c-s.png';
+
+test('own drawings are collected across chats, peer drawings only from the open chat, deduplicated by ref', () => {
+  const chatB = [
+    { id: 'b1', from: '07', sticker: A2, createdAt: 50 },
+    { id: 'b2', from: '42', sticker: B1, createdAt: 40 },
+    { id: 'b3', from: '42', sticker: A1, createdAt: 30 }, // peer re-sent my drawing: still counted once via own list
+  ];
+  const chatC = [
+    { id: 'c1', from: '07', sticker: A1, createdAt: 20 },
+    { id: 'c2', from: '07', sticker: A1, createdAt: 25 },
+    { id: 'c3', from: '55', sticker: C1, createdAt: 60 },
+    { id: 'c4', from: '07', body: 'text only', createdAt: 70 },
+  ];
+  const own = collectOwnDrawings([...chatB, ...chatC], '07');
+  assert.deepEqual(own.map((x) => x.ref), [A2, A1]);
+  assert.deepEqual(collectPeerChatStickers(chatB, '07').map((x) => x.ref), [B1, A1]);
+  // Open chat C: quick list = saved + own (all chats) + peer drawings from C, each ref once.
+  const quick = mergeStickerLists([[], own, collectPeerChatStickers(chatC, '07')]);
+  assert.deepEqual(quick.map((x) => x.ref), [A2, A1, C1]);
+  // A saved drawing that is also one of my own drawings is not repeated.
+  assert.deepEqual(mergeStickerLists([[{ ref: A1, createdAt: 1 }], own, collectPeerChatStickers(chatC, '07')]).map((x) => x.ref), [A1, A2, C1]);
+});
+
+test('a brand-new own drawing still in the outbox joins immediately; local rows count as own', () => {
+  const pending = [{ id: 'local-1', direction: 'out', sticker: 'data:image/jpeg;base64,AAAA', createdAt: 90 }];
+  const rows = [{ id: 'x', _out: true, sticker: A2, createdAt: 10 }, { id: 'y', direction: 'in', sticker: B1, createdAt: 20 }];
+  assert.deepEqual(collectOwnDrawings([...pending, ...rows], '07').map((x) => x.ref), ['data:image/jpeg;base64,AAAA', A2]);
+  assert.deepEqual(collectPeerChatStickers(rows, '07').map((x) => x.ref), [B1]);
 });

@@ -36,8 +36,9 @@ import * as Clipboard from 'expo-clipboard';
 import { PhotoOptionsSheet, AccountMenu, DeleteAccountSheet, ScheduleSettings } from './ChatSettings';
 import { useThread } from './data/thread';
 import { useStickers } from './data/useStickers';
+import { useOwnDrawings } from './data/useOwnDrawings';
 import { StickerTray } from './StickerTray';
-import { collectChatStickers, isStickerRef, isStickerSaved, mergeSavedAndChatStickers, nextReactionMap } from './stickers';
+import { collectPeerChatStickers, isStickerRef, isStickerSaved, mergeStickerLists, nextReactionMap } from './stickers';
 import { normalizeCode } from './people';
 import { PlusView } from './PlusView';
 import { setBadge } from './notify';
@@ -115,12 +116,12 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
   useEffect(() => { if (readLoaded) setBadge(Object.values(unread).reduce((a, b) => a + b, 0)); }, [readLoaded, unread]);
   useEffect(() => () => { setBadge(0); }, []);
   const contact = contacts.find((i) => normalizeCode(i.id) === selectedContactId) ?? null, contactActive = Boolean(contact) && (contact.status === 'active' || !contact.status), contactPendingIn = contact?.status === 'pending-in', contactPendingOut = contact?.status === 'pending-out', contactDeleted = contact?.status === 'deleted';
-  const { messages, replies, byId, chatStickers = [] } = useMemo(() => {
-    if (!contactActive) return { messages: [], replies: new Map(), byId: new Map(), chatStickers: [] };
+  const { messages, replies, byId, chatStickers = [], ownMessages = [] } = useMemo(() => {
+    if (!contactActive) return { messages: [], replies: new Map(), byId: new Map(), chatStickers: [], ownMessages: [] };
     const queued = new Set(pendingOutbound.map((i) => i.id)), base = threadMessages(thread.messages.filter((m) => !blockedIds.includes(m.from) && !(m.local && queued.has(m.id))).map((m) => ({ ...m, contactId: selectedContactId, direction: m.from === inbox?.user?.id ? 'out' : 'in', ...(isGroupId(selectedContactId) && m.from !== inbox?.user?.id ? { speaker: m.from } : {}), contactName: contact?.firstName || selectedContactId, releaseAt: m.receiveBy ?? null, visible: true })), selectedContactId), seen = new Set(base.map((i) => i.id));
     const pending = pendingOutbound.filter((i) => normalizeCode(i.contactId) === selectedContactId && !seen.has(i.id)).map((i) => ({ ...i, _out: true }));
     const all = [...base, ...pending];
-    return { messages: all.filter(isRoot).reverse(), replies: repliesByParent(all), byId: new Map(all.map((m) => [m.id, m])), chatStickers: collectChatStickers(all) };
+    return { messages: all.filter(isRoot).reverse(), replies: repliesByParent(all), byId: new Map(all.map((m) => [m.id, m])), chatStickers: collectPeerChatStickers(all, inbox?.user?.id), ownMessages: all.filter((m) => m.direction === 'out') };
   }, [selectedContactId, contact, thread.messages, contactActive, pendingOutbound, inbox?.user?.id, blockedIds]);
   const scene = useMemo(() => chatSceneAsset(selectedContactId), [selectedContactId]);
   const timeDividers = useMemo(() => timeDividerMap([...messages].reverse()), [messages]);
@@ -264,7 +265,14 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
   /** Unmasked frame, then one masked frame (Redact): both versions ready before the sheet opens; masked is the default. */
   const openReport = async () => { closeMenus(); await frame(); const raw = await snap(); setRedacted(Boolean(raw)); await settle(); const masked = raw && (await snap()); setRedacted(false); setReport({ raw: masked && raw, masked }); };
   const openPhoto = (uri, ref = null) => { Keyboard.dismiss(); closeMenus(); setPhotoViewerUri(uri); setPhotoViewerRef(isStickerRef(ref) ? ref : null); };
-  const quickStickers = useMemo(() => mergeSavedAndChatStickers(savedStickers, chatStickers), [savedStickers, chatStickers]);
+  // Own drawings from every chat (scanned per chat + seen live here and in the outbox), so a drawing made in one chat is reusable in all of them.
+  const chatIds = useMemo(() => [...new Set(rawContacts.filter((c) => isGroupId(c.id) || c.status === 'active' || !c.status).map((c) => normalizeCode(c.id)).filter(Boolean))], [rawContacts]);
+  const liveOwnMessages = useMemo(() => [...(ownMessages || []), ...pendingOutbound.filter((i) => i.sticker).map((i) => ({ ...i, direction: 'out' }))], [ownMessages, pendingOutbound]);
+  const pendingStickerKey = pendingOutbound.filter((i) => i.sticker).map((i) => i.id).join(',');
+  const ownDrawings = useOwnDrawings(inbox?.user?.id, chatIds, liveOwnMessages, pendingStickerKey);
+  const quickStickers = useMemo(() => mergeStickerLists([savedStickers, ownDrawings, chatStickers]), [savedStickers, ownDrawings, chatStickers]);
+  const trayOwnDrawings = useMemo(() => ownDrawings.filter((d) => !isStickerSaved(savedStickers, d.ref)), [ownDrawings, savedStickers]);
+  const trayChatStickers = useMemo(() => chatStickers.filter((d) => !isStickerSaved(savedStickers, d.ref) && !ownDrawings.some((o) => o.ref === d.ref)), [chatStickers, savedStickers, ownDrawings]);
   const handleSaveSticker = (ref, shouldSave) => {
     if (!isStickerRef(ref)) return;
     patchSticker(ref, shouldSave);
@@ -374,7 +382,7 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
         {reporting ? <ReportSheet key={reporting.id} name={reporting.name} canBlock={Boolean(reporting.canBlock)} onCancel={() => setReporting(null)} onSend={sendContactReport} /> : null}
         <PhotoOptionsSheet visible={photoOptions} onCancel={() => setPhotoOptions(false)} onChange={() => pickAvatarPhoto().then((p) => p && saveAvatar(p)).catch(() => flashNotice('Could not update your photo. Try again.', true))} onRemove={() => saveAvatar(null).catch(() => flashNotice('Could not update your photo. Try again.', true))} />
         <BugReportSheet visible={Boolean(report)} report={report} onChange={(patch) => setReport((cur) => ({ ...cur, ...patch }))} onClose={() => setReport(null)} onSend={sendReport} />
-        <StickerTray visible={Boolean(stickerTray)} mode={stickerTray?.mode || 'send'} saved={savedStickers} chat={chatStickers} drawEnabled={Platform.OS !== 'android'} onSelect={(ref) => { if (stickerTray?.mode === 'react' && stickerTray.messageId) { const id = stickerTray.messageId; setStickerTray(null); handleToggleReaction(id, ref); } else sendStickerRef(ref); }} onToggleSave={handleSaveSticker} onDraw={() => { setStickerTray(null); setDrawRequest((n) => n + 1); }} onClose={() => setStickerTray(null)} />
+        <StickerTray visible={Boolean(stickerTray)} mode={stickerTray?.mode || 'send'} saved={savedStickers} own={trayOwnDrawings} chat={trayChatStickers} drawEnabled={Platform.OS !== 'android'} onSelect={(ref) => { if (stickerTray?.mode === 'react' && stickerTray.messageId) { const id = stickerTray.messageId; setStickerTray(null); handleToggleReaction(id, ref); } else sendStickerRef(ref); }} onToggleSave={handleSaveSticker} onDraw={() => { setStickerTray(null); setDrawRequest((n) => n + 1); }} onClose={() => setStickerTray(null)} />
         <Snackbar testID="chat-notice" text={notice.text} top={notice.top ? headerH + 8 : undefined} onDismiss={clearNotice} />
       </Animated.View>
     </View></Redact.Provider>

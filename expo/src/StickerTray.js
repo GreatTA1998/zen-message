@@ -16,6 +16,7 @@ export function StickerTray({
   visible,
   mode = 'send',
   saved = [],
+  own = [],
   chat = [],
   drawEnabled = false,
   onSelect,
@@ -29,7 +30,7 @@ export function StickerTray({
 
   const isReact = mode === 'react';
   const savedSet = new Set((saved || []).map((item) => item?.ref).filter(Boolean));
-  const empty = !saved.length && !chat.length;
+  const empty = !saved.length && !own.length && !chat.length;
 
   const renderTile = (item, section) => {
     const ref = typeof item === 'string' ? item : item?.ref;
@@ -47,7 +48,7 @@ export function StickerTray({
           delayLongPress={320}
           style={tap(styles.tile)}
         >
-          <StickerThumb uri={ref} size={72} style={styles.tileThumb} />
+          <StickerThumb uri={ref} size={82} />
         </Pressable>
         {canSave ? (
           <Pressable
@@ -102,7 +103,7 @@ export function StickerTray({
           {empty ? (
             <View testID="sticker-tray-empty" style={styles.empty}>
               <Text style={styles.emptyTitle}>No drawings yet</Text>
-              <Text style={styles.emptyBody}>Drawings sent in this chat show up here automatically. Hold any drawing to save it across all chats.</Text>
+              <Text style={styles.emptyBody}>Your drawings from every chat show up here automatically, plus drawings the other person sent in this chat. Hold any drawing to save it.</Text>
             </View>
           ) : null}
 
@@ -115,6 +116,13 @@ export function StickerTray({
             <View testID="sticker-section-saved-empty" style={styles.section}>
               <Text style={styles.sectionTitle}>Saved</Text>
               <Text style={[styles.sectionHint, { color: quiet }]}>Hold any drawing or tap its bookmark to reuse it in every chat.</Text>
+            </View>
+          ) : null}
+
+          {own.length > 0 ? (
+            <View testID="sticker-section-own" style={styles.section}>
+              <Text style={styles.sectionTitle}>Your drawings</Text>
+              <View style={styles.grid}>{own.map((item) => renderTile(item, 'own'))}</View>
             </View>
           ) : null}
 
@@ -192,12 +200,11 @@ const makeStyles = ({ ink, paper, well, quiet, meta, mode }) => StyleSheet.creat
     height: 82,
     borderRadius: 18,
     borderCurve: 'continuous',
-    backgroundColor: '#fff',
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
     boxShadow: mode === 'dark' ? '0 2px 8px rgba(0,0,0,0.4)' : '0 1px 4px rgba(0,0,0,0.08)',
   },
-  tileThumb: { borderRadius: 14 },
   badge: {
     position: 'absolute',
     top: -4,

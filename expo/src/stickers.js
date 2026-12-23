@@ -64,6 +64,28 @@ export function collectChatStickers(messages) {
     .map(([ref, createdAt]) => ({ ref, createdAt }));
 }
 
+/** True when a message was sent by the signed-in user (server rows carry `from`, local outbox rows carry direction 'out'). */
+export const isOwnMessage = (m, uid) => Boolean(m) && (m.direction === 'out' || m._out === true || Boolean(uid && m.from === uid));
+
+/** A drawing that can be shown again: a stored zen-media ref, or a just-sent inline image still in the outbox. */
+const isShownDrawing = (v) => isMediaRef(v) || (typeof v === 'string' && v.startsWith('data:image/'));
+
+/** Drawings the user sent in these messages (any chat), newest first, deduplicated by ref. */
+export function collectOwnDrawings(messages, uid) {
+  return collectChatStickers((messages || []).filter((m) => isOwnMessage(m, uid) && isShownDrawing(m?.sticker)));
+}
+
+/** Drawings the other person sent in the open chat, newest first, deduplicated by ref. */
+export function collectPeerChatStickers(messages, uid) {
+  return collectChatStickers((messages || []).filter((m) => !isOwnMessage(m, uid) && isMediaRef(m?.sticker)));
+}
+
+/** Merge sticker lists in priority order, deduplicated by ref (a drawing never appears twice). */
+export function mergeStickerLists(lists, limit = 24) {
+  const [first = [], ...rest] = lists || [];
+  return mergeSavedAndChatStickers(first, rest.flatMap((l) => l || []), limit);
+}
+
 /** Combine saved stickers (first) with chat stickers, deduplicated by ref. */
 export function mergeSavedAndChatStickers(saved, chat, limit = 24) {
   const seen = new Set();
