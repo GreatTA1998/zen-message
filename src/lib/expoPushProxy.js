@@ -19,10 +19,10 @@ function sanitizePushMessage(item) {
     to: item.to,
     title,
     body,
-    sound: item.sound === 'default' ? 'default' : null,
+    sound: item.sound === 'zen_chirp.wav' ? 'zen_chirp.wav' : item.sound === 'default' ? 'default' : null,
     priority: item.priority === 'high' ? 'high' : 'default',
     interruptionLevel: item.interruptionLevel === 'passive' ? 'passive' : 'active',
-    channelId: item.channelId === 'zen-quiet' ? 'zen-quiet' : 'zen-normal',
+    channelId: ['zen-quiet', 'zen-chirp'].includes(item.channelId) ? item.channelId : 'zen-normal',
     ...(collapseId ? { collapseId } : {}),
     data: { kind: data.kind, quiet: data.quiet === true, messageIds },
   };

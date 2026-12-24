@@ -3,10 +3,13 @@ import { Modal, Pressable, StyleSheet, Text, TextInput, View, useWindowDimension
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassPill } from './GlassPill';
 import { OutlineIcon } from './OutlineIcons';
+import { ReactionStrip } from './ReactionBar';
 import { useTheme, tap } from './chatTheme';
 import { popoverFrame } from './replies';
 
 const MENU_WIDTH = 196;
+const HOLD_MENU_WIDTH = 228; // wide enough for 'Today 11:17 AM' + the mode badge on one line at 1.25x text
+const REACTION_MENU_WIDTH = 332;
 /** The one popover menu: optional timestamp header + rows [{ id, label, icon, onPress, alert }] in a frosted glass pill. */
 export const ATTACH_MENU_WIDTH = 148;
 /** placement 'above' keeps the menu over its anchor's top edge (the attach menu sits above its composer); align 'start' lines its left edge up with the anchor's. */
@@ -36,24 +39,89 @@ export function ActionMenu({ testID, anchor, origin, header, detail, rows, place
   );
 }
 
-/** Long-press / right-click floating glass menu on any message: exact timestamp + Reply, and Edit/Delete on your own messages. */
-export const MessageMenu = ({ timestamp, messageType, onReply, canEdit, onEdit, canDelete, onDelete, ...at }) => (
-  <ActionMenu
-    testID="message-menu"
-    header={timestamp}
-    detail={messageType}
-    {...at}
-    rows={[
-      ...(onReply ? [{ id: 'message-reply', label: 'Reply', icon: 'corner-up-left', onPress: onReply }] : []),
-      ...(canEdit ? [{ id: 'message-edit', label: 'Edit', icon: 'edit-2', onPress: onEdit }] : []),
-      ...(canDelete ? [{ id: 'message-delete', label: 'Delete', icon: 'trash-2', onPress: onDelete, alert: true }] : []),
-    ]}
-  />
-);
+/** Messenger-style long-press hold menu: floating emoji/sticker reaction bar above the Reply / Copy / Save sticker / Edit / Delete card. */
+export function MessageMenu({
+  anchor,
+  origin,
+  incoming = false,
+  timestamp,
+  messageType,
+  myReaction = null,
+  quickStickers = [],
+  onReact,
+  onMoreStickers,
+  onReply,
+  onCopy,
+  stickerSaved = false,
+  onSaveSticker,
+  onRemoveSticker,
+  canEdit,
+  onEdit,
+  canDelete,
+  onDelete,
+  minTop = 0,
+}) {
+  const screen = useWindowDimensions(), insets = useSafeAreaInsets(), [height, setHeight] = useState(0);
+  const { ink, alert: alertColor, styles } = useTheme(makeStyles);
+  const maxWidth = Math.min(REACTION_MENU_WIDTH, Math.max(MENU_WIDTH, screen.width - 24));
+  const showReactions = Boolean(onReact);
+  const width = showReactions ? maxWidth : MENU_WIDTH;
+  const f = popoverFrame({ anchor, width, height, screen, top: Math.max(insets.top, minTop), bottom: insets.bottom, placement: 'auto', align: 'center' });
+
+  const rows = [
+    ...(onReply ? [{ id: 'message-reply', label: 'Reply', icon: 'corner-up-left', onPress: onReply }] : []),
+    ...(onCopy ? [{ id: 'message-copy', label: 'Copy', icon: 'copy', onPress: onCopy }] : []),
+    ...(onSaveSticker && !stickerSaved ? [{ id: 'message-save-sticker', label: 'Save sticker', icon: 'bookmark', onPress: onSaveSticker }] : []),
+    ...(onRemoveSticker && stickerSaved ? [{ id: 'message-remove-sticker', label: 'Remove sticker', icon: 'bookmark', onPress: onRemoveSticker }] : []),
+    ...(canEdit ? [{ id: 'message-edit', label: 'Edit', icon: 'edit-2', onPress: onEdit }] : []),
+    ...(canDelete ? [{ id: 'message-delete', label: 'Delete', icon: 'trash-2', onPress: onDelete, alert: true }] : []),
+  ];
+
+  return (
+    <View
+      testID="message-menu"
+      pointerEvents="box-none"
+      onLayout={(e) => setHeight(Math.ceil(e.nativeEvent.layout.height))}
+      style={[
+        styles.holdWrap,
+        { width, left: f.left - origin.x, top: f.top - origin.y, opacity: height ? 1 : 0 },
+        incoming ? styles.holdAlignStart : styles.holdAlignEnd,
+      ]}
+    >
+      {showReactions ? (
+        <GlassPill testID="message-reaction-bar" style={styles.reactionPill}>
+          <ReactionStrip
+            myReaction={myReaction}
+            stickers={quickStickers}
+            onReact={onReact}
+            onMoreStickers={onMoreStickers}
+          />
+        </GlassPill>
+      ) : null}
+      <GlassPill style={[styles.menu, styles.holdCard, { width: Math.min(HOLD_MENU_WIDTH, maxWidth) }]}>
+        {timestamp || messageType ? (
+          <>
+            <View style={[styles.header, styles.headerRow]}>
+              {timestamp ? <Text testID="message-menu-time" numberOfLines={1} style={[styles.headerText, styles.headerTime]}>{timestamp}</Text> : null}
+              {messageType ? <View testID="message-menu-type-badge" style={styles.typeBadge}><Text testID="message-menu-type" numberOfLines={1} style={[styles.headerText, styles.typeBadgeText]}>{messageType}</Text></View> : null}
+            </View>
+            <View style={styles.divider} />
+          </>
+        ) : null}
+        {rows.map(({ id, label, icon, onPress, alert }) => (
+          <Pressable key={id} testID={id} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={tap(styles.row)}>
+            {icon ? <OutlineIcon name={icon} size={17} color={alert ? alertColor : ink} /> : null}
+            <Text style={[styles.text, alert && styles.alert]}>{label}</Text>
+          </Pressable>
+        ))}
+      </GlassPill>
+    </View>
+  );
+}
 
 /** Report a person or group: an optional note, then Report, or Report and block (people only). Mounted per use, so the note starts empty. */
 export function ReportSheet({ name, canBlock, onCancel, onSend }) {
-  const [note, setNote] = useState(''), [busy, setBusy] = useState(false), { styles, faint, mode: scheme } = useTheme(makeStyles);
+  const [note, setNote] = useState(''), [busy, setBusy] = useState(false), { styles, placeholder, mode: scheme } = useTheme(makeStyles);
   const send = async (block) => { setBusy(true); try { await onSend(note.trim(), block); } finally { setBusy(false); } };
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
@@ -61,7 +129,7 @@ export function ReportSheet({ name, canBlock, onCancel, onSend }) {
       <View testID="report-sheet" style={styles.card}>
         <Text style={styles.title}>Report {name}</Text>
         <Text style={styles.body}>This sends the developer their ID and the last few messages of this chat.</Text>
-        <TextInput testID="report-note" value={note} onChangeText={setNote} multiline placeholder="Add a note (optional)" keyboardAppearance={scheme} placeholderTextColor={faint} style={styles.input} />
+        <TextInput testID="report-note" value={note} onChangeText={setNote} multiline placeholder="Add a note (optional)" keyboardAppearance={scheme} placeholderTextColor={placeholder} style={styles.input} />
         <View style={styles.actions}>
           <Pressable testID="report-cancel" accessibilityRole="button" onPress={onCancel} style={tap(styles.btn)}><Text style={styles.text}>Cancel</Text></Pressable>
           <Pressable testID="report-send" accessibilityRole="button" accessibilityLabel="Send report" disabled={busy} onPress={() => send(false)} style={tap(styles.btn, styles.btnOn)}><Text style={[styles.text, styles.onText]}>Report</Text></Pressable>
@@ -74,14 +142,14 @@ export function ReportSheet({ name, canBlock, onCancel, onSend }) {
 
 /** Edit (prefilled text) or the simple delete confirm. Mounted per use (keyed), so its draft starts from the message. */
 export function MessageSheet({ mode, message, onCancel, onConfirm }) {
-  const [text, setText] = useState(message.body || ''), { styles, faint, mode: scheme } = useTheme(makeStyles), del = mode === 'delete';
+  const [text, setText] = useState(message.body || ''), { styles, faint, placeholder, mode: scheme } = useTheme(makeStyles), del = mode === 'delete';
   const ok = del || (text.trim().length > 0 && text.trim() !== message.body);
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
       <Pressable testID="message-sheet-backdrop" accessibilityLabel="Cancel" onPress={onCancel} style={styles.scrim} />
       <View testID={del ? 'message-delete-confirm' : 'message-edit-sheet'} style={styles.card}>
         <Text style={styles.title}>{del ? 'Delete message?' : 'Edit message'}</Text>
-        {del ? <Text style={styles.body}>It is removed for both of you. This cannot be undone.</Text> : <TextInput testID="message-edit-input" value={text} onChangeText={setText} multiline autoFocus keyboardAppearance={scheme} placeholderTextColor={faint} style={styles.input} />}
+        {del ? <Text style={styles.body}>It is removed for both of you. This cannot be undone.</Text> : <TextInput testID="message-edit-input" value={text} onChangeText={setText} multiline autoFocus keyboardAppearance={scheme} placeholderTextColor={placeholder} style={styles.input} />}
         <View style={styles.actions}>
           <Pressable testID="message-sheet-cancel" accessibilityRole="button" onPress={onCancel} style={tap(styles.btn)}><Text style={styles.text}>Cancel</Text></Pressable>
           <Pressable testID="message-sheet-confirm" accessibilityRole="button" accessibilityLabel={del ? 'Delete message permanently' : 'Save'} accessibilityState={{ disabled: !ok }} disabled={!ok} onPress={() => onConfirm(text)} style={tap(styles.btn, ok && (del ? styles.btnAlert : styles.btnOn))}><Text style={[styles.text, ok ? styles.onText : { color: faint }]}>{del ? 'Delete' : 'Save'}</Text></Pressable>
@@ -92,8 +160,19 @@ export function MessageSheet({ mode, message, onCancel, onConfirm }) {
 }
 
 const makeStyles = ({ ink, paper, well, alert, meta, mode }) => StyleSheet.create({
-  menu: { borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden', paddingVertical: 4 },
+  holdWrap: { position: 'absolute', gap: 8 },
+  holdAlignStart: { alignItems: 'flex-start' },
+  holdAlignEnd: { alignItems: 'flex-end' },
+  // Same near-opaque backing as the hold card so message text behind the reaction bar does not bleed through.
+  reactionPill: { height: 50, flexGrow: 0, maxWidth: '100%', borderRadius: 25, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: mode === 'dark' ? 'rgba(26,31,43,0.92)' : 'rgba(255,255,255,0.92)', boxShadow: mode === 'dark' ? '0 6px 20px rgba(0,0,0,0.45)' : '0 6px 20px rgba(0,0,0,0.14)' },
+  // Near-opaque surface so the header stays crisp when the card floats over a dark navy bubble (Liquid Glass / frosted glass let it bleed through).
+  holdCard: { backgroundColor: mode === 'dark' ? 'rgba(26,31,43,0.92)' : 'rgba(255,255,255,0.92)' },
+  menu: { borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden', paddingVertical: 4, boxShadow: mode === 'dark' ? '0 6px 20px rgba(0,0,0,0.45)' : '0 6px 20px rgba(0,0,0,0.14)' },
   header: { paddingVertical: 8, paddingHorizontal: 16 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  headerTime: { flexShrink: 1, color: ink },
+  typeBadge: { flexShrink: 0, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: mode === 'dark' ? '#E2E8F0' : '#1E293B' },
+  typeBadgeText: { fontSize: 11, lineHeight: 14, fontWeight: '600', color: mode === 'dark' ? '#0F172A' : '#FFFFFF' },
   headerText: { color: meta, fontSize: 12, lineHeight: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(60,60,67,0.12)', marginHorizontal: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 16 },

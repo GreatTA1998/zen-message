@@ -14,9 +14,10 @@ test('linkParts splits http(s) URLs out of message text and leaves trailing punc
   assert.deepEqual(linkParts(null), []);
 });
 
-test('native bubble keeps the selectable TextInput and lets iOS detect links; web renders links in a new tab', () => {
+test('native and web bubbles use non-selectable Text with clickable links (no TextInput selection hijack)', () => {
   const src = readFileSync(new URL('./ThreadMessage.js', import.meta.url), 'utf8');
-  assert.match(src, /<TextInput key={message\.body} editable=\{false\} multiline scrollEnabled=\{false\} showSoftInputOnFocus=\{false\} dataDetectorTypes="link"/);
+  assert.doesNotMatch(src, /<TextInput/);
+  assert.match(src, /Linking\.openURL\(url\)/);
   assert.match(src, /href=\{p\.url\} hrefAttrs=\{\{ target: '_blank', rel: 'noopener noreferrer' \}\}/);
 });
 

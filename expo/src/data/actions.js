@@ -1,5 +1,5 @@
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc, writeBatch,
+  collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch,
 } from 'firebase/firestore';
 import { mediaAuth } from '../mediaAuth.js';
 import { createStorageMedia, offloadMedia } from '../mediaStorage.js';
@@ -7,9 +7,11 @@ import { firebaseAuth, firestoreDb } from './firebase';
 import { groupDocs, latestInboundQuery, threadQuery } from './thread.js';
 import { hostPost } from './host.js';
 import {
-  CODES, GROUP, MESSAGE, PROFILE, PUSH, USER, edgeDoc, isGroupId, isUid, isZenId, messageDoc, normalizeId, profileDoc, pushDoc, settingsDoc,
+  CODES, GROUP, MESSAGE, PROFILE, PUSH, STICKERS, USER, edgeDoc, isGroupId, isReactionValue, isUid, isZenId, messageDoc, normalizeId, profileDoc, pushDoc, settingsDoc, stickerDoc, stickerDocId,
 } from './schema.js';
 import { READ } from '../unread.js';
+import { isMediaRef } from '../mediaRef.js';
+import { rememberOwnDrawing } from './ownDrawingsStore.js';
 
 const fail = (code) => { const e = new Error(code); e.code = code; throw e; };
 const db = () => { const d = firestoreDb(); if (!d) fail('unavailable'); return d; };
@@ -51,24 +53,50 @@ export async function lookup(code) {
   return { found: snap.exists(), name: snap.data()?.firstName || '' };
 }
 
-export async function addContact(code) {
+const LIVE = ['active', 'pending-out', 'pending-in'];
+
+/**
+ * Resolves once my edge to `them` shows the request on this device (Firestore applies a batch locally as soon
+ * as it is sent, before the server answers); rejects if the server rejects the write first. A rejection that
+ * arrives after the local edge showed up goes to `onLateFailure`, since the caller has already moved on.
+ */
+function edgeShownLocally(ref, status, sent, onLateFailure) {
+  return new Promise((resolve, reject) => {
+    let shown = false, stop = () => {};
+    const show = () => { if (!shown) { shown = true; stop(); resolve(); } };
+    stop = onSnapshot(ref, (snap) => { if (status.includes(snap.data()?.status)) show(); }, () => {});
+    sent.then(show, (error) => {
+      if (shown) { onLateFailure?.(error); return; }
+      stop(); reject(error);
+    });
+  });
+}
+
+/**
+ * Sends a contact request. Resolves with the person's Auth uid as soon as the request is on this device.
+ * The reads before the write run together, and the same-name check reads the other profiles together.
+ */
+export async function addContact(code, { onLateFailure } = {}) {
   const me = requireUid(), them = await resolveUid(code), d = db();
   if (!them || them === me) fail('person_not_found');
-  const status = (await getDoc(contactRef(d, me, them))).data()?.status, live = ['active', 'pending-out', 'pending-in'];
+  const mine = contactRef(d, me, them);
+  const [edge, name, contacts] = await Promise.all([
+    getDoc(mine), nameOf(d, them), getDocs(collection(d, USER, me, 'contacts')),
+  ]);
+  const status = edge.data()?.status;
   if (status === 'blocked') fail('blocked');
-  if (status === 'pending-in') return acceptRequest(them);
-  if (live.includes(status)) return;
+  if (status === 'pending-in') { await acceptRequest(them); return them; }
+  if (LIVE.includes(status)) return them;
   // Same display name already on strip (e.g. Google numeric + Apple letter dual accounts) → no second edge.
-  const name = await nameOf(d, them);
   if (name) {
-    for (const e of (await getDocs(collection(d, USER, me, 'contacts'))).docs) {
-      if (e.id !== them && live.includes(e.data()?.status) && (await nameOf(d, e.id)) === name) return;
-    }
+    const others = contacts.docs.filter((e) => e.id !== them && LIVE.includes(e.data()?.status));
+    if ((await Promise.all(others.map((e) => nameOf(d, e.id)))).includes(name)) return them;
   }
   const batch = writeBatch(d);
-  batch.set(contactRef(d, me, them), edgeDoc({ status: 'pending-out' }));
+  batch.set(mine, edgeDoc({ status: 'pending-out' }));
   batch.set(contactRef(d, them, me), edgeDoc({ status: 'pending-in' }));
-  await batch.commit();
+  await edgeShownLocally(mine, ['pending-out'], batch.commit(), onLateFailure);
+  return them;
 }
 
 export async function acceptRequest(id) {
@@ -142,7 +170,7 @@ export const saveAvatar = async (photo) => patchProfile({ avatar: photo ? await 
 export async function sendMessage(item) {
   const me = requireUid(), d = db();
   const existing = await getDoc(doc(d, MESSAGE, item.id));
-  if (existing.exists()) return;
+  if (existing.exists()) { if (isMediaRef(existing.data()?.sticker)) rememberOwnDrawing(me, existing.data().sticker, ensureShelfSticker).catch(() => {}); return; }
   const uploaded = await offloadMedia(
     { clientId: item.id, body: item.body, photo: item.photo, sticker: item.sticker, intent: item.intent },
     { put: (id, data) => media().put(id, data) },
@@ -162,6 +190,7 @@ export async function sendMessage(item) {
   });
   if (!data) fail('message_invalid');
   await setDoc(doc(d, MESSAGE, item.id), { ...data, sentAt: serverTimestamp() });
+  if (isMediaRef(data.sticker)) rememberOwnDrawing(me, data.sticker, ensureShelfSticker).catch(() => {});
   markRead({ [normalizeId(item.contactId)]: Math.max(Date.now(), Number(item.createdAt) || 0) }).catch((e) => console.warn('[read] send', e));
   try { await hostPost('/api/notify/route', { messageId: item.id }, await idToken()); } catch { /* cron retries */ }
 }
@@ -207,4 +236,38 @@ export async function registerPushToken(t) {
 export async function unregisterPushToken(t) {
   if (typeof t !== 'string' || !t.trim()) return;
   await deleteDoc(doc(db(), PUSH, t.trim()));
+}
+
+/** Save a drawing mediaRef into the current user's personal cross-chat sticker shelf. */
+export async function saveSticker(ref, createdAt = Date.now()) {
+  const me = requireUid();
+  const id = stickerDocId(ref);
+  const payload = stickerDoc({ ref, createdAt });
+  if (!id || !payload) fail('sticker_invalid');
+  await setDoc(doc(db(), USER, me, STICKERS, id), payload);
+}
+
+/** Backfill: put an own drawing on the shelf unless it is already there (keeps its saved time and order). */
+export async function ensureShelfSticker(ref, createdAt) {
+  const me = requireUid();
+  const id = stickerDocId(ref);
+  if (!id || !stickerDoc({ ref })) fail('sticker_invalid');
+  if ((await getDoc(doc(db(), USER, me, STICKERS, id))).exists()) return;
+  await saveSticker(ref, createdAt);
+}
+
+/** Remove a drawing mediaRef from the current user's personal sticker shelf. */
+export async function removeSticker(ref) {
+  const me = requireUid();
+  const id = stickerDocId(ref);
+  if (!id) fail('sticker_invalid');
+  await deleteDoc(doc(db(), USER, me, STICKERS, id));
+}
+
+/** Set, switch, or clear the current user's reaction on a message (emoji or drawing mediaRef). */
+export async function toggleReaction(messageId, value, currentValue = null) {
+  const me = requireUid();
+  if (!messageId || !isReactionValue(value)) fail('reaction_invalid');
+  const next = currentValue === value ? deleteField() : value;
+  await updateDoc(doc(db(), MESSAGE, messageId), { [`reactions.${me}`]: next });
 }

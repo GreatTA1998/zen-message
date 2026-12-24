@@ -96,7 +96,7 @@ export function PhotoOptionsSheet({ visible, onCancel, onChange, onRemove }) {
 
 /** Typed-name confirmation (rendered by ChatScreen so the keyboard closing menus can't unmount it). */
 export function DeleteAccountSheet({ visible, name, onCancel, onConfirm }) {
-  const [typed, setTyped] = useState(''), { styles, faint, mode } = useTheme(makeStyles), ok = Boolean(name) && nameMatches(typed, name);
+  const [typed, setTyped] = useState(''), { styles, faint, placeholder, mode } = useTheme(makeStyles), ok = Boolean(name) && nameMatches(typed, name);
   const close = (fn) => () => { setTyped(''); fn(); };
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close(onCancel)}>
@@ -105,7 +105,7 @@ export function DeleteAccountSheet({ visible, name, onCancel, onConfirm }) {
         <Text style={styles.confirmTitle}>Delete account?</Text>
         <Text style={styles.menuConsequence}>{DELETE_ACCOUNT_CONSEQUENCE}</Text>
         <Text style={styles.menuConsequence}>Type <Text style={{ fontWeight: '700' }}>{name}</Text> to confirm.</Text>
-        <TextInput testID="delete-account-name" value={typed} onChangeText={setTyped} placeholder={name} placeholderTextColor={faint} keyboardAppearance={mode} autoCapitalize="none" autoCorrect={false} autoFocus style={styles.confirmInput} />
+        <TextInput testID="delete-account-name" value={typed} onChangeText={setTyped} placeholder={name} placeholderTextColor={placeholder} keyboardAppearance={mode} autoCapitalize="none" autoCorrect={false} autoFocus style={styles.confirmInput} />
         <View style={styles.confirmRow}>
           <Pressable testID="delete-account-cancel" accessibilityRole="button" onPress={close(onCancel)} style={tap(styles.confirmBtn)}><Text style={styles.menuText}>Cancel</Text></Pressable>
           <Pressable testID="delete-account-confirm" accessibilityRole="button" accessibilityLabel="Delete account permanently" accessibilityState={{ disabled: !ok }} disabled={!ok} onPress={close(onConfirm)} style={tap(styles.confirmBtn, ok && styles.confirmBtnOn)}><Text style={[styles.menuText, ok ? { color: '#fff' } : { color: faint }]}>Delete</Text></Pressable>

@@ -14,6 +14,8 @@ import {
   siblingShiftForIndex,
   staleArchivedIds,
   targetIndexFromLayouts,
+  clampScrollX,
+  edgeScrollStep,
 } from './contactOrder.js';
 
 const src = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
@@ -107,4 +109,41 @@ test('ContactStrip and ChatScreen wire Archive action and hold-and-drag reorder 
   assert.match(sheet, /testID="group-archive"/);
   assert.match(strip, /scrollEnabled={scrollEnabled}/);
   assert.match(strip, /DRAG_THRESHOLD/);
+});
+
+test('edgeScrollStep: zero in the middle, proportional near edges, clamped at scroll bounds', () => {
+  const base = { viewportWidth: 400, contentWidth: 1000, scrollX: 200 };
+  assert.equal(edgeScrollStep({ ...base, localX: 200 }), 0);
+  assert.equal(edgeScrollStep({ ...base, localX: 56 }), 0);
+  assert.equal(edgeScrollStep({ ...base, localX: 344 }), 0);
+  // Halfway into each 56px edge zone -> half of maxStep (12)
+  assert.equal(edgeScrollStep({ ...base, localX: 28 }), -6);
+  assert.equal(edgeScrollStep({ ...base, localX: 372 }), 6);
+  // Fully at / past the edge -> maxStep
+  assert.equal(edgeScrollStep({ ...base, localX: 0 }), -12);
+  assert.equal(edgeScrollStep({ ...base, localX: -20 }), -12);
+  assert.equal(edgeScrollStep({ ...base, localX: 400 }), 12);
+  assert.equal(edgeScrollStep({ ...base, localX: 430 }), 12);
+  // Bounds: no scrolling left at scrollX = 0, none right at scrollX = maxScroll (600)
+  assert.equal(edgeScrollStep({ ...base, scrollX: 0, localX: 10 }), 0);
+  assert.equal(edgeScrollStep({ ...base, scrollX: 600, localX: 390 }), 0);
+  // Step never exceeds the remaining scroll distance
+  assert.equal(edgeScrollStep({ ...base, scrollX: 3, localX: 0 }), -3);
+  assert.equal(edgeScrollStep({ ...base, scrollX: 597, localX: 400 }), 3);
+  // Still scrollable toward the other direction at a bound
+  assert.equal(edgeScrollStep({ ...base, scrollX: 0, localX: 400 }), 12);
+  assert.equal(edgeScrollStep({ ...base, scrollX: 600, localX: 0 }), -12);
+  // Content fits in the viewport: never scroll
+  assert.equal(edgeScrollStep({ viewportWidth: 400, contentWidth: 380, scrollX: 0, localX: 0 }), 0);
+  assert.equal(edgeScrollStep({ viewportWidth: 400, contentWidth: 400, scrollX: 0, localX: 399 }), 0);
+  // Invalid input
+  assert.equal(edgeScrollStep(), 0);
+  assert.equal(edgeScrollStep({ ...base, localX: NaN }), 0);
+});
+
+test('clampScrollX keeps offsets within [0, maxScroll]', () => {
+  assert.equal(clampScrollX(-5, 400, 1000), 0);
+  assert.equal(clampScrollX(250, 400, 1000), 250);
+  assert.equal(clampScrollX(900, 400, 1000), 600);
+  assert.equal(clampScrollX(50, 400, 300), 0);
 });

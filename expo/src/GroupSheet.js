@@ -33,7 +33,7 @@ const toggleIn = (set) => (id) => set((cur) => (cur.includes(id) ? cur.filter((x
 
 /** "+ new contact" → New group: name it, pick from your active contacts (up to 11 others), create. */
 export function GroupCreate({ contacts, onCreate }) {
-  const [name, setName] = useState(''), [picked, setPicked] = useState([]), [status, setStatus] = useState(''), [busy, setBusy] = useState(false), { styles, faint, mode } = useTheme(makeStyles);
+  const [name, setName] = useState(''), [picked, setPicked] = useState([]), [status, setStatus] = useState(''), [busy, setBusy] = useState(false), { styles, faint, placeholder, mode } = useTheme(makeStyles);
   const ok = !busy && name.trim().length > 0 && picked.length > 0;
   const create = async () => {
     if (!ok) return;
@@ -44,7 +44,7 @@ export function GroupCreate({ contacts, onCreate }) {
     <View testID="group-create" style={styles.panel}>
       <Text style={styles.title}>New group</Text>
       <View style={styles.row}>
-        <TextInput testID="group-name" value={name} onChangeText={(t) => setName(t.slice(0, 40))} placeholder="Group name" placeholderTextColor={faint} keyboardAppearance={mode} returnKeyType="done" style={[styles.input, styles.grow]} />
+        <TextInput testID="group-name" value={name} onChangeText={(t) => setName(t.slice(0, 40))} placeholder="Group name" placeholderTextColor={placeholder} keyboardAppearance={mode} returnKeyType="done" style={[styles.input, styles.grow]} />
         <Pressable testID="group-create-confirm" accessibilityRole="button" accessibilityLabel="Create group" accessibilityState={{ disabled: !ok }} disabled={!ok} onPress={create} style={tap(styles.btn, ok && styles.btnOn)}><Text style={[styles.text, ok ? styles.onText : { color: faint }]}>Create</Text></Pressable>
       </View>
       <Text testID="group-status" numberOfLines={1} style={styles.hint}>{status || (picked.length ? picked.length + 1 + ' people, you included' : 'Pick who is in it')}</Text>

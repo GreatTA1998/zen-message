@@ -332,7 +332,7 @@ test('thread lists Focus-held GHV rows; pick is independent of poll contactId', 
 
 test('composer placeholder follows the delivery mode and reuses the receive-by choice label', () => {
   const now = new Date(2026, 11, 13, 9, 0), at = new Date(2026, 11, 13, 10, 0), tmr = new Date(2026, 11, 14, 8, 0);
-  assert.equal(composerPlaceholder('anytime', at, now), 'Send a zen message');
+  assert.equal(composerPlaceholder('anytime', at, now), 'Not time-sensitive');
   assert.equal(composerPlaceholder('realtime', at, now), 'Notify immediately');
   assert.equal(composerPlaceholder('urgent', at, now), 'Notify immediately');
   assert.equal(composerPlaceholder('scheduled', at, now), `Notify before ${choiceLabel(at, now)}`);
@@ -347,7 +347,7 @@ test('message type label in the long-press menu maps stored intents to zen / def
   for (const i of ['realtime', 'urgent']) assert.equal(messageTypeLabel(i), 'live');
   for (const i of [undefined, null, '', 'bogus']) assert.equal(messageTypeLabel(i), 'zen');
   const menu = readFileSync(new URL('./MessageActions.js', import.meta.url), 'utf8');
-  assert.match(menu, /detail=\{messageType\}/);
+  assert.match(menu, /testID="message-menu-type"[^>]*>\{messageType\}<\/Text>/);
   assert.match(menu, /testID=\{testID \+ '-type'\}/);
   assert.match(readFileSync(new URL('./ChatScreen.js', import.meta.url), 'utf8'), /messageType=\{messageTypeLabel\(menuTarget\.intent\)\}/);
 });

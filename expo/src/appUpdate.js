@@ -1,4 +1,4 @@
-/** Native ON_LOAD applies. JS only observes. Gate token: force-quit. */
+/** Native ON_LOAD downloads. JS only observes; a downloaded update applies on the next cold launch or when the user taps the pending banner (UpdateBanner only). */
 export const APPLIED_UPDATE_KEY = 'zen-message.applied-update';
 export const UPDATE_NOTICE_MS = 5000;
 /** The "Updated: …" notice lingers longer so people can read what changed. */
@@ -26,10 +26,12 @@ export function bannerFromNative({
   if (updateId && !isEmbeddedLaunch && updateId !== lastSeenId) {
     return { kind: 'applied', text: title ? `Updated: ${title}` : 'App updated.', ms: APPLIED_UPDATE_NOTICE_MS, spin: false };
   }
-  if (isUpdatePending) return { kind: 'pending', text: 'Force-quit and reopen the app to apply the update', ms: null, spin: false };
+  if (isUpdatePending) return { kind: 'pending', text: 'Update ready', action: 'restart', ms: null, spin: false };
   if (isDownloading) return { kind: 'downloading', text: `${title ? title + '. ' : ''}Downloading update…`, ms: null, spin: true };
   if (isChecking) return { kind: 'checking', text: 'Checking for update…', ms: null, spin: true };
   return null;
 }
 
+/** Accessibility hint on the pending banner's Restart button (the gate checks the copy still offers tap to restart). */
+export const RESTART_HINT = 'Tap to restart';
 export const swipeDismisses = (dy) => dy >= 48;

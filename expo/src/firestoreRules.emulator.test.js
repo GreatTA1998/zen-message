@@ -235,3 +235,40 @@ test('avatar: only your own upload under media/<you>/avatar-*, or the value alre
   assert.equal(await set(s('zen-media:media/07/avatar-1797300000000.jpg')), 200, 'your own avatar upload');
   assert.equal(await set(nul), 200, 'removing it');
 });
+
+test('reactions: chat members may set/clear only their own key; saved stickers are owner-only', { skip: skipAuth }, async () => {
+  const a = await idToken('07'), b = await idToken('42'), c = await idToken('99');
+  assert.equal(await commit('zenUsers/07/contacts/42', edge('active'), 'Bearer owner'), 200);
+  assert.equal(await commit('zenUsers/42/contacts/07', edge('active'), 'Bearer owner'), 200);
+  const stickerRef = 'zen-media:media/07/draw1-s.png';
+  const msg = {
+    from: s('07'), to: s('42'), members: arr([s('07'), s('42')]), body: s('hi'), intent: s('anytime'),
+    receiveBy: nul, createdAt: n(10), routedAt: nul, sticker: s(stickerRef),
+  };
+  assert.equal(await commit('zenMessages/local-react-1', msg, a, serverTime('sentAt')), 200);
+
+  const patchReactions = (id, mapFields, auth) => status(`/zenMessages/${id}?updateMask.fieldPaths=reactions`, {
+    method: 'PATCH', auth, body: { fields: { reactions: { mapValue: { fields: mapFields } } } },
+  });
+  // Member sets own emoji reaction
+  assert.equal(await patchReactions('local-react-1', { '42': s('❤️') }, b), 200, 'recipient can react with emoji');
+  // Other member adds own drawing sticker reaction without touching peer
+  assert.equal(await patchReactions('local-react-1', { '42': s('❤️'), '07': s(stickerRef) }, a), 200, 'sender can react with sticker');
+  // Stranger cannot react
+  assert.equal(await patchReactions('local-react-1', { '42': s('❤️'), '07': s(stickerRef), '99': s('👍') }, c), 403, 'non-member cannot react');
+  // Member cannot overwrite another user's reaction
+  assert.equal(await patchReactions('local-react-1', { '42': s('😂'), '07': s('👍') }, b), 403, 'cannot modify peer reaction');
+  // Invalid zen-media ref rejected
+  assert.equal(await patchReactions('local-react-1', { '42': s('zen-media:invalid'), '07': s(stickerRef) }, b), 403, 'invalid mediaRef rejected');
+  // Member removes own reaction
+  assert.equal(await patchReactions('local-react-1', { '07': s(stickerRef) }, b), 200, 'recipient can remove own reaction');
+
+  // Saved stickers: owner-only under zenUsers/{uid}/stickers/{id}
+  const saved = { ref: s(stickerRef), createdAt: n(100) };
+  assert.equal(await commit('zenUsers/07/stickers/media_07_draw1-s.png', saved, a), 200, 'owner can save sticker');
+  assert.equal(await status('/zenUsers/07/stickers/media_07_draw1-s.png', { auth: a }), 200, 'owner can read saved sticker');
+  assert.equal(await status('/zenUsers/07/stickers/media_07_draw1-s.png', { auth: b }), 403, 'other user cannot read saved sticker');
+  assert.equal(await commit('zenUsers/07/stickers/media_07_draw1-s.png', saved, b), 403, 'other user cannot write saved sticker');
+  assert.equal(await commit('zenUsers/07/stickers/bad', { ref: s('data:image/png;base64,AA=='), createdAt: n(100) }, a), 403, 'non-mediaRef rejected');
+  assert.equal(await status('/zenUsers/07/stickers/media_07_draw1-s.png', { method: 'DELETE', auth: a }), 200, 'owner can delete saved sticker');
+});
