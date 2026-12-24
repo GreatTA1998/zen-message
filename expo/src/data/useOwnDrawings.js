@@ -1,52 +1,71 @@
-import { useEffect, useMemo, useState } from 'react';
+import { ownDrawingsStorage as storage, subscribeOwnDrawings, updateRecord } from './ownDrawingsStore.js';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getDocs } from 'firebase/firestore';
 import { firestoreDb } from './firebase';
 import { threadQuery } from './thread';
-import { loadCache, saveCache } from '../session.js';
-import { collectOwnDrawings, isStickerRef, mergeStickerLists } from '../stickers.js';
+import { collectOwnDrawings, isStickerRef } from '../stickers.js';
+import { addOwn, backfillOwnDrawings, parseRecord, pendingOwnDrawings, recordKey, splitShelf } from './ownDrawings.js';
 
-/** Newest messages scanned per chat for the user's own drawings (same rules-allowed thread query the chat itself uses). */
+/** Newest messages scanned per chat, once per account, by the lazy backfill. */
 const SCAN = 300;
-
-/** Drawings the signed-in user sent across every chat, newest first. Read per chat with the existing thread queries, cached per account for cold start, and merged with own drawings seen live (open chat, outbox). */
-export function useOwnDrawings(uid, chatIds, liveMessages = [], pendingKey = '') {
-  const [state, setState] = useState({ uid: null, items: [] });
+/**
+ * Saved stickers and own drawings (both from the live zenUsers/{uid}/stickers listener, split by the local record),
+ * plus in-flight outbox drawings and own drawings visible in the open chat. The historical scan runs at most once
+ * per account, lazily, when the lazy flag turns true (hold menu or sticker tray opened).
+ */
+export function useOwnDrawings(uid, chatIds, shelf = [], { pending = [], visible = [], lazy = false, saveShelf } = {}) {
+  const [state, setState] = useState({ uid: null, rec: null });
   const key = (chatIds || []).join(',');
+  const saveRef = useRef(saveShelf); saveRef.current = saveShelf;
 
   useEffect(() => {
-    if (!uid) { setState({ uid: null, items: [] }); return undefined; }
+    if (!uid) { setState({ uid: null, rec: null }); return undefined; }
     let alive = true;
-    loadCache('ownDrawings.' + uid).then((rows) => {
-      if (alive && Array.isArray(rows)) setState((cur) => (cur.uid === uid && cur.items.length ? cur : { uid, items: rows }));
-    });
-    return () => { alive = false; };
+    const onChange = (u, rec) => { if (alive && u === uid) setState({ uid, rec }); };
+    const off = subscribeOwnDrawings(onChange);
+    storage.getItem(recordKey(uid)).then((raw) => { if (alive) setState((cur) => (cur.uid === uid && cur.rec ? cur : { uid, rec: parseRecord(raw) })); }, () => {});
+    return () => { alive = false; off(); };
   }, [uid]);
 
+  // Own drawings visible in the open chat (already loaded, no extra reads) are remembered locally, so they stay
+  // under "Your drawings" even when they were saved to the shelf before this version.
+  const visibleOwn = useMemo(() => collectOwnDrawings(visible, uid).filter((i) => isStickerRef(i.ref)), [visible, uid]);
+  const visibleKey = visibleOwn.map((i) => i.ref).join(',');
+  useEffect(() => {
+    if (uid && visibleKey) updateRecord(uid, (rec) => addOwn(rec, visibleKey.split(',')));
+  }, [uid, visibleKey]);
+
+  const backfilling = useRef(false);
   useEffect(() => {
     const db = firestoreDb();
     const ids = key ? key.split(',') : [];
-    if (!uid || !db || !ids.length) return undefined;
-    let alive = true;
-    Promise.all(ids.map((peer) => getDocs(threadQuery(db, uid, peer, null, SCAN)).then(
-      (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() })),
-      (err) => { console.warn('[stickers] own drawings', err?.code || err?.message); return null; },
-    ))).then((pages) => {
-      if (!alive) return;
-      const ok = pages.filter(Boolean);
-      if (!ok.length) return;
-      // A chat that failed to load keeps its cached drawings instead of dropping them.
-      setState((cur) => ({ uid, items: mergeStickerLists([collectOwnDrawings(ok.flat(), uid), pages.some((p) => !p) && cur.uid === uid ? cur.items : []], 60) }));
-    });
-    return () => { alive = false; };
-  }, [uid, key, pendingKey]);
+    if (!lazy || !uid || !db || !ids.length || backfilling.current || !saveRef.current) return;
+    backfilling.current = true;
+    backfillOwnDrawings({
+      uid,
+      chatIds: ids,
+      storage,
+      scanChat: (peer) => getDocs(threadQuery(db, uid, peer, null, SCAN)).then((snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+      saveShelf: (ref, createdAt) => saveRef.current(ref, createdAt),
+    }).then(
+      (res) => {
+        backfilling.current = res.complete === true;
+        if (res.ran) storage.getItem(recordKey(uid)).then((raw) => setState({ uid, rec: parseRecord(raw) }), () => {});
+      },
+      () => { backfilling.current = false; },
+    );
+  }, [lazy, uid, key]);
 
-  const live = useMemo(() => collectOwnDrawings(liveMessages, uid), [liveMessages, uid]);
-  const items = useMemo(
-    () => mergeStickerLists([live, state.uid === uid ? state.items : []], 60).filter((i) => isStickerRef(i.ref)),
-    [live, state, uid],
-  );
+  const rec = state.uid === uid && state.rec ? state.rec : null;
+  const pendingOwn = useMemo(() => pendingOwnDrawings(pending, uid), [pending, uid]);
+  return useMemo(() => {
+    const live = dedupe([...pendingOwn, ...visibleOwn]);
+    if (!rec) return { saved: shelf, own: live };
+    return splitShelf(shelf, rec, live);
+  }, [shelf, rec, pendingOwn, visibleOwn]);
+}
 
-  useEffect(() => { if (uid && state.uid === uid && state.items.length) saveCache('ownDrawings.' + uid, state.items); }, [uid, state]);
-
-  return items;
+function dedupe(list) {
+  const seen = new Set();
+  return list.filter((i) => i?.ref && !seen.has(i.ref) && (seen.add(i.ref), true));
 }

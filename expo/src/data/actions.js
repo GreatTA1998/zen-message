@@ -10,6 +10,8 @@ import {
   CODES, GROUP, MESSAGE, PROFILE, PUSH, STICKERS, USER, edgeDoc, isGroupId, isReactionValue, isUid, isZenId, messageDoc, normalizeId, profileDoc, pushDoc, settingsDoc, stickerDoc, stickerDocId,
 } from './schema.js';
 import { READ } from '../unread.js';
+import { isMediaRef } from '../mediaRef.js';
+import { rememberOwnDrawing } from './ownDrawingsStore.js';
 
 const fail = (code) => { const e = new Error(code); e.code = code; throw e; };
 const db = () => { const d = firestoreDb(); if (!d) fail('unavailable'); return d; };
@@ -168,7 +170,7 @@ export const saveAvatar = async (photo) => patchProfile({ avatar: photo ? await 
 export async function sendMessage(item) {
   const me = requireUid(), d = db();
   const existing = await getDoc(doc(d, MESSAGE, item.id));
-  if (existing.exists()) return;
+  if (existing.exists()) { if (isMediaRef(existing.data()?.sticker)) rememberOwnDrawing(me, existing.data().sticker, ensureShelfSticker).catch(() => {}); return; }
   const uploaded = await offloadMedia(
     { clientId: item.id, body: item.body, photo: item.photo, sticker: item.sticker, intent: item.intent },
     { put: (id, data) => media().put(id, data) },
@@ -188,6 +190,7 @@ export async function sendMessage(item) {
   });
   if (!data) fail('message_invalid');
   await setDoc(doc(d, MESSAGE, item.id), { ...data, sentAt: serverTimestamp() });
+  if (isMediaRef(data.sticker)) rememberOwnDrawing(me, data.sticker, ensureShelfSticker).catch(() => {});
   markRead({ [normalizeId(item.contactId)]: Math.max(Date.now(), Number(item.createdAt) || 0) }).catch((e) => console.warn('[read] send', e));
   try { await hostPost('/api/notify/route', { messageId: item.id }, await idToken()); } catch { /* cron retries */ }
 }
@@ -236,12 +239,21 @@ export async function unregisterPushToken(t) {
 }
 
 /** Save a drawing mediaRef into the current user's personal cross-chat sticker shelf. */
-export async function saveSticker(ref) {
+export async function saveSticker(ref, createdAt = Date.now()) {
   const me = requireUid();
   const id = stickerDocId(ref);
-  const payload = stickerDoc({ ref, createdAt: Date.now() });
+  const payload = stickerDoc({ ref, createdAt });
   if (!id || !payload) fail('sticker_invalid');
   await setDoc(doc(db(), USER, me, STICKERS, id), payload);
+}
+
+/** Backfill: put an own drawing on the shelf unless it is already there (keeps its saved time and order). */
+export async function ensureShelfSticker(ref, createdAt) {
+  const me = requireUid();
+  const id = stickerDocId(ref);
+  if (!id || !stickerDoc({ ref })) fail('sticker_invalid');
+  if ((await getDoc(doc(db(), USER, me, STICKERS, id))).exists()) return;
+  await saveSticker(ref, createdAt);
 }
 
 /** Remove a drawing mediaRef from the current user's personal sticker shelf. */

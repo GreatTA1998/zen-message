@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
@@ -15,6 +15,8 @@ import { firebaseAuth } from './src/data/firebase';
 import { LoginView } from './src/LoginView';
 import { OnboardingView } from './src/OnboardingView';
 import { cancelArmedDigest, prepareNotifications } from './src/notify';
+import * as Notifications from 'expo-notifications';
+import { watchForegroundReconnect, watchNotificationOpenReconnect } from './src/data/reconnect';
 import { useTheme } from './src/chatTheme';
 import { ErrorBoundary, SafeMode, resolveBootPhase, safeDetail } from './src/boot';
 import { ChatScreen } from './src/ChatScreen';
@@ -51,6 +53,14 @@ function Root() {
   useFont();
   const [prepDone, setPrepDone] = useState(false), { paper } = useTheme(), [bootKey, setBootKey] = useState(0), [notice, setNotice] = useState(''), [signingIn, setSigningIn] = useState(false);
   const { uid, ready: authReady } = useAuthUser();
+
+  // Firestore's long-poll connection can go stale while iOS keeps the app in the background: reconnect on every
+  // return to the foreground and on every notification tap, so new messages show immediately.
+  useEffect(() => {
+    const stopState = watchForegroundReconnect(AppState);
+    const stopTap = watchNotificationOpenReconnect(Notifications);
+    return () => { stopState(); stopTap(); };
+  }, []);
 
   useEffect(() => {
     const expo = Constants.expoConfig;
