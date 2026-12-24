@@ -1,20 +1,11 @@
 name: CI
-on:
-  pull_request:
-  push:
-    branches: [main]
+on: [pull_request]
 jobs:
   unit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            expo/package-lock.json
+        with: { node-version: "22" }
       - run: npm ci && npm test
-      - working-directory: expo
-        run: npm ci && npm test
+      - run: cd expo && npm ci && npm test

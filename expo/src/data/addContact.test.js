@@ -70,3 +70,17 @@ test('already connected or same-name duplicate returns the id without writing', 
   assert.equal(await addContact('42'), '42');
   assert.equal(store['zenUsers/07/contacts/42'], undefined);
 });
+
+test('lookup and add settle while inbox reads are in flight', async () => {
+  reset();
+  const { lookup, addContact } = await import('./actions.js?live');
+  const { collection, getDocs } = await import('firebase/firestore');
+  for (let i = 0; i < 3; i += 1) getDocs(collection({}, 'zenUsers', '07', 'contacts'));
+  const t0 = Date.now();
+  assert.deepEqual(await lookup('42'), { found: true, name: 'Gus' });
+  assert.ok(Date.now() - t0 < latency * 3 + 80, 'lookup waited ' + (Date.now() - t0) + 'ms');
+  for (let i = 0; i < 3; i += 1) getDocs(collection({}, 'zenUsers', '07', 'contacts'));
+  const t1 = Date.now();
+  assert.equal(await addContact('42'), '42');
+  assert.ok(Date.now() - t1 < latency * 6 + 80, 'add waited ' + (Date.now() - t1) + 'ms');
+});
