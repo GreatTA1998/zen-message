@@ -1,28 +1,37 @@
+import { useContext } from 'react';
 import { Image, Text, View } from 'react-native';
-import { avatarGlyph, avatarTone } from './people';
+import { avatarInitialsStyle } from './people';
+import { DEFAULT_AVATARS, defaultAvatarFor } from './defaultAvatars';
+import { avatarSeed } from './defaultAvatarPick';
+import { useFont } from './fontPrefs';
+import { Redact, useTheme } from './chatTheme';
+import { useMediaUri } from './useMediaUri';
+import { isMediaRef } from './mediaRef';
 
 export const LOGO = require('../assets/logo.jpg');
+const round = (d) => ({ width: d, height: d, borderRadius: d / 2, alignItems: 'center', justifyContent: 'center' });
 
-export function PersonAvatar({ id, name, uri, size = 54, style, testID, dashed }) {
+/** Photo (a zen-media ref from this person's own folder, media/<id>/, or a URL), else this person's default zen picture; masked to a plain disc while a bug-report capture redacts the screen. */
+export function PersonAvatar({ id, name, uri: ref, avatarIndex, size = 54, style, testID, dashed }) {
+  const redact = useContext(Redact), uri = useMediaUri(redact || (isMediaRef(ref) && !ref.includes(`/${id}/`)) ? null : ref);
   const disk = dashed ? size - 8 : size;
-  const { bg, fg } = avatarTone(id);
+  const { scale } = useFont();
+  const dark = useTheme().mode === 'dark', bg = dark ? '#2A3040' : '#E6E7EA', fg = dark ? '#C9D0DC' : '#4A4F59';
+  const defaultSource = Number.isInteger(avatarIndex)
+    ? DEFAULT_AVATARS[((avatarIndex % DEFAULT_AVATARS.length) + DEFAULT_AVATARS.length) % DEFAULT_AVATARS.length]
+    : defaultAvatarFor(avatarSeed(id, name));
   const face = uri ? (
-    <Image testID={testID} source={{ uri }} resizeMode="cover" style={{ width: disk, height: disk, borderRadius: disk / 2 }} />
+    <Image testID={testID} source={{ uri }} resizeMode="cover" style={round(disk)} />
   ) : (
-    <View testID={testID} style={{ width: disk, height: disk, borderRadius: disk / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ color: fg, fontSize: Math.round(disk * 0.34), fontWeight: '600' }}>{avatarGlyph(name, id)}</Text>
-    </View>
+    redact ? (
+      <View testID={testID} style={[round(disk), { backgroundColor: bg }]}>
+        <Text style={{ color: fg, fontWeight: '600', ...avatarInitialsStyle('•', disk, scale) }}>•</Text>
+      </View>
+    ) : (
+      <Image testID={testID} source={defaultSource} resizeMode="cover" style={[round(disk), { overflow: 'hidden', backgroundColor: bg }]} />
+    )
   );
   return (
-    <View
-      style={[
-        dashed
-          ? { width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderStyle: 'dashed', borderColor: '#1c1c1c', alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' }
-          : { width: size, height: size, borderRadius: size / 2, borderWidth: 1, borderColor: '#1c1c1c', overflow: 'hidden' },
-        style,
-      ]}
-    >
-      {face}
-    </View>
+    <View style={[round(size), { overflow: 'hidden' }, style]}>{face}</View>
   );
 }

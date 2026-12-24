@@ -1,14 +1,18 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { normalizeCode } from './people.js';
 import { parseOutbox, serializeOutbox } from './outbox.js';
+import { normalizeArchivedMap, normalizeIdList } from './contactOrder.js';
 
-const S = 'zen-message.session';
 const P = 'zen-message.picked-contact';
 const D = 'zen-message.draft';
 const O = 'zen-message.opened-at';
 const X = 'zen-message.outbox';
 const M = 'zen-message.outbox-media.';
 const H = 'zen-message.harness';
+const F = 'zen-message.font';
+const C = 'zen-message.cache.';
+const R = 'zen-message.contact-order.';
+const A = 'zen-message.archived-contacts.';
 
 async function get(key, fallback = null) {
   try {
@@ -18,26 +22,49 @@ async function get(key, fallback = null) {
   }
 }
 
+async function getJson(key) {
+  try { return JSON.parse((await get(key)) || 'null'); } catch { return null; }
+}
+async function dropKeys(match) {
+  try {
+    const keys = (await AsyncStorage.getAllKeys()).filter(match);
+    if (keys.length) await AsyncStorage.multiRemove(keys);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 async function put(key, value) {
   if (value == null || value === '') await AsyncStorage.removeItem(key);
   else await AsyncStorage.setItem(key, value);
 }
 
-export const loadSession = () => get(S);
-export const saveSession = (token) => put(S, token || null);
-/** Optional Simulator/harness stub: `{ id, firstName, friendId, friendName }`. Production never writes this. */
+/** Optional Simulator/harness stub: `{ id, firstName, friendId, friendName, customToken? }`. Production never writes this. */
 export async function loadHarness() {
-  try {
-    const parsed = JSON.parse((await get(H, 'null')) || 'null');
-    return parsed && typeof parsed === 'object' && typeof parsed.id === 'string' ? parsed : null;
-  } catch {
-    return null;
-  }
+  const parsed = await getJson(H);
+  return parsed && typeof parsed === 'object' && typeof parsed.id === 'string' ? parsed : null;
+}
+/** Drop a one-shot sim customToken after Firebase has consumed it (never log the token). */
+export async function clearHarnessToken() {
+  const harness = await loadHarness();
+  if (!harness?.customToken) return;
+  const { customToken: _drop, ...rest } = harness;
+  await put(H, JSON.stringify(rest));
 }
 export const loadPickedContact = async () => normalizeCode(await get(P, '')) || null;
 export const savePickedContact = (id) => put(P, normalizeCode(id) || null);
-export const loadDraft = async () => (await get(D, '')) || '';
-export const saveDraft = (text) => put(D, text || null);
+const draftKey = (scope) => (typeof scope === 'string' && scope ? D + '.' + scope : D);
+export async function loadDraft(scope) {
+  const text = (await get(draftKey(scope), '')) || '';
+  // One-time move of the old shared main draft to the first contact opened.
+  if (text || typeof scope !== 'string' || !scope.startsWith('c.')) return text;
+  const legacy = (await get(D, '')) || '';
+  if (legacy) { await put(draftKey(scope), legacy); await put(D, null); }
+  return legacy;
+}
+export const saveDraft = (text, scope) => put(draftKey(scope), text || null);
+/** Auth teardown: drop the main draft, every reply draft (zen-message.draft.<messageId>) and the message cache. */
+export const clearDrafts = () => dropKeys((key) => key === D || key.startsWith(D + '.') || key.startsWith(C));
 export const saveOutbox = (items, ownerId) => put(X, serializeOutbox(items, ownerId));
 export async function loadOutbox(ownerId) {
   return parseOutbox(await get(X, null), ownerId);
@@ -50,32 +77,65 @@ export const outboxMedia = {
     return AsyncStorage.setItem(M + id, JSON.stringify({ photo: media.photo || null, sticker: media.sticker || null }));
   },
   get: async (id) => {
-    try {
-      const parsed = JSON.parse((await AsyncStorage.getItem(M + id)) || 'null');
-      return parsed && typeof parsed === 'object' ? parsed : null;
-    } catch {
-      return null;
-    }
+    const parsed = await getJson(M + id);
+    return parsed && typeof parsed === 'object' ? parsed : null;
   },
   remove: async (id) => id && AsyncStorage.removeItem(M + id),
 };
 
 export async function clearOutbox() {
   await put(X, null);
-  try {
-    const keys = (await AsyncStorage.getAllKeys()).filter((key) => key.startsWith(M));
-    if (keys.length) await AsyncStorage.multiRemove(keys);
-  } catch {
-    /* queue already cleared */
-  }
+  await dropKeys((key) => key.startsWith(M));
 }
 
-export async function loadOpenedAt() {
-  try {
-    const parsed = JSON.parse((await get(O, '{}')) || '{}');
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
+/** One-time move of the old per-device opened-at map into synced read state: read it, then drop it. */
+export async function takeLegacyOpenedAt() {
+  const parsed = await getJson(O);
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
 }
-export const saveOpenedAt = (map) => put(O, JSON.stringify(map || {}));
+export const dropLegacyOpenedAt = () => AsyncStorage.removeItem(O);
+export async function loadFontPref() {
+  const parsed = await getJson(F);
+  return parsed && typeof parsed === 'object' ? parsed : null;
+}
+export const saveFontPref = (pref) => put(F, JSON.stringify(pref));
+
+/** Last server copy of the inbox and each chat's newest page, so a cold start renders before the network answers. */
+export const loadCache = (key) => getJson(C + key);
+const cacheTimers = {};
+let cacheUid = null;
+/** Auth change: drop pending writes; later ones land only under the signed-in account's keys (inbox.<uid>, thread.<uid>/…). */
+export function setCacheUid(uid) {
+  cacheUid = uid;
+  Object.values(cacheTimers).forEach(clearTimeout);
+}
+export function saveCache(key, value) {
+  clearTimeout(cacheTimers[key]);
+  cacheTimers[key] = setTimeout(() => key.split(/[./]/)[1] === cacheUid && put(C + key, JSON.stringify(value)).catch(() => {}), 400);
+}
+
+/** Per-account custom contact strip order (array of normalized contact IDs). */
+export async function loadContactOrder(uid) {
+  const id = normalizeCode(uid);
+  if (!id) return [];
+  return normalizeIdList(await getJson(R + id));
+}
+export async function saveContactOrder(uid, ids) {
+  const id = normalizeCode(uid);
+  if (!id) return;
+  const clean = normalizeIdList(ids);
+  await put(R + id, clean.length ? JSON.stringify(clean) : null);
+}
+
+/** Per-account archived contacts map ({ [contactId]: archivedAtMs }). */
+export async function loadArchivedContacts(uid) {
+  const id = normalizeCode(uid);
+  if (!id) return {};
+  return normalizeArchivedMap(await getJson(A + id));
+}
+export async function saveArchivedContacts(uid, map) {
+  const id = normalizeCode(uid);
+  if (!id) return;
+  const clean = normalizeArchivedMap(map);
+  await put(A + id, Object.keys(clean).length ? JSON.stringify(clean) : null);
+}

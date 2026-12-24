@@ -2,9 +2,8 @@ import { signInAnonymously } from 'firebase/auth';
 import { firebaseAuth } from './firebaseAuth.js';
 
 /**
- * Firebase identity for Storage uploads/reads. Uses the signed-in Firebase user (Google/Apple on web, Google on iOS)
- * and otherwise an anonymous Firebase user (Apple on iOS never signs into Firebase). Requires the Anonymous
- * provider to be enabled in Firebase Auth. Returns null when unavailable → the app falls back to inline media.
+ * Firebase identity for Storage. Prefers the signed-in user (custom-token Zen ID); falls back to anonymous
+ * when nobody is signed in. Returns null when unavailable → the app falls back to inline media.
  */
 let pending = null;
 export async function mediaAuth() {

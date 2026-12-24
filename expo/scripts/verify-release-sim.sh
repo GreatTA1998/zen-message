@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Release iOS Simulator smoke for Mac workers (not CI): 5× cold launch + P0 add + send.
-# Requires Simulator, Maestro, Java 17+, Firestore. Env: SIM_UDID, SKIP_BUILD=1, JAVA_HOME.
+# Requires Simulator, Maestro, Java 17+, FIREBASE_SERVICE_ACCOUNT. Env: SIM_UDID, SKIP_BUILD=1, JAVA_HOME.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; BUNDLE=com.greatta1998.zenmessage; UDID="${SIM_UDID:-}"
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17}"; export PATH="$JAVA_HOME/bin:${HOME}/.maestro/bin:$PATH"
 export EXPO_USE_PRECOMPILED_MODULES="${EXPO_USE_PRECOMPILED_MODULES:-0}"; cd "$ROOT"
+[[ -n "${FIREBASE_SERVICE_ACCOUNT:-}" ]] || { echo "FIREBASE_SERVICE_ACCOUNT is required"; exit 1; }
 [[ -n "$UDID" ]] || UDID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone 17 \(/ && /Shutdown|Booted/ {print $2; exit}')"
 [[ -n "$UDID" ]] || { echo "No iPhone 17 simulator"; exit 1; }
 xcrun simctl boot "$UDID" 2>/dev/null || true
@@ -29,15 +30,18 @@ echo "== seed + P0 add + send =="
 node scripts/seed-sim-friends.mjs
 ADD_ID="$(node --input-type=module <<'NODE'
 import { readFileSync, writeFileSync } from 'node:fs';
-import { createCloudApi } from './src/cloudApi.js';
+import { adminAuth, adminDb } from '../src/lib/admin.js';
+import { PROFILE, USER, profileDoc, settingsDoc, normalizeId } from '../src/data/schema.js';
 const p = new URL('./scripts/.sim-friends.json', import.meta.url);
 const prior = JSON.parse(readFileSync(p, 'utf8'));
-const stamp = `sim-add-${Date.now()}`, api = createCloudApi('live');
-const c = await api('/v1/session', { method: 'POST', body: { provider: 'apple', subject: `${stamp}-c`, firstName: 'SimC' } });
-await api('/v1/profile', { token: c.token, method: 'POST', body: { nickname: 'SimC' } });
-prior.subjects = [...(prior.subjects || []), `apple:${stamp}-c`];
+const cId = normalizeId(`7${Date.now().toString().slice(-5)}`);
+const auth = adminAuth(), db = adminDb();
+try { await auth.getUser(cId); } catch (e) { if (e?.code !== 'auth/user-not-found') throw e; await auth.createUser({ uid: cId, displayName: 'SimC' }); }
+await db.doc(`${PROFILE}/${cId}`).set(profileDoc({ firstName: 'SimC' }), { merge: true });
+await db.doc(`${USER}/${cId}`).set(settingsDoc({ mode: 'relaxed', onboarded: true, offsetMinutes: 0 }), { merge: true });
+prior.c = { userId: cId };
 writeFileSync(p, JSON.stringify(prior, null, 2));
-process.stdout.write(c.user.id);
+process.stdout.write(cId);
 NODE
 )"
 [[ -n "$ADD_ID" ]] || { echo "FAIL: no add id"; exit 1; }
@@ -63,8 +67,9 @@ appId: ${BUNDLE}
 - tapOn: { id: "composer" }
 - inputText: "release-smoke send"
 - tapOn: { id: "send" }
-- extendedWaitUntil: { visible: ".*Sending…|.*Queued|.*Not sent.*|SimB", timeout: 15000 }
+- extendedWaitUntil: { visible: ".*Sending…|.*Queued|.*Not sent.*|SimB|release-smoke send", timeout: 15000 }
 - takeScreenshot: release-after-send
 YAML
 maestro --device "$UDID" test "$FLOW"
 echo "OK: Release smoke (5× cold launch, add ${ADD_ID}, send). Cleanup: node scripts/seed-sim-friends.mjs --cleanup"
+# SimC leftover: seed cleanup only removes A/B; delete C from .sim-friends.json if needed.

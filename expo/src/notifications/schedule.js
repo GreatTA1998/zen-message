@@ -5,10 +5,10 @@ import { dailyClock, nextDaily, scheduledChoices } from './time.js';
  *  Effects: present | schedule-digest | cancel-digest. `notify` is the deferred-notify source of truth; `digest` is the next wave. */
 const NONE = (state) => ({ state, effects: [] });
 const isZen = (intent) => intent === 'anytime';
-export const isReceiveBy = isReceiveByIntent;
+const isReceiveBy = isReceiveByIntent;
 const isWaitingIntent = (intent) => isZen(intent) || isReceiveBy(intent) || intent === 'timely';
 export const heldMessages = (messages) => messages.filter((m) => isWaitingIntent(m.intent) && !m.visible);
-export const revealIds = (messages, ids) => messages.map((m) => (ids.has(m.id) ? { ...m, visible: true, releaseAt: null } : m));
+const revealIds = (messages, ids) => messages.map((m) => (ids.has(m.id) ? { ...m, visible: true, releaseAt: null } : m));
 const pending = (queue) => (queue || []).filter((i) => i && i.status === 'pending' && typeof i.dueAt === 'number');
 export const pendingNotifyIds = (state) => new Set(pending(state?.notify).map((i) => i.messageId));
 const patchQueue = (queue, ids, status, reason) => (queue || []).map((i) => (ids.has(i.messageId) && i.status === 'pending' ? { ...i, status, reason } : i));
@@ -18,12 +18,18 @@ export function immediatePlan(message, loud = false) {
   const quiet = !loud && message.intent === 'timely';
   return { title: message.contactName, body: noticeText(message), quiet, data: { kind: quiet ? 'timely' : 'realtime', quiet, messageIds: [message.id] } };
 }
-export function digestPlan(messages) {
+/** Nothing to summarize: still sent so a quiet day is distinguishable from a broken pipeline. */
+const EMPTY_SUMMARY_BODY = 'No new messages today';
+const emptySummaryPlan = (at) => ({ title: 'Daily summary', body: EMPTY_SUMMARY_BODY, quiet: false, data: { kind: 'digest', quiet: false, messageIds: [], at } });
+export function digestPlan(messages, summary = false) {
   const ordered = [...messages].sort((a, b) => a.createdAt - b.createdAt);
   const names = [...new Set(ordered.map((m) => m.contactName))];
   const who = names.length <= 3 ? names.join(', ') : `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
-  const body = ordered.length === 1 ? `${ordered[0].contactName}: ${noticeText(ordered[0])}` : `${ordered.length} messages · ${who}`;
-  return { title: 'Zen Message', body, quiet: false, data: { kind: 'digest', quiet: false, messageIds: ordered.map((m) => m.id) } };
+  const preview = (m) => (/^G\d/.test(m.contactId || '') ? noticeText(m) : `${m.contactName}: ${noticeText(m)}`);
+  const chats = new Set(ordered.map((m) => m.contactId || m.contactName)).size, n = ordered.length;
+  const body = !summary ? (n === 1 ? `${ordered[0].contactName}: ${noticeText(ordered[0])}` : `${n} messages · ${who}`)
+    : `${n} new message${n === 1 ? '' : 's'} in ${chats} chat${chats === 1 ? '' : 's'}\n${preview(ordered[n - 1])}`.slice(0, 240);
+  return { title: summary ? 'Daily summary' : 'Zen Message', body, quiet: false, data: { kind: 'digest', quiet: false, messageIds: ordered.map((m) => m.id) } };
 }
 
 /** Legacy docs had held messages + digest only; fold any still-held rows into `notify` once. */
@@ -37,18 +43,28 @@ function ensureNotify(state) {
   return added.length ? { ...state, notify: [...(state.notify || []), ...added] } : state;
 }
 
-/** Next notify wave from pending items (keeps local-arm flag when the moment is unchanged). */
-export function holdDigest(state) {
+/** Next wave: the earliest pending notify, or the daily summary when that comes first. With `dailySummary` set (the
+ *  Firestore-backed server), Focus ON always has a summary due, empty if nothing is pending, so a silent day never
+ *  looks like a broken pipeline. */
+export function holdDigest(state, now = Date.now(), offsetMinutes = state.offsetMinutes) {
   const base = ensureNotify(state);
-  const items = pending(base.notify);
-  if (!items.length) return { state: { ...base, digest: null }, effects: base.digest ? [{ type: 'cancel-digest' }] : [] };
-  const at = Math.min(...items.map((i) => i.dueAt));
-  const ids = items.filter((i) => i.dueAt === at).map((i) => i.messageId);
-  const msgs = (base.messages || []).filter((m) => ids.includes(m.id));
-  const plan = digestPlan(msgs.length ? msgs : ids.map((id) => ({ id, contactName: 'Zen', body: '', createdAt: 0 })));
-  const digest = { at, messageIds: plan.data.messageIds, presented: false };
-  if (base.digest?.at === at && base.digest.platformScheduled) digest.platformScheduled = true;
-  return { state: { ...base, digest }, effects: [{ type: 'schedule-digest', at, plan }] };
+  const items = pending(base.notify), clock = dailyClock(base);
+  const kept = base.digest?.summary && !base.digest.presented ? base.digest : null;
+  const summaryAt = !base.dailySummary || base.mode === 'relaxed' ? Infinity : (kept && kept.at <= now ? kept.at : nextDaily(new Date(now), clock.hour, clock.minute, offsetMinutes).getTime());
+  const itemAt = items.length ? Math.min(...items.map((i) => i.dueAt)) : Infinity;
+  if (itemAt === Infinity && summaryAt === Infinity) return { state: { ...base, digest: null }, effects: base.digest ? [{ type: 'cancel-digest' }] : [] };
+  let digest, plan;
+  if (summaryAt < itemAt || (kept && kept.at <= now)) {
+    plan = emptySummaryPlan(summaryAt);
+    digest = { at: summaryAt, messageIds: [], presented: false, summary: true };
+  } else {
+    const ids = items.filter((i) => i.dueAt === itemAt).map((i) => i.messageId);
+    const msgs = (base.messages || []).filter((m) => ids.includes(m.id));
+    plan = digestPlan(msgs.length ? msgs : ids.map((id) => ({ id, contactName: 'Zen', body: '', createdAt: 0 })));
+    digest = { at: itemAt, messageIds: plan.data.messageIds, presented: false };
+  }
+  if (base.digest?.at === digest.at && base.digest.platformScheduled) digest.platformScheduled = true;
+  return { state: { ...base, digest }, effects: [{ type: 'schedule-digest', at: digest.at, plan }] };
 }
 
 /** Incoming message: override / Focus OFF / timely → push now; zen → hold until summary; receive-by → visible now, notify by T. */
@@ -61,9 +77,7 @@ export function receive(state, message, { override, now, offsetMinutes, releaseA
   }
   const clock = dailyClock(state);
   const summaryAt = nextDaily(new Date(now), clock.hour, clock.minute, offsetMinutes).getTime();
-  const deadline = typeof releaseAt === 'number' && Number.isFinite(releaseAt) && releaseAt > now
-    ? releaseAt
-    : scheduledChoices(new Date(now), offsetMinutes)[0].getTime();
+  const deadline = typeof releaseAt === 'number' && Number.isFinite(releaseAt) && releaseAt > now ? releaseAt : scheduledChoices(new Date(now), offsetMinutes)[0].getTime();
   const dueAt = isReceiveBy(message.intent) ? deadline : summaryAt;
   const visible = isReceiveBy(message.intent); // receive-by is readable now; only the notify waits
   const item = { messageId: stamped.id, contactId: stamped.contactId, intent: stamped.intent, dueAt, status: 'pending' };
@@ -71,23 +85,17 @@ export function receive(state, message, { override, now, offsetMinutes, releaseA
     ...state,
     messages: [...(state.messages || []), { ...stamped, visible, releaseAt: dueAt }],
     notify: [...(state.notify || []), item],
-  });
+  }, now, offsetMinutes);
 }
 
 /** Focus OFF: reveal held zen, cancel pending notifies (social). */
-export function setMode(state, mode) {
+export function setMode(state, mode, now = Date.now()) {
   if ((mode !== 'relaxed' && mode !== 'batched') || mode === state.mode) return NONE(state);
-  if (mode === 'batched') return NONE({ ...state, mode });
+  if (mode === 'batched') return holdDigest({ ...state, mode }, now);
   const ids = new Set(heldMessages(state.messages).map((m) => m.id));
   const pendingIds = new Set(pending(state.notify).map((i) => i.messageId));
   return {
-    state: {
-      ...state,
-      mode,
-      messages: revealIds(state.messages, ids),
-      notify: patchQueue(state.notify, pendingIds, 'satisfied', 'social'),
-      digest: null,
-    },
+    state: { ...state, mode, messages: revealIds(state.messages, ids), notify: patchQueue(state.notify, pendingIds, 'satisfied', 'social'), digest: null },
     effects: state.digest ? [{ type: 'cancel-digest' }] : [],
   };
 }
@@ -107,11 +115,11 @@ export function setSchedule(state, hour, minute, now, offsetMinutes) {
     changed = true;
     return { ...i, dueAt: at };
   });
-  return holdDigest({ ...state, dayHour: next.hour, dayMinute: next.minute, messages, notify });
+  return holdDigest({ ...state, dayHour: next.hour, dayMinute: next.minute, messages, notify }, now, offsetMinutes);
 }
 
 /** Zone change: re-anchor pending zen to the first summary after they arrived. */
-export function rezone(state, offsetMinutes) {
+export function rezone(state, offsetMinutes, now = Date.now()) {
   const clock = dailyClock(state);
   let changed = false;
   const byId = new Map();
@@ -130,64 +138,58 @@ export function rezone(state, offsetMinutes) {
     changed = true;
     return { ...i, dueAt: at };
   });
-  return changed ? holdDigest({ ...state, messages, notify }) : NONE(state);
+  return changed ? holdDigest({ ...state, messages, notify, offsetMinutes }, now, offsetMinutes) : NONE(state);
 }
 
-/** Open a thread: receive-by (and any pending for that contact) is already seen → no notify. */
-export function seenContact(state, contactId) {
+/** Open a thread: receive-by is already seen → no notify. Zen stays: opening a chat does not drop it from the daily summary. */
+export function seenContact(state, contactId, now = Date.now()) {
   const id = String(contactId || '');
   if (!id) return NONE(state);
-  const ids = new Set(pending(state.notify).filter((i) => i.contactId === id).map((i) => i.messageId));
+  const ids = new Set(pending(state.notify).filter((i) => i.contactId === id && !isZen(i.intent)).map((i) => i.messageId));
   if (!ids.size) return NONE(state);
-  return holdDigest({ ...state, notify: patchQueue(state.notify, ids, 'satisfied', 'seen') });
+  return holdDigest({ ...state, notify: patchQueue(state.notify, ids, 'satisfied', 'seen') }, now);
 }
 
 /** Drop pending notifies for messages that are now pushed immediately (override / Focus OFF reconcile). */
-export function clearNotify(state, messageIds, reason = 'override') {
+export function clearNotify(state, messageIds, reason = 'override', now = Date.now()) {
   const ids = messageIds instanceof Set ? messageIds : new Set(messageIds || []);
-  if (!ids.size) return holdDigest(state);
-  return holdDigest({ ...state, notify: patchQueue(state.notify, ids, 'satisfied', reason) });
+  if (!ids.size) return holdDigest(state, now);
+  return holdDigest({ ...state, notify: patchQueue(state.notify, ids, 'satisfied', reason) }, now);
 }
 
 /** Release the next wave once due. Summary waves also clear later receive-by obligations (satisfied: summary). */
 export function release(state, now) {
   if (!state.digest || state.digest.presented || now < state.digest.at) return NONE(state);
-  return finishWave(state, { present: state.digest.platformScheduled !== true });
+  return finishWave(state, { present: state.digest.platformScheduled !== true }, now);
 }
 
 /** Local-armed digest opened at its moment: reveal without a second push. */
 export function shown(state) {
-  return !state.digest || state.digest.presented ? NONE(state) : finishWave(state, { present: false });
+  return !state.digest || state.digest.presented ? NONE(state) : finishWave(state, { present: false }, Date.now());
 }
 
-function finishWave(state, { present }) {
+function finishWave(state, { present }, now) {
   // Wave identity is digest.messageIds (survives test/cron mutations of digest.at alone).
   const waveIds = new Set(state.digest.messageIds || []);
   const intentOf = (id) => pending(state.notify).find((i) => i.messageId === id)?.intent
     ?? (state.messages || []).find((m) => m.id === id)?.intent;
-  const summaryWave = [...waveIds].some((id) => isZen(intentOf(id)));
+  const summaryWave = Boolean(state.digest.summary) || [...waveIds].some((id) => isZen(intentOf(id)));
   const waveDue = (() => {
     const dues = pending(state.notify).filter((i) => waveIds.has(i.messageId)).map((i) => i.dueAt);
-    return dues.length ? Math.min(...dues) : null;
+    return dues.length ? Math.min(...dues) : state.digest.summary ? state.digest.at : null;
   })();
   // Daily summary before T: mention receive-by messages and clear their obligation (no second ping at T).
-  const coverIds = new Set(
-    summaryWave
-      ? pending(state.notify)
-        .filter((i) => isReceiveBy(i.intent) && !waveIds.has(i.messageId) && (waveDue == null || i.dueAt > waveDue))
-        .map((i) => i.messageId)
-      : [],
-  );
+  const coverIds = new Set(!summaryWave ? [] : pending(state.notify)
+    .filter((i) => isReceiveBy(i.intent) && !waveIds.has(i.messageId) && (waveDue == null || i.dueAt > waveDue)).map((i) => i.messageId));
   let notify = patchQueue(state.notify, waveIds, 'notified', 'notified');
   notify = patchQueue(notify, coverIds, 'satisfied', 'summary');
   const reveal = new Set((state.messages || []).filter((m) => waveIds.has(m.id) && !m.visible).map((m) => m.id));
-  const messages = revealIds(state.messages, reveal).map((m) => (
-    waveIds.has(m.id) || coverIds.has(m.id) ? { ...m, releaseAt: null } : m
-  ));
+  const messages = revealIds(state.messages, reveal).map((m) => (waveIds.has(m.id) || coverIds.has(m.id) ? { ...m, releaseAt: null } : m));
   // Notification body: this wave + any receive-by the summary covers.
   const toPresent = (state.messages || []).filter((m) => waveIds.has(m.id) || coverIds.has(m.id));
-  const rolled = holdDigest({ ...state, messages, notify, digest: null });
+  const rolled = holdDigest({ ...state, messages, notify, digest: null }, now);
   const digest = rolled.state.digest ?? { at: state.digest.at, messageIds: toPresent.map((m) => m.id), presented: true };
-  const effects = present && toPresent.length ? [{ type: 'present', plan: digestPlan(toPresent) }] : [];
+  const plan = toPresent.length ? digestPlan(toPresent, summaryWave) : summaryWave ? emptySummaryPlan(state.digest.at) : null;
+  const effects = present && plan ? [{ type: 'present', plan }] : [];
   return { state: { ...rolled.state, digest }, effects };
 }

@@ -1,20 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  PHOTO_PAYLOAD_LIMIT,
   appendPastedText,
   bytesToDataUrl,
   captionTextFromClipboard,
-  dataUrlPayloadLength,
   ensureMessagePhoto,
   imageFilesFromClipboardData,
   isEditableField,
-  isOversizedPhotoDataUrl,
   photoFromClipboardData,
   photoFromPastePayload,
   plainTextFromClipboardData,
   shouldHandleComposerPaste,
 } from './clipboardPhoto.js';
+const PHOTO_PAYLOAD_LIMIT = 900000, dataUrlPayloadLength = (v) => (/base64,(.*)$/.exec(v) || ['', ''])[1].length;
 import { messagePhoto } from './delivery.js';
 
 const TINY_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -54,10 +52,12 @@ function element(tag, { parent, contentEditable } = {}) {
   return el;
 }
 
+const SHRUNK = 'data:image/jpeg;base64,/9j/4AAQ';
+const shrink = { compress: async () => SHRUNK };
+
 test('image file paste becomes a messagePhoto data URL', async () => {
-  const photo = await photoFromClipboardData(clipboard({ files: [imageFile('image/png')] }));
-  assert.equal(photo, messagePhoto(TINY_PNG));
-  assert.match(photo, /^data:image\/png;base64,/);
+  const photo = await photoFromClipboardData(clipboard({ files: [imageFile('image/png')] }), shrink);
+  assert.equal(photo, SHRUNK);
 });
 
 test('clipboard items image/* is accepted when files is empty', async () => {
@@ -65,8 +65,8 @@ test('clipboard items image/* is accepted when files is empty', async () => {
   const photo = await photoFromClipboardData(clipboard({
     files: [],
     items: [{ kind: 'file', type: 'image/jpeg', getAsFile: () => file }],
-  }));
-  assert.equal(photo, 'data:image/jpeg;base64,aaaa');
+  }), shrink);
+  assert.equal(photo, SHRUNK);
 });
 
 test('text-only paste does not produce a photo and leaves text available', async () => {
@@ -88,8 +88,8 @@ test('non-image files and items are ignored', async () => {
 
 test('image plus text attaches the image and keeps the caption text', async () => {
   const data = clipboard({ files: [imageFile()], text: 'look at this' });
-  const photo = await photoFromClipboardData(data);
-  assert.equal(photo, messagePhoto(TINY_PNG));
+  const photo = await photoFromClipboardData(data, shrink);
+  assert.equal(photo, SHRUNK);
   assert.equal(captionTextFromClipboard(plainTextFromClipboardData(data)), 'look at this');
   assert.equal(appendPastedText('draft ', 'look at this'), 'draft look at this');
   assert.equal(appendPastedText('already look at this', 'look at this'), 'already look at this');
@@ -102,10 +102,26 @@ test('url-only or filename-only clipboard text is not treated as a caption', () 
   assert.equal(captionTextFromClipboard('see https://example.com/pic.png please'), 'see https://example.com/pic.png please');
 });
 
+test('native photos resize with ImageManipulator.manipulate', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('./clipboardPhoto.js', import.meta.url), 'utf8');
+  const api = readFileSync(new URL('../node_modules/expo-image-manipulator/build/index.d.ts', import.meta.url), 'utf8');
+  const native = readFileSync(new URL('../node_modules/expo-image-manipulator/build/ImageManipulator.types.d.ts', import.meta.url), 'utf8');
+  assert.match(api, /ImageManipulator/);
+  assert.match(native, /manipulate\(source/);
+  assert.match(src, /ImageManipulator\.manipulate\(/);
+  assert.doesNotMatch(src, /\{\s*manipulate\s*,/);
+  assert.doesNotMatch(src, /PhotoShrinkHost/);
+});
+
+test('a fitting photo is compressed when a compressor is available', async () => {
+  const photo = await ensureMessagePhoto(TINY_PNG, { compress: async () => 'data:image/webp;base64,UklGRg==' });
+  assert.equal(photo, 'data:image/webp;base64,UklGRg==');
+});
+
 test('oversized image is compressed under the payload limit', async () => {
   const huge = `data:image/png;base64,${'A'.repeat(PHOTO_PAYLOAD_LIMIT + 12)}`;
   assert.equal(messagePhoto(huge), null);
-  assert.equal(isOversizedPhotoDataUrl(huge), true);
   assert.ok(dataUrlPayloadLength(huge) > PHOTO_PAYLOAD_LIMIT);
   const photo = await ensureMessagePhoto(huge, { compress: async () => TINY_PNG });
   assert.equal(photo, messagePhoto(TINY_PNG));
@@ -117,11 +133,26 @@ test('oversized image without a compressor is not silently accepted', async () =
   assert.equal(await ensureMessagePhoto(huge, { compress: async () => null }), null);
 });
 
+test('R41 an under-cap photo is recompressed, and a compressor that returns nothing drops it', async () => {
+  const original = TINY_PNG;
+  assert.ok(dataUrlPayloadLength(original) <= PHOTO_PAYLOAD_LIMIT);
+  assert.equal(await ensureMessagePhoto(original, { compress: async () => original }), null);
+  assert.equal(await ensureMessagePhoto(original, { compress: async () => null }), null);
+  assert.equal(await ensureMessagePhoto(original, { compress: async () => SHRUNK }), SHRUNK);
+});
+
+test('R44 a compressor throw keeps the original when it still fits the payload cap', async () => {
+  const original = TINY_PNG;
+  assert.equal(await ensureMessagePhoto(original, { compress: async () => { throw new Error('manipulate'); } }), messagePhoto(original));
+  const huge = `data:image/png;base64,${'A'.repeat(PHOTO_PAYLOAD_LIMIT + 12)}`;
+  assert.equal(await ensureMessagePhoto(huge, { compress: async () => { throw new Error('manipulate'); } }), null);
+});
+
 test('multiple clipboard images attach the first', async () => {
   const first = imageFile('image/png');
   const second = imageFile('image/jpeg', 'data:image/jpeg;base64,bbbb');
-  const photo = await photoFromClipboardData(clipboard({ files: [first, second] }));
-  assert.equal(photo, messagePhoto(TINY_PNG));
+  const photo = await photoFromClipboardData(clipboard({ files: [first, second] }), shrink);
+  assert.equal(photo, SHRUNK);
 });
 
 test('native paste payload converts the first file URI through an injected reader', async () => {
@@ -130,8 +161,8 @@ test('native paste payload converts the first file URI through an injected reade
     { compress: async () => TINY_PNG },
   );
   assert.equal(photo, messagePhoto(TINY_PNG));
-  const fromData = await photoFromPastePayload({ dataUrl: TINY_PNG });
-  assert.equal(fromData, messagePhoto(TINY_PNG));
+  const fromData = await photoFromPastePayload({ dataUrl: TINY_PNG }, shrink);
+  assert.equal(fromData, SHRUNK);
 });
 
 test('HEIC bytes are labeled so messagePhoto can accept them, and unknown types can be transcoded', async () => {

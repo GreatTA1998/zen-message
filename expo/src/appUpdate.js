@@ -1,32 +1,37 @@
-/** Pure OTA banner copy from read-only native state. Native ON_LOAD applies; JS never triggers apply/check/fetch (#101/#102). */
+/** Native ON_LOAD downloads. JS only observes; a downloaded update applies on the next cold launch or when the user taps the pending banner (UpdateBanner only). */
 export const APPLIED_UPDATE_KEY = 'zen-message.applied-update';
 export const UPDATE_NOTICE_MS = 5000;
-export const UPDATE_EXPLAIN =
-  'A downloaded update applies only after you fully close and reopen the app. This line shows which update is running now.';
+/** The "Updated: …" notice lingers longer so people can read what changed. */
+export const APPLIED_UPDATE_NOTICE_MS = 7500;
+export const updateTitle = (manifest) => String(manifest?.extra?.expoClient?.extra?.updateTitle || '').trim();
 
-/** Same id in banner + account menu. No EAS seq counter — version/build + Taipei createdAt + 8-char updateId. */
-export function runningLabel(expo, createdAt, updateId, nativeBuild) {
+/** Version, native build, update date (Asia/Taipei) and short update hash for the menu diagnostics. */
+export function releaseFacts(expo, createdAt, updateId, nativeBuild) {
   const d = createdAt instanceof Date ? createdAt : createdAt ? new Date(createdAt) : null;
   const when = d && !Number.isNaN(+d)
     ? d.toLocaleString('en-US', { timeZone: 'Asia/Taipei', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).replace(',', '')
     : null;
   const build = nativeBuild ?? expo?.ios?.buildNumber ?? String(expo?.android?.versionCode ?? '—');
-  return [`${expo?.version ?? '—'} (${build})`, when, updateId ? String(updateId).slice(0, 8) : 'embedded'].filter(Boolean).join(' · ');
+  return { version: expo?.version ?? '—', build, when, hash: updateId ? String(updateId).slice(0, 8) : 'embedded' };
+}
+export function runningLabel(...args) {
+  const f = releaseFacts(...args);
+  return [`${f.version} (${f.build})`, f.when, f.hash].filter(Boolean).join(' · ');
 }
 
-/** Priority: applied > pending > downloading > checking > null (idle). */
 export function bannerFromNative({
-  updateId, isEmbeddedLaunch, lastSeenId, label,
+  updateId, isEmbeddedLaunch, lastSeenId, title = '',
   isChecking = false, isDownloading = false, isUpdatePending = false,
 }) {
   if (updateId && !isEmbeddedLaunch && updateId !== lastSeenId) {
-    return { kind: 'applied', text: `Updated to ${label}.`, ms: UPDATE_NOTICE_MS, spin: false };
+    return { kind: 'applied', text: title ? `Updated: ${title}` : 'App updated.', ms: APPLIED_UPDATE_NOTICE_MS, spin: false };
   }
-  if (isUpdatePending) return { kind: 'pending', text: 'Update downloaded. Close and reopen the app to apply it.', ms: null, spin: false };
-  if (isDownloading) return { kind: 'downloading', text: 'Downloading update…', ms: null, spin: true };
+  if (isUpdatePending) return { kind: 'pending', text: 'Update ready', action: 'restart', ms: null, spin: false };
+  if (isDownloading) return { kind: 'downloading', text: `${title ? title + '. ' : ''}Downloading update…`, ms: null, spin: true };
   if (isChecking) return { kind: 'checking', text: 'Checking for update…', ms: null, spin: true };
   return null;
 }
 
+/** Accessibility hint on the pending banner's Restart button (the gate checks the copy still offers tap to restart). */
+export const RESTART_HINT = 'Tap to restart';
 export const swipeDismisses = (dy) => dy >= 48;
-export const snackbarBottom = (keyboardInset = 0) => 96 + Math.max(0, keyboardInset);

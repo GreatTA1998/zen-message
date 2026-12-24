@@ -1,20 +1,12 @@
-/** New user IDs: exactly two digits, leading zeros kept (`00`…`99`). */
-export const CODE_FORMAT = /^\d{2}$/;
-export const CODE_LENGTH = 2;
-/** Pre-migration letter IDs (Crockford-ish, no 1/I/L). Accepted on lookup until rewritten. */
-const LEGACY_CODE = /^[023456789ABCDEFGHJKMNOPQRSTUVWXYZ]{3}$/;
-const TONES = [
-  ['#3d6b5a', '#e7f1ec'],
-  ['#5a4f3d', '#f3eee6'],
-  ['#3d556b', '#e6eef4'],
-  ['#6b4a3d', '#f4ebe6'],
-  ['#4a5a3d', '#eef2e6'],
-  ['#55405a', '#f0e8f2'],
-  ['#3d5a5a', '#e6f0f0'],
-  ['#6b5a3d', '#f4f0e6'],
-];
+import { isUid, isZenId, normalizeId } from './data/schema.js';
 
-function fnv(text) {
+/** Firestore accounts auto-widen via accounts.js. */
+export const CODE_LENGTH = 2;
+export const LOOKUP_MAX = 8;
+export { isUid as isLookupCode, isZenId };
+export const normalizeCode = normalizeId;
+
+export function fnv(text) {
   let hash = 2166136261;
   for (let index = 0; index < text.length; index += 1) {
     hash ^= text.charCodeAt(index);
@@ -23,44 +15,36 @@ function fnv(text) {
   return hash >>> 0;
 }
 
-export function normalizeCode(value) {
-  return String(value ?? '')
-    .replace(/\s+/g, '')
-    .toUpperCase();
-}
-
-export function isCode(value) {
-  return CODE_FORMAT.test(normalizeCode(value));
-}
-
-export function isLookupCode(value) {
-  const code = normalizeCode(value);
-  return CODE_FORMAT.test(code) || LEGACY_CODE.test(code);
-}
-
 export function firstName(value) {
   const word = String(value ?? '').trim().split(/\s+/)[0] || '';
   return word.slice(0, 18);
 }
 
-export const avatarSeed = (id) => fnv(String(id ?? ''));
-
-export function avatarTone(id) {
-  const [fg, bg] = TONES[avatarSeed(id) % TONES.length];
-  return { bg, fg };
-}
+/** Delete-account confirmation: trimmed, inner spaces collapsed, case-sensitive. */
+export const nameMatches = (typed, name) => { const t = (v) => String(v || '').trim().replace(/\s+/g, ' '); return Boolean(t(name)) && t(typed) === t(name); };
 
 export function avatarGlyph(name, id) {
   const nick = firstName(name);
   return nick ? nick.slice(0, 2).toUpperCase() : (normalizeCode(id) || String(id || '?')).slice(0, 2);
 }
 
-/** Deterministic free slot in `00`…`99`; null when all 100 are taken. */
-export function accountCode(provider, subject, taken = () => false) {
-  const start = fnv(`${provider}:${subject}`) % 100;
-  for (let n = 0; n < 100; n += 1) {
-    const code = String((start + n) % 100).padStart(CODE_LENGTH, '0');
-    if (!taken(code)) return code;
-  }
-  return null;
+/**
+ * Initials typography for a PersonAvatar disc. The app text-size setting scales every Text by `scale`,
+ * but the disc does not grow, and wide (CJK, kana, hangul, full-width) glyphs are ~1em each, so two of
+ * them overflow the disc at larger settings. Latin initials keep the original size.
+ * Returned fontSize/lineHeight are pre-scale values, so the rendered size is independent of `scale`.
+ */
+const WIDE_GLYPH = /[\u1100-\u11FF\u2E80-\u303F\u3040-\u30FF\u3100-\u312F\u3130-\u318F\u31A0-\u31BF\u3400-\u4DBF\u4E00-\u9FFF\uA960-\uA97F\uAC00-\uD7AF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/u;
+export const isWideGlyph = (glyph) => WIDE_GLYPH.test(String(glyph ?? ''));
+const LATIN_RATIO = 0.34, WIDE_PAIR_RATIO = 0.35, WIDE_SINGLE_RATIO = 0.46;
+export function avatarInitialsStyle(glyph, disk, scale = 1) {
+  const text = String(glyph ?? ''), chars = [...text];
+  const s = scale > 0 ? scale : 1;
+  if (!chars.some((c) => WIDE_GLYPH.test(c))) return { fontSize: Math.round(disk * LATIN_RATIO) };
+  const wide = chars.filter((c) => WIDE_GLYPH.test(c)).length;
+  const ratio = chars.length >= 2 && wide >= 1 ? WIDE_PAIR_RATIO : WIDE_SINGLE_RATIO;
+  const rendered = disk * ratio;
+  // A square line box the size of the disc, with the glyphs centred in it, so font metrics
+  // (Latin vs CJK fallback ascenders) cannot shift the initials off the disc's centre.
+  return { fontSize: rendered / s, lineHeight: disk / s, textAlign: 'center', includeFontPadding: false, flexShrink: 0 };
 }

@@ -1,36 +1,29 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bubbleTone, messageBubbleParts } from './messageBubble.js';
+import { readFileSync } from 'node:fs';
+import { bubbleColors, linkParts } from './messageBubble.js';
 
-test('a photo-only message is its own bubble part', () => {
-  assert.deepEqual(messageBubbleParts({ body: '', photo: 'data:image/png;base64,aa' }), ['photo']);
-});
-
-test('text and photo become separate bubble parts', () => {
-  assert.deepEqual(messageBubbleParts({ body: 'Caption', photo: 'data:image/png;base64,aa' }), ['photo', 'text']);
-});
-
-test('whitespace body does not add a text bubble when a photo is present', () => {
-  assert.deepEqual(messageBubbleParts({ body: '   ', photo: 'data:image/png;base64,aa' }), ['photo']);
-});
-
-test('text-only messages stay text', () => {
-  assert.deepEqual(messageBubbleParts({ body: 'Hello', photo: null }), ['text']);
-});
-
-test('a sticker-only message is its own bubble part', () => {
-  assert.deepEqual(messageBubbleParts({ body: '', sticker: 'data:image/png;base64,aa' }), ['sticker']);
-});
-
-test('sticker beats photo when both are present', () => {
-  assert.deepEqual(
-    messageBubbleParts({ body: '', sticker: 'data:image/png;base64,aa', photo: 'data:image/png;base64,bb' }),
-    ['sticker'],
-  );
-});
-
-test('bubbleTone: zen for anytime/timely, scheduled apart, else normal', () => {
-  assert.deepEqual(['anytime', 'timely', 'scheduled', 'realtime', 'urgent'].map(bubbleTone), [
-    'zen', 'zen', 'scheduled', 'normal', 'normal',
+test('linkParts splits http(s) URLs out of message text and leaves trailing punctuation plain', () => {
+  const drive = 'https://drive.google.com/file/d/1umb6vCClqlcj42HoKg77e5sxzcJaPBW5/view?usp=sharing';
+  assert.deepEqual(linkParts(drive), [{ text: drive, url: drive }]);
+  assert.deepEqual(linkParts('see https://a.com/x. and http://b.org, ok'), [
+    { text: 'see ' }, { text: 'https://a.com/x', url: 'https://a.com/x' }, { text: '. and ' }, { text: 'http://b.org', url: 'http://b.org' }, { text: ', ok' },
   ]);
+  assert.deepEqual(linkParts('no links here'), [{ text: 'no links here' }]);
+  assert.deepEqual(linkParts(''), []);
+  assert.deepEqual(linkParts(null), []);
+});
+
+test('native and web bubbles use non-selectable Text with clickable links (no TextInput selection hijack)', () => {
+  const src = readFileSync(new URL('./ThreadMessage.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /<TextInput/);
+  assert.match(src, /Linking\.openURL\(url\)/);
+  assert.match(src, /href=\{p\.url\} hrefAttrs=\{\{ target: '_blank', rel: 'noopener noreferrer' \}\}/);
+});
+
+test('bubble colors depend only on sender direction and light/dark theme', () => {
+  const tm = readFileSync(new URL('./ThreadMessage.js', import.meta.url), 'utf8');
+  assert.match(tm, /const \{ fill, text, link \} = bubbleColors\(incoming, mode\);/);
+  assert.match(tm, /tailFill, \{ borderBottomColor: fill \}/);
+  assert.notEqual(bubbleColors(true, 'light').fill, bubbleColors(false, 'light').fill);
 });

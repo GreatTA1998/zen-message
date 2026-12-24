@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Real iOS Simulator UI check for stuck "Sending…" (throwaway A→B friends; never Elton's accounts).
-# Requires: booted Simulator with Zen Message installed, Maestro + Java 17, network to Firestore.
+# Seeds Firestore-direct users and signs the harness in with a custom token (no session token).
+# Requires: booted Simulator with Zen Message installed, Maestro + Java 17, FIREBASE_SERVICE_ACCOUNT, network.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 UDID="${SIM_UDID:-$(xcrun simctl list devices available | awk -F '[()]' '/iPhone 17 \(/ {print $2; exit}')}"
@@ -69,7 +70,7 @@ if raw:
     items=data.get("items") if isinstance(data, dict) else data
     bad=[i for i in (items or []) if i.get("status")=="sending"]
     if bad:
-        print("FAIL: disk still has status=sending", bad, file=sys.stderr); sys.exit(1)
+        print("FAIL: disk still has status=sending", file=sys.stderr); sys.exit(1)
 PY
 
 echo "== relaunch =="

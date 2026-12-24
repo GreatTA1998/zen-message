@@ -1,6 +1,5 @@
 import { messagePhoto } from './delivery.js';
-
-export const PHOTO_PAYLOAD_LIMIT = 900000;
+import { PHOTO_MAX_EDGE, PHOTO_QUALITY, encodedPhoto, fitPhotoSize } from './photoShrink.js';
 
 function bytesToBase64(bytes) {
   if (typeof Buffer !== 'undefined') return Buffer.from(bytes).toString('base64');
@@ -37,16 +36,6 @@ export function shouldHandleComposerPaste(composerNode, eventTarget, activeEleme
   if (inside(target) || inside(active)) return true;
   if (!armed) return false;
   return !isEditableField(target) && !isEditableField(active);
-}
-
-export function dataUrlPayloadLength(value) {
-  if (typeof value !== 'string') return 0;
-  const match = /^data:image\/[a-z0-9.+-]+;base64,([a-z0-9+/=\s]+)$/i.exec(value.trim());
-  return match ? match[1].replace(/\s+/g, '').length : 0;
-}
-
-export function isOversizedPhotoDataUrl(value) {
-  return dataUrlPayloadLength(value) > PHOTO_PAYLOAD_LIMIT;
 }
 
 export function bytesToDataUrl(bytes, mimeType) {
@@ -142,16 +131,12 @@ function loadHtmlImage(src) {
   });
 }
 
-export async function compressWithCanvas(dataUrl, { quality = 0.4, maxEdge = 1600 } = {}) {
+export async function compressWithCanvas(dataUrl, { quality = PHOTO_QUALITY, maxEdge = PHOTO_MAX_EDGE } = {}) {
   if (typeof document === 'undefined' || typeof dataUrl !== 'string') return null;
   try {
     const img = await loadHtmlImage(dataUrl);
-    let width = img.naturalWidth || img.width;
-    let height = img.naturalHeight || img.height;
+    let { width, height } = fitPhotoSize(img.naturalWidth || img.width, img.naturalHeight || img.height, maxEdge);
     if (!width || !height) return null;
-    const scale = Math.min(1, maxEdge / Math.max(width, height));
-    width = Math.max(1, Math.round(width * scale));
-    height = Math.max(1, Math.round(height * scale));
     let q = quality;
     for (let i = 0; i < 8; i++) {
       const canvas = document.createElement('canvas');
@@ -160,10 +145,9 @@ export async function compressWithCanvas(dataUrl, { quality = 0.4, maxEdge = 160
       const ctx = canvas.getContext('2d');
       if (!ctx) return null;
       ctx.drawImage(img, 0, 0, width, height);
-      const next = messagePhoto(canvas.toDataURL('image/jpeg', q));
+      const next = encodedPhoto(canvas.toDataURL('image/webp', q), canvas.toDataURL('image/jpeg', q));
       if (next) return next;
-      width = Math.max(1, Math.round(width * 0.7));
-      height = Math.max(1, Math.round(height * 0.7));
+      ({ width, height } = fitPhotoSize(width * 0.7, height * 0.7, maxEdge));
       q = Math.max(0.15, q * 0.75);
     }
     return null;
@@ -172,48 +156,38 @@ export async function compressWithCanvas(dataUrl, { quality = 0.4, maxEdge = 160
   }
 }
 
-async function compressWithManipulator(uri, { quality = 0.4, maxEdge = 1600 } = {}) {
-  if (!uri) return null;
-  try {
-    const ImageManipulator = await import('expo-image-manipulator');
-    if (typeof ImageManipulator.manipulateAsync !== 'function') return null;
-    let width = maxEdge;
-    let q = quality;
-    const format = ImageManipulator.SaveFormat?.JPEG || 'jpeg';
-    for (let i = 0; i < 8; i++) {
-      const result = await ImageManipulator.manipulateAsync(uri, [{ resize: { width } }], {
-        compress: q,
-        format,
-        base64: true,
-      });
-      if (!result?.base64) return null;
-      const next = messagePhoto(`data:image/jpeg;base64,${result.base64}`);
-      if (next) return next;
-      width = Math.max(320, Math.round(width * 0.7));
-      q = Math.max(0.15, q * 0.75);
-    }
-    return null;
-  } catch {
-    return null;
-  }
+/** Native: long edge 2048. WebP when the encoder emits it, otherwise JPEG. */
+async function compressNative(dataUrl, { quality = PHOTO_QUALITY, maxEdge = PHOTO_MAX_EDGE, sourceUri } = {}) {
+  const { ImageManipulator, SaveFormat } = await import('expo-image-manipulator');
+  const image = await ImageManipulator.manipulate(sourceUri || dataUrl, { maxWidth: maxEdge, maxHeight: maxEdge }).renderAsync();
+  const save = async (format) => {
+    const saved = await image.saveAsync({ format, compress: quality, base64: true });
+    return saved?.base64 ? `data:image/${format === SaveFormat.WEBP ? 'webp' : 'jpeg'};base64,${saved.base64}` : null;
+  };
+  let data = null;
+  try { data = await save(SaveFormat.WEBP); } catch (error) { console.warn(error); }
+  if (!String(data || '').startsWith('data:image/webp;base64,UklGR')) data = await save(SaveFormat.JPEG);
+  return messagePhoto(data);
 }
 
+/** Web: canvas, WebP when the browser encodes it. Native: expo-image-manipulator. */
 export async function defaultCompress(dataUrl, options = {}) {
-  if (typeof document !== 'undefined') {
-    const fromCanvas = await compressWithCanvas(dataUrl, options);
-    if (fromCanvas) return fromCanvas;
-  }
-  return compressWithManipulator(options.sourceUri || dataUrl, options);
+  if (typeof document !== 'undefined') return compressWithCanvas(dataUrl, options);
+  return compressNative(dataUrl, options);
 }
 
-/** Accept a data URL if it already fits, otherwise compress/transcode down to the payload limit. */
+/** Resize and recompress. If the compressor throws, keep the original when it still fits. */
 export async function ensureMessagePhoto(dataUrl, options = {}) {
   if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return null;
-  const direct = messagePhoto(dataUrl);
-  if (direct) return direct;
   const compress = options.compress || defaultCompress;
-  const compressed = await compress(dataUrl, options);
-  return compressed ? messagePhoto(compressed) : null;
+  try {
+    const compressed = await compress(dataUrl, options);
+    if (!compressed || compressed === dataUrl) return null;
+    return messagePhoto(compressed);
+  } catch (error) {
+    console.warn(error);
+    return messagePhoto(dataUrl);
+  }
 }
 
 export async function photoFromUri(uri, mimeType, options = {}) {
@@ -222,7 +196,8 @@ export async function photoFromUri(uri, mimeType, options = {}) {
   if (dataUrl) return ensureMessagePhoto(dataUrl, { ...options, sourceUri: options.sourceUri || uri });
   const compress = options.compress || defaultCompress;
   const compressed = await compress(uri, { ...options, sourceUri: uri });
-  return compressed ? messagePhoto(compressed) : null;
+  if (!compressed || compressed === uri) return null;
+  return messagePhoto(compressed);
 }
 
 export async function photoFromClipboardData(clipboardData, options = {}) {

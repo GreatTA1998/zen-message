@@ -3,10 +3,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { effectiveDelivery } from './notifications/policy.js';
-import { nextDaily, parseOffset } from './notifications/time.js';
-import { applyPushOutcome, enqueuePushes, mergeEffects, OUTBOX_RETRY_AFTER_MS, staleOutbox } from './notifications/outbox.js';
+import { nextDaily } from './notifications/time.js';
+import { applyPushOutcome, enqueuePushes, mergeEffects, OUTBOX_RETRY_AFTER_MS } from './notifications/outbox.js';
 import { nextDueAt } from './notifications/gate.js';
-import { createState } from './delivery.js';
+const createState = () => ({ mode: 'batched', dayHour: 19, dayMinute: 0, contactId: null, messages: [], digest: null });
 import { reduce } from './testing/reduce.js';
 import { pushMessage, sendExpoPushes, ticketStatus } from './expoPush.js';
 
@@ -226,18 +226,6 @@ test('rezone repairs a summary that was computed while the stored zone was wrong
   assert.equal(iso(fixed.digest.at), iso(wall(2026, 11, 29, 23, 5)));
 });
 
-test('parseOffset: only explicit sane integers; a missing ?offset never means UTC', () => {
-  assert.equal(parseOffset(null), null);
-  assert.equal(parseOffset(undefined), null);
-  assert.equal(parseOffset(''), null);
-  assert.equal(parseOffset('-540'), -540);
-  assert.equal(parseOffset(-540), -540);
-  assert.equal(parseOffset(0), 0);
-  assert.equal(parseOffset('abc'), null);
-  assert.equal(parseOffset(9999), null);
-  assert.equal(parseOffset(5.5), null);
-});
-
 // ---------------------------------------------------------------- effect queue + outbox
 test('mergeEffects keeps un-acked work: newest digest instruction wins, presents accumulate', () => {
   const s1 = { type: 'schedule-digest', at: 1, plan: {} };
@@ -266,8 +254,6 @@ test('applyPushOutcome: ok clears, transient keeps (bounded), unregistered drops
   const user = { id: 'PPX', pushToken: tok, pendingEffects: [], pushOutbox: [{ id: 'msg-a', plan: plan('a'), createdAt: 0, attempts: 0 }, { id: 'msg-b', plan: plan('b'), createdAt: 0, attempts: 0 }] };
   const once = applyPushOutcome(user, [{ userId: 'PPX', outboxId: 'msg-a', status: 'ok', to: tok }, { userId: 'PPX', outboxId: 'msg-b', status: 'retry', to: tok }], 5);
   assert.deepEqual(once.pushOutbox.map((x) => [x.id, x.attempts]), [['msg-b', 1]]);
-  assert.deepEqual(staleOutbox({ users: { PPX: once } }, 5 + OUTBOX_RETRY_AFTER_MS - 1), []);
-  assert.equal(staleOutbox({ users: { PPX: once } }, 5 + OUTBOX_RETRY_AFTER_MS).length, 1);
   const dead = applyPushOutcome(once, [{ userId: 'PPX', outboxId: 'msg-b', status: 'unregistered', to: tok }], 6);
   assert.equal(dead.pushToken, null);
   assert.deepEqual(dead.pushOutbox, []);
@@ -287,6 +273,8 @@ test('Expo ticket classification and transport failures never throw', async () =
   assert.deepEqual(http500.results.map((r) => r.status), ['retry']);
   const mixed = await sendExpoPushes([msg, msg], async () => ({ ok: true, status: 200, json: async () => ({ data: [{ status: 'ok' }, { status: 'error', details: { error: 'DeviceNotRegistered' } }] }) }), 'https://x');
   assert.deepEqual(mixed.results.map((r) => r.status), ['ok', 'unregistered']);
+  const hung = await sendExpoPushes([msg], () => new Promise(() => {}), 'https://x', 20);
+  assert.equal(hung.results[0].error, 'push_timeout');
 });
 
 test('nextDueAt: earliest unpresented digest or outbox retry; null when idle; ignores tokenless outbox', async () => {
@@ -299,4 +287,47 @@ test('nextDueAt: earliest unpresented digest or outbox retry; null when idle; ig
   assert.equal(nextDueAt(state, 0), Math.min(500, 10 + OUTBOX_RETRY_AFTER_MS));
   state.users.B.pushOutbox = [];
   assert.equal(nextDueAt(state, 0), 500);
+});
+
+test('opening a thread keeps zen in the summary (only receive-by is satisfied by seeing it)', () => {
+  const held = sendTo(elton(), { intent: 'anytime', now: wall(2026, 11, 29, 10, 0) }).state;
+  const seen = reduce(held, { type: 'seen', contactId: 'GHV' }).state;
+  assert.equal(seen.notify[0].status, 'pending');
+  assert.equal(iso(seen.digest.at), iso(wall(2026, 11, 29, 23, 5)));
+});
+
+test('dailySummary: an empty queue still schedules the next summary, and releasing it rolls to tomorrow', async () => {
+  const { holdDigest, release } = await import('./notifications/schedule.js');
+  const now = wall(2026, 11, 29, 10, 0), state = { ...elton(), dailySummary: true, offsetMinutes: JST, notify: [], messages: [] };
+  assert.equal(holdDigest({ ...state, dailySummary: false }, now).state.digest, null);
+  const held = holdDigest(state, now).state;
+  assert.deepEqual(held.digest, { at: wall(2026, 11, 29, 23, 5), messageIds: [], presented: false, summary: true });
+  const fired = release(held, wall(2026, 11, 29, 23, 5));
+  assert.equal(fired.effects[0].plan.body, 'No new messages today');
+  assert.equal(fired.state.digest.at, wall(2026, 11, 30, 23, 5));
+  assert.equal(release(fired.state, wall(2026, 11, 29, 23, 6)).effects.length, 0);
+  assert.equal(holdDigest({ ...state, mode: 'relaxed' }, now).state.digest, null);
+});
+
+test('audible pushes carry the bundled zen_chirp.wav on the zen-chirp Android channel; quiet pushes stay silent on zen-quiet', () => {
+  const loud = pushMessage('ExponentPushToken[abcdefghij]', { title: 't', body: 'b', quiet: false, data: { kind: 'realtime', quiet: false, messageIds: ['m1'] } });
+  assert.equal(loud.sound, 'zen_chirp.wav');
+  assert.equal(loud.channelId, 'zen-chirp');
+  const digest = pushMessage('ExponentPushToken[abcdefghij]', { title: 't', body: 'b', quiet: false, data: { kind: 'digest', quiet: false, messageIds: ['a'] } });
+  assert.equal(digest.sound, 'zen_chirp.wav');
+  assert.equal(digest.channelId, 'zen-chirp');
+  const quiet = pushMessage('ExponentPushToken[abcdefghij]', { title: 't', body: 'b', quiet: true, data: { kind: 'timely', quiet: true, messageIds: ['q'] } });
+  assert.equal(quiet.sound, null);
+  assert.equal(quiet.channelId, 'zen-quiet');
+});
+
+test('zen_chirp.wav is bundled by the expo-notifications plugin and Android creates the zen-chirp channel with it', async () => {
+  const { readFileSync, existsSync } = await import('node:fs');
+  const app = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'));
+  const plugin = app.expo.plugins.find((p) => Array.isArray(p) && p[0] === 'expo-notifications');
+  assert.deepEqual(plugin[1].sounds, ['./assets/sounds/zen_chirp.wav']);
+  assert.ok(existsSync(new URL('../assets/sounds/zen_chirp.wav', import.meta.url)));
+  assert.match('zen_chirp', /^[a-z0-9_]+$/, 'Android res/raw names allow only lowercase, digits, underscore');
+  const notify = readFileSync(new URL('./notify.js', import.meta.url), 'utf8');
+  assert.match(notify, /setNotificationChannelAsync\('zen-chirp', \{[^}]*sound: 'zen_chirp\.wav'/);
 });

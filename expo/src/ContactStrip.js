@@ -1,51 +1,343 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { PlusIcon } from './OutlineIcons';
 import { PersonAvatar } from './contacts';
-import { starColor, starKind } from './notifications/policy';
-import { contactUnread } from './delivery';
+import { assignContactAvatars } from './defaultAvatarPick';
+import { DEFAULT_SLOT_STEP, clampScrollX, edgeScrollStep, reorderIds, siblingShiftForIndex, targetIndexFromLayouts } from './contactOrder';
+import { tick } from './feedback';
+import { starKind } from './notifications/policy';
 import { normalizeCode } from './people';
-import { ink, web, side } from './chatTheme';
+import { Redact, useTheme, tap, web } from './chatTheme';
 
-export function ContactStrip({ contacts, selectedContactId, panel, mode, pendingNotify, openedAt, messages, hideChrome, onPick, onLongPress, onToggleAdd }) {
+const LONG_PRESS_MS = 350;
+const DRAG_THRESHOLD = 10;
+const STRIP_GAP = 10;
+
+function ContactSlot({
+  item, id, index, selected, on, pending, override, star, toggles, name, unreadCount, avatarIndex,
+  isDragged, shift, dragDx, dragScale, styles, ink, paper,
+  onLayout, cellRef, onPress, onLongPress, onPointerDown,
+}) {
+  const shiftAnim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (isDragged) {
+      shiftAnim.setValue(0);
+      return;
+    }
+    if (shift === 0) {
+      shiftAnim.setValue(0);
+      return;
+    }
+    Animated.timing(shiftAnim, { toValue: shift, duration: 140, useNativeDriver: !web }).start();
+  }, [shift, isDragged, shiftAnim]);
+
+  const animStyle = isDragged
+    ? { zIndex: 10, opacity: 0.94, transform: [{ translateX: dragDx }, { scale: dragScale }] }
+    : { zIndex: 0, transform: [{ translateX: shiftAnim }] };
+
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.contacts, web && styles.webPad]} testID="contact-strip" style={[styles.contactStrip, hideChrome && styles.chromeGone]}>
-      {contacts.map((item) => {
-        const id = normalizeCode(item.id);
-        const selected = id === selectedContactId;
-        const pending = item.status === 'pending-in' || item.status === 'pending-out';
-        const override = pendingNotify?.id === item.id ? pendingNotify.on : !!item.notifyAll;
-        const star = starKind({ mode, override, pending });
-        const glow = openedAt && !pending && !selected && contactUnread(messages, id, openedAt[id]) ? styles.avatarHalo : null;
-        return (
-          <Pressable key={item.id} testID={`contact-${item.id}`} accessibilityRole="button" accessibilityLabel={item.firstName || item.id} accessibilityState={{ selected: (panel === 'chat' || panel === 'request') && selected }} onPress={() => onPick(item)} onLongPress={() => onLongPress(item.id)} style={styles.contact}>
-            <View>
-              <PersonAvatar id={id} name={item.firstName} uri={item.avatar} size={54} dashed={pending} style={[panel !== 'add' && selected && styles.circleOn, glow]} />
-              {star ? <Ionicons testID={`notify-star-${item.id}`} name="star" size={11} color={starColor(star)} style={styles.contactStar} importantForAccessibility="no" /> : null}
-            </View>
-            <Text numberOfLines={1} style={styles.contactLabel}>{item.firstName || item.id}</Text>
-          </Pressable>
-        );
-      })}
-      <Pressable testID="add-person" accessibilityRole="button" accessibilityLabel="new contact" accessibilityState={{ selected: panel === 'add' }} onPress={onToggleAdd} style={styles.contact}>
-        <View style={[styles.plus, panel === 'add' && styles.circleOn]}>
-          <Text style={styles.plusMark}>+</Text>
+    <Animated.View
+      onLayout={onLayout}
+      style={[styles.slot, animStyle]}
+      {...(web ? { onPointerDown } : null)}
+    >
+      <Pressable
+        ref={cellRef}
+        testID={`contact-${item.id}`}
+        accessibilityRole="button"
+        accessibilityLabel={override ? `${name}, getting all notifications` : name}
+        accessibilityHint={toggles ? `Turns all notifications ${override ? 'off' : 'on'}` : undefined}
+        accessibilityState={{ selected }}
+        delayLongPress={LONG_PRESS_MS}
+        onPress={onPress}
+        onLongPress={onLongPress}
+        style={tap([styles.contact, web && styles.noSelect])}
+      >
+        <View style={on ? styles.selectedRing : null}>
+          {unreadCount ? <View testID={'unread-' + item.id} style={[styles.unreadBadge, { backgroundColor: ink }]} importantForAccessibility="no"><Text style={[styles.unreadText, { color: paper }]}>{unreadCount > 99 ? '99+' : unreadCount}</Text></View> : null}
+          <PersonAvatar id={id} name={item.firstName} uri={item.avatar} avatarIndex={avatarIndex} size={50} dashed={pending} style={unreadCount ? styles.avatarHalo : null} />
+          {star ? <View testID={'notify-star-' + item.id} style={styles.contactStar} importantForAccessibility="no"><MaterialCommunityIcons name="bell-ring" size={20} color={star === 'override' ? '#b3261e' : '#E5A00D'} /></View> : null}
         </View>
-        <Text numberOfLines={1} style={styles.contactLabel}>new contact</Text>
+        <Text numberOfLines={1} style={[styles.contactLabel, !on && styles.contactLabelOff]}>{name}</Text>
+        {on ? <View testID={'contact-indicator-' + item.id} pointerEvents="none" style={[styles.contactMark, { backgroundColor: ink }]} /> : null}
       </Pressable>
-    </ScrollView>
+    </Animated.View>
   );
 }
 
-const styles = StyleSheet.create({
-  contactStrip: { flexGrow: 0, flexShrink: 0, borderBottomWidth: 1, borderBottomColor: ink, zIndex: 0 },
-  contacts: { paddingHorizontal: 12, paddingTop: 14, paddingBottom: 10, gap: 8 },
-  contact: { alignItems: 'center' },
-  contactStar: { position: 'absolute', top: -1, right: -1 },
-  avatarHalo: { borderColor: 'rgba(72, 158, 118, 0.7)', shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
-  circleOn: { borderWidth: 2, borderColor: ink },
-  contactLabel: { marginTop: 4, color: ink, fontSize: 11, lineHeight: 14, textAlign: 'center' },
-  plus: { width: 54, height: 54, borderRadius: 27, borderWidth: 1, borderColor: ink, alignItems: 'center', justifyContent: 'center' },
-  plusMark: { color: ink, fontSize: 32, lineHeight: 34 },
-  webPad: { paddingLeft: side, paddingRight: side },
-  chromeGone: { display: 'none' },
+/**
+ * Contact strip with conflict-free hold-and-drag reordering:
+ * - Short tap selects contact.
+ * - Horizontal swipe scrolls the strip.
+ * - Long-press arms drag (haptic + lift + locks scroll): dragging horizontally reorders contacts;
+ *   lifting without moving opens the contact long-press menu (onHold).
+ */
+export function ContactStrip({ contacts, selectedContactId, panel, mode, unread = {}, onPick, onHold, onReorder, onToggleAdd }) {
+  const { styles, ink, paper } = useTheme(makeStyles), redact = useContext(Redact);
+  const cells = useRef({}), layouts = useRef([]), scrollRef = useRef(null), stripRef = useRef(null);
+  // Edge auto-scroll bookkeeping while dragging: scroll offset, viewport/content sizes, strip window left.
+  const scrollX = useRef(0), viewportWidth = useRef(0), contentWidth = useRef(0), stripLeft = useRef(0);
+  const rafId = useRef(null);
+  const assignedAvatars = useMemo(() => assignContactAvatars(contacts), [contacts]);
+
+  const [scrollEnabled, setScrollEnabled] = useState(true);
+  const [drag, setDrag] = useState(null); // { id, fromIndex, toIndex, step } | null
+  const dragDx = useRef(new Animated.Value(0)).current;
+  const dragScale = useRef(new Animated.Value(1)).current;
+
+  const dragRef = useRef({ armed: false, moved: false, id: null, item: null, fromIndex: -1, toIndex: -1, startX: 0, lastPageX: 0, startScrollX: 0, step: DEFAULT_SLOT_STEP });
+  const lastX = useRef(0);
+  const suppressPressUntil = useRef(0);
+  const contactsRef = useRef(contacts);
+  contactsRef.current = contacts;
+  const onHoldRef = useRef(onHold);
+  onHoldRef.current = onHold;
+  const onReorderRef = useRef(onReorder);
+  onReorderRef.current = onReorder;
+
+  const setStripScroll = useCallback((enabled) => {
+    setScrollEnabled(enabled);
+    scrollRef.current?.setNativeProps?.({ scrollEnabled: enabled });
+  }, []);
+
+  const openHoldMenu = useCallback((item, id) => {
+    const node = cells.current[id];
+    if (node?.measureInWindow) node.measureInWindow((x, y, width, height) => onHoldRef.current?.(item, { x, y, width, height }));
+    else onHoldRef.current?.(item, null);
+  }, []);
+
+  // Content-space displacement = finger movement + how far the strip has auto-scrolled since the drag began.
+  // Using it for both the dragged avatar's translateX and the target slot keeps the avatar under the finger
+  // while the strip scrolls, and lets it cross newly revealed slots.
+  const updateDragX = useCallback((pageX) => {
+    const d = dragRef.current;
+    if (!d.armed) return;
+    if (Number.isFinite(pageX)) d.lastPageX = pageX;
+    const fingerDx = d.lastPageX - d.startX;
+    if (!d.moved && Math.abs(fingerDx) > DRAG_THRESHOLD) d.moved = true;
+    if (!d.moved) return;
+    const dx = fingerDx + (scrollX.current - d.startScrollX);
+    dragDx.setValue(dx);
+    const list = contactsRef.current;
+    const nextTo = targetIndexFromLayouts(d.fromIndex, dx, layouts.current, list.length, d.step);
+    if (nextTo !== d.toIndex) {
+      d.toIndex = nextTo;
+      tick('Light');
+      setDrag((cur) => (cur ? { ...cur, toIndex: nextTo } : cur));
+    }
+  }, [dragDx]);
+
+  const stopEdgeScroll = useCallback(() => {
+    if (rafId.current != null) {
+      cancelAnimationFrame(rafId.current);
+      rafId.current = null;
+    }
+  }, []);
+
+  const edgeScrollFrame = useCallback(() => {
+    rafId.current = null;
+    const d = dragRef.current;
+    if (!d.armed) return;
+    if (d.moved) {
+      const step = edgeScrollStep({
+        localX: d.lastPageX - stripLeft.current,
+        viewportWidth: viewportWidth.current,
+        scrollX: scrollX.current,
+        contentWidth: contentWidth.current,
+      });
+      if (step !== 0) {
+        const next = clampScrollX(scrollX.current + step, viewportWidth.current, contentWidth.current);
+        if (next !== scrollX.current) {
+          scrollX.current = next;
+          scrollRef.current?.scrollTo?.({ x: next, animated: false });
+          updateDragX(d.lastPageX);
+        }
+      }
+    }
+    rafId.current = requestAnimationFrame(edgeScrollFrame);
+  }, [updateDragX]);
+
+  const startEdgeScroll = useCallback(() => {
+    stopEdgeScroll();
+    stripRef.current?.measureInWindow?.((x) => { if (Number.isFinite(x)) stripLeft.current = x; });
+    rafId.current = requestAnimationFrame(edgeScrollFrame);
+  }, [edgeScrollFrame, stopEdgeScroll]);
+
+  useEffect(() => stopEdgeScroll, [stopEdgeScroll]);
+
+  const finishDrag = useCallback((cancelled = false) => {
+    const d = dragRef.current;
+    if (!d.armed) return;
+    stopEdgeScroll();
+    const { moved, fromIndex, toIndex, item, id } = d;
+    dragRef.current = { armed: false, moved: false, id: null, item: null, fromIndex: -1, toIndex: -1, startX: 0, lastPageX: 0, startScrollX: 0, step: DEFAULT_SLOT_STEP };
+    suppressPressUntil.current = Date.now() + 250;
+    dragDx.setValue(0);
+    Animated.timing(dragScale, { toValue: 1, duration: 100, useNativeDriver: !web }).start();
+    setDrag(null);
+    setStripScroll(true);
+    if (cancelled) return;
+    if (moved) {
+      if (toIndex !== fromIndex && toIndex >= 0 && fromIndex >= 0) {
+        onReorderRef.current?.(reorderIds(contactsRef.current, fromIndex, toIndex));
+      }
+      return;
+    }
+    if (item) openHoldMenu(item, id);
+  }, [dragDx, dragScale, openHoldMenu, setStripScroll, stopEdgeScroll]);
+
+  // Web pointer listeners while a long-press drag is armed (works for both mouse and touch).
+  useEffect(() => {
+    if (!web || !drag || typeof window === 'undefined') return undefined;
+    const swallowNextTouchClick = () => {
+      const swallow = (ev) => { ev.preventDefault(); ev.stopPropagation(); window.removeEventListener('click', swallow, true); };
+      window.addEventListener('click', swallow, true);
+      setTimeout(() => window.removeEventListener('click', swallow, true), 500);
+    };
+    const onMove = (e) => {
+      if (!dragRef.current.armed) return;
+      if (e.cancelable) e.preventDefault();
+      updateDragX(e.clientX);
+    };
+    const onUp = (e) => {
+      if (e.pointerType === 'touch') swallowNextTouchClick();
+      finishDrag(false);
+    };
+    const onCancel = () => finishDrag(true);
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+    };
+  }, [drag, updateDragX, finishDrag]);
+
+  const armDrag = useCallback((item, id, index) => {
+    const layout = layouts.current[index];
+    const step = layout?.width ? layout.width + STRIP_GAP : DEFAULT_SLOT_STEP;
+    dragRef.current = { armed: true, moved: false, id, item, fromIndex: index, toIndex: index, startX: lastX.current, lastPageX: lastX.current, startScrollX: scrollX.current, step };
+    dragDx.setValue(0);
+    Animated.timing(dragScale, { toValue: 1.08, duration: 120, useNativeDriver: !web }).start();
+    tick('Medium');
+    setStripScroll(false);
+    setDrag({ id, fromIndex: index, toIndex: index, step });
+    startEdgeScroll();
+  }, [dragDx, dragScale, setStripScroll, startEdgeScroll]);
+
+  return (
+    <View
+      ref={stripRef}
+      onTouchStart={(e) => {
+        const x = e.nativeEvent?.pageX;
+        if (Number.isFinite(x)) lastX.current = x;
+      }}
+      onTouchMove={(e) => {
+        const x = e.nativeEvent?.pageX;
+        if (Number.isFinite(x)) {
+          lastX.current = x;
+          if (!web && dragRef.current.armed) updateDragX(x);
+        }
+      }}
+      onTouchEnd={() => { if (!web && dragRef.current.armed) finishDrag(false); }}
+      onTouchCancel={() => { if (!web && dragRef.current.armed) finishDrag(true); }}
+      onMoveShouldSetResponderCapture={() => !web && dragRef.current.armed}
+      onResponderMove={(e) => {
+        const x = e.nativeEvent?.pageX;
+        if (!web && Number.isFinite(x) && dragRef.current.armed) updateDragX(x);
+      }}
+      onResponderRelease={() => { if (!web && dragRef.current.armed) finishDrag(false); }}
+      onResponderTerminate={() => { if (!web && dragRef.current.armed) finishDrag(true); }}
+    >
+      <ScrollView
+        ref={scrollRef}
+        horizontal
+        scrollEnabled={scrollEnabled}
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          // While dragging, the edge-scroll loop owns scrollX (programmatic scrollTo events can lag a frame).
+          const x = e.nativeEvent?.contentOffset?.x;
+          if (!dragRef.current.armed && Number.isFinite(x)) scrollX.current = x;
+        }}
+        onLayout={(e) => {
+          const w = e.nativeEvent?.layout?.width;
+          if (Number.isFinite(w)) viewportWidth.current = w;
+          stripRef.current?.measureInWindow?.((x) => { if (Number.isFinite(x)) stripLeft.current = x; });
+        }}
+        onContentSizeChange={(w) => { if (Number.isFinite(w)) contentWidth.current = w; }}
+        contentContainerStyle={styles.contacts}
+        testID="contact-strip"
+      >
+        {contacts.map((item, index) => {
+          const id = normalizeCode(item.id);
+          const selected = id === selectedContactId, on = panel !== 'add' && panel !== 'group' && selected;
+          const pending = item.status === 'pending-in' || item.status === 'pending-out';
+          const override = !!item.notifyAll;
+          const star = starKind({ mode, override, pending });
+          const toggles = panel === 'chat' && selected && !pending, name = redact ? '••' : item.firstName || item.id;
+          const isDragged = drag?.fromIndex === index && drag?.id === id;
+          const shift = drag ? siblingShiftForIndex(index, drag.fromIndex, drag.toIndex, drag.step) : 0;
+          return (
+            <ContactSlot
+              key={item.id}
+              item={item}
+              id={id}
+              index={index}
+              selected={(panel === 'chat' || panel === 'request') && selected}
+              on={on}
+              pending={pending}
+              override={override}
+              star={star}
+              toggles={toggles}
+              name={name}
+              unreadCount={unread[id] || 0}
+              avatarIndex={assignedAvatars[id]}
+              isDragged={isDragged}
+              shift={shift}
+              dragDx={dragDx}
+              dragScale={dragScale}
+              styles={styles}
+              ink={ink}
+              paper={paper}
+              onLayout={(e) => { layouts.current[index] = e.nativeEvent.layout; }}
+              cellRef={(r) => { cells.current[id] = r; }}
+              onPointerDown={(e) => {
+                const x = e?.clientX ?? e?.nativeEvent?.pageX;
+                if (Number.isFinite(x)) lastX.current = x;
+              }}
+              onPress={() => {
+                if (dragRef.current.armed || Date.now() < suppressPressUntil.current) return;
+                onPick(item);
+              }}
+              onLongPress={() => armDrag(item, id, index)}
+            />
+          );
+        })}
+        <Pressable testID="add-person" accessibilityRole="button" accessibilityLabel="new contact" accessibilityState={{ selected: panel === 'add' || panel === 'group' }} onPress={onToggleAdd} style={tap([styles.contact])}>
+          <View style={styles.plus}>
+            <PlusIcon size={22} color={ink} />
+          </View>
+          <Text numberOfLines={1} style={[styles.contactLabel, panel !== 'add' && panel !== 'group' && styles.contactLabelOff]}>new</Text>
+          {panel === 'add' || panel === 'group' ? <View pointerEvents="none" style={[styles.contactMark, { backgroundColor: ink }]} /> : null}
+        </Pressable>
+      </ScrollView>
+    </View>
+  );
+}
+const makeStyles = ({ ink, band, mode }) => StyleSheet.create({
+  contacts: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6, gap: STRIP_GAP },
+  slot: { overflow: 'visible' },
+  contact: { alignItems: 'center', minWidth: 52, paddingHorizontal: 2, paddingBottom: 9 },
+  noSelect: Platform.OS === 'web' ? { userSelect: 'none' } : {},
+  selectedRing: { padding: 2, margin: -2, borderRadius: 27, boxShadow: mode === 'dark' ? '0 0 0 1.5px rgba(255,255,255,0.48)' : '0 0 0 1.5px rgba(63,154,110,0.55)' },
+  contactMark: { position: 'absolute', bottom: 3, width: 22, height: 3, borderRadius: 1.5 },
+  contactStar: { position: 'absolute', top: 0, right: -5 },
+  unreadBadge: { position: 'absolute', zIndex: 1, top: -3, left: -3, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' }, unreadText: { fontSize: 10, lineHeight: 12, fontWeight: '700' },
+  avatarHalo: { shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
+  contactLabel: { marginTop: 5, color: ink, fontSize: 11, lineHeight: 14, fontWeight: '700', textAlign: 'center' }, contactLabelOff: { color: ink, fontWeight: '500' },
+  plus: { width: 50, height: 50, borderRadius: 25, backgroundColor: mode === 'dark' ? band : 'rgba(255,255,255,0.58)', boxShadow: mode === 'dark' ? '0 0 0 1px rgba(255,255,255,0.14)' : '0 0 0 1px rgba(60,60,67,0.16)', alignItems: 'center', justifyContent: 'center' },
 });

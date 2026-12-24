@@ -14,7 +14,7 @@
   ],
   "crons": [
     {
-      "path": "/api/cron/digest",
+      "path": "/api/cron/notify",
       "schedule": "* * * * *"
     }
   ]

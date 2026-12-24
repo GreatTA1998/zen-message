@@ -1,0 +1,11 @@
+appId: com.greatta1998.zenmessage
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "Allow"
+    commands:
+      - tapOn: "Allow"
+- extendedWaitUntil:
+    visible: "Zen Message"
+    timeout: 60000

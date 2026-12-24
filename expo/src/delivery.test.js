@@ -1,19 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import {
-  INTENTS,
-  choiceLabel,
-  composerPlaceholder,
-  createState,
+  INTENTS, choiceLabel, composerPlaceholder, messageTypeLabel,
+  clockLabel,
   dailyClock,
   nextDaily,
-  receiptPhrase,
   scheduledChoices,
   scheduledColumns,
-  contactUnread,
-  syncOpenedAt,
   threadMessages,
 } from './delivery.js';
+const createState = () => ({ mode: 'batched', dayHour: 19, dayMinute: 0, contactId: null, messages: [], digest: null });
 import { digestPlan } from './notifications/schedule.js';
 import { reduce } from './testing/reduce.js';
 
@@ -40,6 +37,12 @@ test('the daily summary is 7:00 pm and is strictly after now', () => {
   assert.equal(nextDaily(at(10, 15)).getTime(), at(19, 0).getTime());
   assert.equal(nextDaily(at(19, 0)).getTime(), at(19, 0, 18).getTime());
   assert.equal(nextDaily(at(20, 0), 8, 0).getTime(), at(8, 0, 18).getTime());
+});
+
+test('summary chrome uses 24h labels without changing stored dayHour/dayMinute', () => {
+  assert.equal(clockLabel(8, 0), '08:00');
+  assert.equal(clockLabel(19, 30), '19:30');
+  assert.equal(dailyClock(createState()).hour, 19);
 });
 
 test('scheduled columns are remaining today hours and tomorrow from 8am', () => {
@@ -81,7 +84,7 @@ test('anytime batched stays hidden and joins one digest', () => {
   assert.equal(second.state.messages.every((item) => item.visible === false), true);
   const due = reduce(second.state, { type: 'release', now: at(19, 0).getTime() });
   assert.deepEqual(due.effects[0].plan.data.messageIds, ['a', 'b']);
-  assert.equal(due.effects[0].plan.body, '2 messages · Wren, Pip');
+  assert.equal(due.effects[0].plan.body, '2 new messages in 2 chats\nPip: Later');
 });
 
 test('anytime relaxed is visible and pushes immediately (notified by any message)', () => {
@@ -198,9 +201,6 @@ test('relaxed scheduled is readable now, pushes now, and stays private', () => {
   assert.equal(scheduled.effects[0].type, 'present');
   assert.equal(JSON.stringify({ effects: scheduled.effects, message: scheduled.state.messages[0] }).includes('relax'), false);
   assert.equal(realtime.effects[0].plan.quiet, false);
-  assert.equal(receiptPhrase(at(19, 0), at(10, 15), 0).includes('relax'), false);
-  assert.equal(receiptPhrase(at(19, 0), at(16, 0)), 'Received at 7:00 pm today');
-  assert.equal(receiptPhrase(at(12, 0, 18), at(16, 0)), 'Received at 12:00 pm tomorrow');
 });
 
 test('a daily time change moves anytime and leaves a scheduled message', () => {
@@ -257,18 +257,6 @@ test('digest copy stays a single notice for many contacts', () => {
   assert.equal(plan.body, '4 messages · Wren, Pip +2');
   assert.equal(JSON.stringify(plan).includes('relax'), false);
   assert.equal(JSON.stringify(plan).includes('batched'), false);
-});
-
-test('a sticker uses the same delivery as a photo', () => {
-  const sticker = 'data:image/png;base64,bbbb';
-  const batched = send(createState(), { id: 's', body: '', sticker, intent: 'anytime' }, at(10, 15));
-  assert.equal(batched.state.messages[0].visible, false);
-  assert.equal(batched.state.messages[0].sticker, sticker);
-  assert.equal(batched.effects[0].plan.body, 'Wren: Drawing');
-
-  const relaxed = reduce(createState(), { type: 'set-mode', mode: 'relaxed' });
-  const shown = send(relaxed.state, { id: 's2', body: '', sticker, intent: 'realtime' }, at(10, 15));
-  assert.equal(shown.state.messages[0].visible, true);
 });
 
 test('a photo uses the same delivery as text and is not a video', () => {
@@ -336,29 +324,9 @@ test('an outgoing message is visible and tells the sender nothing', () => {
   assert.equal(JSON.stringify(result).includes('relax'), false);
 });
 
-test('receipt phrase names the chosen time and ignores focus', () => {
-  const morning = at(10, 0);
-  const wednesday = new Date(morning);
-  while (wednesday.getDay() !== 0) wednesday.setDate(wednesday.getDate() + 1);
-  const later = new Date(wednesday);
-  later.setDate(wednesday.getDate() + 3);
-  later.setHours(17, 0, 0, 0);
-  assert.equal(receiptPhrase(at(19, 0), morning), 'Received at 7:00 pm today');
-  assert.equal(receiptPhrase(later, wednesday), 'Received at 5:00 pm Wednesday');
-  assert.equal(receiptPhrase(later, wednesday).includes('relax'), false);
-  assert.equal(receiptPhrase(later, wednesday).includes('batched'), false);
-  assert.equal(choiceLabel(at(19, 0), morning), '7pm');
-  assert.equal(choiceLabel(later, wednesday), '5pm Wednesday');
-});
-
-test('composer placeholder uses nickname and delivery mode', () => {
-  assert.deepEqual(INTENTS.map((item) => item.label), ['zen', 'receive by', 'timely']);
+test('realtime label is display-only; wire ids and aliases stay stable (R-P4 / old builds)', () => {
+  assert.deepEqual(INTENTS.map((item) => item.label), ['zen', 'defer', 'live']);
   assert.deepEqual(INTENTS.map((item) => item.id), ['anytime', 'scheduled', 'realtime'], 'stored/sent ids unchanged for old builds');
-  assert.equal(composerPlaceholder('nathan', 'realtime'), 'Message nathan');
-  assert.equal(composerPlaceholder('nathan', 'urgent'), 'Message nathan');
-  assert.equal(composerPlaceholder('nathan', 'anytime'), 'Message nathan without a notification');
-  assert.equal(composerPlaceholder('nathan', 'scheduled', at(19, 0)), 'Message nathan, receive by 7 pm');
-  assert.equal(composerPlaceholder('', 'realtime'), 'Message');
   const urgent = send(createState(), { id: 'u', body: 'Now', intent: 'urgent' }, at(10, 15));
   assert.equal(urgent.state.messages[0].intent, 'realtime');
   assert.equal(urgent.effects[0].plan.data.kind, 'realtime');
@@ -375,9 +343,24 @@ test('thread lists Focus-held GHV rows; pick is independent of poll contactId', 
   assert.deepEqual(threadMessages(messages, selected).map((item) => item.id), ['2']);
 });
 
-test('unread glow uses opened-at vs latest inbound', () => {
-  const messages = [{ id: '1', contactId: 'GHV', direction: 'in', createdAt: 100 }];
-  assert.equal(contactUnread(messages, 'GHV', 50), true);
-  assert.equal(contactUnread(messages, 'GHV', 100), false);
-  assert.equal(syncOpenedAt({}, [{ id: 'ghv' }], messages, null).GHV, 100);
+test('composer placeholder follows the delivery mode and reuses the receive-by choice label', () => {
+  const now = new Date(2026, 11, 13, 9, 0), at = new Date(2026, 11, 13, 10, 0), tmr = new Date(2026, 11, 14, 8, 0);
+  assert.equal(composerPlaceholder('anytime', at, now), 'Not time-sensitive');
+  assert.equal(composerPlaceholder('realtime', at, now), 'Notify immediately');
+  assert.equal(composerPlaceholder('urgent', at, now), 'Notify immediately');
+  assert.equal(composerPlaceholder('scheduled', at, now), `Notify before ${choiceLabel(at, now)}`);
+  assert.equal(composerPlaceholder('scheduled', at, now), "Notify before 10am");
+  assert.equal(composerPlaceholder('receiveBy', tmr, now), `Notify before ${choiceLabel(tmr, now)}`);
+  assert.equal(composerPlaceholder('scheduled', null, now), 'Notify at the best time');
+});
+
+test('message type label in the long-press menu maps stored intents to zen / defer / live and falls back cleanly', () => {
+  for (const i of ['anytime', 'timely']) assert.equal(messageTypeLabel(i), 'zen');
+  for (const i of ['scheduled', 'receiveBy', 'flexible']) assert.equal(messageTypeLabel(i), 'defer');
+  for (const i of ['realtime', 'urgent']) assert.equal(messageTypeLabel(i), 'live');
+  for (const i of [undefined, null, '', 'bogus']) assert.equal(messageTypeLabel(i), 'zen');
+  const menu = readFileSync(new URL('./MessageActions.js', import.meta.url), 'utf8');
+  assert.match(menu, /testID="message-menu-type"[^>]*>\{messageType\}<\/Text>/);
+  assert.match(menu, /testID=\{testID \+ '-type'\}/);
+  assert.match(readFileSync(new URL('./ChatScreen.js', import.meta.url), 'utf8'), /messageType=\{messageTypeLabel\(menuTarget\.intent\)\}/);
 });

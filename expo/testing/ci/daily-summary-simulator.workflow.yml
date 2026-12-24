@@ -1,0 +1,46 @@
+# Nightly/manual simulator leg of the daily-summary test. Install as .github/workflows/daily-summary-simulator.yml
+# (needs a token with the `workflow` scope to add). The deterministic handler leg already runs inside export-boot-smoke
+# via expo/scripts/ota-gate.sh.
+name: daily-summary
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * *'
+permissions:
+  contents: read
+jobs:
+  # Delivery leg (not a PR check: a macOS simulator boot is slow and can flake): nightly + manual.
+  daily-summary-simulator:
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm ci
+        working-directory: expo
+      - name: Maestro
+        run: |
+          curl -Ls https://get.maestro.mobile.dev | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Boot simulator and install the fingerprint-matched EAS simulator build
+        working-directory: expo
+        run: |
+          UDID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone 1[67]/ {print $2; exit}')"
+          xcrun simctl bootstatus "$UDID" -b
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl install "$UDID" "$(node scripts/gate-cost.mjs --app)"
+      - name: Serve the JS bundle
+        working-directory: expo
+        run: nohup npx expo start --dev-client --port 8082 > "$RUNNER_TEMP/metro.log" 2>&1 &
+      - name: Deliver both summaries via simctl push and read the banner
+        run: DAILY_SUMMARY_SHOTS="$RUNNER_TEMP/shots" expo/testing/daily-summary-sim.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: daily-summary-banners
+          path: ${{ runner.temp }}/shots

@@ -7,8 +7,6 @@ UDID="${SIM_UDID:-}"
 APP_ID="com.greatta1998.zenmessage"
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17}"
 export PATH="$JAVA_HOME/bin:${HOME}/.maestro/bin:$PATH"
-export EXPO_USE_PRECOMPILED_MODULES="${EXPO_USE_PRECOMPILED_MODULES:-0}"
-
 cd "$ROOT"
 
 if [[ -z "$UDID" ]]; then
@@ -35,9 +33,9 @@ appId: com.greatta1998.zenmessage
 ---
 - launchApp
 - extendedWaitUntil:
-    visible: "Sign in with Google"
+    visible: "Continue with Google"
     timeout: 30000
-- tapOn: "Sign in with Google"
+- tapOn: "Continue with Google"
 - extendedWaitUntil:
     visible: ".*accounts.google.com.*|.*Could not finish.*"
     timeout: 20000
@@ -47,9 +45,9 @@ appId: com.greatta1998.zenmessage
       visible: "Cancel"
     commands:
       - tapOn: "Cancel"
-- tapOn: "Sign in with Apple"
+- tapOn: "Continue with Apple"
 - extendedWaitUntil:
-    visible: ".*Apple Account.*|.*Could not finish.*|.*Sign in with Apple.*"
+    visible: ".*Apple Account.*|.*Could not finish.*|.*Continue with Apple.*"
     timeout: 20000
 - takeScreenshot: apple-after-tap
 YAML

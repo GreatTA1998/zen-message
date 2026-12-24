@@ -1,15 +1,8 @@
 /** Wall-clock math in the RECIPIENT's zone: offsetMinutes = getTimezoneOffset (JST = -540), null = device zone. */
 export const DAY_HOURS = Array.from({ length: 24 }, (_, h) => h);
-export const clampHour = (v, fallback = 19) => (Number.isInteger(v) && v >= 0 && v <= 23 ? v : fallback);
-export const clampMinute = (v) => (Number.isInteger(v) && v >= 0 && v <= 59 ? v : 0);
+const clampHour = (v, fallback = 19) => (Number.isInteger(v) && v >= 0 && v <= 23 ? v : fallback);
+const clampMinute = (v) => (Number.isInteger(v) && v >= 0 && v <= 59 ? v : 0);
 const toDate = (t) => (t instanceof Date ? t : new Date(t));
-
-/** Only an explicit, sane integer counts: a missing query param must never reset the zone to UTC. */
-export function parseOffset(raw) {
-  if (raw === null || raw === undefined || raw === '') return null;
-  const n = typeof raw === 'number' ? raw : Number(raw);
-  return Number.isInteger(n) && n >= -840 && n <= 840 ? n : null;
-}
 
 /** The instant of day `dayOffset` (0 = today in that zone) at hour:minute. */
 function wallTime(now, dayOffset, hour, minute, offsetMinutes) {

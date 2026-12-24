@@ -26,11 +26,11 @@ export function serializeOutbox(items, ownerId) {
   if (!id || !items?.length) return null;
   return JSON.stringify({ ownerId: id, items });
 }
-const PERMANENT = new Set(['message_invalid', 'person_not_found', 'INVALID_ARGUMENT']);
+const PERMANENT = new Set(['message_invalid', 'person_not_found', 'INVALID_ARGUMENT', 'permission-denied', 'not-found', 'failed-precondition', 'invalid-argument']);
 const SIZE_RE = /longer than 1048487|exceeds the maximum size allowed|invalid document/i;
 export const isPermanentSendError = (error) => !isAuthFailure(error) && (PERMANENT.has(error?.code) || SIZE_RE.test(String(error?.message || '')));
 /** Visible "Not sent" window before an automatic retry; grows with attempts. */
-export const SEND_BACKOFF_MS = [15_000, 30_000, 60_000, 120_000];
+const SEND_BACKOFF_MS = [15_000, 30_000, 60_000, 120_000];
 export const sendBackoffMs = (attempts = 0) => SEND_BACKOFF_MS[Math.min(Math.max(0, attempts | 0), SEND_BACKOFF_MS.length - 1)];
 const sendTimeout = () => { const e = new Error('send_timeout'); e.code = 'send_timeout'; return e; };
 const hasContent = (row) => Boolean(row && ((typeof row.body === 'string' && row.body.trim()) || row.photo || row.sticker));
