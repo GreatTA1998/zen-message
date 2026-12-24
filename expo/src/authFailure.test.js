@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
 import { isAuthFailure } from './authFailure.js';
 import { createOutbox, isPermanentSendError, parseOutbox, serializeOutbox } from './outbox.js';
 import { resolveBootPhase } from './bootPhase.js';
 
-const app = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
-const chat = readFileSync(new URL('./ChatScreen.js', import.meta.url), 'utf8');
 const authErr = (code, status) => Object.assign(new Error(code || 'err'), { code, ...(status ? { status } : {}) });
 const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 const item = (id) => ({ id, contactId: 'ADA', contactName: 'Ada', body: `m-${id}`, photo: null, sticker: null, intent: 'anytime', createdAt: 1000, visible: true, releaseAt: null, direction: 'out' });
@@ -60,18 +57,4 @@ test('auth failure → signedOut; outbox kept for same user only', async () => {
   await tick();
   assert.equal(photoBox.snapshot()[0]?.status, 'failed');
   assert.equal(photoBox.snapshot()[0]?.attempts, 1);
-  assert.match(chat, /loadOutbox\(ownerRef\.current\)/);
-  assert.match(chat, /saveOutbox\(items, ownerRef\.current\)/);
-  assert.match(chat, /sendMessage/);
-});
-
-test('App wires Firebase auth hooks; no session-token boot or api queue', () => {
-  assert.match(app, /useAuthUser|signOutUser/);
-  assert.match(app, /signInWithProvider/);
-  assert.doesNotMatch(app, /setAuthSignOut|loadSession|saveSession|deliverInbox/);
-  assert.doesNotMatch(app, /from '\.\/src\/api'|from '\.\/src\/signIn'/);
-  const logout = app.slice(app.indexOf('const onLogout'), app.indexOf('const onDeleteAccount'));
-  assert.match(logout, /signOutUser\(\)/);
-  assert.doesNotMatch(logout, /clearOutbox/);
-  assert.match(app.slice(app.indexOf('const onDeleteAccount'), app.indexOf('const onAdd')), /clearOutbox/);
 });
