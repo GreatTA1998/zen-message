@@ -144,3 +144,41 @@ export function siblingShiftForIndex(index, fromIndex, toIndex, step = DEFAULT_S
   if (fromIndex > toIndex && index >= toIndex && index < fromIndex) return step;
   return 0;
 }
+
+export const EDGE_SCROLL_ZONE = 56;
+export const EDGE_SCROLL_MAX_STEP = 12;
+
+/**
+ * Horizontal scroll delta (px) to apply per animation frame while dragging a contact near a strip edge.
+ * Returns < 0 near the left edge (only while scrollX > 0), > 0 near the right edge (only while
+ * scrollX < maxScroll), proportional to how deep into the edge zone the finger is, and 0 in the
+ * middle, at the scroll bounds, or when the content fits inside the viewport.
+ * localX is the finger position relative to the strip's left edge.
+ */
+export function edgeScrollStep({
+  localX, viewportWidth, scrollX, contentWidth, edgeZone = EDGE_SCROLL_ZONE, maxStep = EDGE_SCROLL_MAX_STEP,
+} = {}) {
+  const vals = [localX, viewportWidth, scrollX, contentWidth, edgeZone, maxStep].map(Number);
+  if (!vals.every(Number.isFinite)) return 0;
+  const [lx, vw, sx, cw, zone, max] = vals;
+  if (vw <= 0 || zone <= 0 || max <= 0) return 0;
+  const maxScroll = cw - vw;
+  if (maxScroll <= 0) return 0;
+  if (lx < zone && sx > 0) {
+    const depth = Math.min(1, (zone - lx) / zone);
+    return -Math.min(max * depth, sx);
+  }
+  if (lx > vw - zone && sx < maxScroll) {
+    const depth = Math.min(1, (lx - (vw - zone)) / zone);
+    return Math.min(max * depth, maxScroll - sx);
+  }
+  return 0;
+}
+
+/** Clamp a scroll offset into [0, max(0, contentWidth - viewportWidth)]. */
+export function clampScrollX(x, viewportWidth, contentWidth) {
+  const maxScroll = Math.max(0, (Number(contentWidth) || 0) - (Number(viewportWidth) || 0));
+  const v = Number(x);
+  if (!Number.isFinite(v)) return 0;
+  return Math.max(0, Math.min(maxScroll, v));
+}

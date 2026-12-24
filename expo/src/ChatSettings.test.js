@@ -103,5 +103,5 @@ test('ZMB-35 account menu: ⋮ hides Delete, typed-name confirm, stepped slider,
   assert.match(chat, /onDeleteAccount=\{\(\) => \{ setAccountOpen\(false\); setDeleting\(true\); \}\}/);
   assert.match(chat, /<DeleteAccountSheet visible=\{deleting\} name=\{String\(inbox\?\.user\?\.firstName \|\| myCode/);
   assert.match(chat, /testID="photo-viewer-close"[^\n]*<GlassPill colorScheme="dark" style=\{styles\.photoViewerGlass\}><Feather name="x"/);
-  assert.match(chat, /testID="photo-viewer" accessibilityRole="button" accessibilityLabel="Close photo" onPress=\{\(\) => setPhotoViewerUri\(null\)\}/);
+  assert.match(chat, /testID="photo-viewer" accessibilityRole="button" accessibilityLabel="Close photo" onPress=\{\(\) => \{ setPhotoViewerUri\(null\); setPhotoViewerRef\(null\); \}\}/);
 });

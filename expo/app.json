@@ -3,7 +3,7 @@
     "name": "Zen Message",
     "slug": "zen-message",
     "owner": "eltonlin",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "runtimeVersion": {
       "policy": "fingerprint"
     },
@@ -21,7 +21,10 @@
       [
         "expo-notifications",
         {
-          "enableRemoteNotifications": true
+          "enableRemoteNotifications": true,
+          "sounds": [
+            "./assets/sounds/zen_chirp.wav"
+          ]
         }
       ],
       "expo-web-browser",

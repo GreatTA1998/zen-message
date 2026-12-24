@@ -1,13 +1,14 @@
-import { useContext, useEffect, useRef } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useContext, useRef } from 'react';
+import { ActivityIndicator, Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { bubbleColors, linkParts, maskText, messageBubbleParts } from './messageBubble';
 import { Redact, web, photoMaxWidth, useTheme, tap } from './chatTheme';
 import { useMediaUri } from './useMediaUri';
 import { ReplyTrigger } from './RecursiveMessage';
+import { ReactionPills } from './ReactionBar';
 import { tick } from './feedback';
 
-/** Same view at every depth: a root in the chat list or a nested inline reply, with centered time-jump divider, frosted glass bubble, tap-to-collapse replies, and long-press/right-click context menu. */
-export function ThreadMessage({ message, timeDivider = null, onRetry, onOpenPhoto, who, onLongPress, onToggleCollapse, collapsed = false, replyCount = 0, flat = false, thread = null }) {
+/** Same view at every depth: a root in the chat list or a nested inline reply, with centered time-jump divider, frosted glass bubble, reaction pills, tap-to-collapse replies, and long-press/right-click hold menu. */
+export function ThreadMessage({ message, myUid = '', timeDivider = null, onRetry, onOpenPhoto, who, onLongPress, onToggleReaction, onToggleCollapse, collapsed = false, replyCount = 0, flat = false, thread = null }) {
   const incoming = message.direction === 'in', { styles } = useTheme(makeStyles);
   const parts = messageBubbleParts(message);
   if (parts.length === 0) return null;
@@ -21,13 +22,27 @@ export function ThreadMessage({ message, timeDivider = null, onRetry, onOpenPhot
           <Text style={styles.dividerText}><Text style={styles.dividerDay}>{timeDivider.day}</Text>{' '}{timeDivider.time}</Text>
         </View>
       ) : null}
-      {parts.map((kind) =>
-        kind === 'text' ? (
+      {parts.map((kind, i) => {
+        const bubble = kind === 'text' ? (
           <TextBubble key={`${message.id}-text`} message={message} incoming={incoming} flat={flat} onLongPress={onLongPress} onToggleCollapse={onToggleCollapse} />
         ) : (
           <MediaBubble key={`${message.id}-${kind}`} kind={kind} uri={kind === 'sticker' ? message.sticker : message.photo} incoming={incoming} flat={flat} onOpenPhoto={onOpenPhoto} onLongPress={onLongPress} />
-        )
-      )}
+        );
+        // The reaction pills live in the last bubble's own shrink-wrapped anchor, so they sit on that bubble's bottom-right corner (incoming and outgoing alike).
+        if (i !== parts.length - 1 || message._out) return bubble;
+        return (
+          <View key={`${message.id}-reacted`} style={[styles.reactionAnchor, incoming || flat ? styles.anchorStart : styles.anchorEnd]}>
+            {bubble}
+            <ReactionPills
+              reactions={message.reactions}
+              myUid={myUid}
+              incoming={incoming}
+              flat={flat}
+              onToggle={onToggleReaction ? (value) => onToggleReaction(message.id, value) : undefined}
+            />
+          </View>
+        );
+      })}
       {message.failed ? <Pressable accessibilityRole="button" accessibilityLabel="Retry send" onPress={onRetry} hitSlop={12} style={tap()}>{status}</Pressable> : status}
       {showTrigger ? <ReplyTrigger messageId={message.id} replyCount={collapsed ? replyCount : 0} speaker={message.speaker ? who?.(message) : null} onOpen={onToggleCollapse} style={{ alignSelf: incoming || flat ? 'flex-start' : 'flex-end' }} /> : null}
       {thread}
@@ -54,7 +69,6 @@ function TextBubble({ message, incoming, flat, onLongPress, onToggleCollapse }) 
   const { mode, styles } = useTheme(makeStyles);
   const { fill, text, link } = bubbleColors(incoming, mode);
   const redact = useContext(Redact);
-  const hasLinks = linkParts(message.body).some((p) => p.url);
   const handleTap = (e) => {
     if (!onToggleCollapse) return;
     if (web && e?.target?.closest?.('a')) return;
@@ -70,10 +84,10 @@ function TextBubble({ message, incoming, flat, onLongPress, onToggleCollapse }) 
       measureAndOpen(ref, onLongPress);
     },
   } : undefined;
+  const openLink = (url) => Linking.openURL(url).catch(() => {});
   return (
     <Pressable
       ref={ref}
-      {...useNativeHold(ref, onLongPress, onToggleCollapse && !hasLinks ? handleTap : undefined)}
       testID={incoming ? 'bubble-in' : 'bubble-out'}
       delayLongPress={320}
       onPress={onToggleCollapse ? handleTap : undefined}
@@ -92,7 +106,21 @@ function TextBubble({ message, incoming, flat, onLongPress, onToggleCollapse }) 
           <View style={[styles.tailFill, { borderBottomColor: fill }]} />
         </View>
       ) : null}
-      {redact ? <Text testID="masked-text" style={[styles.bubbleText, styles.masked, text && { color: text }]}>{maskText(message.body)}</Text> : <>{web ? <Text style={[styles.bubbleText, text && { color: text }]}>{linkParts(message.body).map((p, i) => p.url ? <Text key={i} href={p.url} hrefAttrs={{ target: '_blank', rel: 'noopener noreferrer' }} style={[styles.link, link && { color: link }]}>{p.text}</Text> : p.text)}</Text> : <TextInput key={message.body} editable={false} multiline scrollEnabled={false} showSoftInputOnFocus={false} dataDetectorTypes="link" value={message.body} style={[styles.bubbleText, text && { color: text }]} />}</>}
+      {redact ? (
+        <Text testID="masked-text" style={[styles.bubbleText, styles.masked, text && { color: text }]}>{maskText(message.body)}</Text>
+      ) : (
+        <Text style={[styles.bubbleText, web && styles.noSelect, text && { color: text }]}>
+          {linkParts(message.body).map((p, i) =>
+            p.url ? (
+              web ? (
+                <Text key={i} href={p.url} hrefAttrs={{ target: '_blank', rel: 'noopener noreferrer' }} style={[styles.link, link && { color: link }]}>{p.text}</Text>
+              ) : (
+                <Text key={i} onPress={() => openLink(p.url)} style={[styles.link, link && { color: link }]}>{p.text}</Text>
+              )
+            ) : p.text
+          )}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -110,56 +138,25 @@ function MediaBubble({ kind, uri: stored, incoming, flat, onOpenPhoto, onLongPre
   return (
     <Pressable
       ref={ref}
-      {...useNativeHold(ref, onLongPress)}
       testID={incoming ? `${kind}-in` : `${kind}-out`}
       accessibilityRole="button"
       accessibilityLabel={sticker ? 'View drawing' : 'View photo'}
       delayLongPress={320}
-      onPress={() => { if (uri) onOpenPhoto?.(uri); }}
+      onPress={() => { if (uri) onOpenPhoto?.(uri, sticker ? stored : null); }}
       onLongPress={onLongPress ? () => measureAndOpen(ref, onLongPress) : undefined}
       style={tap(styles.mediaBubble, sticker && styles.stickerBubble, !incoming && !flat && styles.mediaBubbleOut)}
       {...webCtx}
     >
-      {redact ? null : uri ? <Image testID={sticker ? 'bubble-sticker' : 'bubble-photo'} source={{ uri }} resizeMode={sticker ? 'contain' : 'cover'} style={styles.mediaImage} /> : <ActivityIndicator testID="media-loading" style={styles.mediaImage} color={faint} />}
+      {redact ? null : uri ? <Image source={{ uri }} resizeMode={sticker ? 'contain' : 'cover'} style={styles.mediaImage} /> : <ActivityIndicator testID="media-loading" style={styles.mediaImage} color={faint} />}
     </Pressable>
   );
-}
-
-/**
- * iOS fallback: the read-only TextInput used for native link detection can take the touch and keep the Pressable's own
- * onLongPress / onPress from firing. Touch events still bubble from it to the bubble, so time holds and quick taps here too
- * (native only; measureAndOpen and handleTap ignore duplicates if both fire).
- */
-function useNativeHold(ref, onLongPress, onTap) {
-  const timer = useRef(null), from = useRef(null), moved = useRef(false), held = useRef(false);
-  const clear = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
-  useEffect(() => clear, []);
-  if (web || (!onLongPress && !onTap)) return null;
-  return {
-    onTouchStart: (e) => {
-      const t = e.nativeEvent;
-      from.current = { x: t.pageX, y: t.pageY, t: Date.now() };
-      moved.current = false;
-      held.current = false;
-      clear();
-      if (onLongPress) timer.current = setTimeout(() => { timer.current = null; held.current = true; measureAndOpen(ref, onLongPress); }, 320);
-    },
-    onTouchMove: (e) => {
-      const t = e.nativeEvent;
-      if (from.current && Math.hypot(t.pageX - from.current.x, t.pageY - from.current.y) > 10) { moved.current = true; clear(); }
-    },
-    onTouchEnd: () => {
-      clear();
-      if (!moved.current && !held.current && onTap && from.current && Date.now() - from.current.t < 300) onTap();
-    },
-    onTouchCancel: clear,
-  };
 }
 
 /** Bubbles may grow to the full row width, edge to edge with the screen (0pt side gap, like YouTube feed cards); short messages stay compact. */
 export const BUBBLE_EDGE_INSET = 0;
 
 const makeStyles = ({ ink, quiet, bubble, link, mode }) => StyleSheet.create({
+  reactionAnchor: { maxWidth: '100%' }, anchorStart: { alignSelf: 'flex-start' }, anchorEnd: { alignSelf: 'flex-end' },
   messageStack: { gap: 6, alignSelf: 'stretch', paddingHorizontal: BUBBLE_EDGE_INSET },
   stackFlat: { marginTop: 0, gap: 6, paddingHorizontal: 0 },
   messageStackIn: { marginTop: 6 },
@@ -179,6 +176,7 @@ const makeStyles = ({ ink, quiet, bubble, link, mode }) => StyleSheet.create({
   tailOut: { right: 20, bottom: -13, transform: [{ rotate: '180deg' }] },
   tailFill: { position: 'absolute', left: 0, top: 0, width: 0, height: 0, borderRightWidth: 16, borderBottomWidth: 13, borderRightColor: 'transparent' },
   bubbleText: { color: ink, fontSize: 16, lineHeight: 21, padding: 0, wordBreak: 'break-word' },
+  noSelect: { userSelect: 'none' },
   /** Bug-report mask: password-style dots in the quiet colour (sized so a masked line wraps like the real text). */
   link: { color: link },
   masked: { color: quiet, fontSize: 12, letterSpacing: 0.5 },

@@ -20,6 +20,16 @@ service cloud.firestore {
     function mediaRef(v) {
       return v is string && v.matches('^zen-media:media/[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_-]{1,120}\\.(png|jpg|webp)$');
     }
+    function validReactionValue(v) {
+      return (v is string && v.size() >= 1 && v.size() <= 32 && !v.matches('^zen-media:.*'))
+        || mediaRef(v);
+    }
+    function validSavedSticker() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['ref', 'createdAt'])
+        && mediaRef(d.ref)
+        && d.createdAt is number;
+    }
     function validProfile() {
       let d = request.resource.data;
       // friendCode: host-owned; clients may only preserve.
@@ -87,6 +97,12 @@ service cloud.firestore {
         );
         allow delete: if signedIn() && (uid() == id || (uid() == p && oldSt() != 'blocked'));
       }
+
+      // Personal saved drawing stickers, synced across all chats; private to owner.
+      match /stickers/{s} {
+        allow read, delete: if signedIn() && uid() == id;
+        allow create, update: if signedIn() && uid() == id && validSavedSticker();
+      }
     }
 
     match /zenMessages/{m} {
@@ -100,6 +116,13 @@ service cloud.firestore {
       allow update: if signedIn() && resource.data.from == uid()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['body'])
         && request.resource.data.body is string && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 8000;
+      // Any current chat member may set or clear only their own reaction (emoji or drawing mediaRef).
+      allow update: if signedIn() && canRead(resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+        && request.resource.data.get('reactions', {}) is map
+        && request.resource.data.get('reactions', {}).size() <= 20
+        && request.resource.data.get('reactions', {}).diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([uid()])
+        && (!(uid() in request.resource.data.get('reactions', {})) || validReactionValue(request.resource.data.get('reactions', {})[uid()]));
       allow delete: if signedIn() && resource.data.from == uid();
       allow create: if signedIn()
         && request.resource.data.members == [uid(), request.resource.data.to]

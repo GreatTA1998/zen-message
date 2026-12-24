@@ -16,7 +16,7 @@ const expo = Constants.expoConfig;
 
 /** Give feedback page sheet (with a collapsed Diagnostics subsection at the bottom): one attachment card (portrait screenshot + its control rail), a compact note, and Send. */
 export function BugReportSheet({ visible, report, onChange, onClose, onSend }) {
-  const [note, setNote] = useState(''), [diag, setDiag] = useState(false), [busy, setBusy] = useState(false), [drawing, setDrawing] = useState(false), { ink, paper, faint, quiet, mode, styles } = useTheme(makeStyles);
+  const [note, setNote] = useState(''), [diag, setDiag] = useState(false), [busy, setBusy] = useState(false), [drawing, setDrawing] = useState(false), { ink, paper, faint, placeholder, quiet, mode, styles } = useTheme(makeStyles);
   const { raw, masked, plain } = report || {}, base = plain ? raw : masked, shot = reportShot(report), ready = !busy && Boolean(note.trim() || shot);
   const f = releaseFacts(expo, Updates.createdAt, Updates.updateId, Constants.nativeBuildVersion);
   const diagText = [`Build ${f.version} (${f.build})`, `Update ${f.hash}`, f.when && `Updated ${f.when}`, ...diagnosticsText().split('\n').slice(2)].filter(Boolean).join('\n');
@@ -50,7 +50,7 @@ export function BugReportSheet({ visible, report, onChange, onClose, onSend }) {
             <Feather name="image" size={20} color={ink} /><Text style={styles.action}>Add a screenshot</Text>
           </Pressable>
         )}
-        <TextInput testID="bug-note" value={note} onChangeText={setNote} placeholder="What felt broken or confusing?" placeholderTextColor={faint} keyboardAppearance={mode} multiline style={styles.note} />
+        <TextInput testID="bug-note" value={note} onChangeText={setNote} placeholder="What felt broken or confusing?" placeholderTextColor={placeholder} keyboardAppearance={mode} multiline style={styles.note} />
         <Pressable testID="bug-send" accessibilityRole="button" accessibilityState={{ disabled: !ready }} disabled={!ready} onPress={send} style={tap(styles.send, ready && styles.sendReady)}>
           {busy ? <ActivityIndicator color={paper} /> : <Text style={[styles.sendText, ready && styles.sendTextReady]}>Send report</Text>}
         </Pressable>

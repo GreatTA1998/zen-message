@@ -258,3 +258,26 @@ test('dailySummary: an empty queue still schedules the next summary, and releasi
   assert.equal(release(fired.state, wall(2026, 11, 29, 23, 6)).effects.length, 0);
   assert.equal(holdDigest({ ...state, mode: 'relaxed' }, now).state.digest, null);
 });
+
+test('audible pushes carry the bundled zen_chirp.wav on the zen-chirp Android channel; quiet pushes stay silent on zen-quiet', () => {
+  const loud = pushMessage('ExponentPushToken[abcdefghij]', { title: 't', body: 'b', quiet: false, data: { kind: 'realtime', quiet: false, messageIds: ['m1'] } });
+  assert.equal(loud.sound, 'zen_chirp.wav');
+  assert.equal(loud.channelId, 'zen-chirp');
+  const digest = pushMessage('ExponentPushToken[abcdefghij]', { title: 't', body: 'b', quiet: false, data: { kind: 'digest', quiet: false, messageIds: ['a'] } });
+  assert.equal(digest.sound, 'zen_chirp.wav');
+  assert.equal(digest.channelId, 'zen-chirp');
+  const quiet = pushMessage('ExponentPushToken[abcdefghij]', { title: 't', body: 'b', quiet: true, data: { kind: 'timely', quiet: true, messageIds: ['q'] } });
+  assert.equal(quiet.sound, null);
+  assert.equal(quiet.channelId, 'zen-quiet');
+});
+
+test('zen_chirp.wav is bundled by the expo-notifications plugin and Android creates the zen-chirp channel with it', async () => {
+  const { readFileSync, existsSync } = await import('node:fs');
+  const app = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'));
+  const plugin = app.expo.plugins.find((p) => Array.isArray(p) && p[0] === 'expo-notifications');
+  assert.deepEqual(plugin[1].sounds, ['./assets/sounds/zen_chirp.wav']);
+  assert.ok(existsSync(new URL('../assets/sounds/zen_chirp.wav', import.meta.url)));
+  assert.match('zen_chirp', /^[a-z0-9_]+$/, 'Android res/raw names allow only lowercase, digits, underscore');
+  const notify = readFileSync(new URL('./notify.js', import.meta.url), 'utf8');
+  assert.match(notify, /setNotificationChannelAsync\('zen-chirp', \{[^}]*sound: 'zen_chirp\.wav'/);
+});

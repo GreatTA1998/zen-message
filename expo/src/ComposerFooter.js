@@ -20,20 +20,30 @@ import { INK_PILL_HEIGHT, INK_PILL_PAD, INK_PILL_SPRING, clamp, inkPillPalette, 
 const slop = { top: 8, bottom: 8, left: 4, right: 4 };
 
 /** The one composer: root chat and every reply popover render this, so replies keep text, photos, camera, drawing, paste and intents. */
-export function ComposerFooter({ testID, onSend, disabled = false, persistDraft = false, compact = false, room = 0, autoFocus = false, attachOpen = false, onAttachMenu, replyTo = null, onCancelReply }) {
+export function ComposerFooter({ testID, onSend, disabled = false, persistDraft = false, compact = false, room = 0, autoFocus = false, attachOpen = false, onAttachMenu, onOpenStickers, onIntentChange, drawRequest = 0, replyTo = null, onCancelReply, deferDismiss = 0, onDeferMenuChange }) {
   const [draft, setDraftState] = useState(''), [photo, setPhoto] = useState(null), [sticker, setSticker] = useState(null), [drawOpen, setDrawOpen] = useState(false);
   const [intent, setIntent] = useState('anytime'), [choiceAt, setChoiceAt] = useState(null), [timesOpen, setTimesOpen] = useState(false);
   const composerRef = useRef(null), inputRef = useRef(null), attachBusy = useRef(false);
+  const drawEnabled = Platform.OS !== 'android';
   const [chrome, setChrome] = useState(0), boxH = useRef(0), inH = useRef(0);
   const growH = useComposerGrow(inputRef, draft);
   const syncChrome = () => setChrome(Math.max(0, boxH.current - inH.current));
-  const composerArmed = useRef(false), theme = useTheme(makeStyles), { ink, paper, quiet, faint, mode, styles } = theme, insets = useSafeAreaInsets(), redact = useContext(Redact);
+  const composerArmed = useRef(false), theme = useTheme(makeStyles), { ink, paper, quiet, faint, placeholder, mode, styles } = theme, insets = useSafeAreaInsets(), redact = useContext(Redact);
   useEffect(() => { if (!persistDraft) return undefined; let live = true; setDraftState(''); loadDraft(persistDraft).then((t) => { if (live) setDraftState(t); }); return () => { live = false; }; }, [persistDraft]);
   useEffect(() => {
     if (!autoFocus && !replyTo?.id) return undefined;
     const id = setTimeout(() => { inputRef.current?.focus?.(); }, 40);
     return () => clearTimeout(id);
   }, [autoFocus, replyTo?.id]);
+  // The defer time grid lives inside the composer card, so ChatScreen learns when it is open to show its shared menu backdrop behind the composer.
+  const deferChange = useRef(onDeferMenuChange); deferChange.current = onDeferMenuChange;
+  useEffect(() => { deferChange.current?.(timesOpen); }, [timesOpen]);
+  useEffect(() => () => deferChange.current?.(false), []);
+  useEffect(() => { if (deferDismiss) setTimesOpen(false); }, [deferDismiss]);
+  useEffect(() => { if (drawRequest && drawEnabled) { Keyboard.dismiss(); setDrawOpen(true); } }, [drawRequest, drawEnabled]);
+  const intentChangeRef = useRef(onIntentChange); intentChangeRef.current = onIntentChange;
+  const scheduledAtMs = intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() ?? null : null;
+  useEffect(() => { intentChangeRef.current?.({ intent, releaseAt: scheduledAtMs }); }, [intent, scheduledAtMs]);
   const setDraft = (next) => setDraftState((cur) => { const v = typeof next === 'function' ? next(cur) : next; if (persistDraft) saveDraft(v, persistDraft).catch(() => {}); return v; });
   const now = new Date(), columns = scheduledColumns(now), choices = columns.today.concat(columns.tomorrow), selectedAt = choices.find((at) => at.getTime() === choiceAt) ?? choices[0];
   const canSend = !disabled && (!!draft.trim() || photo || sticker);
@@ -72,7 +82,6 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
     subs.forEach(([name, fn, capture]) => document.addEventListener(name, fn, capture));
     return () => subs.forEach(([name, fn, capture]) => document.removeEventListener(name, fn, capture));
   }, []);
-  const drawEnabled = Platform.OS !== 'android';
   const chooseIntent = (id, { fromDrag = false } = {}) => {
     onAttachMenu?.(testID, null);
     if (id !== intent) tick();
@@ -88,7 +97,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   const activeIndex = intentIndex(INTENTS, intent);
   const sendTone = canSend ? inkSendTone(theme, activeIndex) : null;
   const input = (
-    <TextInput ref={inputRef} testID={testID} value={draft} onChangeText={setDraft} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={faint} keyboardAppearance={mode} autoFocus={autoFocus} multiline onFocus={() => onAttachMenu?.(testID, null)} onLayout={(e) => { inH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} style={[styles.input, { height: growH, maxHeight: composerInputMax(room, chrome) }]} />
+    <TextInput ref={inputRef} testID={testID} value={draft} onChangeText={setDraft} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={placeholder} keyboardAppearance={mode} autoFocus={autoFocus} multiline onFocus={() => onAttachMenu?.(testID, null)} onLayout={(e) => { inH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} style={[styles.input, { height: growH, maxHeight: composerInputMax(room, chrome) }]} />
   );
   const pasteableInput = Platform.OS === 'web' ? input : (
     <TextInputWrapper onPaste={(payload) => {
@@ -103,6 +112,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
     ...(drawEnabled ? [{ id: 'attach-draw', label: 'Draw', icon: 'edit-3', onPress: () => { onAttachMenu?.(testID, null); Keyboard.dismiss(); setDrawOpen(true); } }] : []),
     { id: 'attach-camera', label: 'Camera', icon: 'camera', onPress: () => { onAttachMenu?.(testID, null); attach('camera'); } },
     { id: 'attach-photo', label: 'Photo', icon: 'image', onPress: () => { onAttachMenu?.(testID, null); attach('library'); } },
+    ...(onOpenStickers ? [{ id: 'attach-stickers', label: 'Stickers', icon: 'smile', onPress: () => { onAttachMenu?.(testID, null); Keyboard.dismiss(); onOpenStickers(); } }] : []),
   ];
   const toggleAttach = () => {
     if (attachOpen) { onAttachMenu?.(testID, null); return; }
@@ -134,7 +144,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
         ) : null}
         {pasteableInput}
         <View style={styles.boxTools}>
-          <Pressable testID="attach-menu" accessibilityRole="button" accessibilityLabel="Attach" accessibilityState={{ expanded: attachOpen }} onPress={toggleAttach} hitSlop={6} style={tap(styles.attachButton, attachOpen && styles.attachButtonOn)}>
+          <Pressable testID="attach-menu" accessibilityRole="button" accessibilityLabel="Attach" accessibilityState={{ expanded: attachOpen }} onPress={toggleAttach} hitSlop={6} style={tap(styles.attachButton)}>
             <PlusIcon size={19} color={ink} />
           </Pressable>
           <InkPillSwitcher intent={intent} activeIndex={activeIndex} theme={theme} timesOpen={timesOpen} deferLabel={compactDeferLabel(choiceLabel(selectedAt, now))} onSelect={chooseIntent} onPreview={previewIntent} styles={styles} />
@@ -282,8 +292,7 @@ const makeStyles = ({ ink, quiet, paper, band, edge, mode }) => StyleSheet.creat
   previewClear: { position: 'absolute', top: 18, left: 104, width: 22, height: 22, borderRadius: 11, backgroundColor: paper, alignItems: 'center', justifyContent: 'center' },
   input: { minHeight: 44, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 6, fontSize: 16, lineHeight: 21, color: ink, outlineStyle: 'none' },
   boxTools: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingTop: 2, paddingBottom: 10 },
-  attachButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.64)' },
-  attachButtonOn: { backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.92)' },
+  attachButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
   send: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.64)' },
   sendReady: { backgroundColor: mode === 'dark' ? '#E2E8F0' : '#1E293B' },
 });

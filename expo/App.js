@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
@@ -17,6 +17,8 @@ import { firebaseAuth } from './src/data/firebase';
 import { LoginView } from './src/LoginView';
 import { OnboardingView } from './src/OnboardingView';
 import { cancelArmedDigest, prepareNotifications } from './src/notify';
+import * as Notifications from 'expo-notifications';
+import { watchForegroundReconnect, watchNotificationOpenReconnect } from './src/data/reconnect';
 import { useTheme } from './src/chatTheme';
 import { ErrorBoundary, SafeMode, resolveBootPhase, safeDetail } from './src/boot';
 import { ChatScreen } from './src/ChatScreen';
@@ -53,6 +55,14 @@ function Root() {
   useFont();
   const [prepDone, setPrepDone] = useState(false), { paper } = useTheme(), [bootKey, setBootKey] = useState(0), [notice, setNotice] = useState(''), [signingIn, setSigningIn] = useState(false);
   const { uid, ready: authReady } = useAuthUser();
+
+  // Firestore's long-poll connection can go stale while iOS keeps the app in the background: reconnect on every
+  // return to the foreground and on every notification tap, so new messages show immediately.
+  useEffect(() => {
+    const stopState = watchForegroundReconnect(AppState);
+    const stopTap = watchNotificationOpenReconnect(Notifications);
+    return () => { stopState(); stopTap(); };
+  }, []);
 
   useEffect(() => {
     const expo = Constants.expoConfig;
@@ -229,18 +239,20 @@ function Session({
     }
   }, [uid]);
 
+  // The server can still reject a request after it showed on this device; say so, since the add screen has closed.
+  const onLateFailure = () => addFailed.current?.();
+  const addFailed = useRef(null);
   const onAdd = async (raw) => {
     const code = normalizeCode(raw);
-    if (!isLookupCode(code)) return 'Enter a 2-digit or 3-letter ID.';
-    if (code === uid) return 'That is your ID.';
+    if (!isLookupCode(code)) return { error: 'Enter a 2-digit or 3-letter ID.' };
+    if (code === uid) return { error: 'That is your ID.' };
     try {
-      await addContact(code);
-      return '';
+      return { id: await addContact(code, { onLateFailure }) };
     } catch (error) {
-      if (error.code === 'code_invalid' || error.code === 'invalid-argument') return 'Enter a 2-digit or 3-letter ID.';
-      if (error.code === 'person_not_found' || error.code === 'not-found') return 'No one has that ID.';
-      if (error.code === 'blocked') return 'You blocked that person. Unblock them in your profile menu.';
-      return 'Could not add that ID.';
+      if (error.code === 'code_invalid' || error.code === 'invalid-argument') return { error: 'Enter a 2-digit or 3-letter ID.' };
+      if (error.code === 'person_not_found' || error.code === 'not-found') return { error: 'No one has that ID.' };
+      if (error.code === 'blocked') return { error: 'You blocked that person. Unblock them in your profile menu.' };
+      return { error: 'Could not add that ID.' };
     }
   };
 
@@ -255,7 +267,7 @@ function Session({
   else if (phase === 'ready') {
     body = holdOnboarding && sessionUser
       ? <OnboardingView userId={sessionUser.id} onSaveNickname={onSaveNickname} onContinue={() => setHoldOnboarding(false)} />
-      : <ChatScreen inbox={inbox} onAdd={onAdd} onLookup={onLookup} onLogout={onLogout} onDeleteAccount={onDeleteAccount} onLinkProvider={(p) => linkProvider((auth) => (p === 'apple' ? signInWithApple : signInWithGoogle)(undefined, auth))} />;
+      : <ChatScreen inbox={inbox} onAdd={onAdd} addFailed={addFailed} onLookup={onLookup} onLogout={onLogout} onDeleteAccount={onDeleteAccount} onLinkProvider={(p) => linkProvider((auth) => (p === 'apple' ? signInWithApple : signInWithGoogle)(undefined, auth))} />;
   }
   return body;
 }

@@ -34,7 +34,7 @@ function receiptPhrase(at, now = new Date(), offsetMinutes) {
 export function choiceLabel(at, now) { const day = receiptPhrase(at, now).split(' ').pop(); const clock = dayPhrase(at.getHours(), at.getMinutes()).replace(' ', ''); return day === 'today' ? clock : `${clock} ${day}`; }
 export function composerPlaceholder(intent, at, now) {
   if (intent === 'realtime' || intent === 'urgent' || intent === 'timely') return 'Notify immediately';
-  if (intent !== 'scheduled' && intent !== 'receiveBy') return 'Send a zen message';
+  if (intent !== 'scheduled' && intent !== 'receiveBy') return 'Not time-sensitive';
   return at ? `Notify before ${choiceLabel(at, now)}` : 'Notify at the best time';
 }
 export function threadMessages(messages, contactId) { const id = normalizeCode(contactId); return id ? (messages || []).filter((i) => normalizeCode(i.contactId) === id) : []; }

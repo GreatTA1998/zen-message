@@ -7,6 +7,7 @@ import { firestoreDb } from './firebase';
 import { loadCache, saveCache } from '../session.js';
 
 const THREAD_PAGE = 10;
+const RETRY_MS = 3000;
 
 /** One chat: caller is a member, and both ends are this pair. Desc + limit, never offset. `count` is the live listener's reach: the newest 10, widened to every loaded message once older pages are in. */
 export function threadQuery(db, uid, peer, cursor, count = THREAD_PAGE) {
@@ -133,7 +134,7 @@ export function watchThread(db, uid, peer, key, count, store, bump) {
     set(store, bump, key, next);
   };
   // Metadata changes too: a server answer identical to the cache (e.g. a 1-message group the unread halo cached) is otherwise never delivered.
-  let stop;
+  let stop, retry = null, stopped = false;
   const listen = () => onSnapshot(threadQuery(db, uid, peer, undefined, count), { includeMetadataChanges: true }, (snap) => {
     clearTimeout(wait);
     // A partial local hit (e.g. the unread-halo doc) waits for the server; offline the server never answers, so held rows show after 1.5 s.
@@ -142,10 +143,12 @@ export function watchThread(db, uid, peer, key, count, store, bump) {
   }, (e) => {
     console.warn(e);
     // Denied (e.g. not a group member): the cached rows may belong to whoever used this device before, so show none.
-    if (e?.code === 'permission-denied') { clearTimeout(wait); held = null; set(store, bump, key, { ...blank, error: e.code }); }
+    if (e?.code === 'permission-denied') { clearTimeout(wait); held = null; set(store, bump, key, { ...blank, error: e.code }); return; }
+    // Any other error ends this listener for good; listen again shortly so the chat never stays silently stale.
+    if (!stopped) retry = setTimeout(() => { if (!stopped) stop = listen(); }, RETRY_MS);
   });
   stop = listen();
-  return () => { stop(); clearTimeout(wait); };
+  return () => { stopped = true; stop(); clearTimeout(wait); clearTimeout(retry); };
 }
 
 /** Per-chat cache: a switch renders the picked chat's rows on its first frame (no stale or empty flash) and keeps its pages. */

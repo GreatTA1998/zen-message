@@ -4,7 +4,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { PlusIcon } from './OutlineIcons';
 import { PersonAvatar } from './contacts';
 import { assignContactAvatars } from './defaultAvatarPick';
-import { DEFAULT_SLOT_STEP, reorderIds, siblingShiftForIndex, targetIndexFromLayouts } from './contactOrder';
+import { DEFAULT_SLOT_STEP, clampScrollX, edgeScrollStep, reorderIds, siblingShiftForIndex, targetIndexFromLayouts } from './contactOrder';
 import { tick } from './feedback';
 import { starKind } from './notifications/policy';
 import { normalizeCode } from './people';
@@ -75,7 +75,10 @@ function ContactSlot({
  */
 export function ContactStrip({ contacts, selectedContactId, panel, mode, unread = {}, onPick, onHold, onReorder, onToggleAdd }) {
   const { styles, ink, paper } = useTheme(makeStyles), redact = useContext(Redact);
-  const cells = useRef({}), layouts = useRef([]), scrollRef = useRef(null);
+  const cells = useRef({}), layouts = useRef([]), scrollRef = useRef(null), stripRef = useRef(null);
+  // Edge auto-scroll bookkeeping while dragging: scroll offset, viewport/content sizes, strip window left.
+  const scrollX = useRef(0), viewportWidth = useRef(0), contentWidth = useRef(0), stripLeft = useRef(0);
+  const rafId = useRef(null);
   const assignedAvatars = useMemo(() => assignContactAvatars(contacts), [contacts]);
 
   const [scrollEnabled, setScrollEnabled] = useState(true);
@@ -83,7 +86,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
   const dragDx = useRef(new Animated.Value(0)).current;
   const dragScale = useRef(new Animated.Value(1)).current;
 
-  const dragRef = useRef({ armed: false, moved: false, id: null, item: null, fromIndex: -1, toIndex: -1, startX: 0, step: DEFAULT_SLOT_STEP });
+  const dragRef = useRef({ armed: false, moved: false, id: null, item: null, fromIndex: -1, toIndex: -1, startX: 0, lastPageX: 0, startScrollX: 0, step: DEFAULT_SLOT_STEP });
   const lastX = useRef(0);
   const suppressPressUntil = useRef(0);
   const contactsRef = useRef(contacts);
@@ -104,12 +107,17 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
     else onHoldRef.current?.(item, null);
   }, []);
 
+  // Content-space displacement = finger movement + how far the strip has auto-scrolled since the drag began.
+  // Using it for both the dragged avatar's translateX and the target slot keeps the avatar under the finger
+  // while the strip scrolls, and lets it cross newly revealed slots.
   const updateDragX = useCallback((pageX) => {
     const d = dragRef.current;
     if (!d.armed) return;
-    const dx = pageX - d.startX;
-    if (!d.moved && Math.abs(dx) > DRAG_THRESHOLD) d.moved = true;
+    if (Number.isFinite(pageX)) d.lastPageX = pageX;
+    const fingerDx = d.lastPageX - d.startX;
+    if (!d.moved && Math.abs(fingerDx) > DRAG_THRESHOLD) d.moved = true;
     if (!d.moved) return;
+    const dx = fingerDx + (scrollX.current - d.startScrollX);
     dragDx.setValue(dx);
     const list = contactsRef.current;
     const nextTo = targetIndexFromLayouts(d.fromIndex, dx, layouts.current, list.length, d.step);
@@ -120,11 +128,50 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
     }
   }, [dragDx]);
 
+  const stopEdgeScroll = useCallback(() => {
+    if (rafId.current != null) {
+      cancelAnimationFrame(rafId.current);
+      rafId.current = null;
+    }
+  }, []);
+
+  const edgeScrollFrame = useCallback(() => {
+    rafId.current = null;
+    const d = dragRef.current;
+    if (!d.armed) return;
+    if (d.moved) {
+      const step = edgeScrollStep({
+        localX: d.lastPageX - stripLeft.current,
+        viewportWidth: viewportWidth.current,
+        scrollX: scrollX.current,
+        contentWidth: contentWidth.current,
+      });
+      if (step !== 0) {
+        const next = clampScrollX(scrollX.current + step, viewportWidth.current, contentWidth.current);
+        if (next !== scrollX.current) {
+          scrollX.current = next;
+          scrollRef.current?.scrollTo?.({ x: next, animated: false });
+          updateDragX(d.lastPageX);
+        }
+      }
+    }
+    rafId.current = requestAnimationFrame(edgeScrollFrame);
+  }, [updateDragX]);
+
+  const startEdgeScroll = useCallback(() => {
+    stopEdgeScroll();
+    stripRef.current?.measureInWindow?.((x) => { if (Number.isFinite(x)) stripLeft.current = x; });
+    rafId.current = requestAnimationFrame(edgeScrollFrame);
+  }, [edgeScrollFrame, stopEdgeScroll]);
+
+  useEffect(() => stopEdgeScroll, [stopEdgeScroll]);
+
   const finishDrag = useCallback((cancelled = false) => {
     const d = dragRef.current;
     if (!d.armed) return;
+    stopEdgeScroll();
     const { moved, fromIndex, toIndex, item, id } = d;
-    dragRef.current = { armed: false, moved: false, id: null, item: null, fromIndex: -1, toIndex: -1, startX: 0, step: DEFAULT_SLOT_STEP };
+    dragRef.current = { armed: false, moved: false, id: null, item: null, fromIndex: -1, toIndex: -1, startX: 0, lastPageX: 0, startScrollX: 0, step: DEFAULT_SLOT_STEP };
     suppressPressUntil.current = Date.now() + 250;
     dragDx.setValue(0);
     Animated.timing(dragScale, { toValue: 1, duration: 100, useNativeDriver: !web }).start();
@@ -138,7 +185,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
       return;
     }
     if (item) openHoldMenu(item, id);
-  }, [dragDx, dragScale, openHoldMenu, setStripScroll]);
+  }, [dragDx, dragScale, openHoldMenu, setStripScroll, stopEdgeScroll]);
 
   // Web pointer listeners while a long-press drag is armed (works for both mouse and touch).
   useEffect(() => {
@@ -171,16 +218,18 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
   const armDrag = useCallback((item, id, index) => {
     const layout = layouts.current[index];
     const step = layout?.width ? layout.width + STRIP_GAP : DEFAULT_SLOT_STEP;
-    dragRef.current = { armed: true, moved: false, id, item, fromIndex: index, toIndex: index, startX: lastX.current, step };
+    dragRef.current = { armed: true, moved: false, id, item, fromIndex: index, toIndex: index, startX: lastX.current, lastPageX: lastX.current, startScrollX: scrollX.current, step };
     dragDx.setValue(0);
     Animated.timing(dragScale, { toValue: 1.08, duration: 120, useNativeDriver: !web }).start();
     tick('Medium');
     setStripScroll(false);
     setDrag({ id, fromIndex: index, toIndex: index, step });
-  }, [dragDx, dragScale, setStripScroll]);
+    startEdgeScroll();
+  }, [dragDx, dragScale, setStripScroll, startEdgeScroll]);
 
   return (
     <View
+      ref={stripRef}
       onTouchStart={(e) => {
         const x = e.nativeEvent?.pageX;
         if (Number.isFinite(x)) lastX.current = x;
@@ -208,6 +257,18 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
         scrollEnabled={scrollEnabled}
         showsHorizontalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          // While dragging, the edge-scroll loop owns scrollX (programmatic scrollTo events can lag a frame).
+          const x = e.nativeEvent?.contentOffset?.x;
+          if (!dragRef.current.armed && Number.isFinite(x)) scrollX.current = x;
+        }}
+        onLayout={(e) => {
+          const w = e.nativeEvent?.layout?.width;
+          if (Number.isFinite(w)) viewportWidth.current = w;
+          stripRef.current?.measureInWindow?.((x) => { if (Number.isFinite(x)) stripLeft.current = x; });
+        }}
+        onContentSizeChange={(w) => { if (Number.isFinite(w)) contentWidth.current = w; }}
         contentContainerStyle={styles.contacts}
         testID="contact-strip"
       >
@@ -267,7 +328,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
     </View>
   );
 }
-const makeStyles = ({ ink, quiet, band, mode }) => StyleSheet.create({
+const makeStyles = ({ ink, band, mode }) => StyleSheet.create({
   contacts: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6, gap: STRIP_GAP },
   slot: { overflow: 'visible' },
   contact: { alignItems: 'center', minWidth: 52, paddingHorizontal: 2, paddingBottom: 9 },
@@ -277,6 +338,6 @@ const makeStyles = ({ ink, quiet, band, mode }) => StyleSheet.create({
   contactStar: { position: 'absolute', top: 0, right: -5 },
   unreadBadge: { position: 'absolute', zIndex: 1, top: -3, left: -3, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' }, unreadText: { fontSize: 10, lineHeight: 12, fontWeight: '700' },
   avatarHalo: { shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
-  contactLabel: { marginTop: 5, color: ink, fontSize: 11, lineHeight: 14, fontWeight: '600', textAlign: 'center' }, contactLabelOff: { color: quiet, fontWeight: '400' },
+  contactLabel: { marginTop: 5, color: ink, fontSize: 11, lineHeight: 14, fontWeight: '700', textAlign: 'center' }, contactLabelOff: { color: ink, fontWeight: '500' },
   plus: { width: 50, height: 50, borderRadius: 25, backgroundColor: mode === 'dark' ? band : 'rgba(255,255,255,0.58)', boxShadow: mode === 'dark' ? '0 0 0 1px rgba(255,255,255,0.14)' : '0 0 0 1px rgba(60,60,67,0.16)', alignItems: 'center', justifyContent: 'center' },
 });
