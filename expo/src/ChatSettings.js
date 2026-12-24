@@ -20,7 +20,7 @@ const menuPress = (styles, testID, label, onPress, style) => (
   </Pressable>
 );
 
-export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDeleteAccount, onReportBug, hasPhoto, photoUri, onPhoto, onPhotoOptions }) {
+export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDeleteAccount, onReportBug, onLinkProvider, linkBusy = false, hasPhoto, photoUri, onPhoto, onPhotoOptions }) {
   const [more, setMore] = useState(false), [blockedOpen, setBlockedOpen] = useState(false);
   const { scale } = useFont(), { styles, quiet } = useTheme(makeStyles);
   const photo = useMediaUri(hasPhoto ? photoUri : null);
@@ -40,6 +40,12 @@ export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDelet
           <Pressable testID={'unblock-' + p.id} accessibilityRole="button" accessibilityLabel={`Unblock ${p.firstName || p.id}`} onPress={() => onUnblock(p)} hitSlop={6} style={tap(styles.more)}><Text style={styles.menuText}>Unblock</Text></Pressable>
         </View>
       )) : null}
+      {onLinkProvider ? (
+        <View testID="linked-accounts-row">
+          {menuPress(styles, 'link-google', linkBusy ? 'Linking…' : 'Link Google', () => { if (!linkBusy) onLinkProvider('google'); }, styles.menuRow)}
+          {menuPress(styles, 'link-apple', linkBusy ? 'Linking…' : 'Link Apple', () => { if (!linkBusy) onLinkProvider('apple'); }, styles.menuRow)}
+        </View>
+      ) : null}
       <Pressable testID="profile-photo" accessibilityRole="button" accessibilityLabel="Profile photo" onPress={hasPhoto ? onPhotoOptions : () => onPhoto(false)} style={tap([styles.menuRow, styles.photoMenuRow])}>
         <Text style={styles.menuText}>Profile photo</Text>
         {hasPhoto && photo ? <Image testID="profile-photo-preview" source={{ uri: photo }} resizeMode="cover" style={styles.photoPreview} /> : null}

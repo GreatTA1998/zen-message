@@ -26,18 +26,13 @@ test('runningLabel matches banner/menu id; releaseFacts feeds the menu diagnosti
   assert.match(read('../App.js'), /runningLabel\(/);
 });
 
-test('idle → null', () => assert.equal(bannerFromNative(base), null));
-
-test('checking / downloading / pending copy unchanged', () => {
+test('banner kinds: idle/checking/downloading/pending/applied priority; embedded skip', () => {
+  assert.equal(bannerFromNative(base), null);
   assert.deepEqual(bannerFromNative({ ...base, isChecking: true }), { kind: 'checking', text: 'Checking for update…', ms: null, spin: true });
   assert.deepEqual(bannerFromNative({ ...base, isDownloading: true }), { kind: 'downloading', text: 'Downloading update…', ms: null, spin: true });
   assert.deepEqual(bannerFromNative({ ...base, isUpdatePending: true }), { kind: 'pending', text: 'Update ready', action: 'restart', ms: null, spin: false });
-});
-
-test('applied is plain words (no build, date or hash); priority; embedded skip', () => {
   const b = bannerFromNative({ ...base, updateId: 'ffffffff-1111-2222-3333-444444444444', lastSeenId: 'old' });
   assert.deepEqual(b, { kind: 'applied', text: 'App updated.', ms: APPLIED_UPDATE_NOTICE_MS, spin: false });
-  assert.doesNotMatch(b.text, /You're on the|on the lat/);
   assert.equal(bannerFromNative({ ...base, updateId: 'new', lastSeenId: 'old', isUpdatePending: true, isDownloading: true, isChecking: true }).kind, 'applied');
   assert.equal(bannerFromNative({ ...base, isUpdatePending: true, isDownloading: true, isChecking: true }).kind, 'pending');
   assert.equal(bannerFromNative({ ...base, isDownloading: true, isChecking: true }).kind, 'downloading');

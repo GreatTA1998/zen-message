@@ -2,7 +2,7 @@ import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore, initializeFirestore } from 'firebase/firestore';
 import { firebaseApp } from './firebaseApp.js';
 
-export { firebaseApp };
+export { firebaseApp, linkAuth } from './firebaseApp.js';
 const useEmulators = () => process.env.EXPO_PUBLIC_FIREBASE_EMULATOR === '1';
 
 /** Default/Node: memory auth. Native overrides via `firebase.native.js`; web via `firebase.web.js`. */

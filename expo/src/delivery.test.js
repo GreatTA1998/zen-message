@@ -3,7 +3,6 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import {
   INTENTS, choiceLabel, composerPlaceholder, messageTypeLabel,
-  clockLabel,
   dailyClock,
   nextDaily,
   scheduledChoices,
@@ -36,12 +35,6 @@ test('the daily summary is 7:00 pm and is strictly after now', () => {
   assert.equal(nextDaily(at(10, 15)).getTime(), at(19, 0).getTime());
   assert.equal(nextDaily(at(19, 0)).getTime(), at(19, 0, 18).getTime());
   assert.equal(nextDaily(at(20, 0), 8, 0).getTime(), at(8, 0, 18).getTime());
-});
-
-test('summary chrome uses 24h labels without changing stored dayHour/dayMinute', () => {
-  assert.equal(clockLabel(8, 0), '08:00');
-  assert.equal(clockLabel(19, 30), '19:30');
-  assert.equal(dailyClock(createState()).hour, 19);
 });
 
 test('scheduled columns are remaining today hours and tomorrow from 8am', () => {

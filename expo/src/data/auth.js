@@ -1,5 +1,5 @@
 import { onAuthStateChanged, signInWithCustomToken, signOut } from 'firebase/auth';
-import { firebaseAuth } from './firebase';
+import { firebaseAuth, linkAuth } from './firebase';
 import { hostPost } from './host.js';
 import { isUid } from './schema.js';
 import { saveLastProvider } from '../session.js';
@@ -9,7 +9,10 @@ const noticeFor = (error) => {
   const code = error?.code || error?.error || error?.missing;
   if (code === 'sign_in_unverified') return 'Sign-in could not be verified. Try again.';
   if (code === 'code_exhausted') return 'Could not create an account right now.';
-  if (code === 'identity_collision') return 'This sign-in matches two existing accounts. Use the provider you signed in with before.';
+  if (code === 'identity_collision') {
+    return 'This sign-in matches two existing Zen accounts. Sign in with your usual provider, then link the other in Account settings.';
+  }
+  if (code === 'provider_in_use') return 'That sign-in is already linked to a different Zen account.';
   if (code === 'host_timeout' || code === 'host_unreachable') {
     return `Could not reach Zen Message (${code}). Check your connection and try again.`;
   }
@@ -49,6 +52,30 @@ export async function signInWithProvider(result, { hostPostImpl = hostPost, auth
   } catch (error) {
     track('sign_in.token_mint', { ok: false, code: error?.code || 'sign_in_failed', ms: Date.now() - t0 });
     return { notice: noticeFor(error) };
+  }
+}
+
+/** Attach another IdP while signed in. Provider UI runs on a side Auth app so mint cannot race the link. */
+export async function linkProvider(runProvider, { hostPostImpl = hostPost, auth = firebaseAuth(), sideAuth = linkAuth } = {}) {
+  const user = auth?.currentUser;
+  if (!user || !isUid(user.uid)) return 'Sign in first.';
+  let zenToken;
+  try { zenToken = await user.getIdToken(); } catch { return 'Sign in first.'; }
+  const side = typeof sideAuth === 'function' ? sideAuth() : sideAuth;
+  if (!side) return noticeFor({ error: 'firebase_auth_unavailable' });
+  try {
+    let result;
+    try { result = await runProvider(side); } catch (error) { return noticeFor(error); }
+    if (result?.cancelled || !result?.idToken) {
+      return result?.cancelled ? '' : noticeFor(result?.error ? result : { code: 'provider_no_token' });
+    }
+    await hostPostImpl('/api/auth/link', { idToken: result.idToken }, zenToken, { timeoutMs: AUTH_TOKEN_TIMEOUT_MS });
+    if (result.provider === 'apple' || result.provider === 'google') await saveLastProvider(result.provider);
+    return '';
+  } catch (error) {
+    return noticeFor(error);
+  } finally {
+    if (side?.currentUser) try { await signOut(side); } catch { /* side session only */ }
   }
 }
 

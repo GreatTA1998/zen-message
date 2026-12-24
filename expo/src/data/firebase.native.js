@@ -3,7 +3,7 @@ import { connectAuthEmulator, getAuth, getReactNativePersistence, initializeAuth
 import { connectFirestoreEmulator, getFirestore, initializeFirestore } from 'firebase/firestore';
 import { firebaseApp } from './firebaseApp.js';
 
-export { firebaseApp };
+export { firebaseApp, linkAuth } from './firebaseApp.js';
 const useEmulators = () => process.env.EXPO_PUBLIC_FIREBASE_EMULATOR === '1';
 // Babel `_interopDefault` may leave either the module or its `.default` here.
 const storage = AsyncStorage?.default ?? AsyncStorage;

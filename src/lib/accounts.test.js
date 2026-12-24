@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAccounts } from './accounts.js';
+import { createAccounts, idpKeys } from './accounts.js';
 import { nextAccountCode } from './accountCodes.js';
 
 test('nextAccountCode mints at width 2, then auto-widens when a width is exhausted', () => {
@@ -143,4 +143,28 @@ test('mintToken refuses when provider and email map to different uids', async ()
     () => createAccounts({ db, auth, verify }).mintToken({ idToken: 'x' }),
     { code: 'identity_collision' },
   );
+});
+
+/** R33: signed-in link attaches a second provider; refuses stealing another uid's provider. */
+test('linkIdentity attaches a second provider; refuses foreign provider', async () => {
+  const auth = { createCustomToken: async (uid) => `tok:${uid}` };
+  const db = fakeDb({
+    profiles: new Map([['80', { firstName: 'Dennis' }]]),
+    idents: new Map([['apple:a1', { uid: '80' }]]),
+  });
+  assert.deepEqual(
+    await createAccounts({
+      db, auth, verify: async () => ({ provider: 'google', subject: 'g1', email: 'd@x.co' }),
+    }).linkIdentity({ uid: '80', idToken: 'x' }),
+    { ok: true, provider: 'google' },
+  );
+  assert.equal(db.store['zenIdentities/google:g1']?.uid, '80');
+  assert.equal(db.store['zenIdentities/email:d@x.co']?.uid, '80');
+  await assert.rejects(
+    () => createAccounts({
+      db, auth, verify: async () => ({ provider: 'google', subject: 'g1', email: '' }),
+    }).linkIdentity({ uid: 'SZB', idToken: 'x' }),
+    { code: 'provider_in_use' },
+  );
+  assert.deepEqual(idpKeys(['apple:a', 'email:x@y.z', 'google:g', 'retired_SZB']), ['apple:a', 'google:g']);
 });
