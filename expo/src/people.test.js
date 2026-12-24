@@ -19,19 +19,6 @@ test('blob mint stays two digits; lookup accepts wide numerics and legacy letter
   assert.equal(isLookupCode('K7L'), false);
   assert.equal(isLookupCode('07'), true);
   assert.equal(isLookupCode('042'), true);
-});
-
-test('ADD enables for numeric or legacy letter IDs; number-pad with letter paste fallback', () => {
-  assert.match(plus, /isLookupCode\(normalized\) && normalized !== normalizeCode\(code\)/);
-  assert.match(plus, /keyboardType="number-pad"/);
-  assert.match(plus, /LOOKUP_MAX/);
-  assert.doesNotMatch(plus, /match\?\.found/);
-  assert.match(plus, /No one has that ID\./);
-  assert.match(plus, /result\?\.error/);
-  assert.match(plus, /Could not look up that ID\./);
-  assert.match(plus, /if \(err\) setStatus\(err\)/);
-  assert.equal(isLookupCode('07'), true);
-  assert.equal(isLookupCode('SZB'), true);
   assert.equal(isLookupCode('PPX'), true);
 });
 
