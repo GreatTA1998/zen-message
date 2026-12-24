@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  collection, getDocs, limit, onSnapshot, orderBy, query, startAfter, where,
-} from 'firebase/firestore';
 import { MESSAGE, isGroupId } from './schema.js';
-import { firestoreDb } from './firebase';
+import {
+  collection, firestoreDb, getDocs, limit, onSnapshot, orderBy, query, startAfter, where,
+} from './firebase';
 import { loadCache, saveCache } from '../session.js';
 
 const THREAD_PAGE = 10;

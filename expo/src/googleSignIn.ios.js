@@ -1,5 +1,5 @@
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
-import { GoogleAuthProvider, signInWithCredential } from 'firebase/auth';
+import { GoogleAuthProvider, signInWithCredential } from './data/firebase';
 import { firebaseAuth, googleSubjectFromUser, signedInSubject } from './firebaseAuth.js';
 import { GOOGLE_IOS_CLIENT_ID, GOOGLE_WEB_CLIENT_ID, googleErrorCode } from './googleOAuth.js';
 
