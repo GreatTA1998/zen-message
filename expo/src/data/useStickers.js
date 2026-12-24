@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { collection, onSnapshot } from 'firebase/firestore';
 import { USER } from './schema.js';
 import { STICKERS, patchSavedStickers } from '../stickers.js';
-import { firestoreDb } from './firebase';
+import { collection, firestoreDb, onSnapshot } from './firebase';
 
 /** Live subscription to the signed-in user's saved drawing stickers (zenUsers/{uid}/stickers). */
 export function useStickers(uid) {

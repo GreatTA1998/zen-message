@@ -1,4 +1,4 @@
-import { signInAnonymously } from 'firebase/auth';
+import { signInAnonymously, waitForAuthReady } from './data/firebase';
 import { firebaseAuth } from './firebaseAuth.js';
 
 /**
@@ -10,7 +10,7 @@ export async function mediaAuth() {
   const auth = firebaseAuth();
   if (!auth) return null;
   try {
-    if (auth.authStateReady) await auth.authStateReady();
+    await waitForAuthReady(auth);
     let user = auth.currentUser;
     if (!user) { pending ??= signInAnonymously(auth).finally(() => { pending = null; }); user = (await pending)?.user; }
     return user ? { uid: user.uid, token: await user.getIdToken() } : null;

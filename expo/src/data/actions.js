@@ -1,9 +1,9 @@
-import {
-  collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch,
-} from 'firebase/firestore';
 import { mediaAuth } from '../mediaAuth.js';
 import { createStorageMedia, offloadMedia } from '../mediaStorage.js';
-import { firebaseAuth, firestoreDb } from './firebase';
+import {
+  collection, deleteDoc, deleteField, doc, firebaseAuth, firestoreDb, getDoc, getDocs,
+  onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch,
+} from './firebase';
 import { groupDocs, latestInboundQuery, threadQuery } from './thread.js';
 import { hostPost } from './host.js';
 import {

@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
-import { signInWithCustomToken } from 'firebase/auth';
+import { signInWithCustomToken } from './src/data/firebase';
 import { deleteAccount, signInWithProvider, signOutUser } from './src/data/auth';
 import { useAuthUser } from './src/data/useAuthUser';
 import { useInbox } from './src/data/useInbox';

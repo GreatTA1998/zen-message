@@ -1,7 +1,6 @@
 import { ownDrawingsStorage as storage, subscribeOwnDrawings, updateRecord } from './ownDrawingsStore.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { getDocs } from 'firebase/firestore';
-import { firestoreDb } from './firebase';
+import { firestoreDb, getDocs } from './firebase';
 import { threadQuery } from './thread';
 import { collectOwnDrawings, isStickerRef } from '../stickers.js';
 import { addOwn, backfillOwnDrawings, parseRecord, pendingOwnDrawings, recordKey, splitShelf } from './ownDrawings.js';
