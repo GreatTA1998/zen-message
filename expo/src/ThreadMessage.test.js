@@ -99,7 +99,7 @@ test('chat switch: inverted per-contact thread starts at the newest message with
 
 test('contact notification indicator is a circular star pill at the bottom-right, separate from the top-right unread count', () => {
   const strip = src('./ContactStrip.js');
-  assert.match(strip, /name=\{star === 'override' \? 'star' : 'star-outline'\} size=\{star === 'override' \? 12 : 11\}/);
+  assert.ok(strip.includes('<MaterialCommunityIcons name="star" size={12}'));
   assert.doesNotMatch(strip, /name="bell-ring"|#b3261e/i);
   assert.match(strip, /contactStar: \{ position: 'absolute', zIndex: 1, bottom: -1, right: -2, width: 18, height: 18, borderRadius: 9, backgroundColor: paper,/);
   assert.match(strip, /unreadBadge: \{ position: 'absolute', zIndex: 1, top: -3, right: -3,/);

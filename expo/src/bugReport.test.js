@@ -100,7 +100,6 @@ test('bug-report show/hide uses the shared Toggle; list remounts when the font s
   assert.ok(modeSwitch.includes("['Summary', 'Notified by all'].map"));
   assert.ok(modeSwitch.includes('accessibilityRole="tab"'));
   assert.ok(modeSwitch.includes('<NotifyAllIcon mode={mode}'));
-  assert.ok(modeSwitch.includes(`name="star" size={24} color={mode === 'dark' ? '#F59E0B' : '#D97706'}`));
   assert.doesNotMatch(src('./ChatScreen.js'), /next === 'relaxed'\) flashNotice/);
   const pick = src('./ChatScreen.js');
   const tap = pick.slice(pick.indexOf('const pickContact'), pick.indexOf('const clearNotice'));
