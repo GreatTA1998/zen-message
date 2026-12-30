@@ -13,12 +13,12 @@ git -C "$TOP" diff --quiet HEAD || fail "working tree dirty — commit first so 
 git -C "$TOP" diff --cached --quiet HEAD || fail "index dirty — commit first"
 if [[ "${OTA_FAST_LANE:-0}" == 1 ]]; then
   git -C "$TOP" fetch -q origin main || fail "fast lane could not fetch origin/main"
-  MAIN_FIX=3ea8fed98c5e310c7eb3c0b969e3eb2a998fa44b
+  MAIN_FIX=bd97252490c108f33d8b18cc386c8f71975a658d
   git -C "$TOP" merge-base --is-ancestor "$MAIN_FIX" origin/main || fail "equivalent fix is not on main"
   git -C "$TOP" merge-base --is-ancestor 5624013d3d54b79b59149d90b4e17829a18339d4 "$SHA" || fail "legacy base missing"
   while IFS= read -r f; do
     case "$f" in
-      expo/src/ChatScreen.js|expo/src/ContactStrip.js|expo/src/ThreadMessage.test.js|expo/src/bugReport.test.js|expo/scripts/eas-update.sh) ;;
+      expo/src/ChatScreen.js|expo/src/ContactStrip.js|expo/src/ThreadMessage.test.js|expo/src/useThreadZoom.js|expo/src/bugReport.test.js|expo/scripts/eas-update.sh) ;;
       *) fail "unexpected legacy backport file: $f" ;;
     esac
   done < <(git -C "$TOP" diff --name-only 5624013d3d54b79b59149d90b4e17829a18339d4 "$SHA")
