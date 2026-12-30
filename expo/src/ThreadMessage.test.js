@@ -97,11 +97,12 @@ test('chat switch: inverted per-contact thread starts at the newest message with
   assert.doesNotMatch(hook, /setMessages\(\[\]\)/);
 });
 
-test('contact bell is the plain ringing bell (gold, red override): no circle, no white ring, and never clipped by the strip', () => {
+test('contact notification indicator is a circular star pill at the bottom-right, separate from the top-right unread count', () => {
   const strip = src('./ContactStrip.js');
-  assert.match(strip, /<MaterialCommunityIcons name="bell-ring" size=\{20\} color=\{star === 'override' \? '#b3261e' : '#E5A00D'\} \/>/);
-  assert.doesNotMatch(strip, /starRing|starBadge|backgroundColor: '#fff'/);
-  assert.match(strip, /contactStar: \{ position: 'absolute', top: 0, right: -5 \}/);
+  assert.match(strip, /name=\{star === 'override' \? 'star' : 'star-outline'\} size=\{star === 'override' \? 12 : 11\}/);
+  assert.doesNotMatch(strip, /name="bell-ring"|#b3261e/i);
+  assert.match(strip, /contactStar: \{ position: 'absolute', zIndex: 1, bottom: -1, right: -2, width: 18, height: 18, borderRadius: 9, backgroundColor: paper,/);
+  assert.match(strip, /unreadBadge: \{ position: 'absolute', zIndex: 1, top: -3, right: -3,/);
   assert.match(strip, /paddingTop: [4-9]/);
 });
 
@@ -131,4 +132,61 @@ test('long-press menu survives the touch lift on web, and native bubbles use Pre
   assert.match(screen, /e\.pointerType !== 'touch'/);
   assert.doesNotMatch(source, /useNativeHold/);
   assert.equal((source.match(/delayLongPress=\{320\}/g) || []).length, 2, 'text and media bubbles both support 320ms hold');
+});
+
+test('tapping the selected contact again only keeps it selected; the long-press menu toggles notifications for that contact', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const { parse } = (await import('node:module')).createRequire(import.meta.url)('@babel/parser');
+  const traverse = (await import('node:module')).createRequire(import.meta.url)('@babel/traverse').default;
+  const strip = src('./ContactStrip.js');
+
+  const first = { id: '10', firstName: 'Mom', status: 'active', notifyAll: false };
+  const second = { id: '20', firstName: 'Dad', status: 'active', notifyAll: true };
+  const pending = { id: '30', firstName: 'New', status: 'pending-in' };
+  const contacts = [first, second, pending];
+  const writes = [], opened = [];
+  const context = {
+    contacts, contactMenu: { id: '10', anchor: { x: 0, y: 0, width: 50, height: 50 } },
+    panel: 'chat', selectedContactId: '10', contact: first, contactActive: true,
+    normalizeCode: (id) => id,
+    setPickedId() {}, savePickedContact: async () => {}, setPanel() {},
+    openThread: async (id) => { opened.push(id); },
+    setNotifyAll: async (id, on) => { writes.push([id, on]); contacts.find((c) => c.id === id).notifyAll = on; },
+    setContactMenu() {}, archiveContact() {}, setReporting() {}, block() {}, tick() {}, flashNotice() {},
+  };
+  runInNewContext(screen.slice(screen.indexOf('const pickContact'), screen.indexOf('const clearNotice')) + '\nthis.pickContact = pickContact;', context);
+  runInNewContext(screen.slice(screen.indexOf('const notifyFor'), screen.indexOf('const openGroup')) + '\nObject.assign(this, { notifyFor, onNotifyAll });', context);
+
+  let rowsExpression;
+  traverse(parse(screen, { sourceType: 'module', plugins: ['jsx'] }), {
+    JSXOpeningElement(path) {
+      const attrs = path.node.attributes;
+      if (attrs.some((a) => a.name?.name === 'testID' && a.value?.value === 'contact-menu')) {
+        const rows = attrs.find((a) => a.name?.name === 'rows');
+        rowsExpression = screen.slice(rows.value.expression.start, rows.value.expression.end);
+      }
+    },
+  });
+  const notifyRow = (id) => {
+    context.contactMenu = { ...context.contactMenu, id };
+    return runInNewContext(rowsExpression, context).find((row) => row.id === 'contact-notify');
+  };
+
+  context.pickContact(first);
+  context.pickContact(first);
+  assert.deepEqual(writes, []);
+  context.pickContact(second);
+  assert.deepEqual(opened, ['20']);
+  assert.deepEqual(writes, []);
+
+  assert.match(strip, /function finishDrag|const finishDrag/);
+  assert.match(screen, /onHold=\{\(item, anchor\) => \{ if \(isGroupId\(item\.id\)\) setGroupSheet\(item\.id\); else if \(anchor\) \{ closeMenus\(\); swallowLiftClick\.current = web; setContactMenu\(/);
+  assert.equal(notifyRow('10').label, 'Notify on every message: Off');
+  notifyRow('10').onPress();
+  assert.equal(notifyRow('10').label, 'Notify on every message: On');
+  assert.equal(notifyRow('20').label, 'Notify on every message: On');
+  notifyRow('20').onPress();
+  assert.deepEqual(writes, [['10', true], ['20', false]]);
+  assert.equal(notifyRow('20').label, 'Notify on every message: Off');
+  assert.equal(notifyRow('30'), undefined);
 });
