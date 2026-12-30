@@ -95,7 +95,12 @@ test('bug-report show/hide uses the shared Toggle; list remounts when the font s
   assert.ok(sheet.indexOf('bug-card') < sheet.indexOf('bug-note') && sheet.indexOf('bug-note') < sheet.indexOf('bug-send'));
   for (const id of ['bug-shot', 'bug-draw', 'bug-shot-clear']) assert.ok(sheet.includes('testID="' + id + '"'), id);
   assert.doesNotMatch(sheet, /badge|styles\.clear|beside the screenshot/);
-  assert.match(src('./ChatScreen.js'), /\['Summary', 'Notified by all'\]\.map[\s\S]{0,600}?accessibilityRole="tab"[\s\S]{0,400}?bell-ring/);
+  assert.ok(src('./ChatScreen.js').includes('<ModeSwitch focused={focused} onChange={onToggleFocus} />'));
+  const modeSwitch = src('./ModeSwitch.js');
+  assert.ok(modeSwitch.includes("['Summary', 'Notified by all'].map"));
+  assert.ok(modeSwitch.includes('accessibilityRole="tab"'));
+  assert.ok(modeSwitch.includes('<NotifyAllIcon mode={mode}'));
+  assert.ok(modeSwitch.includes(`name="star" size={24} color={mode === 'dark' ? '#F59E0B' : '#D97706'}`));
   assert.doesNotMatch(src('./ChatScreen.js'), /next === 'relaxed'\) flashNotice/);
   const pick = src('./ChatScreen.js');
   const tap = pick.slice(pick.indexOf('const pickContact'), pick.indexOf('const clearNotice'));
