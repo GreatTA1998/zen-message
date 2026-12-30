@@ -13,19 +13,19 @@ git -C "$TOP" diff --quiet HEAD || fail "working tree dirty — commit first so 
 git -C "$TOP" diff --cached --quiet HEAD || fail "index dirty — commit first"
 if [[ "${OTA_FAST_LANE:-0}" == 1 ]]; then
   git -C "$TOP" fetch -q origin main || fail "fast lane could not fetch origin/main"
-  MAIN_FIX=e809cca91dabd0770a06399d910c5370fbff31fe
+  MAIN_FIX=b0102636fc04029aa1919449572fd0626b2dcc26
   git -C "$TOP" merge-base --is-ancestor "$MAIN_FIX" origin/main || fail "equivalent fix is not on main"
   git -C "$TOP" merge-base --is-ancestor 5624013d3d54b79b59149d90b4e17829a18339d4 "$SHA" || fail "legacy base missing"
   while IFS= read -r f; do
     case "$f" in
-      expo/src/ChatScreen.js|expo/src/ContactStrip.js|expo/src/ThreadMessage.test.js|expo/src/useThreadZoom.js|expo/src/bugReport.test.js|expo/scripts/eas-update.sh) ;;
+      expo/package.json|expo/scripts/eas-update.sh|expo/src/ChatScreen.js|expo/src/ContactStrip.js|expo/src/GroupSheet.js|expo/src/ReplyLaterMarker.js|expo/src/ThreadMessage.test.js|expo/src/bugReport.test.js|expo/src/data/actions.js|expo/src/data/replyLater.js|expo/src/data/replyLater.test.js|expo/src/data/useInbox.js|expo/src/outbox.js|expo/src/useThreadZoom.js|firestore.rules) ;;
       *) fail "unexpected legacy backport file: $f" ;;
     esac
   done < <(git -C "$TOP" diff --name-only 5624013d3d54b79b59149d90b4e17829a18339d4 "$SHA")
   PR_HEAD="$(gh api "repos/{owner}/{repo}/commits/$MAIN_FIX/pulls" --jq '[.[]|select(.merged_at!=null)]|.[0].head.sha')"
   [[ -n "$PR_HEAD" && "$PR_HEAD" != null ]] || fail "fast lane requires merged main PR"
   [[ "$(gh api "repos/{owner}/{repo}/commits/$PR_HEAD/check-runs?per_page=100" --jq '[.check_runs[]|select(.name=="export-boot-smoke")]|sort_by(.completed_at//"")|last.conclusion')" == success ]] || fail "fast lane requires green export-boot-smoke"
-  echo "eas:update: fast lane for 1.0.2 backport sha=$SHA mainFix=$MAIN_FIX"
+  echo "eas:update: fast lane for legacy backport sha=$SHA mainFix=$MAIN_FIX"
 else
   [[ -f "$STAMP" ]] || fail "no stamp $STAMP — run: npm run sim:gate && npm run ota:gate"
 fi

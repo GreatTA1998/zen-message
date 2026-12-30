@@ -13,6 +13,7 @@ import { READ } from '../unread.js';
 import { isMediaRef } from '../mediaRef.js';
 import { rememberOwnDrawing } from './ownDrawingsStore.js';
 import { cachedGroupMembers } from './inboxGroups.js';
+import { noteReplyLater, takeReplyLater } from './replyLater.js';
 
 const fail = (code) => { const e = new Error(code); e.code = code; throw e; };
 const db = () => { const d = firestoreDb(); if (!d) fail('unavailable'); return d; };
@@ -132,7 +133,7 @@ export async function openThread(id) {
   const snaps = await getDocs(latestInboundQuery(d, me, them));
   const latest = Number(snaps.docs[0]?.data()?.createdAt) || 0;
   if (latest > (Number(edge.data().readAt) || 0)) {
-    await setDoc(ref, edgeDoc({ status: edge.data().status, notifyAll: edge.data().notifyAll, readAt: latest }));
+    await updateDoc(ref, { readAt: latest });
   }
 }
 
@@ -141,6 +142,29 @@ export async function setNotifyAll(id, on) {
   // Merge-only, no read first: the local snapshot changes in the same tick as the tap, in tap order.
   await updateDoc(contactRef(d, me, them), { notifyAll: on === true }).catch((e) => fail(e.code === 'not-found' ? 'person_not_found' : e.code));
   await settle();
+}
+
+export async function setReplyLater(id, on) {
+  const me = requireUid(), them = normalizeId(id), d = db();
+  noteReplyLater(me, them, on === true);
+  try {
+    await updateDoc(contactRef(d, me, them), { replyLater: on === true });
+  } catch (e) {
+    if (firebaseAuth()?.currentUser?.uid === me) noteReplyLater(me, them, on !== true);
+    fail(e.code === 'not-found' ? 'person_not_found' : e.code);
+  }
+}
+
+/** Sending a message to a person or a group clears that chat's reply-later marker. */
+export async function clearReplyLaterOnSend(id) {
+  const me = requireUid(), them = normalizeId(id);
+  if (!takeReplyLater(me, them)) return;
+  try {
+    await updateDoc(contactRef(db(), me, them), { replyLater: false });
+  } catch (e) {
+    if (firebaseAuth()?.currentUser?.uid === me) noteReplyLater(me, them, true);
+    throw e;
+  }
 }
 
 /** Merge-only writes — avoids read/modify/write races (e.g. syncOffset clobbering setSchedule). */

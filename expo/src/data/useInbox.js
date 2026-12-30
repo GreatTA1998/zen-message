@@ -9,6 +9,7 @@ import { READ } from '../unread.js';
 import { useSnapshot } from './useSnapshot.js';
 import { loadCache, saveCache } from '../session.js';
 import { rememberInboxGroups } from './inboxGroups.js';
+import { rememberReplyLater } from './replyLater.js';
 
 const intOr = (v, fb) => (Number.isInteger(v) ? v : fb);
 const chunk = (ids, n = 30) => {
@@ -61,6 +62,7 @@ export function toInbox({ uid, profile, settings, edges = [], peers = {}, confir
       avatar: p.avatar || null,
       status,
       notifyAll: e.notifyAll === true,
+      ...(e.replyLater === true ? { replyLater: true } : {}),
       ...(groups[e.id] ? { members: groups[e.id] } : {}),
       dayHour: 19,
       dayMinute: 0,
@@ -211,6 +213,8 @@ export function useInbox(uid) {
   // the saved-copy read and every peer profile query, instead of painting contacts with raw ids.
   const hold = !live && !savedHere && (!savedLoaded || !peersAnswered);
   const shown = pickInbox({ uid, live, inbox: hold ? null : inbox, saved });
+  const replyLaterSource = edges.value && !edges.error ? edges.value : shown?.user?.id === uid && uid ? shown.contacts : null;
+  useEffect(() => { rememberReplyLater(uid, replyLaterSource); }, [uid, replyLaterSource]);
   return { inbox: shown, ready: shown != null, error: settings.error || profile.error || edges.error || latest.error || null };
 }
 
