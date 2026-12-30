@@ -1,4 +1,5 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import Svg, { Circle, Defs, Mask, Rect } from 'react-native-svg';
 import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { PlusIcon } from './OutlineIcons';
@@ -14,12 +15,49 @@ const LONG_PRESS_MS = 350;
 const DRAG_THRESHOLD = 10;
 const STRIP_GAP = 10;
 
+const RING_EXTENT = 6;
+const SELECTED_UNREAD = { top: -5, right: -5 };
+const SELECTED_STAR = { bottom: -3, right: -4 };
+
+/** A 4px ring with a 2px gap, interrupted around badges so every indicator stays visible. */
+function ActiveContactRing({ mode, hasUnread, hasStar, unreadSize }) {
+  const id = 'active-contact-' + useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const size = 50 + RING_EXTENT * 2;
+  const clearance = 2;
+  return (
+    <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden
+      style={{ position: 'absolute', top: -RING_EXTENT, left: -RING_EXTENT, width: size, height: size, zIndex: 0 }}>
+      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        <Defs>
+          <Mask id={id} maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x={0} y={0} width={size} height={size}>
+            <Rect x={0} y={0} width={size} height={size} fill="white" />
+            {hasUnread ? <Rect
+              x={50 - SELECTED_UNREAD.right - unreadSize.width - clearance + RING_EXTENT}
+              y={SELECTED_UNREAD.top - clearance + RING_EXTENT}
+              width={unreadSize.width + clearance * 2}
+              height={unreadSize.height + clearance * 2}
+              rx={unreadSize.height / 2 + clearance}
+              fill="black" /> : null}
+            {hasStar ? <Circle
+              cx={50 - SELECTED_STAR.right - 9 + RING_EXTENT}
+              cy={50 - SELECTED_STAR.bottom - 9 + RING_EXTENT}
+              r={9 + clearance}
+              fill="black" /> : null}
+          </Mask>
+        </Defs>
+        <Circle cx={size / 2} cy={size / 2} r={29} fill="none" stroke={mode === 'dark' ? '#FFFFFF' : '#1C1C1C'} strokeWidth={4} mask={`url(#${id})`} />
+      </Svg>
+    </View>
+  );
+}
+
 function ContactSlot({
   item, id, index, selected, on, pending, override, star, hint, name, unreadCount, avatarIndex,
   isDragged, shift, dragDx, dragScale, styles, ink, paper, mode,
   onLayout, cellRef, onPress, onLongPress, onPointerDown,
 }) {
   const shiftAnim = useRef(new Animated.Value(0)).current;
+  const [unreadSize, setUnreadSize] = useState({ width: 16, height: 16 });
   useEffect(() => {
     if (isDragged) {
       shiftAnim.setValue(0);
@@ -54,10 +92,11 @@ function ContactSlot({
         onLongPress={onLongPress}
         style={tap([styles.contact, web && styles.noSelect])}
       >
-        <View style={on ? styles.selectedRing : null}>
-          {unreadCount ? <View testID={'unread-' + item.id} style={[styles.unreadBadge, { backgroundColor: ink }]} importantForAccessibility="no"><Text style={[styles.unreadText, { color: paper }]}>{unreadCount > 99 ? '99+' : unreadCount}</Text></View> : null}
+        <View>
+          {unreadCount ? <View testID={'unread-' + item.id} onLayout={(e) => { const { width, height } = e.nativeEvent.layout; setUnreadSize((prev) => prev.width === width && prev.height === height ? prev : { width, height }); }} style={[styles.unreadBadge, { backgroundColor: ink }, on && styles.selectedUnreadBadge]} importantForAccessibility="no"><Text style={[styles.unreadText, { color: paper }]}>{unreadCount > 99 ? '99+' : unreadCount}</Text></View> : null}
           <PersonAvatar id={id} name={item.firstName} uri={item.avatar} avatarIndex={avatarIndex} size={50} dashed={pending} style={unreadCount ? styles.avatarHalo : null} />
-          {star ? <View testID={'notify-star-' + item.id} pointerEvents="none" style={styles.contactStar} importantForAccessibility="no"><MaterialCommunityIcons name={star === 'override' ? 'star' : 'star-outline'} size={star === 'override' ? 12 : 11} color={star === 'override' ? (mode === 'dark' ? '#F59E0B' : '#D97706') : ink} style={star === 'open' ? styles.contactStarMuted : null} /></View> : null}
+          {on ? <ActiveContactRing mode={mode} hasUnread={!!unreadCount} hasStar={!!star} unreadSize={unreadSize} /> : null}
+          {star ? <View testID={'notify-star-' + item.id} pointerEvents="none" style={[styles.contactStar, on && styles.selectedStar]} importantForAccessibility="no"><MaterialCommunityIcons name={star === 'override' ? 'star' : 'star-outline'} size={star === 'override' ? 12 : 11} color={star === 'override' ? (mode === 'dark' ? '#F59E0B' : '#D97706') : ink} style={star === 'open' ? styles.contactStarMuted : null} /></View> : null}
         </View>
         <Text numberOfLines={1} style={[styles.contactLabel, !on && styles.contactLabelOff]}>{name}</Text>
         {on ? <View testID={'contact-indicator-' + item.id} pointerEvents="none" style={[styles.contactMark, { backgroundColor: ink }]} /> : null}
@@ -337,12 +376,13 @@ const makeStyles = ({ ink, paper, band, mode }) => StyleSheet.create({
   slot: { overflow: 'visible' },
   contact: { alignItems: 'center', minWidth: 52, paddingHorizontal: 2, paddingBottom: 9 },
   noSelect: Platform.OS === 'web' ? { userSelect: 'none' } : {},
-  selectedRing: { padding: 2, margin: -2, borderRadius: 27, boxShadow: mode === 'dark' ? '0 0 0 1.5px rgba(255,255,255,0.48)' : '0 0 0 1.5px rgba(63,154,110,0.55)' },
+  selectedUnreadBadge: { ...SELECTED_UNREAD, zIndex: 2 },
+  selectedStar: { ...SELECTED_STAR, zIndex: 2 },
   contactMark: { position: 'absolute', bottom: 3, width: 22, height: 3, borderRadius: 1.5 },
   contactStar: { position: 'absolute', zIndex: 1, bottom: -1, right: -2, width: 18, height: 18, borderRadius: 9, backgroundColor: paper, boxShadow: mode === 'dark' ? '0 0 0 1px rgba(255,255,255,0.16), 0 1px 2px rgba(0,0,0,0.35)' : '0 0 0 1px rgba(60,60,67,0.14), 0 1px 2px rgba(0,0,0,0.10)', alignItems: 'center', justifyContent: 'center' },
   contactStarMuted: { opacity: 0.55 },
   unreadBadge: { position: 'absolute', zIndex: 1, top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' }, unreadText: { fontSize: 10, lineHeight: 12, fontWeight: '700' },
   avatarHalo: { shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
-  contactLabel: { marginTop: 5, color: ink, fontSize: 11, lineHeight: 14, fontWeight: '700', textAlign: 'center' }, contactLabelOff: { color: ink, fontWeight: '500' },
+  contactLabel: { marginTop: 9, color: ink, fontSize: 11, lineHeight: 14, fontWeight: '700', textAlign: 'center' }, contactLabelOff: { color: ink, fontWeight: '500' },
   plus: { width: 50, height: 50, borderRadius: 25, backgroundColor: mode === 'dark' ? band : 'rgba(255,255,255,0.58)', boxShadow: mode === 'dark' ? '0 0 0 1px rgba(255,255,255,0.14)' : '0 0 0 1px rgba(60,60,67,0.16)', alignItems: 'center', justifyContent: 'center' },
 });
