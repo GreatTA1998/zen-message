@@ -6,6 +6,7 @@ import { useMediaUri } from './useMediaUri';
 import { ReplyTrigger } from './RecursiveMessage';
 import { ReactionPills } from './ReactionBar';
 import { tick } from './feedback';
+import { AudioFileBubble } from './AudioFileBubble';
 
 /** Same view at every depth: a root in the chat list or a nested inline reply, with centered time-jump divider, frosted glass bubble, reaction pills, tap-to-collapse replies, and long-press/right-click hold menu. */
 export function ThreadMessage({ message, myUid = '', timeDivider = null, onRetry, onOpenPhoto, who, onLongPress, onToggleReaction, onToggleCollapse, collapsed = false, replyCount = 0, flat = false, thread = null }) {
@@ -25,6 +26,8 @@ export function ThreadMessage({ message, myUid = '', timeDivider = null, onRetry
       {parts.map((kind, i) => {
         const bubble = kind === 'text' ? (
           <TextBubble key={`${message.id}-text`} message={message} incoming={incoming} flat={flat} onLongPress={onLongPress} onToggleCollapse={onToggleCollapse} />
+        ) : kind === 'file' ? (
+          <AudioFileBubble key={`${message.id}-file`} id={message.id} file={message.file} incoming={incoming} flat={flat} onLongPress={onLongPress} />
         ) : (
           <MediaBubble key={`${message.id}-${kind}`} kind={kind} uri={kind === 'sticker' ? message.sticker : message.photo} incoming={incoming} flat={flat} onOpenPhoto={onOpenPhoto} onLongPress={onLongPress} />
         );

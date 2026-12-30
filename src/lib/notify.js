@@ -33,7 +33,7 @@ const recipientsOf = (m) => (isGroupId(m.to)
   : [normalizeId(m.to)]);
 /** One incoming row for a recipient's notify view. A group row is titled by the group and its body names the speaker. */
 function incomingRow(m, names, now) {
-  const chat = chatOf(m), text = m.body || (m.sticker ? 'Drawing' : m.photo ? 'Photo' : '');
+  const chat = chatOf(m), text = m.body || (m.sticker ? 'Drawing' : m.photo ? 'Photo' : m.file ? (m.file.name || 'Audio file') : '');
   return {
     id: String(m.id), contactId: chat, contactName: names[chat] || chat, body: isGroupId(m.to) ? (names[m.from] || m.from) + ': ' + text : m.body || '',
     photo: m.photo || null, sticker: m.sticker || null, intent: m.intent, createdAt: m.createdAt || now, direction: 'in',
