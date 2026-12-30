@@ -177,6 +177,7 @@ async function patchSettings(patch) {
 
 export const setMode = (mode) => patchSettings({ mode });
 export const setSchedule = (dayHour, dayMinute) => patchSettings({ dayHour, dayMinute });
+export const setSummaryInterval = (intervalDays, anchorDate) => patchSettings({ intervalDays, anchorDate });
 export const syncOffset = () => patchSettings({ offsetMinutes: new Date().getTimezoneOffset() });
 
 async function patchProfile(patch) {

@@ -9,7 +9,7 @@ import { applyPushOutcome, enqueuePushes } from '../../expo/src/notifications/ou
 import { overrideFor } from '../../expo/src/notifications/policy.js';
 import { settle } from '../../expo/src/notifications/reconcile.js';
 import { READ, unreadTerms } from '../../expo/src/unread.js';
-import { holdDigest, receive, rezone, seenContact, setMode, setSchedule } from '../../expo/src/notifications/schedule.js';
+import { holdDigest, receive, rezone, seenContact, setMode, setSchedule, setSummaryInterval } from '../../expo/src/notifications/schedule.js';
 import { adminAuth, adminDb } from './admin.js';
 
 export const NOTIFY = 'zenNotify', LOST_KICK_MS = 30_000;
@@ -23,7 +23,7 @@ const ms = (v) => (v?.toMillis ? v.toMillis() : typeof v === 'number' ? v : null
 export const waitingLostKick = (createdAt, now) => Number.isFinite(createdAt) && createdAt <= now && createdAt > now - LOST_KICK_MS;
 export const authorizedCron = (request, secret) => !secret || request.headers.get('authorization') === `Bearer ${secret}`;
 export const emptyNotify = () => ({ notify: [], digest: null, pushOutbox: [], applied: null, dueAt: null });
-const settingsOf = (d) => ({ mode: d?.mode === 'relaxed' ? 'relaxed' : 'batched', dayHour: d?.dayHour ?? 19, dayMinute: d?.dayMinute ?? 0, offsetMinutes: d?.offsetMinutes ?? 0 });
+const settingsOf = (d) => ({ mode: d?.mode === 'relaxed' ? 'relaxed' : 'batched', dayHour: d?.dayHour ?? 19, dayMinute: d?.dayMinute ?? 0, offsetMinutes: d?.offsetMinutes ?? 0, intervalDays: [1, 2, 3, 7].includes(d?.intervalDays) ? d.intervalDays : 1, anchorDate: typeof d?.anchorDate === 'string' ? d.anchorDate : null });
 const readAtMap = (edges) => Object.fromEntries(edges.filter((e) => typeof e.readAt === 'number').map((e) => [e.id, e.readAt]));
 /** The thread a message belongs to for its recipients: the group, or the sender of a DM. */
 const chatOf = (m) => normalizeId(isGroupId(m.to) ? m.to : m.from);
@@ -80,6 +80,7 @@ export function settleView(view, { settings, edges, applied }, now) {
   if (prev) {
     if (prev.mode !== live.mode) run(setMode(user, live.mode, now));
     if (prev.dayHour !== live.dayHour || prev.dayMinute !== live.dayMinute) run(setSchedule(user, live.dayHour, live.dayMinute, now, live.offsetMinutes));
+    if ((prev.intervalDays ?? 1) !== live.intervalDays || (prev.anchorDate ?? null) !== live.anchorDate) run(setSummaryInterval(user, live.intervalDays, now, live.offsetMinutes, live.anchorDate));
     if (prev.offsetMinutes !== live.offsetMinutes) run(rezone(user, live.offsetMinutes, now));
     const was = applied.readAt || {};
     for (const e of edges) if (e.status === 'active' && typeof e.readAt === 'number' && e.readAt > (was[e.id] || 0)) run(seenContact(user, e.id, now));

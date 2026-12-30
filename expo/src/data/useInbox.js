@@ -78,6 +78,8 @@ export function toInbox({ uid, profile, settings, edges = [], peers = {}, confir
       mode: settings.mode || 'batched',
       dayHour: intOr(settings.dayHour, 19),
       dayMinute: intOr(settings.dayMinute, 0),
+      intervalDays: [1, 2, 3, 7].includes(settings.intervalDays) ? settings.intervalDays : 1,
+      anchorDate: typeof settings.anchorDate === 'string' ? settings.anchorDate : null,
       messages: messages.filter((m) => !blocked.some((b) => b.id === (m.from === uid ? m.to : m.from))).map((m) => toMessage(m, uid, peers)),
     },
   };

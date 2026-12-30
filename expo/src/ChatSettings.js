@@ -133,19 +133,62 @@ function Wheel({ testID, values, value, fallback, labelOf, onChange }) {
   );
 }
 
-export function ScheduleSettings({ hour: selectedHour, minute: selectedMinute, onChoose }) {
+
+export function ScheduleSettings({ hour: selectedHour, minute: selectedMinute, intervalDays = 1, anchorDate = null, weekdayName = 'Wednesday', onChoose, onInterval }) {
   const [hour, setHour] = useState(clampHour24(selectedHour)), [minute, setMinute] = useState(snapMinute(selectedMinute));
+  const [interval, setIntervalDays] = useState([1, 2, 3, 7].includes(intervalDays) ? intervalDays : 1);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const { styles, quiet, link, ink, mode } = useTheme(makeStyles);
   const commit = (h, m) => { setHour(h); setMinute(m); onChoose(h, m); };
   const label = (n) => String(n).padStart(2, '0');
+  const choices = [
+    { days: 1, label: 'Every day' },
+    { days: 2, label: 'Every 2 days' },
+    { days: 3, label: 'Every 3 days' },
+    { days: 7, label: 'Every week', detail: 'on ' + weekdayName },
+  ];
+  const current = choices.find((c) => c.days === interval) || choices[0];
+  const pick = (days) => {
+    setMenuOpen(false);
+    if (days === interval) return;
+    setIntervalDays(days);
+    onInterval?.(days);
+  };
   return (
-    <View testID="schedule-menu" style={{ flexDirection: 'row' }}>
-      <Wheel testID="schedule-hour" values={HOURS24} value={hour} fallback={19} labelOf={label} onChange={(h) => commit(h, minute)} />
-      <Wheel testID="schedule-minute" values={MINUTES5} value={minute} fallback={0} labelOf={label} onChange={(m) => commit(hour, m)} />
+    <View testID="schedule-menu">
+      <Pressable testID="summary-repeats" accessibilityRole="button" accessibilityLabel={'Repeats ' + current.label} onPress={() => setMenuOpen((v) => !v)} style={tap(styles.repeatRow)}>
+        <Text style={styles.repeatName}>Repeats</Text>
+        <View style={styles.repeatValue}>
+          <Text style={styles.repeatText}>{current.label}</Text>
+          <View style={styles.chevrons}>
+            <Feather name="chevron-up" size={13} color={link} />
+            <Feather name="chevron-down" size={13} color={link} style={{ marginTop: -5 }} />
+          </View>
+        </View>
+      </Pressable>
+      <View style={styles.repeatSep} />
+      <View style={{ flexDirection: 'row' }}>
+        <Wheel testID="schedule-hour" values={HOURS24} value={hour} fallback={19} labelOf={label} onChange={(h) => commit(h, minute)} />
+        <Wheel testID="schedule-minute" values={MINUTES5} value={minute} fallback={0} labelOf={label} onChange={(m) => commit(hour, m)} />
+      </View>
+      {menuOpen ? (
+        <View testID="summary-repeat-menu" style={[styles.repeatMenu, { backgroundColor: mode === 'dark' ? 'rgba(43,46,57,0.98)' : 'rgba(255,255,255,0.98)' }]}>
+          {choices.map((c, i) => (
+            <Pressable key={c.days} testID={'summary-repeat-' + c.days} accessibilityRole="menuitem" accessibilityState={{ selected: c.days === interval }} onPress={() => pick(c.days)} style={tap([styles.repeatItem, i < choices.length - 1 && styles.repeatItemRule])}>
+              <View style={styles.repeatCheck}>{c.days === interval ? <Feather name="check" size={18} color={ink} /> : null}</View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.repeatItemText}>{c.label}</Text>
+                {c.detail ? <Text style={styles.repeatDetail}>{c.detail}</Text> : null}
+              </View>
+            </Pressable>
+          )).flatMap((row, i, all) => i < all.length - 1 ? [row, <View key={'sep' + i} style={styles.repeatSep} />] : [row])}
+        </View>
+      ) : null}
     </View>
   );
 }
 
-const makeStyles = ({ ink, paper, well, quiet, alert, band, faint }) => StyleSheet.create({
+const makeStyles = ({ ink, paper, well, quiet, alert, band, faint, link }) => StyleSheet.create({
   menuRowQuiet: { paddingVertical: 10, paddingHorizontal: 18 },
   menuTextQuiet: { color: quiet, fontSize: 13, lineHeight: 17 },
   menuConsequence: { color: ink, fontSize: 14, lineHeight: 19 },
@@ -159,6 +202,19 @@ const makeStyles = ({ ink, paper, well, quiet, alert, band, faint }) => StyleShe
   sheetText: { color: ink, fontSize: 17, lineHeight: 22, textAlign: 'center' },
   sheetRule: { height: StyleSheet.hairlineWidth, backgroundColor: faint, opacity: 0.4 },
   menuText: { color: ink, fontSize: 16, lineHeight: 21 },
+
+  repeatSep: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(128,128,128,0.28)', marginLeft: 36 },
+  repeatRow: { minHeight: 48, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  repeatName: { color: quiet, fontSize: 16, lineHeight: 21 },
+  repeatValue: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  repeatText: { color: link, fontSize: 16, lineHeight: 21, fontWeight: '500' },
+  chevrons: { alignItems: 'center', justifyContent: 'center' },
+  repeatMenu: { position: 'absolute', left: 0, right: 0, top: 46, zIndex: 4, borderRadius: 16, borderCurve: 'continuous', overflow: 'hidden', boxShadow: '0 12px 32px rgba(0,0,0,0.38)' },
+  repeatItem: { minHeight: 48, paddingVertical: 10, paddingRight: 14, paddingLeft: 8, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  repeatItemRule: {},
+  repeatCheck: { width: 24, alignItems: 'center' },
+  repeatItemText: { color: ink, fontSize: 16, lineHeight: 21 },
+  repeatDetail: { color: quiet, fontSize: 13, lineHeight: 17, marginTop: 1 },
   wheelCol: { flex: 1, overflow: 'hidden' },
   wheelBand: { position: 'absolute', left: 4, right: 4, borderRadius: 8, backgroundColor: band },
   wheelRow: { height: WHEEL_ROW, justifyContent: 'center', paddingHorizontal: 6 },

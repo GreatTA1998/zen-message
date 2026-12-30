@@ -5,12 +5,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { useAnimatedStyle, useDerivedValue, withTiming } from 'react-native-reanimated';
 import {
   acceptRequest, addContact, blockPerson, connectFounder, declineRequest, leaveGroup, removeChat, openThread, recentContext, resolveUid,
-  deleteMessage, editMessage, markRead, removeSticker, ensureShelfSticker, saveAvatar, saveGroup, saveSticker, sendMessage, setMode, setNotifyAll, setReplyLater, clearReplyLaterOnSend, setSchedule, syncOffset, toggleReaction,
+  deleteMessage, editMessage, markRead, removeSticker, ensureShelfSticker, saveAvatar, saveGroup, saveSticker, sendMessage, setMode, setNotifyAll, setReplyLater, clearReplyLaterOnSend, setSchedule, setSummaryInterval, syncOffset, toggleReaction,
 } from './data/actions';
 import { isGroupId } from './data/schema';
 import { GroupCreate, GroupProfile } from './GroupSheet';
 import { PersonAvatar } from './contacts';
 import { clockLabel, dailyClock, messageTypeLabel, threadMessages } from './delivery';
+import { anchorDateFor, anchorWeekday, summaryWhenLabel, WEEKDAY_NAMES } from './notifications/time.js';
 import { composerRoom, countReplies, isRoot, repliesByParent, replyPreviewText } from './replies';
 import { InlineReplies, useCollapsedThreads } from './RecursiveMessage';
 import { ActionMenu, ATTACH_MENU_WIDTH, MessageMenu, MessageSheet, ReportSheet } from './MessageActions';
@@ -133,7 +134,8 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
   const timeDividers = useMemo(() => timeDividerMap([...messages].reverse()), [messages]);
   const mode = pendingMode ?? state?.mode ?? 'batched', focused = mode !== 'relaxed', serverClock = dailyClock(state);
   const clock = pendingClock && (pendingClock.hour !== serverClock.hour || pendingClock.minute !== serverClock.minute) ? pendingClock : serverClock;
-  const time = clockLabel(clock.hour, clock.minute), accountId = inbox?.user?.id ?? '', myCode = inbox?.user?.friendCode || accountId;
+  const intervalDays = [1, 2, 3, 7].includes(state?.intervalDays) ? state.intervalDays : 1, anchorDate = typeof state?.anchorDate === 'string' ? state.anchorDate : null;
+  const time = summaryWhenLabel({ ...clock, intervalDays, anchorDate }, new Date(), new Date().getTimezoneOffset(), clockLabel), accountId = inbox?.user?.id ?? '', myCode = inbox?.user?.friendCode || accountId;
   ownerRef.current = accountId;
   useEffect(() => { if (accountId) syncOffset().catch(() => {}); }, [accountId]);
   useEffect(() => {
@@ -388,7 +390,7 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
           {showComposer ? <View style={[styles.footer, { bottom: footBottom }]} onLayout={(e) => setComposerH(Math.ceil(e.nativeEvent.layout.height))}><ComposerFooter testID="composer" persistDraft={"c." + selectedContactId} room={composerRoom(stageH, hideChrome ? insets.top : headerH, footBottom + 20)} disabled={!contactActive} attachOpen={attachMenu?.key === 'composer'} onAttachMenu={toggleAttach} onOpenStickers={() => { closeAllMenus(); setStickerTray({ mode: 'send' }); }} onIntentChange={(next) => { composerIntentRef.current = next; }} drawRequest={drawRequest} deferDismiss={deferDismiss} onDeferMenuChange={setDeferOpen} onSend={send} replyTo={replyBar} onCancelReply={() => setReplyingTo(null)} /></View> : null}
         </View>
         {layerOpen ? <View ref={layerRef} onLayout={() => layerRef.current?.measureInWindow((x, y) => setLayerAt({ x, y }))} testID="menu-layer" pointerEvents="box-none" style={styles.layer}>{menuOpen || msgMenu || contactMenu || attachMenu ? <Pressable testID="menu-backdrop" accessibilityLabel="Close menu" onPress={closeAllMenus} style={[StyleSheet.absoluteFill, msgMenu && styles.holdBackdrop]} /> : null}
-          {scheduleOpen ? <GlassPill testID="schedule-popover" style={[styles.popover, styles.schedulePopover, { top: headerH }]}><ScheduleSettings hour={clock.hour} minute={clock.minute} onChoose={(h, m) => { setPendingClock({ hour: h, minute: m }); setSchedule(h, m).catch(() => setPendingClock(null)); }} /></GlassPill> : null}
+          {scheduleOpen ? <GlassPill testID="schedule-popover" style={[styles.popover, styles.schedulePopover, { top: headerH }]}><ScheduleSettings hour={clock.hour} minute={clock.minute} intervalDays={intervalDays} anchorDate={anchorDate} weekdayName={WEEKDAY_NAMES[anchorWeekday(intervalDays === 7 && anchorDate ? anchorDate : anchorDateFor(new Date(), clock.hour, clock.minute, new Date().getTimezoneOffset()))] || 'Wednesday'} onChoose={(h, m) => { setPendingClock({ hour: h, minute: m }); setSchedule(h, m).catch(() => setPendingClock(null)); }} onInterval={(days) => { const offset = new Date().getTimezoneOffset(); setSummaryInterval(days, days === 1 ? null : anchorDateFor(new Date(), clock.hour, clock.minute, offset)).catch(() => {}); }} /></GlassPill> : null}
           {accountOpen ? <GlassPill testID="account-popover" style={[styles.popover, { top: headerH }]}><AccountMenu userId={myCode} blocked={blocked} onUnblock={(p) => blockPerson(p.id, false).then(() => flashNotice(`Unblocked ${p.firstName || p.id}`, true), () => flashNotice('Could not unblock. Try again.', true))} onLogout={() => { setAccountOpen(false); onLogout(); }} onDeleteAccount={() => { setAccountOpen(false); setDeleting(true); }} onReportBug={openReport} hasPhoto={!!inbox?.user?.avatar} photoUri={inbox?.user?.avatar} onPhotoOptions={() => { setAccountOpen(false); setPhotoOptions(true); }} onPhoto={(remove) => { setAccountOpen(false); (remove ? saveAvatar(null) : pickAvatarPhoto().then((p) => p && saveAvatar(p))).catch(() => flashNotice('Could not update your photo. Try again.', true)); }} /></GlassPill> : null}
           {attachMenu ? <ActionMenu testID="attach-popover" anchor={attachMenu.anchor} origin={layerAt} rows={attachMenu.rows} placement="above" align="start" width={ATTACH_MENU_WIDTH} minTop={stripPad} /> : null}
           {contactMenu && contacts.some((c) => c.id === contactMenu.id) ? <ActionMenu testID="contact-menu" width={300} anchor={contactMenu.anchor} origin={layerAt} rows={(() => { const c = contacts.find((x) => x.id === contactMenu.id); return [...(c.status === 'active' || !c.status ? [{ id: 'contact-notify', label: `Notify on every message: ${notifyFor(c) ? 'On' : 'Off'}`, onPress: () => { setContactMenu(null); const next = !notifyFor(c); tick('Medium'); onNotifyAll(next, c); if (next) flashNotice(`Every message from ${c.firstName || c.id} will notify you`, true); } }, { id: 'contact-reply-later', label: 'Reply later: ' + (c.replyLater === true ? 'On' : 'Off'), icon: 'clock', onPress: () => { setContactMenu(null); tick('Medium'); onReplyLater(c.replyLater !== true, c); } }] : []), { id: 'contact-archive', label: 'Archive', onPress: () => { setContactMenu(null); archiveContact(c); } }, { id: 'contact-report', label: 'Report', onPress: () => { setContactMenu(null); setReporting({ id: c.id, name: c.firstName || c.id, canBlock: true }); } }, { id: 'contact-block', label: 'Block', alert: true, onPress: async () => { setContactMenu(null); flashNotice(await block(c), true); } }]; })()} /> : null}
@@ -422,7 +424,7 @@ const makeStyles = ({ ink, paper, edge, well, mode }) => StyleSheet.create({
   headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
   modeLabel: { flexShrink: 1, marginLeft: 2 },
   popover: { position: 'absolute', right: 16, marginTop: 8, borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden' },
-  schedulePopover: { width: 268, left: 14, right: undefined }, layer: { ...StyleSheet.absoluteFill, zIndex: 10 },
+  schedulePopover: { width: 292, left: 14, right: undefined, overflow: 'visible' }, layer: { ...StyleSheet.absoluteFill, zIndex: 10 },
   scheduleLine: { color: ink, fontSize: 16, lineHeight: 20 }, scheduleTime: { fontWeight: '600', fontVariant: ['tabular-nums'] },
   photoViewer: { flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }, photoViewerImage: { width: '100%', height: '100%' }, photoViewerClose: { position: 'absolute', left: 16 },
   holdBackdrop: { backgroundColor: mode === 'dark' ? 'rgba(0,0,0,0.42)' : 'rgba(0,0,0,0.20)' },
