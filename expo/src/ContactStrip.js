@@ -111,10 +111,10 @@ function ContactSlot({
  * Contact strip with conflict-free hold-and-drag reordering:
  * - Short tap selects contact.
  * - Horizontal swipe scrolls the strip.
- * - Long-press arms drag (haptic + lift + locks scroll): dragging horizontally reorders contacts;
- *   lifting without moving opens the contact long-press menu (onHold).
+ * - Long-press opens the contact menu immediately (onHold), with a haptic + lift, and locks scroll;
+ *   dragging horizontally dismisses that menu and reorders contacts.
  */
-export function ContactStrip({ contacts, selectedContactId, panel, mode, unread = {}, onPick, onHold, onReorder, onToggleAdd }) {
+export function ContactStrip({ contacts, selectedContactId, panel, mode, unread = {}, onPick, onHold, onHoldDrag, onReorder, onToggleAdd }) {
   const { styles, ink, paper, mode: colorMode } = useTheme(makeStyles), redact = useContext(Redact);
   const cells = useRef({}), layouts = useRef([]), scrollRef = useRef(null), stripRef = useRef(null);
   // Edge auto-scroll bookkeeping while dragging: scroll offset, viewport/content sizes, strip window left.
@@ -134,6 +134,9 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
   contactsRef.current = contacts;
   const onHoldRef = useRef(onHold);
   onHoldRef.current = onHold;
+  const onHoldDragRef = useRef(onHoldDrag);
+  onHoldDragRef.current = onHoldDrag;
+  const latestHold = useRef(null);
   const onReorderRef = useRef(onReorder);
   onReorderRef.current = onReorder;
 
@@ -144,8 +147,13 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
 
   const openHoldMenu = useCallback((item, id) => {
     const node = cells.current[id];
-    if (node?.measureInWindow) node.measureInWindow((x, y, width, height) => onHoldRef.current?.(item, { x, y, width, height }));
-    else onHoldRef.current?.(item, null);
+    const gesture = dragRef.current;
+    latestHold.current = gesture;
+    const show = (anchor) => {
+      if (latestHold.current === gesture && !gesture.moved) onHoldRef.current?.(item, anchor);
+    };
+    if (node?.measureInWindow) node.measureInWindow((x, y, width, height) => show({ x, y, width, height }));
+    else show(null);
   }, []);
 
   // Content-space displacement = finger movement + how far the strip has auto-scrolled since the drag began.
@@ -156,7 +164,10 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
     if (!d.armed) return;
     if (Number.isFinite(pageX)) d.lastPageX = pageX;
     const fingerDx = d.lastPageX - d.startX;
-    if (!d.moved && Math.abs(fingerDx) > DRAG_THRESHOLD) d.moved = true;
+    if (!d.moved && Math.abs(fingerDx) > DRAG_THRESHOLD) {
+      d.moved = true;
+      onHoldDragRef.current?.(d.item);
+    }
     if (!d.moved) return;
     const dx = fingerDx + (scrollX.current - d.startScrollX);
     dragDx.setValue(dx);
@@ -211,7 +222,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
     const d = dragRef.current;
     if (!d.armed) return;
     stopEdgeScroll();
-    const { moved, fromIndex, toIndex, item, id } = d;
+    const { moved, fromIndex, toIndex } = d;
     dragRef.current = { armed: false, moved: false, id: null, item: null, fromIndex: -1, toIndex: -1, startX: 0, lastPageX: 0, startScrollX: 0, step: DEFAULT_SLOT_STEP };
     suppressPressUntil.current = Date.now() + 250;
     dragDx.setValue(0);
@@ -225,8 +236,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
       }
       return;
     }
-    if (item) openHoldMenu(item, id);
-  }, [dragDx, dragScale, openHoldMenu, setStripScroll, stopEdgeScroll]);
+  }, [dragDx, dragScale, setStripScroll, stopEdgeScroll]);
 
   // Web pointer listeners while a long-press drag is armed (works for both mouse and touch).
   useEffect(() => {
@@ -265,8 +275,9 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
     tick('Medium');
     setStripScroll(false);
     setDrag({ id, fromIndex: index, toIndex: index, step });
+    openHoldMenu(item, id);
     startEdgeScroll();
-  }, [dragDx, dragScale, setStripScroll, startEdgeScroll]);
+  }, [dragDx, dragScale, openHoldMenu, setStripScroll, startEdgeScroll]);
 
   return (
     <View
@@ -320,7 +331,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
           const override = !!item.notifyAll;
           const star = starKind({ mode, override, pending });
           const name = redact ? '••' : item.firstName || item.id;
-          const optionsHint = pending || (item.status && item.status !== 'active') ? 'Hold and release for contact options' : 'Hold and release for options, including notification settings';
+          const optionsHint = pending || (item.status && item.status !== 'active') ? 'Hold for contact options' : 'Hold for options, including notification settings';
           const toggles = panel === 'chat' && selected && !pending;
           const hint = toggles ? `Turns all notifications ${override ? 'off' : 'on'}. ${optionsHint}` : optionsHint;
           const isDragged = drag?.fromIndex === index && drag?.id === id;
