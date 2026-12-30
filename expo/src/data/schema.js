@@ -50,14 +50,18 @@ export function profileDoc({ firstName = '', avatar = null, friendCode } = {}) {
   return out;
 }
 
-export function settingsDoc({ mode = 'batched', dayHour = 19, dayMinute = 0, offsetMinutes = 0, onboarded = false } = {}) {
-  return {
+export function settingsDoc({ mode = 'batched', dayHour = 19, dayMinute = 0, offsetMinutes = 0, onboarded = false, intervalDays, anchorDate } = {}) {
+  const out = {
     mode: MODES.includes(mode) ? mode : 'batched',
     dayHour: intIn(dayHour, 0, 23) ? dayHour : 19,
     dayMinute: intIn(dayMinute, 0, 59) ? dayMinute : 0,
     offsetMinutes: intIn(offsetMinutes, -840, 840) ? offsetMinutes : 0,
     onboarded: onboarded === true,
   };
+  // Optional summary cadence. Omitted keys stay omitted so a merge write of other settings cannot reset it, and missing means daily.
+  if (intervalDays !== undefined) out.intervalDays = [1, 2, 3, 7].includes(intervalDays) ? intervalDays : 1;
+  if (anchorDate !== undefined) out.anchorDate = typeof anchorDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(anchorDate) ? anchorDate : null;
+  return out;
 }
 
 export function edgeDoc({ status, notifyAll, readAt } = {}) {
