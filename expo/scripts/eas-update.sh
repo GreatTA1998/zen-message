@@ -13,12 +13,12 @@ git -C "$TOP" diff --quiet HEAD || fail "working tree dirty — commit first so 
 git -C "$TOP" diff --cached --quiet HEAD || fail "index dirty — commit first"
 if [[ "${OTA_FAST_LANE:-0}" == 1 ]]; then
   git -C "$TOP" fetch -q origin main || fail "fast lane could not fetch origin/main"
-  MAIN_FIX=10ee80ee39b0cd06feb30048a0b5958fc9b4a5e7
+  MAIN_FIX=ee693898fab3461eb8bcf5e3d2d01a0eeb482ea1
   git -C "$TOP" merge-base --is-ancestor "$MAIN_FIX" origin/main || fail "equivalent fix is not on main"
   git -C "$TOP" merge-base --is-ancestor 5624013d3d54b79b59149d90b4e17829a18339d4 "$SHA" || fail "legacy base missing"
   while IFS= read -r f; do
     case "$f" in
-      expo/package.json|expo/scripts/eas-update.sh|expo/src/ChatScreen.js|expo/src/ContactStrip.js|expo/src/GroupSheet.js|expo/src/ReplyLaterMarker.js|expo/src/ThreadMessage.test.js|expo/src/bugReport.test.js|expo/src/data/actions.js|expo/src/data/replyLater.js|expo/src/data/replyLater.test.js|expo/src/data/useInbox.js|expo/src/outbox.js|expo/src/useThreadZoom.js|firestore.rules) ;;
+      expo/package.json|expo/scripts/eas-update.sh|expo/src/ChatScreen.js|expo/src/ContactStrip.js|expo/src/GroupSheet.js|expo/src/ModeSwitch.js|expo/src/ReplyLaterMarker.js|expo/src/ThreadMessage.test.js|expo/src/bugReport.test.js|expo/src/data/actions.js|expo/src/data/replyLater.js|expo/src/data/replyLater.test.js|expo/src/data/useInbox.js|expo/src/outbox.js|expo/src/useThreadZoom.js|firestore.rules) ;;
       *) fail "unexpected legacy backport file: $f" ;;
     esac
   done < <(git -C "$TOP" diff --name-only 5624013d3d54b79b59149d90b4e17829a18339d4 "$SHA")
