@@ -15,7 +15,7 @@ import { composerRoom, countReplies, isRoot, repliesByParent, replyPreviewText }
 import { InlineReplies, useCollapsedThreads } from './RecursiveMessage';
 import { ActionMenu, ATTACH_MENU_WIDTH, MessageMenu, MessageSheet, ReportSheet } from './MessageActions';
 import { FriendRequestView } from './FriendRequestView';
-import { Redact, web, useTheme, tap, moon } from './chatTheme';
+import { Redact, web, useTheme, tap } from './chatTheme';
 import { chatSceneAsset } from './chatScenes';
 import { formatTimeDivider, timeDividerMap } from './timeDividers';
 import { ComposerFooter } from './ComposerFooter';
@@ -25,7 +25,7 @@ import { beginAnchor, cancelAnchor, createAnchorState, noteCellLayout, noteConte
 import { ContactStrip } from './ContactStrip';
 import { archiveTimestamp, filterAndOrderContacts, latestInboundByContact, staleArchivedIds } from './contactOrder';
 import { GlassPill } from './GlassPill';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { ModeSwitch } from './ModeSwitch';
 import { useFont } from './fontPrefs';
 import { BugReportSheet } from './BugReportSheet';
 import { contactReportBody, deliverReport, reportBody } from './bugReport';
@@ -128,7 +128,6 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
   const scene = useMemo(() => chatSceneAsset(selectedContactId), [selectedContactId]);
   const timeDividers = useMemo(() => timeDividerMap([...messages].reverse()), [messages]);
   const mode = pendingMode ?? state?.mode ?? 'batched', focused = mode !== 'relaxed', serverClock = dailyClock(state);
-  const modeSlide = useDerivedValue(() => withTiming(focused ? 0 : 1, { duration: 180 }), [focused]), modeThumbFx = useAnimatedStyle(() => ({ transform: [{ translateX: modeSlide.value * MODE_SEG_W }] }));
   const clock = pendingClock && (pendingClock.hour !== serverClock.hour || pendingClock.minute !== serverClock.minute) ? pendingClock : serverClock;
   const time = clockLabel(clock.hour, clock.minute), accountId = inbox?.user?.id ?? '', myCode = inbox?.user?.friendCode || accountId;
   ownerRef.current = accountId;
@@ -345,10 +344,7 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
           <GlassPill pointerEvents="none" testID="top-sheet" style={StyleSheet.absoluteFill} />
             <View testID="top-bar" style={styles.header}>
               <View style={styles.headerMain}>
-                <View testID="mode-switch" style={styles.seg}>
-                  <Animated.View pointerEvents="none" testID="mode-thumb" style={[styles.segThumb, modeThumbFx, { backgroundColor: focused ? moon : ink }]} />
-                {['Summary', 'Notified by all'].map((label, i) => { const on = focused === !i; return <Pressable key={label} testID={'mode-' + label} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={on ? undefined : onToggleFocus} hitSlop={4} style={tap(styles.disc)}>{i ? <MaterialCommunityIcons name={on ? 'bell-ring' : 'bell-outline'} size={24} color={on ? paper : modeIcon} /> : <Ionicons name={on ? 'moon' : 'moon-outline'} size={22} color={on ? '#fff' : modeIcon} />}</Pressable>; })}
-                </View>
+                <ModeSwitch focused={focused} onChange={onToggleFocus} />
                 {focused ? <Pressable testID="schedule-time" accessibilityRole="button" accessibilityLabel={'Summary ' + time} hitSlop={8} onPress={toggleSchedule} style={tap(styles.modeLabel)}><Text testID="schedule-label" style={styles.scheduleLine}>Summary <Text style={styles.scheduleTime}>{time}</Text></Text></Pressable>
                   : <Text testID="schedule-label" style={[styles.scheduleLine, styles.modeLabel, { color: modeIcon }]}>Notified by all</Text>}
               </View>
@@ -395,7 +391,6 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
     </View></Redact.Provider>
   );
 }
-const MODE_SEG_W = 52;
 const makeStyles = ({ ink, paper, edge, well, mode }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: paper }, phone: { flex: 1, width: '100%', backgroundColor: paper, overflow: 'hidden' },
   webScreen: { minHeight: 0 },
@@ -403,10 +398,6 @@ const makeStyles = ({ ink, paper, edge, well, mode }) => StyleSheet.create({
   top: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: mode === 'dark' ? edge : 'rgba(60,60,67,0.14)' },
   header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 12, paddingVertical: 9, gap: 8 },
   headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
-  // Option A header mode switch: one recessed capsule track holding two 52x42 halves, with a sliding active pill behind them.
-  seg: { flexDirection: 'row', padding: 3, borderRadius: 999, backgroundColor: mode === 'dark' ? 'rgba(8,12,20,0.40)' : 'rgba(0,0,0,0.07)', boxShadow: mode === 'dark' ? 'inset 0 1px 3px rgba(0,0,0,0.35), 0 0 0 0.5px rgba(255,255,255,0.14)' : 'inset 0 1px 2px rgba(0,0,0,0.08), 0 0 0 0.5px rgba(0,0,0,0.06)' },
-  segThumb: { position: 'absolute', top: 3, left: 3, width: MODE_SEG_W, height: 42, borderRadius: 999, boxShadow: '0 2px 8px rgba(0,0,0,0.30)' },
-  disc: { width: MODE_SEG_W, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   modeLabel: { flexShrink: 1, marginLeft: 2 },
   popover: { position: 'absolute', right: 16, marginTop: 8, borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden' },
   schedulePopover: { width: 268, left: 14, right: undefined }, layer: { ...StyleSheet.absoluteFill, zIndex: 10 },
