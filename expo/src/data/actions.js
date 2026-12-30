@@ -172,8 +172,8 @@ export async function sendMessage(item) {
   const existing = await getDoc(doc(d, MESSAGE, item.id));
   if (existing.exists()) { if (isMediaRef(existing.data()?.sticker)) rememberOwnDrawing(me, existing.data().sticker, ensureShelfSticker).catch(() => {}); return; }
   const uploaded = await offloadMedia(
-    { clientId: item.id, body: item.body, photo: item.photo, sticker: item.sticker, intent: item.intent },
-    { put: (id, data) => media().put(id, data) },
+    { clientId: item.id, body: item.body, photo: item.photo, sticker: item.sticker, file: item.file, intent: item.intent },
+    { put: (id, data) => media().put(id, data), putFile: (id, f) => media().putFile(id, f) },
   );
   const members = isGroupId(item.contactId) ? (await getDoc(doc(d, GROUP, normalizeId(item.contactId)))).data()?.members : undefined;
   const data = messageDoc({
@@ -183,6 +183,7 @@ export async function sendMessage(item) {
     body: uploaded.body,
     photo: uploaded.photo,
     sticker: uploaded.sticker,
+    file: uploaded.file,
     intent: item.intent,
     receiveBy: item.releaseAt ?? null,
     createdAt: item.createdAt,

@@ -40,6 +40,44 @@
           "cameraPermission": "Zen Message uses the camera to take a photo to send.",
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundRecording": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      "./plugins/withMessageIntents",
+      [
+        "expo-share-intent",
+        {
+          "iosShareExtensionName": "ShareExtension",
+          "iosShareExtensionDisplayName": "Zen Message",
+          "iosAppGroupIdentifier": "group.com.greatta1998.zenmessage",
+          "iosShareExtensionBundleIdentifier": "com.greatta1998.zenmessage.share-extension",
+          "iosActivationRules": {
+            "NSExtensionActivationSupportsText": true,
+            "NSExtensionActivationSupportsWebURLWithMaxCount": 1,
+            "NSExtensionActivationSupportsWebPageWithMaxCount": 1,
+            "NSExtensionActivationSupportsImageWithMaxCount": 5,
+            "NSExtensionActivationSupportsMovieWithMaxCount": 1,
+            "NSExtensionActivationSupportsFileWithMaxCount": 5
+          },
+          "androidIntentFilters": [
+            "text/plain",
+            "image/*",
+            "video/*",
+            "audio/*"
+          ],
+          "androidMultiIntentFilters": [
+            "image/*",
+            "video/*",
+            "audio/*"
+          ]
+        }
       ]
     ],
     "ios": {
