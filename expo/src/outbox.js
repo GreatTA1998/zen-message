@@ -43,7 +43,7 @@ const isData = (v) => typeof v === 'string' && v.startsWith('data:image/');
 const isFresh = (row) => row && row.status === 'queued' && !row.failed && !row.rejected;
 const canSend = (row, t) => row && !row.rejected && row.status !== 'sending' && !((row.status === 'failed' || row.failed) && (row.nextAt || 0) > t);
 const pickSendable = (rows, t) => rows.find((row) => canSend(row, t) && isFresh(row)) || rows.find((row) => canSend(row, t));
-export function createOutbox({ load, save, send, media, onChange = () => {}, timeoutMs = SEND_TIMEOUT_MS, now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createOutbox({ load, save, send, media, onChange = () => {}, onQueued = () => {}, timeoutMs = SEND_TIMEOUT_MS, now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout }) {
   let items = [], gate = Promise.resolve(), busy = false, timer = null;
   const setItems = (next) => { items = next; onChange(items); };
   const persist = (next) => {
@@ -113,6 +113,7 @@ export function createOutbox({ load, save, send, media, onChange = () => {}, tim
   async function enqueue(item) {
     const prev = items, row = { ...item, status: 'queued', failed: false, rejected: false, nextAt: 0, attempts: 0 };
     try { await persist([...prev, row]); } catch (error) { setItems(prev); throw error; }
+    onQueued(row);
     drain(); return row;
   }
   return {
