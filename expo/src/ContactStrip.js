@@ -15,8 +15,8 @@ const DRAG_THRESHOLD = 10;
 const STRIP_GAP = 10;
 
 function ContactSlot({
-  item, id, index, selected, on, pending, override, star, toggles, name, unreadCount, avatarIndex,
-  isDragged, shift, dragDx, dragScale, styles, ink, paper,
+  item, id, index, selected, on, pending, override, star, hint, name, unreadCount, avatarIndex,
+  isDragged, shift, dragDx, dragScale, styles, ink, paper, mode,
   onLayout, cellRef, onPress, onLongPress, onPointerDown,
 }) {
   const shiftAnim = useRef(new Animated.Value(0)).current;
@@ -47,7 +47,7 @@ function ContactSlot({
         testID={`contact-${item.id}`}
         accessibilityRole="button"
         accessibilityLabel={override ? `${name}, getting all notifications` : name}
-        accessibilityHint={toggles ? `Turns all notifications ${override ? 'off' : 'on'}` : undefined}
+        accessibilityHint={hint}
         accessibilityState={{ selected }}
         delayLongPress={LONG_PRESS_MS}
         onPress={onPress}
@@ -57,7 +57,7 @@ function ContactSlot({
         <View style={on ? styles.selectedRing : null}>
           {unreadCount ? <View testID={'unread-' + item.id} style={[styles.unreadBadge, { backgroundColor: ink }]} importantForAccessibility="no"><Text style={[styles.unreadText, { color: paper }]}>{unreadCount > 99 ? '99+' : unreadCount}</Text></View> : null}
           <PersonAvatar id={id} name={item.firstName} uri={item.avatar} avatarIndex={avatarIndex} size={50} dashed={pending} style={unreadCount ? styles.avatarHalo : null} />
-          {star ? <View testID={'notify-star-' + item.id} style={styles.contactStar} importantForAccessibility="no"><MaterialCommunityIcons name="bell-ring" size={20} color={star === 'override' ? '#b3261e' : '#E5A00D'} /></View> : null}
+          {star ? <View testID={'notify-star-' + item.id} pointerEvents="none" style={styles.contactStar} importantForAccessibility="no"><MaterialCommunityIcons name={star === 'override' ? 'star' : 'star-outline'} size={star === 'override' ? 12 : 11} color={star === 'override' ? (mode === 'dark' ? '#F59E0B' : '#D97706') : ink} style={star === 'open' ? styles.contactStarMuted : null} /></View> : null}
         </View>
         <Text numberOfLines={1} style={[styles.contactLabel, !on && styles.contactLabelOff]}>{name}</Text>
         {on ? <View testID={'contact-indicator-' + item.id} pointerEvents="none" style={[styles.contactMark, { backgroundColor: ink }]} /> : null}
@@ -74,7 +74,7 @@ function ContactSlot({
  *   lifting without moving opens the contact long-press menu (onHold).
  */
 export function ContactStrip({ contacts, selectedContactId, panel, mode, unread = {}, onPick, onHold, onReorder, onToggleAdd }) {
-  const { styles, ink, paper } = useTheme(makeStyles), redact = useContext(Redact);
+  const { styles, ink, paper, mode: colorMode } = useTheme(makeStyles), redact = useContext(Redact);
   const cells = useRef({}), layouts = useRef([]), scrollRef = useRef(null), stripRef = useRef(null);
   // Edge auto-scroll bookkeeping while dragging: scroll offset, viewport/content sizes, strip window left.
   const scrollX = useRef(0), viewportWidth = useRef(0), contentWidth = useRef(0), stripLeft = useRef(0);
@@ -278,7 +278,8 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
           const pending = item.status === 'pending-in' || item.status === 'pending-out';
           const override = !!item.notifyAll;
           const star = starKind({ mode, override, pending });
-          const toggles = panel === 'chat' && selected && !pending, name = redact ? '••' : item.firstName || item.id;
+          const name = redact ? '••' : item.firstName || item.id;
+          const hint = pending || (item.status && item.status !== 'active') ? 'Hold and release for contact options' : 'Hold and release for options, including notification settings';
           const isDragged = drag?.fromIndex === index && drag?.id === id;
           const shift = drag ? siblingShiftForIndex(index, drag.fromIndex, drag.toIndex, drag.step) : 0;
           return (
@@ -292,7 +293,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
               pending={pending}
               override={override}
               star={star}
-              toggles={toggles}
+              hint={hint}
               name={name}
               unreadCount={unread[id] || 0}
               avatarIndex={assignedAvatars[id]}
@@ -303,6 +304,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
               styles={styles}
               ink={ink}
               paper={paper}
+              mode={colorMode}
               onLayout={(e) => { layouts.current[index] = e.nativeEvent.layout; }}
               cellRef={(r) => { cells.current[id] = r; }}
               onPointerDown={(e) => {
@@ -328,15 +330,16 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
     </View>
   );
 }
-const makeStyles = ({ ink, band, mode }) => StyleSheet.create({
+const makeStyles = ({ ink, paper, band, mode }) => StyleSheet.create({
   contacts: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6, gap: STRIP_GAP },
   slot: { overflow: 'visible' },
   contact: { alignItems: 'center', minWidth: 52, paddingHorizontal: 2, paddingBottom: 9 },
   noSelect: Platform.OS === 'web' ? { userSelect: 'none' } : {},
   selectedRing: { padding: 2, margin: -2, borderRadius: 27, boxShadow: mode === 'dark' ? '0 0 0 1.5px rgba(255,255,255,0.48)' : '0 0 0 1.5px rgba(63,154,110,0.55)' },
   contactMark: { position: 'absolute', bottom: 3, width: 22, height: 3, borderRadius: 1.5 },
-  contactStar: { position: 'absolute', top: 0, right: -5 },
-  unreadBadge: { position: 'absolute', zIndex: 1, top: -3, left: -3, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' }, unreadText: { fontSize: 10, lineHeight: 12, fontWeight: '700' },
+  contactStar: { position: 'absolute', zIndex: 1, bottom: -1, right: -2, width: 18, height: 18, borderRadius: 9, backgroundColor: paper, boxShadow: mode === 'dark' ? '0 0 0 1px rgba(255,255,255,0.16), 0 1px 2px rgba(0,0,0,0.35)' : '0 0 0 1px rgba(60,60,67,0.14), 0 1px 2px rgba(0,0,0,0.10)', alignItems: 'center', justifyContent: 'center' },
+  contactStarMuted: { opacity: 0.55 },
+  unreadBadge: { position: 'absolute', zIndex: 1, top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' }, unreadText: { fontSize: 10, lineHeight: 12, fontWeight: '700' },
   avatarHalo: { shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
   contactLabel: { marginTop: 5, color: ink, fontSize: 11, lineHeight: 14, fontWeight: '700', textAlign: 'center' }, contactLabelOff: { color: ink, fontWeight: '500' },
   plus: { width: 50, height: 50, borderRadius: 25, backgroundColor: mode === 'dark' ? band : 'rgba(255,255,255,0.58)', boxShadow: mode === 'dark' ? '0 0 0 1px rgba(255,255,255,0.14)' : '0 0 0 1px rgba(60,60,67,0.16)', alignItems: 'center', justifyContent: 'center' },
