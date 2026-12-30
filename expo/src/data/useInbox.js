@@ -8,6 +8,7 @@ import { latestInboundQuery } from './thread.js';
 import { READ } from '../unread.js';
 import { useSnapshot } from './useSnapshot.js';
 import { loadCache, saveCache } from '../session.js';
+import { rememberInboxGroups } from './inboxGroups.js';
 
 const intOr = (v, fb) => (Number.isInteger(v) ? v : fb);
 const chunk = (ids, n = 30) => {
@@ -157,6 +158,7 @@ export function useInbox(uid) {
   const readRef = useMemo(() => (uid && db ? doc(db, READ, uid) : null), [uid, db]);
   const reads = useSnapshot(readRef, (s) => (s.exists() ? s.data().at || {} : null));
   const groups = useSnapshot(groupsQ, (s) => Object.fromEntries(s.docs.map((d) => [d.id, d.data().members || []])));
+  useEffect(() => rememberInboxGroups(uid, groups.error ? null : groups.value), [uid, groups.value, groups.error]);
   const edgeIds = useMemo(() => (edges.value || []).map((e) => e.id), [edges.value]);
   const profileIds = useMemo(() => [...new Set([...edgeIds, ...Object.values(groups.value || {}).flat()])].filter((id) => id !== uid), [edgeIds, groups.value, uid]);
   const { peers, ready: peersReady, confirmedPeers, answeredPeers } = usePeerProfiles(profileIds);

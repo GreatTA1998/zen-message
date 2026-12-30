@@ -12,6 +12,7 @@ import {
 import { READ } from '../unread.js';
 import { isMediaRef } from '../mediaRef.js';
 import { rememberOwnDrawing } from './ownDrawingsStore.js';
+import { cachedGroupMembers } from './inboxGroups.js';
 
 const fail = (code) => { const e = new Error(code); e.code = code; throw e; };
 const db = () => { const d = firestoreDb(); if (!d) fail('unavailable'); return d; };
@@ -167,19 +168,30 @@ export async function saveNickname(name) {
 /** Profile photo: a fresh Storage object per upload (peers' cached URLs never go stale), or null to remove it. */
 export const saveAvatar = async (photo) => patchProfile({ avatar: photo ? await media().put('avatar-' + Date.now(), photo) : null });
 
+const permissionDenied = (error) => error?.code === 'permission-denied' || error?.code === 'firestore/permission-denied';
+
 export async function sendMessage(item) {
   const me = requireUid(), d = db();
-  const existing = await getDoc(doc(d, MESSAGE, item.id));
-  if (existing.exists()) { if (isMediaRef(existing.data()?.sticker)) rememberOwnDrawing(me, existing.data().sticker, ensureShelfSticker).catch(() => {}); return; }
+  const ref = doc(d, MESSAGE, item.id);
+  const alreadySent = (existing) => {
+    if (!existing.exists()) return false;
+    if (isMediaRef(existing.data()?.sticker)) rememberOwnDrawing(me, existing.data().sticker, ensureShelfSticker).catch(() => {});
+    return true;
+  };
+  // Only retries need a read up front; Firestore rules reject overwriting a message that was already sent.
+  if ((item.attempts > 0 || item.restored) && alreadySent(await getDoc(ref))) return;
   const uploaded = await offloadMedia(
     { clientId: item.id, body: item.body, photo: item.photo, sticker: item.sticker, intent: item.intent },
     { put: (id, data) => media().put(id, data) },
   );
-  const members = isGroupId(item.contactId) ? (await getDoc(doc(d, GROUP, normalizeId(item.contactId)))).data()?.members : undefined;
-  const data = messageDoc({
+  const group = isGroupId(item.contactId);
+  const readMembers = async () => (await getDoc(doc(d, GROUP, normalizeId(item.contactId)))).data()?.members;
+  const cached = group ? cachedGroupMembers(me, normalizeId(item.contactId)) : undefined;
+  let usedCache = Array.isArray(cached) && cached.length > 0;
+  const members = group ? (usedCache ? cached : await readMembers()) : undefined;
+  const fields = {
     from: me,
     to: item.contactId,
-    members,
     body: uploaded.body,
     photo: uploaded.photo,
     sticker: uploaded.sticker,
@@ -187,12 +199,44 @@ export async function sendMessage(item) {
     receiveBy: item.releaseAt ?? null,
     createdAt: item.createdAt,
     parentId: item.parentId,
-  });
+  };
+  let data = messageDoc({ ...fields, members });
+  if (!data && usedCache) {
+    usedCache = false;
+    data = messageDoc({ ...fields, members: await readMembers() });
+  }
   if (!data) fail('message_invalid');
-  await setDoc(doc(d, MESSAGE, item.id), { ...data, sentAt: serverTimestamp() });
+  const sentAlready = async (error) => {
+    try { return alreadySent(await getDoc(ref)); }
+    catch (readError) {
+      // An unavailable read stays retryable, since the message may already have been stored.
+      if (permissionDenied(readError)) throw error;
+      throw readError;
+    }
+  };
+  try {
+    await setDoc(ref, { ...data, sentAt: serverTimestamp() });
+  } catch (error) {
+    if (!permissionDenied(error)) throw error;
+    if (await sentAlready(error)) return;
+    if (!usedCache) throw error;
+    // Someone in the cached roster may have left the group: try once with the current members.
+    const fresh = messageDoc({ ...fields, members: await readMembers() });
+    if (!fresh || JSON.stringify(fresh.members) === JSON.stringify(data.members)) throw error;
+    data = fresh;
+    try {
+      await setDoc(ref, { ...data, sentAt: serverTimestamp() });
+    } catch (retryError) {
+      if (permissionDenied(retryError) && await sentAlready(retryError)) return;
+      throw retryError;
+    }
+  }
   if (isMediaRef(data.sticker)) rememberOwnDrawing(me, data.sticker, ensureShelfSticker).catch(() => {});
   markRead({ [normalizeId(item.contactId)]: Math.max(Date.now(), Number(item.createdAt) || 0) }).catch((e) => console.warn('[read] send', e));
-  try { await hostPost('/api/notify/route', { messageId: item.id }, await idToken()); } catch { /* cron retries */ }
+  // The message is durable now. Notify in the background; cron routes anything this misses.
+  void (async () => {
+    try { await hostPost('/api/notify/route', { messageId: item.id }, await idToken()); } catch { /* cron retries */ }
+  })();
 }
 
 /** Merge chat lastRead times into my read-state doc (all my devices listen to it). */
