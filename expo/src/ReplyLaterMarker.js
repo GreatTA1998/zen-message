@@ -1,9 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
-// Extra space below every contact while any contact is marked, so names and selected underlines stay aligned.
-export const replyLaterContactStyle = { paddingBottom: 20 };
-
-/** Reply-later indicator, centered below the contact's name. */
+/** Reply-later indicator, overlaid in the existing underline slot below the contact's name. */
 export function ReplyLaterMarker({ id, mode }) {
   return (
     <View
@@ -16,6 +13,7 @@ export function ReplyLaterMarker({ id, mode }) {
   );
 }
 
+// Underline: bottom 3, height 3 (center 4.5). Center the 7px dot on the same line.
 const styles = StyleSheet.create({
-  dot: { position: 'absolute', bottom: 10, width: 7, height: 7, borderRadius: 3.5 },
+  dot: { position: 'absolute', bottom: 1, zIndex: 1, width: 7, height: 7, borderRadius: 3.5 },
 });
