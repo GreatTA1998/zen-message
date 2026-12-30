@@ -7,6 +7,7 @@ import { assignContactAvatars } from './defaultAvatarPick';
 import { DEFAULT_SLOT_STEP, clampScrollX, edgeScrollStep, reorderIds, siblingShiftForIndex, targetIndexFromLayouts } from './contactOrder';
 import { tick } from './feedback';
 import { starKind } from './notifications/policy';
+import { ReplyLaterMarker, replyLaterContactStyle } from './ReplyLaterMarker';
 import { normalizeCode } from './people';
 import { Redact, useTheme, tap, web } from './chatTheme';
 
@@ -17,7 +18,7 @@ const STRIP_GAP = 10;
 function ContactSlot({
   item, id, index, selected, on, pending, override, star, hint, name, unreadCount, avatarIndex,
   isDragged, shift, dragDx, dragScale, styles, ink, paper, mode,
-  onLayout, cellRef, onPress, onLongPress, onPointerDown,
+  onLayout, cellRef, onPress, onLongPress, onPointerDown, showReplyLaterSpace,
 }) {
   const shiftAnim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -52,7 +53,7 @@ function ContactSlot({
         delayLongPress={LONG_PRESS_MS}
         onPress={onPress}
         onLongPress={onLongPress}
-        style={tap([styles.contact, web && styles.noSelect])}
+        style={tap([styles.contact, web && styles.noSelect, showReplyLaterSpace && replyLaterContactStyle])}
       >
         <View style={on ? styles.selectedRing : null}>
           {unreadCount ? <View testID={'unread-' + item.id} style={[styles.unreadBadge, { backgroundColor: ink }]} importantForAccessibility="no"><Text style={[styles.unreadText, { color: paper }]}>{unreadCount > 99 ? '99+' : unreadCount}</Text></View> : null}
@@ -60,6 +61,7 @@ function ContactSlot({
           {star ? <View testID={'notify-star-' + item.id} pointerEvents="none" style={styles.contactStar} importantForAccessibility="no"><MaterialCommunityIcons name={star === 'override' ? 'star' : 'star-outline'} size={star === 'override' ? 12 : 11} color={star === 'override' ? (mode === 'dark' ? '#F59E0B' : '#D97706') : ink} style={star === 'open' ? styles.contactStarMuted : null} /></View> : null}
         </View>
         <Text numberOfLines={1} style={[styles.contactLabel, !on && styles.contactLabelOff]}>{name}</Text>
+        {item.replyLater === true ? <ReplyLaterMarker id={item.id} mode={mode} /> : null}
         {on ? <View testID={'contact-indicator-' + item.id} pointerEvents="none" style={[styles.contactMark, { backgroundColor: ink }]} /> : null}
       </Pressable>
     </Animated.View>
@@ -307,6 +309,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
               ink={ink}
               paper={paper}
               mode={colorMode}
+              showReplyLaterSpace={contacts.some((c) => c.replyLater === true)}
               onLayout={(e) => { layouts.current[index] = e.nativeEvent.layout; }}
               cellRef={(r) => { cells.current[id] = r; }}
               onPointerDown={(e) => {
@@ -321,7 +324,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
             />
           );
         })}
-        <Pressable testID="add-person" accessibilityRole="button" accessibilityLabel="new contact" accessibilityState={{ selected: panel === 'add' || panel === 'group' }} onPress={onToggleAdd} style={tap([styles.contact])}>
+        <Pressable testID="add-person" accessibilityRole="button" accessibilityLabel="new contact" accessibilityState={{ selected: panel === 'add' || panel === 'group' }} onPress={onToggleAdd} style={tap([styles.contact, contacts.some((c) => c.replyLater === true) && replyLaterContactStyle])}>
           <View style={styles.plus}>
             <PlusIcon size={22} color={ink} />
           </View>
