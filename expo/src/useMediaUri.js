@@ -1,20 +1,20 @@
 import { useEffect, useState } from 'react';
 import { mediaAuth } from './mediaAuth';
 import { createStorageMedia, mediaUri as resolveMediaUri } from './mediaStorage';
-import { isMediaRef } from './mediaRef';
+import { isAnyMediaRef } from './mediaRef';
 import { cacheMediaBytes, isDrawingRef, mediaCacheReady, peekMediaUri } from './mediaCache';
 
 const storage = createStorageMedia({ auth: mediaAuth });
 const mediaUri = (ref) => resolveMediaUri(ref, { url: (path) => storage.url(path) });
 
 /** Cached URI for frame 1: a data: URI or download URL saved locally, else null while loading. */
-const initialUri = (ref) => (isMediaRef(ref) ? peekMediaUri(ref) : ref);
+const initialUri = (ref) => (isAnyMediaRef(ref) ? peekMediaUri(ref) : ref);
 
 /** Renderable URI for a message photo/drawing; `zen-media:` refs resolve locally first, then to a Storage download URL. */
 export function useMediaUri(ref) {
   const [state, setState] = useState(() => ({ ref, uri: initialUri(ref) }));
   useEffect(() => {
-    if (!isMediaRef(ref)) { setState({ ref, uri: ref }); return undefined; }
+    if (!isAnyMediaRef(ref)) { setState({ ref, uri: ref }); return undefined; }
     let alive = true, attempt = 0, timer = null;
     const show = (uri) => { if (alive && uri) setState({ ref, uri }); };
     setState((prev) => (prev.ref === ref && prev.uri ? prev : { ref, uri: peekMediaUri(ref) }));

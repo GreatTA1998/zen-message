@@ -1,5 +1,4 @@
-import { onAuthStateChanged, signInWithCustomToken, signOut } from 'firebase/auth';
-import { firebaseAuth } from './firebase';
+import { firebaseAuth, onAuthStateChanged, signInWithCustomToken, signOut } from './firebase';
 import { hostPost } from './host.js';
 import { isUid } from './schema.js';
 import { event } from '../telemetry.js';

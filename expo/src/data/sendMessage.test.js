@@ -7,8 +7,11 @@ const error = (code) => Object.assign(new Error(code), { code });
 const tick = () => new Promise((r) => setImmediate(r));
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
 
-await mock.module('firebase/firestore', { namedExports: {
-  ...(await import('firebase/firestore')),
+const realFirebase = await import('./firebase.js');
+await mock.module('./firebase.js', { namedExports: {
+  ...realFirebase,
+  firestoreDb: () => ({}),
+  firebaseAuth: () => ({ currentUser: { uid, getIdToken: () => token ? token() : Promise.resolve('token') } }),
   doc: (_d, ...p) => ({ path: p.join('/') }),
   serverTimestamp: () => 'server-time',
   getDoc: async ({ path }) => {
@@ -25,10 +28,6 @@ await mock.module('firebase/firestore', { namedExports: {
     if (data.to.startsWith('G') && !data.members.every((m) => store['zenGroups/' + data.to]?.members.includes(m))) throw error('permission-denied');
     store[path] = data;
   },
-} });
-await mock.module('./firebase.js', { namedExports: {
-  firestoreDb: () => ({}),
-  firebaseAuth: () => ({ currentUser: { uid, getIdToken: () => token ? token() : Promise.resolve('token') } }),
 } });
 await mock.module('./host.js', { namedExports: {
   hostPost: (path, body, auth) => { posts.push({ path, body, auth }); return post ? post() : Promise.resolve({}); },

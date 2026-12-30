@@ -20,6 +20,18 @@ service cloud.firestore {
     function mediaRef(v) {
       return v is string && v.matches('^zen-media:media/[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_-]{1,120}\\.(png|jpg|webp)$');
     }
+    function audioMediaRef(v) {
+      return v is string && v.matches('^zen-media:media/[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_-]{1,120}\\.(m4a|aac|mp3|wav|caf|ogg|flac)$');
+    }
+    function validFileAttachment(f) {
+      return f is map
+        && f.keys().hasOnly(['ref', 'name', 'mime', 'size', 'duration'])
+        && audioMediaRef(f.ref)
+        && f.name is string && f.name.size() >= 1 && f.name.size() <= 160
+        && f.mime is string && f.mime.matches('^audio/(mp4|aac|mpeg|wav|x-caf|ogg|flac)$')
+        && (!('size' in f) || (f.size is int && f.size > 0 && f.size < 25 * 1024 * 1024))
+        && (!('duration' in f) || (f.duration is number && f.duration > 0 && f.duration <= 86400));
+    }
     function validReactionValue(v) {
       return (v is string && v.size() >= 1 && v.size() <= 32 && !v.matches('^zen-media:.*'))
         || mediaRef(v);
@@ -60,7 +72,7 @@ service cloud.firestore {
     }
     function validMessage() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['from', 'to', 'members', 'body', 'photo', 'sticker', 'intent', 'receiveBy', 'createdAt', 'sentAt', 'routedAt', 'parentId'])
+      return d.keys().hasOnly(['from', 'to', 'members', 'body', 'photo', 'sticker', 'file', 'intent', 'receiveBy', 'createdAt', 'sentAt', 'routedAt', 'parentId'])
         && d.from == uid() && d.sentAt == request.time && d.routedAt == null
         && zenId(d.from) && (zenId(d.to) || groupId(d.to)) && d.from != d.to
         && d.members is list && d.members.size() >= 2 && d.members.size() <= 12
@@ -71,7 +83,9 @@ service cloud.firestore {
         && (!('parentId' in d) || (d.parentId is string && d.parentId.size() > 0 && d.parentId.size() <= 200))
         && (!('photo' in d) || d.photo == null || mediaRef(d.photo))
         && (!('sticker' in d) || d.sticker == null || mediaRef(d.sticker))
-        && !(('photo' in d) && d.photo is string && ('sticker' in d) && d.sticker is string);
+        && (!('file' in d) || d.file == null || validFileAttachment(d.file))
+        && !(('photo' in d) && d.photo is string && ('sticker' in d) && d.sticker is string)
+        && !(('file' in d) && d.file is map && ((('photo' in d) && d.photo is string) || (('sticker' in d) && d.sticker is string)));
     }
 
     match /zenProfiles/{id} {

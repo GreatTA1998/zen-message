@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  collection, doc, documentId, onSnapshot, query, where,
-} from 'firebase/firestore';
 import { GROUP, PROFILE, USER, isGroupId, isZenId, normalizeId } from './schema.js';
-import { firestoreDb } from './firebase';
+import {
+  collection, doc, documentId, firestoreDb, onSnapshot, query, where,
+} from './firebase';
 import { latestInboundQuery } from './thread.js';
 import { READ } from '../unread.js';
 import { useSnapshot } from './useSnapshot.js';

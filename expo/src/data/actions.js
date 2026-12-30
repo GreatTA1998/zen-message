@@ -1,9 +1,9 @@
-import {
-  collection, deleteDoc, deleteField, doc, getDoc, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch,
-} from 'firebase/firestore';
 import { mediaAuth } from '../mediaAuth.js';
 import { createStorageMedia, offloadMedia } from '../mediaStorage.js';
-import { firebaseAuth, firestoreDb } from './firebase';
+import {
+  collection, deleteDoc, deleteField, doc, firebaseAuth, firestoreDb, getDoc, getDocs,
+  onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch,
+} from './firebase';
 import { groupDocs, latestInboundQuery, threadQuery } from './thread.js';
 import { hostPost } from './host.js';
 import {
@@ -181,8 +181,8 @@ export async function sendMessage(item) {
   // Only retries need a read up front; Firestore rules reject overwriting a message that was already sent.
   if ((item.attempts > 0 || item.restored) && alreadySent(await getDoc(ref))) return;
   const uploaded = await offloadMedia(
-    { clientId: item.id, body: item.body, photo: item.photo, sticker: item.sticker, intent: item.intent },
-    { put: (id, data) => media().put(id, data) },
+    { clientId: item.id, body: item.body, photo: item.photo, sticker: item.sticker, file: item.file, intent: item.intent },
+    { put: (id, data) => media().put(id, data), putFile: (id, f) => media().putFile(id, f) },
   );
   const group = isGroupId(item.contactId);
   const readMembers = async () => (await getDoc(doc(d, GROUP, normalizeId(item.contactId)))).data()?.members;
@@ -195,6 +195,7 @@ export async function sendMessage(item) {
     body: uploaded.body,
     photo: uploaded.photo,
     sticker: uploaded.sticker,
+    file: uploaded.file,
     intent: item.intent,
     receiveBy: item.releaseAt ?? null,
     createdAt: item.createdAt,

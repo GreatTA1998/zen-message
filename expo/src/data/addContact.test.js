@@ -10,7 +10,8 @@ const notify = (path) => { for (const l of listeners) if (l.path === path) l.cb(
 
 test.before(async () => {
   const real = await import('firebase/firestore');
-  await mock.module('firebase/firestore', { namedExports: { ...real,
+  const fsMocks = {
+    ...real,
     doc: (_d, ...p) => ({ path: p.join('/') }),
     collection: (_d, ...p) => ({ path: p.join('/') }),
     getDoc: async (ref) => { await tick(latency); return snap(ref.path); },
@@ -22,8 +23,9 @@ test.before(async () => {
       if (rejectWrite) { if (echoLocally) for (const [p] of ops) { delete store[p]; notify(p); } throw Object.assign(new Error('denied'), { code: 'permission-denied' }); }
       if (!echoLocally) for (const [p, d] of ops) { store[p] = d; notify(p); }
     } }; },
-  } });
-  await mock.module('./firebase.js', { namedExports: { firestoreDb: () => ({}), firebaseAuth: () => ({ currentUser: { uid: '07' } }) } });
+  };
+  await mock.module('firebase/firestore', { namedExports: fsMocks });
+  await mock.module('./firebase.js', { namedExports: { ...fsMocks, firestoreDb: () => ({}), firebaseAuth: () => ({ currentUser: { uid: '07' } }), signInAnonymously: async () => ({}), waitForAuthReady: async () => {} } });
 });
 
 const reset = () => {

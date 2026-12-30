@@ -29,7 +29,11 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFont } from './fontPrefs';
 import { BugReportSheet } from './BugReportSheet';
 import { contactReportBody, deliverReport, reportBody } from './bugReport';
-import { ensureMessagePhoto } from './clipboardPhoto';
+import { ensureMessagePhoto, uriToDataUrl } from './clipboardPhoto';
+import { donateSentMessageIntent } from './messageIntents';
+import { buildShareOutboxItems } from './shareIntent';
+import { useIncomingShare } from './useIncomingShare';
+import { ShareTargetSheet } from './ShareTargetSheet';
 import { pickAvatarPhoto } from './pickPhoto';
 import { diagnosticsText } from './telemetry';
 import * as Clipboard from 'expo-clipboard';
@@ -233,16 +237,33 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
   if (!outboxRef.current) outboxRef.current = createOutbox({ load: () => loadOutbox(ownerRef.current), save: (items) => saveOutbox(items, ownerRef.current), media: outboxMedia, onChange: setPendingOutbound, send: (item) => sendMessage(item) });
   const outbox = outboxRef.current;
   useEffect(() => { if (!accountId) return undefined; let alive = true; outbox.hydrate().catch(() => {}); const sub = AppState.addEventListener('change', (s) => { if (s === 'active' && alive) outbox.drain(); }); return () => { alive = false; sub.remove(); }; }, [outbox, accountId]);
+  const { sharedPayload, clearShare } = useIncomingShare();
   /** Root messages and inline replies both land here; a reply only adds its parentId. */
-  const send = async ({ body, photo, sticker, intent, releaseAt }) => {
+  const send = async ({ body, photo, sticker, file = null, intent, releaseAt }) => {
     if (!contact) return false;
     const parentId = replyingTo && byId.has(replyingTo) ? replyingTo : null;
-    const item = { id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, contactId: contact.id, contactName: contact.firstName || contact.id, body, photo, sticker, intent, createdAt: Date.now(), visible: true, releaseAt, direction: 'out', ...(parentId ? { parentId } : {}) };
+    const item = { id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, contactId: contact.id, contactName: contact.firstName || contact.id, body, photo, sticker, file, intent, createdAt: Date.now(), visible: true, releaseAt, direction: 'out', ...(parentId ? { parentId } : {}) };
     try {
       await outbox.enqueue(item);
+      donateSentMessageIntent({ conversationId: contact.id, displayName: contact.firstName || contact.id, isGroup: isGroupId(contact.id) });
       if (parentId) { expandThread(parentId); setReplyingTo(null); }
       return true;
     } catch { flashNotice('Could not save message. Try again.'); return false; }
+  };
+  const sendSharedToTarget = async (target, payload) => {
+    const shrunkPhotos = [];
+    for (const p of payload.photos || []) {
+      const raw = await uriToDataUrl(p.uri, p.mimeType);
+      const photo = raw ? await ensureMessagePhoto(raw, { sourceUri: p.uri }) : null;
+      if (photo) shrunkPhotos.push(photo);
+    }
+    const items = buildShareOutboxItems({ target, text: payload.text, shrunkPhotos, audioFiles: payload.audioFiles });
+    if (!items.length) return false;
+    for (const item of items) await outbox.enqueue(item);
+    donateSentMessageIntent({ conversationId: target.id, displayName: target.firstName || target.id, isGroup: isGroupId(target.id) });
+    pickContact(target);
+    clearShare();
+    return true;
   };
   const toggleSchedule = () => { closeDeferMenu(); setAccountOpen(false); setScheduleOpen((v) => !v); }, toggleAccount = () => { closeDeferMenu(); setScheduleOpen(false); setAccountOpen((v) => !v); };
   const toggleAttach = (key, anchor, rows) => { const same = attachMenu?.key === key; closeMenus(); if (!same && anchor) { closeDeferMenu(); setAttachMenu({ key, anchor, rows }); } };
@@ -384,6 +405,7 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
         <PhotoOptionsSheet visible={photoOptions} onCancel={() => setPhotoOptions(false)} onChange={() => pickAvatarPhoto().then((p) => p && saveAvatar(p)).catch(() => flashNotice('Could not update your photo. Try again.', true))} onRemove={() => saveAvatar(null).catch(() => flashNotice('Could not update your photo. Try again.', true))} />
         <BugReportSheet visible={Boolean(report)} report={report} onChange={(patch) => setReport((cur) => ({ ...cur, ...patch }))} onClose={() => setReport(null)} onSend={sendReport} />
         <StickerTray visible={Boolean(stickerTray)} mode={stickerTray?.mode || 'send'} saved={shelfSaved} own={trayOwnDrawings} chat={trayChatStickers} drawEnabled={Platform.OS !== 'android'} onSelect={(ref) => { if (stickerTray?.mode === 'react' && stickerTray.messageId) { const id = stickerTray.messageId; setStickerTray(null); handleToggleReaction(id, ref); } else sendStickerRef(ref); }} onToggleSave={handleSaveSticker} onDraw={() => { setStickerTray(null); setDrawRequest((n) => n + 1); }} onClose={() => setStickerTray(null)} />
+        <ShareTargetSheet payload={sharedPayload} contacts={contacts} onSendToTarget={sendSharedToTarget} onCancel={clearShare} />
         <Snackbar testID="chat-notice" text={notice.text} top={notice.top ? headerH + 8 : undefined} onDismiss={clearNotice} />
       </Animated.View>
     </View></Redact.Provider>

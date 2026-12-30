@@ -1,5 +1,4 @@
-import { disableNetwork, enableNetwork } from 'firebase/firestore';
-import { firestoreDb } from './firebase';
+import { disableNetwork, enableNetwork, firestoreDb } from './firebase';
 
 export const RECONNECT_THROTTLE_MS = 2000;
 

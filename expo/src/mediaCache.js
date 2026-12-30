@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { isMediaRef, mediaPathOf } from './mediaRef.js';
+import { isAnyMediaRef, isMediaRef, mediaPathOf } from './mediaRef.js';
 
 /**
  * Local-first cache for immutable `zen-media:` objects, so drawings and photos render on frame 1 like local messages.
@@ -66,14 +66,14 @@ export function createMediaCache({ storage = AsyncStorage, fetchImpl = (...a) =>
       let saved = null;
       try { saved = JSON.parse((await storage.getItem(MEDIA_CACHE_KEY)) || 'null'); } catch { saved = null; }
       // Entries written before hydration finished are newer, so they go last and win.
-      const merge = (map, rows, ok, cap) => {
+      const merge = (map, rows, ok, cap, refOk = isMediaRef) => {
         const fresh = [...map]; map.clear();
-        for (const row of Array.isArray(rows) ? rows : []) if (Array.isArray(row) && isMediaRef(row[0]) && ok(row[1]) && !fresh.some(([r]) => r === row[0])) map.set(row[0], row[1]);
+        for (const row of Array.isArray(rows) ? rows : []) if (Array.isArray(row) && refOk(row[0]) && ok(row[1]) && !fresh.some(([r]) => r === row[0])) map.set(row[0], row[1]);
         for (const [r, v] of fresh) map.set(r, v);
         trim(map, cap);
       };
       merge(data, saved?.d, isData, DATA_CAP);
-      merge(urls, saved?.u, isUrl, URL_CAP);
+      merge(urls, saved?.u, isUrl, URL_CAP, isAnyMediaRef);
       for (const r of data.keys()) urls.delete(r);
       hydrated = true;
       if (dirty) scheduleSave();
@@ -88,7 +88,7 @@ export function createMediaCache({ storage = AsyncStorage, fetchImpl = (...a) =>
     return true;
   }
   function rememberUrl(ref, url) {
-    if (!isMediaRef(ref) || !isUrl(url) || data.has(ref)) return false;
+    if (!isAnyMediaRef(ref) || !isUrl(url) || data.has(ref)) return false;
     urls.delete(ref); urls.set(ref, url);
     trim(urls, URL_CAP); scheduleSave();
     return true;
@@ -96,7 +96,7 @@ export function createMediaCache({ storage = AsyncStorage, fetchImpl = (...a) =>
 
   /** Synchronous: cached data: URI, else cached download URL, else null. */
   function peek(ref) {
-    if (!isMediaRef(ref)) return null;
+    if (!isAnyMediaRef(ref)) return null;
     return touch(data, ref) ?? touch(urls, ref);
   }
 
