@@ -99,9 +99,10 @@ test('bug-report show/hide uses the shared Toggle; list remounts when the font s
   assert.doesNotMatch(src('./ChatScreen.js'), /next === 'relaxed'\) flashNotice/);
   const pick = src('./ChatScreen.js');
   const tap = pick.slice(pick.indexOf('const pickContact'), pick.indexOf('const clearNotice'));
-  assert.doesNotMatch(tap, /onNotifyAll/);
+  assert.match(tap, /onNotifyAll\(!notifyOn\); if \(!notifyOn\) flashNotice\(/);
   assert.match(pick, /id: 'contact-notify'[^\n]*onNotifyAll\(next, c\); if \(next\) flashNotice\(/);
-  assert.equal((pick.match(/will notify you/g) || []).length, 1);
+  assert.equal((tap.match(/will notify you/g) || []).length, 1);
+  assert.equal((pick.match(/will notify you/g) || []).length, 2);
   assert.match(src('./ChatScreen.js'), /<FlatList [^\n]*key=\{selectedContactId \+ ':' \+ fontScale\}/);
 });
 
