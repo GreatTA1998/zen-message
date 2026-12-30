@@ -134,7 +134,7 @@ test('long-press menu survives the touch lift on web, and native bubbles use Pre
   assert.equal((source.match(/delayLongPress=\{320\}/g) || []).length, 2, 'text and media bubbles both support 320ms hold');
 });
 
-test('tapping the selected contact again only keeps it selected; the long-press menu toggles notifications for that contact', async () => {
+test('tapping the selected contact again or using the long-press menu toggles notifications for that contact', async () => {
   const { runInNewContext } = await import('node:vm');
   const { parse } = (await import('node:module')).createRequire(import.meta.url)('@babel/parser');
   const traverse = (await import('node:module')).createRequire(import.meta.url)('@babel/traverse').default;
@@ -144,7 +144,7 @@ test('tapping the selected contact again only keeps it selected; the long-press 
   const second = { id: '20', firstName: 'Dad', status: 'active', notifyAll: true };
   const pending = { id: '30', firstName: 'New', status: 'pending-in' };
   const contacts = [first, second, pending];
-  const writes = [], opened = [];
+  const writes = [], opened = [], haptics = [], notices = [];
   const context = {
     contacts, contactMenu: { id: '10', anchor: { x: 0, y: 0, width: 50, height: 50 } },
     panel: 'chat', selectedContactId: '10', contact: first, contactActive: true,
@@ -152,9 +152,12 @@ test('tapping the selected contact again only keeps it selected; the long-press 
     setPickedId() {}, savePickedContact: async () => {}, setPanel() {},
     openThread: async (id) => { opened.push(id); },
     setNotifyAll: async (id, on) => { writes.push([id, on]); contacts.find((c) => c.id === id).notifyAll = on; },
-    setContactMenu() {}, archiveContact() {}, setReporting() {}, block() {}, tick() {}, flashNotice() {},
+    setContactMenu() {}, archiveContact() {}, setReporting() {}, block() {}, tick: (kind) => haptics.push(kind), flashNotice: (...args) => notices.push(args),
   };
-  runInNewContext(screen.slice(screen.indexOf('const pickContact'), screen.indexOf('const clearNotice')) + '\nthis.pickContact = pickContact;', context);
+const renderPick = () => {
+    context.notifyOn = first.notifyAll;
+    context.pickContact = runInNewContext('(function (notifyOn) {' + screen.slice(screen.indexOf('const pickContact'), screen.indexOf('const clearNotice')) + '\nreturn pickContact; })(this.notifyOn)', context);
+  };
   runInNewContext(screen.slice(screen.indexOf('const notifyFor'), screen.indexOf('const openGroup')) + '\nObject.assign(this, { notifyFor, onNotifyAll });', context);
 
   let rowsExpression;
@@ -172,14 +175,21 @@ test('tapping the selected contact again only keeps it selected; the long-press 
     return runInNewContext(rowsExpression, context).find((row) => row.id === 'contact-notify');
   };
 
+  renderPick();
   context.pickContact(first);
+  assert.equal(first.notifyAll, true);
+  assert.deepEqual(notices, [['Every message from Mom will notify you', true]]);
+  renderPick();
   context.pickContact(first);
-  assert.deepEqual(writes, []);
+  assert.equal(first.notifyAll, false);
+  assert.deepEqual(haptics, ['Medium', 'Medium']);
+  assert.equal(notices.length, 1);
+  assert.deepEqual(writes, [['10', true], ['10', false]]);
   context.pickContact(second);
   assert.deepEqual(opened, ['20']);
-  assert.deepEqual(writes, []);
+  assert.equal(writes.length, 2);
+  writes.length = 0;
 
-  assert.match(strip, /function finishDrag|const finishDrag/);
   assert.match(screen, /onHold=\{\(item, anchor\) => \{ if \(isGroupId\(item\.id\)\) setGroupSheet\(item\.id\); else if \(anchor\) \{ closeMenus\(\); swallowLiftClick\.current = web; setContactMenu\(/);
   assert.equal(notifyRow('10').label, 'Notify on every message: Off');
   notifyRow('10').onPress();

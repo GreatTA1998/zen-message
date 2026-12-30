@@ -169,7 +169,7 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
   const pickContact = (item) => {
     const id = normalizeCode(item.id);
     if (!id) return;
-    if (panel === 'chat' && id === selectedContactId && contactActive && contact) return;
+    if (panel === 'chat' && id === selectedContactId && contactActive && contact) { tick('Medium'); onNotifyAll(!notifyOn); if (!notifyOn) flashNotice(`Every message from ${contact.firstName || contact.id} will notify you`, true); return; }
     setPickedId(id);
     savePickedContact(id).catch(() => {});
     setPanel(item.status === 'pending-in' ? 'request' : 'chat');
@@ -298,7 +298,7 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
     if (!ref || !contactActive) return;
     send({ body: '', photo: null, sticker: ref, intent: composerIntentRef.current.intent || 'anytime', releaseAt: composerIntentRef.current.releaseAt ?? null });
   };
-  const notifyFor = (c) => c?.notifyAll === true;
+  const notifyFor = (c) => c?.notifyAll === true, notifyOn = notifyFor(contact);
   const onNotifyAll = (on, target = contact) => {
     if (!target) return;
     setNotifyAll(target.id, on).catch((e) => console.warn('[notify] override', e));

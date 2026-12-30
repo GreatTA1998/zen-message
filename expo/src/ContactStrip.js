@@ -279,7 +279,9 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
           const override = !!item.notifyAll;
           const star = starKind({ mode, override, pending });
           const name = redact ? '••' : item.firstName || item.id;
-          const hint = pending || (item.status && item.status !== 'active') ? 'Hold and release for contact options' : 'Hold and release for options, including notification settings';
+          const optionsHint = pending || (item.status && item.status !== 'active') ? 'Hold and release for contact options' : 'Hold and release for options, including notification settings';
+          const toggles = panel === 'chat' && selected && !pending;
+          const hint = toggles ? `Turns all notifications ${override ? 'off' : 'on'}. ${optionsHint}` : optionsHint;
           const isDragged = drag?.fromIndex === index && drag?.id === id;
           const shift = drag ? siblingShiftForIndex(index, drag.fromIndex, drag.toIndex, drag.step) : 0;
           return (
