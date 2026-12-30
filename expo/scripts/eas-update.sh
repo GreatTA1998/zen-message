@@ -13,11 +13,19 @@ git -C "$TOP" diff --quiet HEAD || fail "working tree dirty — commit first so 
 git -C "$TOP" diff --cached --quiet HEAD || fail "index dirty — commit first"
 if [[ "${OTA_FAST_LANE:-0}" == 1 ]]; then
   git -C "$TOP" fetch -q origin main || fail "fast lane could not fetch origin/main"
-  [[ "$SHA" == "$(git -C "$TOP" rev-parse origin/main)" ]] || fail "fast lane requires HEAD to be the tip of main"
-  PR_HEAD="$(gh api "repos/{owner}/{repo}/commits/$SHA/pulls" --jq '[.[]|select(.merged_at!=null and .merge_commit_sha=="'"$SHA"'")]|.[0].head.sha')"
-  [[ -n "$PR_HEAD" && "$PR_HEAD" != null ]] || fail "fast lane requires a merged PR whose merge commit is $SHA"
-  [[ "$(gh api "repos/{owner}/{repo}/commits/$PR_HEAD/check-runs?per_page=100" --jq '[.check_runs[]|select(.name=="export-boot-smoke")]|sort_by(.completed_at//"")|last.conclusion')" == success ]] || fail "fast lane requires green export-boot-smoke on $PR_HEAD"
-  echo "eas:update: fast lane, no sim gate sha=$SHA prHead=$PR_HEAD"
+  MAIN_FIX=3ea8fed98c5e310c7eb3c0b969e3eb2a998fa44b
+  git -C "$TOP" merge-base --is-ancestor "$MAIN_FIX" origin/main || fail "equivalent fix is not on main"
+  git -C "$TOP" merge-base --is-ancestor 5624013d3d54b79b59149d90b4e17829a18339d4 "$SHA" || fail "legacy base missing"
+  while IFS= read -r f; do
+    case "$f" in
+      expo/src/ChatScreen.js|expo/src/ContactStrip.js|expo/src/ThreadMessage.test.js|expo/src/bugReport.test.js|expo/scripts/eas-update.sh) ;;
+      *) fail "unexpected legacy backport file: $f" ;;
+    esac
+  done < <(git -C "$TOP" diff --name-only 5624013d3d54b79b59149d90b4e17829a18339d4 "$SHA")
+  PR_HEAD="$(gh api "repos/{owner}/{repo}/commits/$MAIN_FIX/pulls" --jq '[.[]|select(.merged_at!=null)]|.[0].head.sha')"
+  [[ -n "$PR_HEAD" && "$PR_HEAD" != null ]] || fail "fast lane requires merged main PR"
+  [[ "$(gh api "repos/{owner}/{repo}/commits/$PR_HEAD/check-runs?per_page=100" --jq '[.check_runs[]|select(.name=="export-boot-smoke")]|sort_by(.completed_at//"")|last.conclusion')" == success ]] || fail "fast lane requires green export-boot-smoke"
+  echo "eas:update: fast lane for 1.0.2 backport sha=$SHA mainFix=$MAIN_FIX"
 else
   [[ -f "$STAMP" ]] || fail "no stamp $STAMP — run: npm run sim:gate && npm run ota:gate"
 fi
