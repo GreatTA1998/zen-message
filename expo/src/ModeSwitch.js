@@ -16,8 +16,20 @@ export function snapMode(position, velocityX = 0) {
   return snapSlot(position, velocity, 1);
 }
 
-function NotifyAllIcon({ mode }) {
-  return <MaterialCommunityIcons name="star" size={24} color={mode === 'dark' ? '#F59E0B' : '#D97706'} />;
+function NotifyAllIcon({ mode, position, inactiveColor }) {
+  const inactiveFx = useAnimatedStyle(() => ({ opacity: 1 - position.value }));
+  const activeFx = useAnimatedStyle(() => ({ opacity: position.value }));
+  const gold = mode === 'dark' ? '#F59E0B' : '#D97706';
+  return (
+    <View>
+      <Animated.View style={inactiveFx}>
+        <MaterialCommunityIcons name="star" size={24} color={inactiveColor} />
+      </Animated.View>
+      <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, activeFx]}>
+        <MaterialCommunityIcons name="star" size={24} color={gold} />
+      </Animated.View>
+    </View>
+  );
 }
 
 /** Header mode switch: one recessed capsule track with a sliding active pill behind the two mode icons. */
@@ -93,7 +105,7 @@ export function ModeSwitch({ focused, onChange }) {
             hitSlop={4}
             style={tap(styles.disc)}
           >
-            {i ? <NotifyAllIcon mode={mode} /> : <Ionicons name={on ? 'moon' : 'moon-outline'} size={22} color={on ? '#fff' : modeIcon} />}
+            {i ? <NotifyAllIcon mode={mode} position={position} inactiveColor={modeIcon} /> : <Ionicons name={on ? 'moon' : 'moon-outline'} size={22} color={on ? '#fff' : modeIcon} />}
           </Pressable>
         );
       })}

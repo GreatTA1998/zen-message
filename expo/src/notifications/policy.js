@@ -31,7 +31,7 @@ export function effectiveDelivery({ override = OVERRIDE_DEFAULT, mode, intent })
   return { path: 'digest', loud: false, rule: isReceiveByIntent(intent) ? 'receiveBy' : 'summary' };
 }
 
-/** Avatar star: amber = override (every message notifies), muted outline = Focus OFF ("open"), none otherwise or while a request is pending. */
+/** Avatar star: gold for an override (every message notifies) or while Focus is OFF ("open"), none otherwise or while a request is pending. */
 export function starKind({ mode, override = false, pending = false }) {
   if (pending) return null;
   if (override) return 'override';
