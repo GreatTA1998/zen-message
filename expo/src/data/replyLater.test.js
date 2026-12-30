@@ -3,10 +3,9 @@ import test, { mock } from 'node:test';
 
 let store, updates;
 const realFirebase = await import('./firebase.js');
-await mock.module('./firebase.js', { namedExports: {
+await mock.module('firebase/firestore', { namedExports: {
+  ...(await import('firebase/firestore')),
   ...realFirebase,
-  firestoreDb: () => ({}),
-  firebaseAuth: () => ({ currentUser: { uid: '07' } }),
   doc: (_d, ...p) => ({ path: p.join('/') }),
   getDoc: async ({ path }) => ({ exists: () => path in store, data: () => store[path] }),
   getDocs: async () => ({ docs: [{ data: () => ({ createdAt: 2000 }) }] }),
@@ -18,6 +17,10 @@ await mock.module('./firebase.js', { namedExports: {
   setDoc: async ({ path }, data, options) => {
     store[path] = options?.merge ? { ...store[path], ...data } : data;
   },
+} });
+await mock.module('./firebase.js', { namedExports: {
+  firestoreDb: () => ({}),
+  firebaseAuth: () => ({ currentUser: { uid: '07' } }),
 } });
 const realThread = await import('./thread.js');
 await mock.module('./thread.js', { namedExports: { ...realThread, latestInboundQuery: () => null } });
