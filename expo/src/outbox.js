@@ -119,7 +119,7 @@ export function createOutbox({ load, save, send, media, onChange = () => {}, tim
         const full = await restore(row); if (!hasContent(full)) continue;
         const failed = !!(full.status === 'failed' || full.failed);
         const nextAt = failed ? Math.max(full.nextAt || 0, t + sendBackoffMs(full.attempts || 0)) : (full.nextAt || 0);
-        disk.push({ ...full, status: failed ? 'failed' : 'queued', failed, rejected: !!full.rejected, attempts: full.attempts || 0, nextAt });
+        disk.push({ ...full, restored: true, status: failed ? 'failed' : 'queued', failed, rejected: !!full.rejected, attempts: full.attempts || 0, nextAt });
       }
       await persist(mergeOutbox(disk, items)); drain();
     },
