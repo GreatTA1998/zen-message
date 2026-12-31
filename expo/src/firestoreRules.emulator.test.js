@@ -272,3 +272,32 @@ test('reactions: chat members may set/clear only their own key; saved stickers a
   assert.equal(await commit('zenUsers/07/stickers/bad', { ref: s('data:image/png;base64,AA=='), createdAt: n(100) }, a), 403, 'non-mediaRef rejected');
   assert.equal(await status('/zenUsers/07/stickers/media_07_draw1-s.png', { method: 'DELETE', auth: a }), 200, 'owner can delete saved sticker');
 });
+
+test('will reply soon: chat members read the shared signal; each person sets or clears only their own key with server time', { skip: skipAuth }, async () => {
+  const a = await idToken('07'), b = await idToken('42'), c = await idToken('55'), x = await idToken('99');
+  for (const [o, p] of [['07', '42'], ['42', '07']]) assert.equal(await commit(`zenUsers/${o}/contacts/${p}`, edge('active'), 'Bearer owner'), 200);
+  assert.equal(await commit('zenGroups/G3000', { members: arr([s('07'), s('42'), s('55')]) }, 'Bearer owner'), 200);
+  const soon = (path, keys, auth) => status(`/${path}?` + keys.map((k) => 'updateMask.fieldPaths=' + encodeURIComponent('soon.`' + k + '`')).join('&'), {
+    method: 'PATCH', auth, body: { fields: { soon: { mapValue: { fields: Object.fromEntries(keys.map((k) => [k, { timestampValue: '2020-01-01T00:00:00Z' }])) } } } },
+  });
+  const soonNow = (path, key, auth) => status(':commit', { method: 'POST', auth, body: { writes: [{ update: { name: name(path), fields: { soon: { mapValue: { fields: {} } } } }, updateMask: { fieldPaths: ['soon.`' + key + '`'] }, updateTransforms: [{ fieldPath: 'soon.`' + key + '`', setToServerValue: 'REQUEST_TIME' }] }] } });
+  const clear = (path, key, auth) => status(':commit', { method: 'POST', auth, body: { writes: [{ update: { name: name(path), fields: {} }, updateMask: { fieldPaths: ['soon.`' + key + '`'] } }] } });
+  const dm = 'zenWillReplySoon/07_42';
+  assert.equal(await soonNow(dm, '42', b), 200, 'recipient marks the DM');
+  assert.equal(await status('/' + dm, { auth: a }), 200, 'the other person reads it');
+  assert.equal(await status('/' + dm, { auth: b }), 200, 'the marker reads it');
+  assert.equal(await status('/' + dm, { auth: x }), 403, 'a stranger cannot read it');
+  assert.equal(await soonNow(dm, '07', b), 403, 'cannot set the other person\'s key');
+  assert.equal(await soon(dm, ['42'], b), 403, 'client-chosen time is refused');
+  assert.equal(await soonNow(dm, '99', x), 403, 'a stranger cannot write it');
+  assert.equal(await soonNow('zenWillReplySoon/42_07', '42', b), 403, 'only the sorted DM id is used');
+  assert.equal(await soonNow(dm, '07', a), 200, 'both sides can mark');
+  assert.equal(await clear(dm, '42', b), 200, 'marker clears own key');
+  assert.equal(await clear(dm, '07', b), 403, 'cannot clear the other person\'s key');
+  const g = 'zenWillReplySoon/G3000';
+  assert.equal(await soonNow(g, '55', c), 200, 'group member marks');
+  assert.equal(await status('/' + g, { auth: a }), 200, 'other group member reads');
+  assert.equal(await status('/' + g, { auth: x }), 403, 'non-member cannot read');
+  assert.equal(await soonNow(g, '99', x), 403, 'non-member cannot write');
+  assert.equal(await soonNow('zenWillReplySoon/G3001', '55', c), 403, 'no such group');
+});

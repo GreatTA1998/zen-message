@@ -9,9 +9,10 @@ import { tick } from './feedback';
 import { AudioFileBubble } from './AudioFileBubble';
 import { FileAttachmentBubble } from './FileAttachmentBubble';
 import { storedAttachmentKind } from './attachments';
+import { WillReplySoonLine } from './WillReplySoonLine';
 
 /** Same view at every depth: a root in the chat list or a nested inline reply, with centered time-jump divider, frosted glass bubble, reaction pills, tap-to-collapse replies, and long-press/right-click hold menu. */
-export function ThreadMessage({ message, myUid = '', timeDivider = null, onRetry, onOpenPhoto, who, onLongPress, onToggleReaction, onToggleCollapse, collapsed = false, replyCount = 0, flat = false, thread = null }) {
+export function ThreadMessage({ message, myUid = '', timeDivider = null, onRetry, onOpenPhoto, who, onLongPress, onToggleReaction, onToggleCollapse, collapsed = false, replyCount = 0, flat = false, thread = null, willReplySoon = '' }) {
   const incoming = message.direction === 'in', { styles } = useTheme(makeStyles);
   const parts = messageBubbleParts(message);
   if (parts.length === 0) return null;
@@ -51,6 +52,7 @@ export function ThreadMessage({ message, myUid = '', timeDivider = null, onRetry
         );
       })}
       {message.failed ? <Pressable accessibilityRole="button" accessibilityLabel="Retry send" onPress={onRetry} hitSlop={12} style={tap()}>{status}</Pressable> : status}
+      <WillReplySoonLine id={message.id} text={willReplySoon} flat={flat} />
       {showTrigger ? <ReplyTrigger messageId={message.id} replyCount={collapsed ? replyCount : 0} speaker={message.speaker ? who?.(message) : null} onOpen={onToggleCollapse} style={{ alignSelf: incoming || flat ? 'flex-start' : 'flex-end' }} /> : null}
       {thread}
     </View>
