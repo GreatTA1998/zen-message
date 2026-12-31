@@ -1,3 +1,6 @@
+import { isAttachmentRef, isAudioMediaRef, resolveAudioType } from '../mediaRef.js';
+import { AUDIO_MAX_BYTES, sanitizeAudioFileName } from '../audioFiles.js';
+import { FILE_MAX_BYTES, attachmentFallbackBody, storedAttachmentKind } from '../attachments.js';
 /**
  * Firestore-direct paths and field shapes (realtime-delivery-architecture.md §3).
  *
@@ -80,7 +83,39 @@ export function wireIntent(intent) {
 }
 
 /** A group `to` carries its member snapshot (sender included, 2..12); a DM's members are the pair. */
-export function messageDoc({ from, to, members, body = '', photo = null, sticker = null, intent, receiveBy = null, createdAt, parentId = null }) {
+export function fileAttachment(file) {
+  if (!file || typeof file !== 'object' || !isAttachmentRef(file.ref)) return null;
+  const kind = storedAttachmentKind(file);
+  if (kind !== 'audio') {
+    if (isAudioMediaRef(file.ref)) return null;
+    const name = sanitizeAudioFileName(file.name, 'bin');
+    const mime = typeof file.mime === 'string' && file.mime.trim() ? file.mime.trim().slice(0, 120) : (kind === 'video' ? 'video/mp4' : 'application/octet-stream');
+    const size = Number(file.size);
+    const duration = Number(file.duration);
+    return {
+      ref: file.ref,
+      name,
+      mime,
+      ...(Number.isInteger(size) && size > 0 && size <= FILE_MAX_BYTES ? { size } : {}),
+      ...(Number.isFinite(duration) && duration > 0 && duration <= 86400 ? { duration } : {}),
+    };
+  }
+  if (!isAudioMediaRef(file.ref)) return null;
+  const resolved = resolveAudioType(file.mime, file.name);
+  if (!resolved) return null;
+  const name = sanitizeAudioFileName(file.name, resolved.ext);
+  const size = Number(file.size);
+  const duration = Number(file.duration);
+  return {
+    ref: file.ref,
+    name,
+    mime: resolved.mime,
+    ...(Number.isInteger(size) && size > 0 && size < AUDIO_MAX_BYTES ? { size } : {}),
+    ...(Number.isFinite(duration) && duration > 0 && duration <= 86400 ? { duration } : {}),
+  };
+}
+
+export function messageDoc({ from, to, members, body = '', photo = null, sticker = null, file = null, intent, receiveBy = null, createdAt, parentId = null }) {
   const idFrom = normalizeId(from), idTo = normalizeId(to), group = isGroupId(idTo);
   const wire = wireIntent(intent);
   const roster = group ? [...new Set((Array.isArray(members) ? members : []).map(normalizeId))] : [idFrom, idTo];
@@ -89,12 +124,14 @@ export function messageDoc({ from, to, members, body = '', photo = null, sticker
   const text = typeof body === 'string' ? body.trim() : '';
   const p = photo && !sticker && isMediaRef(photo) ? photo : null;
   const s = sticker && isMediaRef(sticker) ? sticker : null;
-  if (!text && !p && !s) return null;
+  const f = !s && !p ? fileAttachment(file) : null;
+  if (!text && !p && !s && !f) return null;
   return {
     from: idFrom,
     to: idTo,
     members: roster,
-    body: text.slice(0, 8000),
+    body: (text || (f ? attachmentFallbackBody(f) : '')).slice(0, 8000),
+    ...(f ? { file: f } : {}),
     ...(p ? { photo: p } : {}),
     ...(s ? { sticker: s } : {}),
     intent: wire,

@@ -1,8 +1,10 @@
+import { isAttachmentFallbackBody } from './attachments.js';
 export function messageBubbleParts(message) {
   const parts = [];
   if (message?.sticker) parts.push('sticker');
   else if (message?.photo) parts.push('photo');
-  if (message?.body?.trim()) parts.push('text');
+  else if (message?.file && typeof message.file === 'object') parts.push('file');
+  if (message?.body?.trim() && !(message?.file && isAttachmentFallbackBody(message.body, message.file))) parts.push('text');
   return parts;
 }
 

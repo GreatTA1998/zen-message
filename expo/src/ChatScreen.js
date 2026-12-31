@@ -236,10 +236,10 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
   const outbox = outboxRef.current;
   useEffect(() => { if (!accountId) return undefined; let alive = true; outbox.hydrate().catch(() => {}); const sub = AppState.addEventListener('change', (s) => { if (s === 'active' && alive) outbox.drain(); }); return () => { alive = false; sub.remove(); }; }, [outbox, accountId]);
   /** Root messages and inline replies both land here; a reply only adds its parentId. */
-  const send = async ({ body, photo, sticker, intent, releaseAt }) => {
+  const send = async ({ body, photo, sticker, file = null, intent, releaseAt }) => {
     if (!contact) return false;
     const parentId = replyingTo && byId.has(replyingTo) ? replyingTo : null;
-    const item = { id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, contactId: contact.id, contactName: contact.firstName || contact.id, body, photo, sticker, intent, createdAt: Date.now(), visible: true, releaseAt, direction: 'out', ...(parentId ? { parentId } : {}) };
+    const item = { id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, contactId: contact.id, contactName: contact.firstName || contact.id, body, photo, sticker, file, intent, createdAt: Date.now(), visible: true, releaseAt, direction: 'out', ...(parentId ? { parentId } : {}) };
     try {
       await outbox.enqueue(item);
       if (parentId) { expandThread(parentId); setReplyingTo(null); }
