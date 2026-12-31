@@ -12,7 +12,7 @@ export const slimOutboxItem = ({ photo, sticker, hasPhoto, hasSticker, file, ...
   ...rest,
   photo: null,
   sticker: null,
-  ...(file ? { file: { uri: file.uri, name: file.name, mime: file.mime, ...(file.size ? { size: file.size } : {}), ...(file.duration ? { duration: file.duration } : {}) } } : {}),
+  ...(file ? { file: { uri: file.uri, name: file.name, mime: file.mime, ...(file.size ? { size: file.size } : {}), ...(file.duration ? { duration: file.duration } : {}), ...(file.kind ? { kind: file.kind } : {}), ...(file.file ? { file: file.file } : {}) } } : {}),
 });
 const outboxOk = (item) => item && typeof item.id === 'string' && typeof item.contactId === 'string' && typeof item.createdAt === 'number' && typeof item.body === 'string';
 /** Disk envelope `{ ownerId, items }` — other accounts on the device must not drain it. */

@@ -10,8 +10,9 @@ import { INTENTS, choiceLabel, composerPlaceholder, dayPhrase, messageSticker, s
 import { Redact, useTheme, tap, web } from './chatTheme';
 import { GlassPill } from './GlassPill';
 import { appendPastedText, captionTextFromClipboard, imageFilesFromClipboardData, photoFromPastePayload, plainTextFromClipboardData, shouldHandleComposerPaste } from './clipboardPhoto';
-import { pickCameraPhoto, pickLibraryPhoto } from './pickPhoto';
-import { pickAudioFile } from './pickAudio';
+import { pickCameraPhoto } from './pickPhoto';
+import { pickAnyFile, pickLibraryMedia } from './pickAttachment';
+import { storedAttachmentKind } from './attachments';
 import { loadDraft, saveDraft } from './session';
 import { DrawModal } from './DrawModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -55,7 +56,16 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
     if (sent === false) return;
     tick(); setDraft(''); setPhoto(null); setSticker(null); setAudioFile(null); setAttachError('');
   };
-  const attach = async (source) => { if (attachBusy.current) return; attachBusy.current = true; setAttachError(''); try { if (source === 'audio') { const res = await pickAudioFile(); if (res.error) setAttachError(res.error); else if (res.file) { setSticker(null); setPhoto(null); setAudioFile(res.file); } return; } const [next, ...rest] = source === 'camera' ? [await pickCameraPhoto()] : await pickLibraryPhoto(true); if (rest.length) { for (const extra of [next, ...rest]) if (extra) await onSend({ body: '', photo: extra, sticker: null, file: null, intent, releaseAt: intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() : null }); } else if (next) { setSticker(null); setAudioFile(null); setPhoto(next); } } catch (error) { console.warn(error); } finally { attachBusy.current = false; } };
+  const attach = async (source) => { if (attachBusy.current) return; attachBusy.current = true; setAttachError(''); try {
+    const releaseAt = intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() : null;
+    if (source === 'audio') { const res = await pickAnyFile(); if (res.error) setAttachError(res.error); else if (res.file) { setSticker(null); setPhoto(null); setAudioFile(res.file); } return; }
+    const items = source === 'camera' ? [{ photo: await pickCameraPhoto() }] : await pickLibraryMedia();
+    const picked = items.filter((it) => it && (it.photo || it.file));
+    const problem = items.find((it) => it?.error)?.error;
+    if (problem) setAttachError(problem);
+    if (picked.length > 1) { for (const it of picked) await onSend({ body: '', photo: it.photo ?? null, sticker: null, file: it.file ?? null, intent, releaseAt }); }
+    else if (picked.length === 1) { const it = picked[0]; setSticker(null); setAudioFile(it.file ?? null); setPhoto(it.photo ?? null); }
+  } catch (error) { console.warn(error); } finally { attachBusy.current = false; } };
   const onPastePhoto = async (payload) => {
     if (attachBusy.current) return;
     attachBusy.current = true;
@@ -112,8 +122,8 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   const attachItems = [
     ...(drawEnabled && !onOpenStickers ? [{ id: 'attach-draw', label: 'Draw', icon: 'edit-3', onPress: () => { onAttachMenu?.(testID, null); Keyboard.dismiss(); setDrawOpen(true); } }] : []),
     { id: 'attach-camera', label: 'Camera', icon: 'camera', onPress: () => { onAttachMenu?.(testID, null); attach('camera'); } },
-    { id: 'attach-photo', label: 'Photo', icon: 'image', onPress: () => { onAttachMenu?.(testID, null); attach('library'); } },
-    { id: 'attach-audio', label: 'Audio', icon: 'music', onPress: () => { onAttachMenu?.(testID, null); attach('audio'); } },
+    { id: 'attach-photo', label: 'Photos & Videos', icon: 'image', onPress: () => { onAttachMenu?.(testID, null); attach('library'); } },
+    { id: 'attach-audio', label: 'File', icon: 'file', onPress: () => { onAttachMenu?.(testID, null); attach('audio'); } },
     ...(onOpenStickers ? [{ id: 'attach-stickers', label: 'Stickers', icon: 'smile', onPress: () => { onAttachMenu?.(testID, null); Keyboard.dismiss(); onOpenStickers(); } }] : []),
   ];
   const toggleAttach = () => {
@@ -139,9 +149,9 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
         {attachError ? <Text testID="attach-error" style={styles.attachError}>{attachError}</Text> : null}
         {audioFile && !photo && !sticker ? (
           <View testID="audio-preview" style={styles.audioChip}>
-            <Feather name="music" size={15} color={ink} />
+            <Feather name={storedAttachmentKind(audioFile) === 'audio' ? 'music' : storedAttachmentKind(audioFile) === 'video' ? 'video' : 'file'} size={15} color={ink} />
             <Text numberOfLines={1} ellipsizeMode="middle" style={styles.audioChipText}>{audioFile.name}</Text>
-            <Pressable testID="audio-clear" accessibilityRole="button" accessibilityLabel="Remove audio file" onPress={() => setAudioFile(null)} hitSlop={10} style={tap(styles.audioChipClear)}>
+            <Pressable testID="audio-clear" accessibilityRole="button" accessibilityLabel="Remove attachment" onPress={() => setAudioFile(null)} hitSlop={10} style={tap(styles.audioChipClear)}>
               <Feather name="x" size={14} color={ink} />
             </Pressable>
           </View>

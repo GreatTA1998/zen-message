@@ -1,11 +1,11 @@
-import { isAudioFallbackBody } from './audioFiles.js';
+import { isAttachmentFallbackBody } from './attachments.js';
 
 export function messageBubbleParts(message) {
   const parts = [];
   if (message?.sticker) parts.push('sticker');
   else if (message?.photo) parts.push('photo');
   else if (message?.file && typeof message.file === 'object') parts.push('file');
-  if (message?.body?.trim() && !(message?.file && isAudioFallbackBody(message.body, message.file))) parts.push('text');
+  if (message?.body?.trim() && !(message?.file && isAttachmentFallbackBody(message.body, message.file))) parts.push('text');
   return parts;
 }
 

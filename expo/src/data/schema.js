@@ -7,7 +7,8 @@
  * continue. Leading zeros are significant. Legacy letter Auth UIDs keep working; numeric
  * `zenCodes` aliases + optional `friendCode` cover number-pad lookup/display.
  */
-import { isAudioMediaRef, isMediaRef, resolveAudioType } from '../mediaRef.js';
+import { isAttachmentRef, isAudioMediaRef, isMediaRef, resolveAudioType } from '../mediaRef.js';
+import { FILE_MAX_BYTES, attachmentFallbackBody, storedAttachmentKind } from '../attachments.js';
 import { AUDIO_MAX_BYTES, audioFallbackBody, sanitizeAudioFileName } from '../audioFiles.js';
 export { STICKERS, isReactionValue, stickerDoc, stickerDocId } from '../stickers.js';
 
@@ -82,7 +83,23 @@ export function wireIntent(intent) {
 
 /** Validate a persisted audio file attachment object for Firestore. */
 export function fileAttachment(file) {
-  if (!file || typeof file !== 'object' || !isAudioMediaRef(file.ref)) return null;
+  if (!file || typeof file !== 'object' || !isAttachmentRef(file.ref)) return null;
+  const kind = storedAttachmentKind(file);
+  if (kind !== 'audio') {
+    if (isAudioMediaRef(file.ref)) return null;
+    const name = sanitizeAudioFileName(file.name, 'bin');
+    const mime = typeof file.mime === 'string' && file.mime.trim() ? file.mime.trim().slice(0, 120) : (kind === 'video' ? 'video/mp4' : 'application/octet-stream');
+    const size = Number(file.size);
+    const duration = Number(file.duration);
+    return {
+      ref: file.ref,
+      name,
+      mime,
+      ...(Number.isInteger(size) && size > 0 && size <= FILE_MAX_BYTES ? { size } : {}),
+      ...(Number.isFinite(duration) && duration > 0 && duration <= 86400 ? { duration } : {}),
+    };
+  }
+  if (!isAudioMediaRef(file.ref)) return null;
   const resolved = resolveAudioType(file.mime, file.name);
   if (!resolved) return null;
   const name = sanitizeAudioFileName(file.name, resolved.ext);
@@ -109,7 +126,7 @@ export function messageDoc({ from, to, members, body = '', photo = null, sticker
   const p = photo && !s && isMediaRef(photo) ? photo : null;
   const f = !s && !p ? fileAttachment(file) : null;
   if (!text && !p && !s && !f) return null;
-  const finalBody = text || (f ? audioFallbackBody(f) : '');
+  const finalBody = text || (f ? attachmentFallbackBody(f) : '');
   return {
     from: idFrom,
     to: idTo,
