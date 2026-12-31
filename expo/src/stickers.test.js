@@ -1,3 +1,4 @@
+import { ATTACH_VIDEO_FILE_ENABLED } from './attachments.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -179,7 +180,7 @@ test('attach menu: Draw lives in Stickers when Stickers is available, otherwise 
       const items = runInNewContext(block[0] + '\nattachItems', {
         drawEnabled, onOpenStickers: hasStickers ? () => {} : null,
         onAttachMenu: null, testID: 'composer', Keyboard: { dismiss() {} },
-        setDrawOpen: (open) => { drew = open; }, attach() {},
+        setDrawOpen: (open) => { drew = open; }, attach() {}, ATTACH_VIDEO_FILE_ENABLED,
       });
       const expected = hasStickers ? ['Camera', 'Photos & Videos', 'File', 'Stickers']
         : [...(drawEnabled ? ['Draw'] : []), 'Camera', 'Photos & Videos', 'File'];
