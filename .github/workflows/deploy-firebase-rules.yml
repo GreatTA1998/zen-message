@@ -1,0 +1,90 @@
+name: Deploy Firebase rules
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - firestore.rules
+      - storage.rules
+      - firebase.json
+      - firestore.indexes.json
+      - .github/workflows/deploy-firebase-rules.yml
+  pull_request:
+    paths:
+      - firestore.rules
+      - storage.rules
+      - firebase.json
+      - firestore.indexes.json
+      - .github/workflows/deploy-firebase-rules.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check Firebase deployment configuration
+        run: |
+          node <<'NODE'
+          const fs = require("fs");
+          const path = require("path");
+          const config = JSON.parse(fs.readFileSync("firebase.json", "utf8"));
+          const expected = {
+            firestore: { rules: "firestore.rules", indexes: "firestore.indexes.json" },
+            storage: { rules: "storage.rules" },
+          };
+          for (const [service, files] of Object.entries(expected)) {
+            for (const [kind, file] of Object.entries(files)) {
+              const configured = config[service]?.[kind];
+              if (configured !== file) {
+                throw new Error(
+                  `firebase.json ${service}.${kind} must be ${file}; update this workflow's paths if it moves.`
+                );
+              }
+              if (!fs.existsSync(path.resolve(configured))) {
+                throw new Error(`Missing Firebase file: ${configured}`);
+              }
+            }
+          }
+          JSON.parse(fs.readFileSync(config.firestore.indexes, "utf8"));
+          console.log("Firebase deployment configuration is valid.");
+          NODE
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: deploy-firebase-rules-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Deploy Firestore and Storage rules
+        env:
+          FIREBASE_RULES_DEPLOYER_KEY: ${{ secrets.FIREBASE_RULES_DEPLOYER_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [ -z "$FIREBASE_RULES_DEPLOYER_KEY" ]; then
+            echo "::error::FIREBASE_RULES_DEPLOYER_KEY is not set."
+            exit 1
+          fi
+          credentials=$(mktemp "$RUNNER_TEMP/firebase-rules.XXXXXX")
+          trap 'rm -f "$credentials"' EXIT
+          printf '%s' "$FIREBASE_RULES_DEPLOYER_KEY" > "$credentials"
+          unset FIREBASE_RULES_DEPLOYER_KEY
+          export GOOGLE_APPLICATION_CREDENTIALS="$credentials"
+          npx -y firebase-tools@latest deploy --only firestore:rules,storage --project project-z-e00fd --non-interactive
