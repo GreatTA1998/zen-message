@@ -1,12 +1,12 @@
 import { useContext, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { bubbleColors } from './messageBubble';
 import { Redact, tap, useTheme, web } from './chatTheme';
 import { useMediaUri } from './useMediaUri';
 import { formatBytes, storedAttachmentKind } from './attachments';
 import { formatAudioDuration } from './audioPlayback';
-import { canPlayVideoInline, openAttachment } from './openAttachment';
+import { canPlayVideoInline, nativeVideoPlayer, openAttachment } from './openAttachment';
 
 const EXT_LABEL = (name) => { const m = /\.([A-Za-z0-9]{1,8})$/.exec(String(name || '')); return m ? m[1].toUpperCase() : ''; };
 
@@ -16,6 +16,13 @@ export function VideoBubble({ id, file, incoming, flat, onLongPress }) {
   const { styles } = useTheme(makeStyles);
   const redact = useContext(Redact);
   if (canPlayVideoInline() && !redact) {
+    if (Platform.OS !== 'web') {
+      const NativeVideoPlayer = nativeVideoPlayer();
+      if (!NativeVideoPlayer) return <FileCard id={id} file={file} incoming={incoming} flat={flat} onLongPress={onLongPress} video />;
+      return <NativeVideoPlayer id={id} uri={uri} file={file} onLongPress={onLongPress}
+        style={[styles.video, incoming && !flat && styles.bubbleIn, flat && styles.bubbleFlat]}
+        renderLoading={uri ? () => openAttachment(uri, file) : null} />;
+    }
     return (
       <View testID="video-bubble" style={[styles.video, incoming && !flat && styles.bubbleIn, flat && styles.bubbleFlat, !incoming && !flat && styles.videoOut]}>
         {uri ? <video src={uri} controls playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover', backgroundColor: '#000', borderRadius: 16 }} /> : <ActivityIndicator style={styles.mediaImage} color="#fff" />}
