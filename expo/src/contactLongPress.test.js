@@ -244,7 +244,7 @@ function menuSetup(web) {
     './ReactionBar': { ReactionStrip: 'ReactionStrip' },
     './chatTheme': { useTheme: () => ({ styles: {} }), tap: (...x) => x },
     './replies': { popoverFrame: () => ({ left: 0, top: 0 }) },
-    './attachments': { ATTACH_VIDEO_FILE_ENABLED: false },
+    './attachments': { ATTACH_VIDEO_FILE_ENABLED: true },
   };
   const menuModule = { exports: {} };
   runInNewContext(menuCode, {

@@ -34,7 +34,7 @@ service cloud.firestore {
             && f.mime is string && f.mime.matches('^audio/(mp4|aac|mpeg|wav|x-caf|ogg|flac)$')
             && (!('size' in f) || (f.size is int && f.size > 0 && f.size < 25 * 1024 * 1024))
           ) || (
-            f.ref is string && f.ref.matches('^zen-media:media/[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_-]{1,120}\.(mp4|mov|webm|m4v|3gp|bin)$')
+            f.ref is string && f.ref.matches('^zen-media:media/[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_-]{1,120}\\.(mp4|mov|webm|m4v|3gp|bin)$')
             && f.mime is string && f.mime.size() >= 1 && f.mime.size() <= 120
             && (!('size' in f) || (f.size is int && f.size > 0 && f.size <= 100 * 1024 * 1024))
           )
