@@ -1,4 +1,4 @@
-import { useContext, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { bubbleColors } from './messageBubble';
@@ -11,16 +11,44 @@ import { canPlayVideoInline, openAttachment } from './openAttachment';
 const EXT_LABEL = (name) => { const m = /\.([A-Za-z0-9]{1,8})$/.exec(String(name || '')); return m ? m[1].toUpperCase() : ''; };
 
 /** Video attachment: inline player on web; elsewhere a thumbnail-style card with a play button that opens Quick Look / the system viewer. */
+function WebVideoBubble({ file, incoming, flat, onLongPress }) {
+  const ref = useRef(null);
+  const timer = useRef(null);
+  const uri = useMediaUri(file?.ref || file?.uri || null);
+  const { styles } = useTheme(makeStyles);
+  const cancel = () => { clearTimeout(timer.current); timer.current = null; };
+  const openMenu = () => {
+    cancel();
+    if (!onLongPress || !ref.current) return;
+    const r = ref.current.getBoundingClientRect();
+    onLongPress({ x: r.left, y: r.top, width: r.width, height: r.height });
+  };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return (
+    <View ref={ref} testID="video-bubble" style={[styles.video, incoming && !flat && styles.bubbleIn, flat && styles.bubbleFlat, !incoming && !flat && styles.videoOut]}>
+      <div
+        style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+        onContextMenu={onLongPress ? (e) => { e.preventDefault(); openMenu(); } : undefined}
+        onTouchStart={onLongPress ? (e) => {
+          cancel();
+          if (e.touches.length === 1) timer.current = setTimeout(openMenu, 500);
+        } : undefined}
+        onTouchMove={cancel}
+        onTouchEnd={cancel}
+        onTouchCancel={cancel}
+      >
+        {uri ? <video src={uri} controls playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover', backgroundColor: '#000', borderRadius: 16 }} /> : <ActivityIndicator style={styles.mediaImage} color="#fff" />}
+      </div>
+    </View>
+  );
+}
+
 export function VideoBubble({ id, file, incoming, flat, onLongPress }) {
   const uri = useMediaUri(file?.ref || file?.uri || null);
   const { styles } = useTheme(makeStyles);
   const redact = useContext(Redact);
   if (canPlayVideoInline() && !redact) {
-    return (
-      <View testID="video-bubble" style={[styles.video, incoming && !flat && styles.bubbleIn, flat && styles.bubbleFlat, !incoming && !flat && styles.videoOut]}>
-        {uri ? <video src={uri} controls playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover', backgroundColor: '#000', borderRadius: 16 }} /> : <ActivityIndicator style={styles.mediaImage} color="#fff" />}
-      </View>
-    );
+    return <WebVideoBubble file={file} incoming={incoming} flat={flat} onLongPress={onLongPress} />;
   }
   return <FileCard id={id} file={file} incoming={incoming} flat={flat} onLongPress={onLongPress} video />;
 }
