@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { onSnapshot } from 'firebase/firestore';
+import { onSnapshot } from './firebase';
 
 const EMPTY = { value: undefined, ready: false, error: null };
 

@@ -5,7 +5,7 @@ let deleteAccount, DELETE_TIMEOUT_MS, linkProvider;
 let signOuts = [];
 test.before(async () => {
   await mock.module('react-native', { namedExports: { NativeModules: {}, Platform: { OS: 'web' } } });
-  await mock.module('firebase/auth', { namedExports: { signInWithCustomToken: async () => ({}), signOut: async (auth) => { signOuts.push(auth); }, onAuthStateChanged: () => () => {}, connectAuthEmulator: () => {}, getAuth: () => ({}), initializeAuth: () => ({}), getReactNativePersistence: () => ({}), inMemoryPersistence: {} } });
+  await mock.module('firebase/auth', { namedExports: { GoogleAuthProvider: class {}, signInAnonymously: async () => ({}), signInWithCredential: async () => ({}), signInWithCustomToken: async () => ({}), signOut: async (auth) => { signOuts.push(auth); }, onAuthStateChanged: () => () => {}, connectAuthEmulator: () => {}, getAuth: () => ({}), initializeAuth: () => ({}), getReactNativePersistence: () => ({}), inMemoryPersistence: {} } });
   await mock.module('firebase/app', { namedExports: { initializeApp: () => ({}), getApps: () => [], getApp: () => ({}) } });
   await mock.module('../session.js', { namedExports: { saveLastProvider: async () => {} } });
   ({ deleteAccount, DELETE_TIMEOUT_MS, linkProvider } = await import('./auth.js?deleteAccount'));

@@ -3,32 +3,16 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import {
   INTENTS, choiceLabel, composerPlaceholder, messageTypeLabel,
-  dailyClock,
-  nextDaily,
-  scheduledChoices,
-  scheduledColumns,
-  threadMessages,
+  dailyClock, nextDaily, scheduledChoices, scheduledColumns, threadMessages,
 } from './delivery.js';
 const createState = () => ({ mode: 'batched', dayHour: 19, dayMinute: 0, contactId: null, messages: [], digest: null });
 import { reduce } from './testing/reduce.js';
 
-function at(hour, minute, day = 17) {
-  return new Date(2026, 9, day, hour, minute, 0, 0);
-}
-
-function send(state, fields, now) {
-  return reduce(state, {
-    type: 'send',
-    id: fields.id,
-    contactId: fields.contactId ?? 'wren',
-    contactName: fields.contactName ?? 'Wren',
-    body: fields.body,
-    photo: fields.photo,
-    sticker: fields.sticker,
-    intent: fields.intent,
-    now: now.getTime(),
-  });
-}
+const at = (hour, minute, day = 17) => new Date(2026, 9, day, hour, minute, 0, 0);
+const send = (state, fields, now) => reduce(state, {
+  type: 'send', id: fields.id, contactId: fields.contactId ?? 'wren', contactName: fields.contactName ?? 'Wren',
+  body: fields.body, photo: fields.photo, sticker: fields.sticker, intent: fields.intent, now: now.getTime(),
+});
 
 test('the daily summary is 7:00 pm and is strictly after now', () => {
   assert.equal(dailyClock(createState()).hour, 19);
@@ -55,19 +39,10 @@ test('anytime batched stays hidden and joins one digest', () => {
   assert.equal(first.effects[0].type, 'schedule-digest');
   assert.equal(first.effects[0].at, at(19, 0).getTime());
   assert.equal(first.effects[0].plan.quiet, false);
-  assert.deepEqual(first.effects[0].plan.data, {
-    kind: 'digest',
-    quiet: false,
-    messageIds: ['a'],
-  });
+  assert.deepEqual(first.effects[0].plan.data, { kind: 'digest', quiet: false, messageIds: ['a'] });
   assert.equal(first.effects[0].plan.body, 'Wren: Hello world');
   assert.equal(threadMessages(first.state.messages, 'wren').length, 1);
-
-  const second = send(
-    first.state,
-    { id: 'b', contactId: 'pip', contactName: 'Pip', body: 'Later', intent: 'anytime' },
-    at(11, 0)
-  );
+  const second = send(first.state, { id: 'b', contactId: 'pip', contactName: 'Pip', body: 'Later', intent: 'anytime' }, at(11, 0));
   assert.equal(second.effects.length, 1);
   assert.equal(second.effects[0].type, 'schedule-digest');
   assert.deepEqual(second.effects[0].plan.data.messageIds, ['a', 'b']);
@@ -112,14 +87,8 @@ test('receive-by is visible now and does not notify early', () => {
   const noon = at(12, 0).getTime();
   const held = send(createState(), { id: 'a', body: 'Hello world', intent: 'anytime' }, at(10, 15));
   const result = reduce(held.state, {
-    type: 'send',
-    id: 'c',
-    contactId: 'wren',
-    contactName: 'Wren',
-    body: 'Today',
-    intent: 'scheduled',
-    releaseAt: noon,
-    now: at(10, 20).getTime(),
+    type: 'send', id: 'c', contactId: 'wren', contactName: 'Wren', body: 'Today',
+    intent: 'scheduled', releaseAt: noon, now: at(10, 20).getTime(),
   });
   const scheduled = result.state.messages.find((item) => item.id === 'c');
   assert.equal(scheduled.visible, true);
@@ -144,17 +113,10 @@ test('receive-by is visible now and does not notify early', () => {
 test('realtime is one normal notification', () => {
   const result = send(createState(), { id: 'd', body: 'Now', intent: 'realtime' }, at(10, 15));
   assert.equal(result.state.messages[0].visible, true);
-  assert.deepEqual(result.effects, [
-    {
-      type: 'present',
-      plan: {
-        title: 'Wren',
-        body: 'Now',
-        quiet: false,
-        data: { kind: 'realtime', quiet: false, messageIds: ['d'] },
-      },
-    },
-  ]);
+  assert.deepEqual(result.effects, [{
+    type: 'present',
+    plan: { title: 'Wren', body: 'Now', quiet: false, data: { kind: 'realtime', quiet: false, messageIds: ['d'] } },
+  }]);
 });
 
 test('notifyAll alerts immediately for zen in focus and relaxed', () => {
@@ -178,14 +140,8 @@ test('local-armed digest reveals without Expo present; keeps flag across batch g
 test('relaxed scheduled is readable now, pushes now, and stays private', () => {
   const relaxed = reduce(createState(), { type: 'set-mode', mode: 'relaxed' }).state;
   const scheduled = reduce(relaxed, {
-    type: 'send',
-    id: 't',
-    contactId: 'wren',
-    contactName: 'Wren',
-    body: 'Soon',
-    intent: 'scheduled',
-    releaseAt: at(19, 0).getTime(),
-    now: at(10, 15).getTime(),
+    type: 'send', id: 't', contactId: 'wren', contactName: 'Wren', body: 'Soon',
+    intent: 'scheduled', releaseAt: at(19, 0).getTime(), now: at(10, 15).getTime(),
   });
   const realtime = send(relaxed, { id: 'r', body: 'Now', intent: 'realtime' }, at(10, 16));
   assert.equal(scheduled.state.messages[0].visible, true);
@@ -198,14 +154,8 @@ test('relaxed scheduled is readable now, pushes now, and stays private', () => {
 test('a daily time change moves anytime and leaves a scheduled message', () => {
   const held = send(createState(), { id: 'a', body: 'Hello world', intent: 'anytime' }, at(10, 15));
   const scheduled = reduce(held.state, {
-    type: 'send',
-    id: 'c',
-    contactId: 'wren',
-    contactName: 'Wren',
-    body: 'Noon',
-    intent: 'scheduled',
-    releaseAt: at(12, 0).getTime(),
-    now: at(10, 20).getTime(),
+    type: 'send', id: 'c', contactId: 'wren', contactName: 'Wren', body: 'Noon',
+    intent: 'scheduled', releaseAt: at(12, 0).getTime(), now: at(10, 20).getTime(),
   });
   const moved = reduce(scheduled.state, { type: 'set-schedule', dayHour: 8, dayMinute: 0, now: at(10, 40).getTime() });
   assert.equal(moved.state.dayHour, 8);
@@ -220,16 +170,13 @@ test('the window reveals held messages once', () => {
   const early = reduce(held.state, { type: 'release', now: at(12, 0).getTime() });
   assert.equal(early.state.messages[0].visible, false);
   assert.equal(early.effects.length, 0);
-
   const due = reduce(held.state, { type: 'release', now: at(19, 0).getTime() });
   assert.equal(due.state.messages[0].visible, true);
   assert.equal(due.state.digest.presented, true);
   assert.equal(due.effects.length, 1);
   assert.equal(due.effects[0].type, 'present');
   assert.equal(due.effects[0].plan.data.kind, 'digest');
-
-  const again = reduce(due.state, { type: 'release', now: at(19, 5).getTime() });
-  assert.equal(again.effects.length, 0);
+  assert.equal(reduce(due.state, { type: 'release', now: at(19, 5).getTime() }).effects.length, 0);
 });
 
 test('a shown digest does not present a second time', () => {
@@ -246,35 +193,22 @@ test('a photo uses the same delivery as text and is not a video', () => {
   assert.equal(batched.state.messages[0].photo, photo);
   assert.equal(batched.effects[0].plan.body, 'Wren: Photo');
   assert.equal(JSON.stringify(batched.effects).includes('base64'), false);
-
   const relaxed = reduce(createState(), { type: 'set-mode', mode: 'relaxed' });
   const shown = send(relaxed.state, { id: 'p2', body: '', photo, intent: 'anytime' }, at(10, 15));
   assert.equal(shown.state.messages[0].visible, true);
   assert.equal(shown.effects[0].plan.body, 'Photo');
   assert.equal(JSON.stringify(shown.effects).includes('base64'), false);
-
   const scheduled = reduce(createState(), {
-    type: 'send',
-    id: 'p3',
-    contactId: 'wren',
-    contactName: 'Wren',
-    body: 'Look',
-    photo,
-    intent: 'scheduled',
-    releaseAt: at(12, 0).getTime(),
-    now: at(10, 15).getTime(),
+    type: 'send', id: 'p3', contactId: 'wren', contactName: 'Wren', body: 'Look', photo,
+    intent: 'scheduled', releaseAt: at(12, 0).getTime(), now: at(10, 15).getTime(),
   });
   assert.equal(scheduled.state.messages[0].visible, true);
   assert.equal(scheduled.state.messages[0].photo, photo);
   assert.equal(scheduled.effects[0].type, 'schedule-digest');
   assert.equal(scheduled.effects[0].plan.body, 'Wren: Look');
   assert.equal(scheduled.state.digest.at, at(12, 0).getTime());
-
   const state = createState();
-  assert.equal(
-    send(state, { id: 'v', body: '', photo: 'data:video/mp4;base64,aaaa', intent: 'realtime' }, at(10, 0)).state,
-    state
-  );
+  assert.equal(send(state, { id: 'v', body: '', photo: 'data:video/mp4;base64,aaaa', intent: 'realtime' }, at(10, 0)).state, state);
 });
 
 test('blank sends and unknown intents do nothing', () => {
@@ -290,13 +224,7 @@ test('a window can use the recipient clock', () => {
 
 test('an outgoing message is visible and tells the sender nothing', () => {
   const result = reduce(createState(), {
-    type: 'outgoing',
-    id: 'a',
-    contactId: 'ada',
-    contactName: 'ada',
-    body: 'Hello',
-    intent: 'anytime',
-    now: at(10, 15).getTime(),
+    type: 'outgoing', id: 'a', contactId: 'ada', contactName: 'ada', body: 'Hello', intent: 'anytime', now: at(10, 15).getTime(),
   });
   assert.equal(result.state.messages[0].visible, true);
   assert.equal(result.state.messages[0].direction, 'out');
@@ -319,17 +247,16 @@ test('thread lists Focus-held GHV rows; pick is independent of poll contactId', 
     { id: '1', contactId: 'S36', body: 'elton', visible: true },
     { id: '2', contactId: 'GHV', body: 'zjf', visible: false, intent: 'anytime' },
   ];
-  const selected = 'GHV';
-  assert.deepEqual(threadMessages(messages, selected).map((item) => item.id), ['2']);
+  assert.deepEqual(threadMessages(messages, 'GHV').map((item) => item.id), ['2']);
 });
 
 test('composer placeholder follows the delivery mode and reuses the receive-by choice label', () => {
-  const now = new Date(2026, 11, 13, 9, 0), at = new Date(2026, 11, 13, 10, 0), tmr = new Date(2026, 11, 14, 8, 0);
-  assert.equal(composerPlaceholder('anytime', at, now), 'Not time-sensitive');
-  assert.equal(composerPlaceholder('realtime', at, now), 'Notify immediately');
-  assert.equal(composerPlaceholder('urgent', at, now), 'Notify immediately');
-  assert.equal(composerPlaceholder('scheduled', at, now), `Notify before ${choiceLabel(at, now)}`);
-  assert.equal(composerPlaceholder('scheduled', at, now), "Notify before 10am");
+  const now = new Date(2026, 11, 13, 9, 0), clock = new Date(2026, 11, 13, 10, 0), tmr = new Date(2026, 11, 14, 8, 0);
+  assert.equal(composerPlaceholder('anytime', clock, now), 'Send a zen message');
+  assert.equal(composerPlaceholder('realtime', clock, now), 'Notify immediately');
+  assert.equal(composerPlaceholder('urgent', clock, now), 'Notify immediately');
+  assert.equal(composerPlaceholder('scheduled', clock, now), `Notify before ${choiceLabel(clock, now)}`);
+  assert.equal(composerPlaceholder('scheduled', clock, now), 'Notify before 10am');
   assert.equal(composerPlaceholder('receiveBy', tmr, now), `Notify before ${choiceLabel(tmr, now)}`);
   assert.equal(composerPlaceholder('scheduled', null, now), 'Notify at the best time');
 });

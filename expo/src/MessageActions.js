@@ -1,3 +1,4 @@
+import { ATTACH_VIDEO_FILE_ENABLED } from './attachments';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,7 +12,7 @@ const MENU_WIDTH = 196;
 const HOLD_MENU_WIDTH = 228; // wide enough for 'Today 11:17 AM' + the mode badge on one line at 1.25x text
 const REACTION_MENU_WIDTH = 332;
 /** The one popover menu: optional timestamp header + rows [{ id, label, icon, onPress, alert }] in a frosted glass pill. */
-export const ATTACH_MENU_WIDTH = 148;
+export const ATTACH_MENU_WIDTH = ATTACH_VIDEO_FILE_ENABLED ? 196 : 148;
 /** placement 'above' keeps the menu over its anchor's top edge (the attach menu sits above its composer); align 'start' lines its left edge up with the anchor's. */
 export function ActionMenu({ testID, anchor, origin, header, detail, rows, placement = 'auto', align = 'center', width = MENU_WIDTH, minTop = 0 }) {
   const screen = useWindowDimensions(), insets = useSafeAreaInsets(), [height, setHeight] = useState(0), { ink, alert: alertColor, styles } = useTheme(makeStyles);

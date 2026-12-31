@@ -10,7 +10,8 @@ const notify = (path) => { for (const l of listeners) if (l.path === path) l.cb(
 
 test.before(async () => {
   const real = await import('firebase/firestore');
-  await mock.module('firebase/firestore', { namedExports: { ...real,
+  const fsMocks = {
+    ...real,
     doc: (_d, ...p) => ({ path: p.join('/') }),
     collection: (_d, ...p) => ({ path: p.join('/') }),
     getDoc: async (ref) => { await tick(latency); return snap(ref.path); },
@@ -22,8 +23,9 @@ test.before(async () => {
       if (rejectWrite) { if (echoLocally) for (const [p] of ops) { delete store[p]; notify(p); } throw Object.assign(new Error('denied'), { code: 'permission-denied' }); }
       if (!echoLocally) for (const [p, d] of ops) { store[p] = d; notify(p); }
     } }; },
-  } });
-  await mock.module('./firebase.js', { namedExports: { firestoreDb: () => ({}), firebaseAuth: () => ({ currentUser: { uid: '07' } }) } });
+  };
+  await mock.module('firebase/firestore', { namedExports: fsMocks });
+  await mock.module('./firebase.js', { namedExports: { ...fsMocks, firestoreDb: () => ({}), firebaseAuth: () => ({ currentUser: { uid: '07' } }), signInAnonymously: async () => ({}), waitForAuthReady: async () => {} } });
 });
 
 const reset = () => {
@@ -69,4 +71,18 @@ test('already connected or same-name duplicate returns the id without writing', 
   reset(); store['zenProfiles/13'] = { firstName: 'Gus' };
   assert.equal(await addContact('42'), '42');
   assert.equal(store['zenUsers/07/contacts/42'], undefined);
+});
+
+test('lookup and add settle while inbox reads are in flight', async () => {
+  reset();
+  const { lookup, addContact } = await import('./actions.js?live');
+  const { collection, getDocs } = await import('firebase/firestore');
+  for (let i = 0; i < 3; i += 1) getDocs(collection({}, 'zenUsers', '07', 'contacts'));
+  const t0 = Date.now();
+  assert.deepEqual(await lookup('42'), { found: true, name: 'Gus' });
+  assert.ok(Date.now() - t0 < latency * 3 + 80, 'lookup waited ' + (Date.now() - t0) + 'ms');
+  for (let i = 0; i < 3; i += 1) getDocs(collection({}, 'zenUsers', '07', 'contacts'));
+  const t1 = Date.now();
+  assert.equal(await addContact('42'), '42');
+  assert.ok(Date.now() - t1 < latency * 6 + 80, 'add waited ' + (Date.now() - t1) + 'ms');
 });

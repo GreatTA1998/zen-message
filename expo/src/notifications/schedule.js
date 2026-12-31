@@ -1,5 +1,5 @@
 import { effectiveDelivery, isReceiveByIntent } from './policy.js';
-import { dailyClock, nextDaily, scheduledChoices } from './time.js';
+import { anchorDateFor, dailyClock, nextDaily, nextSummaryFor, scheduledChoices, summaryInterval, SUMMARY_INTERVALS, validAnchorDate } from './time.js';
 
 /** One recipient's notification state machine: (state, input, now) → { state, effects }, no I/O.
  *  Effects: present | schedule-digest | cancel-digest. `notify` is the deferred-notify source of truth; `digest` is the next wave. */
@@ -50,7 +50,7 @@ export function holdDigest(state, now = Date.now(), offsetMinutes = state.offset
   const base = ensureNotify(state);
   const items = pending(base.notify), clock = dailyClock(base);
   const kept = base.digest?.summary && !base.digest.presented ? base.digest : null;
-  const summaryAt = !base.dailySummary || base.mode === 'relaxed' ? Infinity : (kept && kept.at <= now ? kept.at : nextDaily(new Date(now), clock.hour, clock.minute, offsetMinutes).getTime());
+  const summaryAt = !base.dailySummary || base.mode === 'relaxed' ? Infinity : (kept && kept.at <= now ? kept.at : nextSummaryFor({ ...base, offsetMinutes }, new Date(now), offsetMinutes).getTime());
   const itemAt = items.length ? Math.min(...items.map((i) => i.dueAt)) : Infinity;
   if (itemAt === Infinity && summaryAt === Infinity) return { state: { ...base, digest: null }, effects: base.digest ? [{ type: 'cancel-digest' }] : [] };
   let digest, plan;
@@ -76,7 +76,7 @@ export function receive(state, message, { override, now, offsetMinutes, releaseA
     return { state: { ...state, messages: [...(state.messages || []), shown] }, effects: [{ type: 'present', plan: immediatePlan(shown, policy.loud) }] };
   }
   const clock = dailyClock(state);
-  const summaryAt = nextDaily(new Date(now), clock.hour, clock.minute, offsetMinutes).getTime();
+  const summaryAt = nextSummaryFor({ ...state, offsetMinutes }, new Date(now), offsetMinutes).getTime();
   const deadline = typeof releaseAt === 'number' && Number.isFinite(releaseAt) && releaseAt > now ? releaseAt : scheduledChoices(new Date(now), offsetMinutes)[0].getTime();
   const dueAt = isReceiveBy(message.intent) ? deadline : summaryAt;
   const visible = isReceiveBy(message.intent); // receive-by is readable now; only the notify waits
@@ -103,7 +103,7 @@ export function setMode(state, mode, now = Date.now()) {
 export function setSchedule(state, hour, minute, now, offsetMinutes) {
   const clock = dailyClock(state), next = dailyClock({ dayHour: hour, dayMinute: minute });
   if (next.hour === clock.hour && next.minute === clock.minute) return NONE(state);
-  const at = nextDaily(new Date(now), next.hour, next.minute, offsetMinutes).getTime();
+  const at = nextSummaryFor({ ...state, dayHour: next.hour, dayMinute: next.minute, offsetMinutes }, new Date(now), offsetMinutes).getTime();
   let changed = false;
   const messages = (state.messages || []).map((m) => {
     if (!isZen(m.intent) || m.visible) return m;
@@ -118,6 +118,21 @@ export function setSchedule(state, hour, minute, now, offsetMinutes) {
   return holdDigest({ ...state, dayHour: next.hour, dayMinute: next.minute, messages, notify }, now, offsetMinutes);
 }
 
+
+/** Change how often the summary repeats. The next summary stays the next upcoming clock time (today if still ahead, else tomorrow); later ones step intervalDays from that anchor date. */
+export function setSummaryInterval(state, intervalDays, now, offsetMinutes, anchorDate) {
+  const interval = SUMMARY_INTERVALS.includes(intervalDays) ? intervalDays : 1;
+  const clock = dailyClock(state);
+  const anchor = interval === 1 ? null : (validAnchorDate(anchorDate) ? anchorDate : anchorDateFor(new Date(now), clock.hour, clock.minute, offsetMinutes));
+  if (interval === summaryInterval(state) && (anchor ?? null) === (state.anchorDate ?? null)) return NONE(state);
+  const next = { ...state, intervalDays: interval, anchorDate: anchor };
+  const at = nextSummaryFor({ ...next, offsetMinutes }, new Date(now), offsetMinutes).getTime();
+  const messages = (state.messages || []).map((m) => (!isZen(m.intent) || m.visible ? m : { ...m, releaseAt: at }));
+  const notify = (state.notify || []).map((i) => (i.status !== 'pending' || !isZen(i.intent) ? i : { ...i, dueAt: at }));
+  const digest = next.digest?.summary && !next.digest.presented && next.digest.at > now ? null : next.digest;
+  return holdDigest({ ...next, messages, notify, digest }, now, offsetMinutes);
+}
+
 /** Zone change: re-anchor pending zen to the first summary after they arrived. */
 export function rezone(state, offsetMinutes, now = Date.now()) {
   const clock = dailyClock(state);
@@ -125,7 +140,7 @@ export function rezone(state, offsetMinutes, now = Date.now()) {
   const byId = new Map();
   const messages = (state.messages || []).map((m) => {
     if (!isZen(m.intent) || m.visible || m.direction === 'out') return m;
-    const at = nextDaily(new Date(m.createdAt), clock.hour, clock.minute, offsetMinutes).getTime();
+    const at = nextSummaryFor({ ...state, offsetMinutes }, new Date(m.createdAt), offsetMinutes).getTime();
     if (at === m.releaseAt) return m;
     changed = true;
     byId.set(m.id, at);
@@ -133,7 +148,7 @@ export function rezone(state, offsetMinutes, now = Date.now()) {
   });
   const notify = (state.notify || []).map((i) => {
     if (i.status !== 'pending' || !isZen(i.intent)) return i;
-    const at = byId.get(i.messageId) ?? nextDaily(new Date((state.messages || []).find((m) => m.id === i.messageId)?.createdAt || i.dueAt), clock.hour, clock.minute, offsetMinutes).getTime();
+    const at = byId.get(i.messageId) ?? nextSummaryFor({ ...state, offsetMinutes }, new Date((state.messages || []).find((m) => m.id === i.messageId)?.createdAt || i.dueAt), offsetMinutes).getTime();
     if (at === i.dueAt) return i;
     changed = true;
     return { ...i, dueAt: at };

@@ -61,7 +61,8 @@ test('library picker opens as a multi-select system sheet, and the camera stays 
 
 test('several picked photos each go out as their own message through the composer send path, in order', () => {
   const composer = readFileSync(new URL('./ComposerFooter.js', import.meta.url), 'utf8');
-  assert.match(composer, /await pickLibraryPhoto\(true\)/);
-  assert.match(composer, /if \(rest\.length\) \{ for \(const extra of \[next, \.\.\.rest\]\) if \(extra\) await onSend\(\{ body: '', photo: extra/);
+  assert.match(composer, /await pickLibraryMedia\(\)/);
+  assert.match(readFileSync(new URL('./pickAttachment.js', import.meta.url), 'utf8'), /allowsMultipleSelection: true, selectionLimit: 10, orderedSelection: true, presentationStyle: 'pageSheet'/);
+  assert.match(composer, /if \(picked\.length > 1\) \{ for \(const it of picked\) await onSend\(\{ body: '', photo: it\.photo/);
 });
 

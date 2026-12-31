@@ -11,6 +11,9 @@ import { Redact, useTheme, tap, web } from './chatTheme';
 import { GlassPill } from './GlassPill';
 import { appendPastedText, captionTextFromClipboard, imageFilesFromClipboardData, photoFromPastePayload, plainTextFromClipboardData, shouldHandleComposerPaste } from './clipboardPhoto';
 import { pickCameraPhoto, pickLibraryPhoto } from './pickPhoto';
+import { pickAudioFile } from './pickAudio';
+import { pickAnyFile, pickLibraryMedia } from './pickAttachment';
+import { ATTACH_VIDEO_FILE_ENABLED, storedAttachmentKind } from './attachments';
 import { loadDraft, saveDraft } from './session';
 import { DrawModal } from './DrawModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,7 +24,7 @@ const slop = { top: 8, bottom: 8, left: 4, right: 4 };
 
 /** The one composer: root chat and every reply popover render this, so replies keep text, photos, camera, drawing, paste and intents. */
 export function ComposerFooter({ testID, onSend, disabled = false, persistDraft = false, compact = false, room = 0, autoFocus = false, attachOpen = false, onAttachMenu, onOpenStickers, onIntentChange, drawRequest = 0, replyTo = null, onCancelReply, deferDismiss = 0, onDeferMenuChange }) {
-  const [draft, setDraftState] = useState(''), [photo, setPhoto] = useState(null), [sticker, setSticker] = useState(null), [drawOpen, setDrawOpen] = useState(false);
+  const [draft, setDraftState] = useState(''), [photo, setPhoto] = useState(null), [sticker, setSticker] = useState(null), [audioFile, setAudioFile] = useState(null), [attachError, setAttachError] = useState(''), [drawOpen, setDrawOpen] = useState(false);
   const [intent, setIntent] = useState('anytime'), [choiceAt, setChoiceAt] = useState(null), [timesOpen, setTimesOpen] = useState(false);
   const composerRef = useRef(null), inputRef = useRef(null), attachBusy = useRef(false);
   const drawEnabled = Platform.OS !== 'android';
@@ -46,15 +49,25 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   useEffect(() => { intentChangeRef.current?.({ intent, releaseAt: scheduledAtMs }); }, [intent, scheduledAtMs]);
   const setDraft = (next) => setDraftState((cur) => { const v = typeof next === 'function' ? next(cur) : next; if (persistDraft) saveDraft(v, persistDraft).catch(() => {}); return v; });
   const now = new Date(), columns = scheduledColumns(now), choices = columns.today.concat(columns.tomorrow), selectedAt = choices.find((at) => at.getTime() === choiceAt) ?? choices[0];
-  const canSend = !disabled && (!!draft.trim() || photo || sticker);
+  const canSend = !disabled && (!!draft.trim() || photo || sticker || audioFile);
   const send = async () => {
     if (!canSend) return;
     onAttachMenu?.(testID, null);
-    const sent = await onSend({ body: draft.trim(), photo: sticker ? null : photo, sticker, intent, releaseAt: intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() : null });
+    const sent = await onSend({ body: draft.trim(), photo: sticker ? null : photo, sticker, file: sticker || photo ? null : audioFile, intent, releaseAt: intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() : null });
     if (sent === false) return;
-    tick(); setDraft(''); setPhoto(null); setSticker(null);
+    tick(); setDraft(''); setPhoto(null); setSticker(null); setAudioFile(null); setAttachError('');
   };
-  const attach = async (source) => { if (attachBusy.current) return; attachBusy.current = true; try { const [next, ...rest] = source === 'camera' ? [await pickCameraPhoto()] : await pickLibraryPhoto(true); if (rest.length) { for (const extra of [next, ...rest]) if (extra) await onSend({ body: '', photo: extra, sticker: null, intent, releaseAt: intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() : null }); } else if (next) { setSticker(null); setPhoto(next); } } catch (error) { console.warn(error); } finally { attachBusy.current = false; } };
+  const attach = async (source) => { if (attachBusy.current) return; attachBusy.current = true; setAttachError(''); try {
+    const releaseAt = intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() : null;
+    if (!ATTACH_VIDEO_FILE_ENABLED && source === 'audio') { const res = await pickAudioFile(); if (res.error) setAttachError(res.error); else if (res.file) { setSticker(null); setPhoto(null); setAudioFile(res.file); } return; }
+    if (source === 'audio') { const res = await pickAnyFile(); if (res.error) setAttachError(res.error); else if (res.file) { setSticker(null); setPhoto(null); setAudioFile(res.file); } return; }
+    const items = source === 'camera' ? [{ photo: await pickCameraPhoto() }] : ATTACH_VIDEO_FILE_ENABLED ? await pickLibraryMedia() : (await pickLibraryPhoto(true)).map((photo) => ({ photo }));
+    const picked = items.filter((it) => it && (it.photo || it.file));
+    const problem = items.find((it) => it?.error)?.error;
+    if (problem) setAttachError(problem);
+    if (picked.length > 1) { for (const it of picked) await onSend({ body: '', photo: it.photo ?? null, sticker: null, file: it.file ?? null, intent, releaseAt }); }
+    else if (picked.length === 1) { const it = picked[0]; setSticker(null); setAudioFile(it.file ?? null); setPhoto(it.photo ?? null); }
+  } catch (error) { console.warn(error); } finally { attachBusy.current = false; } };
   const onPastePhoto = async (payload) => {
     if (attachBusy.current) return;
     attachBusy.current = true;
@@ -109,9 +122,10 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   );
 
   const attachItems = [
-    ...(drawEnabled ? [{ id: 'attach-draw', label: 'Draw', icon: 'edit-3', onPress: () => { onAttachMenu?.(testID, null); Keyboard.dismiss(); setDrawOpen(true); } }] : []),
+    ...(drawEnabled && !onOpenStickers ? [{ id: 'attach-draw', label: 'Draw', icon: 'edit-3', onPress: () => { onAttachMenu?.(testID, null); Keyboard.dismiss(); setDrawOpen(true); } }] : []),
     { id: 'attach-camera', label: 'Camera', icon: 'camera', onPress: () => { onAttachMenu?.(testID, null); attach('camera'); } },
-    { id: 'attach-photo', label: 'Photo', icon: 'image', onPress: () => { onAttachMenu?.(testID, null); attach('library'); } },
+    { id: 'attach-photo', label: ATTACH_VIDEO_FILE_ENABLED ? 'Photos & Videos' : 'Photo', icon: 'image', onPress: () => { onAttachMenu?.(testID, null); attach('library'); } },
+    { id: 'attach-audio', label: ATTACH_VIDEO_FILE_ENABLED ? 'File' : 'Audio', icon: ATTACH_VIDEO_FILE_ENABLED ? 'file' : 'music', onPress: () => { onAttachMenu?.(testID, null); attach('audio'); } },
     ...(onOpenStickers ? [{ id: 'attach-stickers', label: 'Stickers', icon: 'smile', onPress: () => { onAttachMenu?.(testID, null); Keyboard.dismiss(); onOpenStickers(); } }] : []),
   ];
   const toggleAttach = () => {
@@ -134,6 +148,16 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
       ) : null}
       <Shell onLayout={(e) => { boxH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} testID={compact ? undefined : 'composer-bar'} style={compact ? styles.compact : [styles.composer, cardGeo]}>
         {timesOpen ? <ScheduledChoices columns={columns} choiceAt={choiceAt} selectedAt={selectedAt} onChoice={(at) => { setChoiceAt(at); setTimesOpen(false); }} /> : null}
+        {attachError ? <Text testID="attach-error" style={styles.attachError}>{attachError}</Text> : null}
+        {audioFile && !photo && !sticker ? (
+          <View testID="audio-preview" style={styles.audioChip}>
+            <Feather name={storedAttachmentKind(audioFile) === 'audio' ? 'music' : storedAttachmentKind(audioFile) === 'video' ? 'video' : 'file'} size={15} color={ink} />
+            <Text numberOfLines={1} ellipsizeMode="middle" style={styles.audioChipText}>{audioFile.name}</Text>
+            <Pressable testID="audio-clear" accessibilityRole="button" accessibilityLabel={ATTACH_VIDEO_FILE_ENABLED ? 'Remove attachment' : 'Remove audio file'} onPress={() => setAudioFile(null)} hitSlop={10} style={tap(styles.audioChipClear)}>
+              <Feather name="x" size={14} color={ink} />
+            </Pressable>
+          </View>
+        ) : null}
         {photo || sticker ? (
           <View style={styles.previewWrap}>
             <Image testID={photo ? 'photo-preview' : 'draw-preview'} source={{ uri: photo || sticker }} resizeMode={photo ? 'cover' : 'contain'} style={styles.preview} />
@@ -287,6 +311,10 @@ const makeStyles = ({ ink, quiet, paper, band, edge, mode }) => StyleSheet.creat
   replyBarClose: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   composer: { marginTop: 10, marginBottom: 10, overflow: 'hidden', boxShadow: mode === 'dark' ? '0 0 0 0.5px rgba(255,255,255,0.18), 0 10px 28px rgba(0,0,0,0.45)' : '0 0 0 0.5px rgba(255,255,255,0.78), 0 10px 28px rgba(0,0,0,0.10)' },
   compact: { borderRadius: 22, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: mode === 'dark' ? 'rgba(26,31,43,0.92)' : 'rgba(255,255,255,0.92)', boxShadow: mode === 'dark' ? `0 0 0 0.5px ${edge}, 0 8px 20px rgba(0,0,0,0.4)` : '0 0 0 0.5px rgba(255,255,255,0.85), 0 8px 20px rgba(0,0,0,0.08)' },
+  attachError: { color: '#DC2626', fontSize: 12, lineHeight: 16, paddingHorizontal: 14, paddingTop: 6 },
+  audioChip: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginTop: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)' },
+  audioChipText: { flex: 1, color: ink, fontSize: 14, lineHeight: 18 },
+  audioChipClear: { padding: 2 },
   previewWrap: { paddingTop: 12, paddingHorizontal: 12 },
   preview: { width: 120, height: 88, borderRadius: 12, backgroundColor: '#f3f3f3' },
   previewClear: { position: 'absolute', top: 18, left: 104, width: 22, height: 22, borderRadius: 11, backgroundColor: paper, alignItems: 'center', justifyContent: 'center' },

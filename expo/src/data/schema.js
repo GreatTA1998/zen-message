@@ -7,7 +7,9 @@
  * continue. Leading zeros are significant. Legacy letter Auth UIDs keep working; numeric
  * `zenCodes` aliases + optional `friendCode` cover number-pad lookup/display.
  */
-import { isMediaRef } from '../mediaRef.js';
+import { isAttachmentRef, isAudioMediaRef, isMediaRef, resolveAudioType } from '../mediaRef.js';
+import { FILE_MAX_BYTES, attachmentFallbackBody, storedAttachmentKind } from '../attachments.js';
+import { AUDIO_MAX_BYTES, audioFallbackBody, sanitizeAudioFileName } from '../audioFiles.js';
 export { STICKERS, isReactionValue, stickerDoc, stickerDocId } from '../stickers.js';
 
 export const PROFILE = 'zenProfiles';
@@ -50,14 +52,18 @@ export function profileDoc({ firstName = '', avatar = null, friendCode } = {}) {
   return out;
 }
 
-export function settingsDoc({ mode = 'batched', dayHour = 19, dayMinute = 0, offsetMinutes = 0, onboarded = false } = {}) {
-  return {
+export function settingsDoc({ mode = 'batched', dayHour = 19, dayMinute = 0, offsetMinutes = 0, onboarded = false, intervalDays, anchorDate } = {}) {
+  const out = {
     mode: MODES.includes(mode) ? mode : 'batched',
     dayHour: intIn(dayHour, 0, 23) ? dayHour : 19,
     dayMinute: intIn(dayMinute, 0, 59) ? dayMinute : 0,
     offsetMinutes: intIn(offsetMinutes, -840, 840) ? offsetMinutes : 0,
     onboarded: onboarded === true,
   };
+  // Optional summary cadence. Omitted keys stay omitted so a merge write of other settings cannot reset it, and missing means daily.
+  if (intervalDays !== undefined) out.intervalDays = [1, 2, 3, 7].includes(intervalDays) ? intervalDays : 1;
+  if (anchorDate !== undefined) out.anchorDate = typeof anchorDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(anchorDate) ? anchorDate : null;
+  return out;
 }
 
 export function edgeDoc({ status, notifyAll, readAt } = {}) {
@@ -75,24 +81,60 @@ export function wireIntent(intent) {
   return INTENTS.includes(intent) ? intent : null;
 }
 
+/** Validate a persisted audio file attachment object for Firestore. */
+export function fileAttachment(file) {
+  if (!file || typeof file !== 'object' || !isAttachmentRef(file.ref)) return null;
+  const kind = storedAttachmentKind(file);
+  if (kind !== 'audio') {
+    if (isAudioMediaRef(file.ref)) return null;
+    const name = sanitizeAudioFileName(file.name, 'bin');
+    const mime = typeof file.mime === 'string' && file.mime.trim() ? file.mime.trim().slice(0, 120) : (kind === 'video' ? 'video/mp4' : 'application/octet-stream');
+    const size = Number(file.size);
+    const duration = Number(file.duration);
+    return {
+      ref: file.ref,
+      name,
+      mime,
+      ...(Number.isInteger(size) && size > 0 && size <= FILE_MAX_BYTES ? { size } : {}),
+      ...(Number.isFinite(duration) && duration > 0 && duration <= 86400 ? { duration } : {}),
+    };
+  }
+  if (!isAudioMediaRef(file.ref)) return null;
+  const resolved = resolveAudioType(file.mime, file.name);
+  if (!resolved) return null;
+  const name = sanitizeAudioFileName(file.name, resolved.ext);
+  const size = Number(file.size);
+  const duration = Number(file.duration);
+  return {
+    ref: file.ref,
+    name,
+    mime: resolved.mime,
+    ...(Number.isInteger(size) && size > 0 && size < AUDIO_MAX_BYTES ? { size } : {}),
+    ...(Number.isFinite(duration) && duration > 0 && duration <= 86400 ? { duration } : {}),
+  };
+}
+
 /** A group `to` carries its member snapshot (sender included, 2..12); a DM's members are the pair. */
-export function messageDoc({ from, to, members, body = '', photo = null, sticker = null, intent, receiveBy = null, createdAt, parentId = null }) {
+export function messageDoc({ from, to, members, body = '', photo = null, sticker = null, file = null, intent, receiveBy = null, createdAt, parentId = null }) {
   const idFrom = normalizeId(from), idTo = normalizeId(to), group = isGroupId(idTo);
   const wire = wireIntent(intent);
   const roster = group ? [...new Set((Array.isArray(members) ? members : []).map(normalizeId))] : [idFrom, idTo];
   if (!isUid(idFrom) || !(group || isUid(idTo)) || idFrom === idTo || !wire) return null;
   if (group && (!roster.includes(idFrom) || roster.length < 2 || roster.length > 12 || !roster.every(isUid))) return null;
   const text = typeof body === 'string' ? body.trim() : '';
-  const p = photo && !sticker && isMediaRef(photo) ? photo : null;
   const s = sticker && isMediaRef(sticker) ? sticker : null;
-  if (!text && !p && !s) return null;
+  const p = photo && !s && isMediaRef(photo) ? photo : null;
+  const f = !s && !p ? fileAttachment(file) : null;
+  if (!text && !p && !s && !f) return null;
+  const finalBody = text || (f ? attachmentFallbackBody(f) : '');
   return {
     from: idFrom,
     to: idTo,
     members: roster,
-    body: text.slice(0, 8000),
+    body: finalBody.slice(0, 8000),
     ...(p ? { photo: p } : {}),
     ...(s ? { sticker: s } : {}),
+    ...(f ? { file: f } : {}),
     intent: wire,
     receiveBy: receiveBy == null || typeof receiveBy === 'number' ? receiveBy : null,
     createdAt: typeof createdAt === 'number' ? createdAt : Date.now(),

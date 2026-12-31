@@ -7,6 +7,9 @@ test('sign-in stage events emit on mint failure and success (R25)', async () => 
   });
   await mock.module('firebase/auth', {
     namedExports: {
+      GoogleAuthProvider: class {},
+      signInAnonymously: async () => ({}),
+      signInWithCredential: async () => ({}),
       signInWithCustomToken: async () => ({}),
       signOut: async () => {},
       onAuthStateChanged: () => () => {},

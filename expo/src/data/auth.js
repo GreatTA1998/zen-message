@@ -1,5 +1,5 @@
-import { onAuthStateChanged, signInWithCustomToken, signOut } from 'firebase/auth';
-import { firebaseAuth, linkAuth } from './firebase';
+import { signOut as signOutLink } from 'firebase/auth';
+import { firebaseAuth, linkAuth, onAuthStateChanged, signInWithCustomToken, signOut } from './firebase';
 import { hostPost } from './host.js';
 import { isUid } from './schema.js';
 import { saveLastProvider } from '../session.js';
@@ -9,9 +9,7 @@ const noticeFor = (error) => {
   const code = error?.code || error?.error || error?.missing;
   if (code === 'sign_in_unverified') return 'Sign-in could not be verified. Try again.';
   if (code === 'code_exhausted') return 'Could not create an account right now.';
-  if (code === 'identity_collision') {
-    return 'This sign-in matches two existing Zen accounts. Sign in with your usual provider, then link the other in Account settings.';
-  }
+  if (code === 'identity_collision') return 'This sign-in matches two existing Zen accounts. Sign in with your usual provider, then link the other in Account settings.';
   if (code === 'provider_in_use') return 'That sign-in is already linked to a different Zen account.';
   if (code === 'host_timeout' || code === 'host_unreachable') {
     return `Could not reach Zen Message (${code}). Check your connection and try again.`;
@@ -75,7 +73,7 @@ export async function linkProvider(runProvider, { hostPostImpl = hostPost, auth 
   } catch (error) {
     return noticeFor(error);
   } finally {
-    if (side?.currentUser) try { await signOut(side); } catch { /* side session only */ }
+    if (side?.currentUser) try { await signOutLink(side); } catch { /* side session only */ }
   }
 }
 
