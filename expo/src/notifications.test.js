@@ -154,26 +154,16 @@ test('a late scheduler (e.g. 07:00 next morning) still releases once — late, n
 });
 
 // ---------------------------------------------------------------- timezone changes
-test('rezone: travel JST → PST re-anchors held zen to 23:05 PST', () => {
+test('rezone re-anchors held zen, is idempotent, and repairs a UTC summary', () => {
   const held = sendTo(elton(), { now: wall(2026, 11, 29, 20, 0) }).state; // 11:00Z
   const moved = reduce(held, { type: 'rezone', offsetMinutes: PST });
-  assert.equal(iso(moved.state.messages[0].releaseAt), iso(wall(2026, 11, 29, 23, 5, PST))); // created 03:00 PST → 23:05 PST same day = 2026-11-30T07:05Z
+  assert.equal(iso(moved.state.messages[0].releaseAt), iso(wall(2026, 11, 29, 23, 5, PST))); // created 03:00 PST → 23:05 PST same day
   assert.deepEqual(moved.effects.map((e) => e.type), ['schedule-digest']);
-});
-
-test('rezone is idempotent and a no-op for the same zone', () => {
-  const held = sendTo(elton(), { now: wall(2026, 11, 29, 20, 0) }).state;
-  const same = reduce(held, { type: 'rezone', offsetMinutes: JST });
-  assert.equal(same.state, held);
-  const once = reduce(held, { type: 'rezone', offsetMinutes: PST }).state;
-  assert.equal(reduce(once, { type: 'rezone', offsetMinutes: PST }).state, once);
-});
-
-test('rezone repairs a summary that was computed while the stored zone was wrongly UTC', () => {
+  assert.equal(reduce(held, { type: 'rezone', offsetMinutes: JST }).state, held);
+  assert.equal(reduce(moved.state, { type: 'rezone', offsetMinutes: PST }).state, moved.state);
   const wrong = sendTo(elton(), { now: wall(2026, 11, 29, 20, 0), offsetMinutes: 0 }).state;
-  assert.equal(iso(wrong.digest.at), iso(wall(2026, 11, 29, 23, 5, 0))); // 08:05 JST next day
-  const fixed = reduce(wrong, { type: 'rezone', offsetMinutes: JST }).state;
-  assert.equal(iso(fixed.digest.at), iso(wall(2026, 11, 29, 23, 5)));
+  assert.equal(iso(wrong.digest.at), iso(wall(2026, 11, 29, 23, 5, 0)));
+  assert.equal(iso(reduce(wrong, { type: 'rezone', offsetMinutes: JST }).state.digest.at), iso(wall(2026, 11, 29, 23, 5)));
 });
 
 // ---------------------------------------------------------------- effect queue + outbox
