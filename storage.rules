@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Zen Message media (drawings, photos, and audio file attachments). Messages in Firestore keep only
+// Zen Message media (drawings, photos, audio, video, and general file attachments). Messages in Firestore keep only
 // `zen-media:media/<uid>/<id>.<ext>`. Any signed-in Firebase user (incl. anonymous, used on iOS)
 // may read media; uploads are owner-scoped by Firebase uid.
 service firebase.storage {
@@ -20,6 +20,16 @@ service firebase.storage {
             && request.resource.size > 0
             && request.resource.size < 25 * 1024 * 1024
             && request.resource.contentType.matches('audio/(mp4|x-m4a|m4a|aac|x-aac|mpeg|mp3|wav|x-wav|x-caf|caf|ogg|flac|x-flac)')
+          ) || (
+            file.matches('^[A-Za-z0-9_-]{1,120}[.](mp4|mov|webm|m4v|3gp)$')
+            && request.resource.size > 0
+            && request.resource.size <= 100 * 1024 * 1024
+            && request.resource.contentType.matches('video/[A-Za-z0-9.+-]{1,60}')
+          ) || (
+            file.matches('^[A-Za-z0-9_-]{1,120}[.]bin$')
+            && request.resource.size > 0
+            && request.resource.size <= 100 * 1024 * 1024
+            && request.resource.contentType == 'application/octet-stream'
           )
         );
       allow delete: if request.auth != null && request.auth.uid == uid;

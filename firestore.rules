@@ -26,11 +26,19 @@ service cloud.firestore {
     function validFileAttachment(f) {
       return f is map
         && f.keys().hasOnly(['ref', 'name', 'mime', 'size', 'duration'])
-        && audioMediaRef(f.ref)
         && f.name is string && f.name.size() >= 1 && f.name.size() <= 160
-        && f.mime is string && f.mime.matches('^audio/(mp4|aac|mpeg|wav|x-caf|ogg|flac)$')
-        && (!('size' in f) || (f.size is int && f.size > 0 && f.size < 25 * 1024 * 1024))
-        && (!('duration' in f) || (f.duration is number && f.duration > 0 && f.duration <= 86400));
+        && (!('duration' in f) || (f.duration is number && f.duration > 0 && f.duration <= 86400))
+        && (
+          (
+            audioMediaRef(f.ref)
+            && f.mime is string && f.mime.matches('^audio/(mp4|aac|mpeg|wav|x-caf|ogg|flac)$')
+            && (!('size' in f) || (f.size is int && f.size > 0 && f.size < 25 * 1024 * 1024))
+          ) || (
+            f.ref is string && f.ref.matches('^zen-media:media/[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_-]{1,120}\.(mp4|mov|webm|m4v|3gp|bin)$')
+            && f.mime is string && f.mime.size() >= 1 && f.mime.size() <= 120
+            && (!('size' in f) || (f.size is int && f.size > 0 && f.size <= 100 * 1024 * 1024))
+          )
+        );
     }
     function validReactionValue(v) {
       return (v is string && v.size() >= 1 && v.size() <= 32 && !v.matches('^zen-media:.*'))

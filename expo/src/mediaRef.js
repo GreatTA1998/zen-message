@@ -3,12 +3,23 @@ const PATH_RE = /^media\/([A-Za-z0-9_-]{1,128})\/([A-Za-z0-9_-]{1,120})\.(png|jp
 const REF_RE = /^zen-media:(media\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9_-]{1,120}\.(?:png|jpg|webp))$/;
 const AUDIO_PATH_RE = /^media\/([A-Za-z0-9_-]{1,128})\/([A-Za-z0-9_-]{1,120})\.(m4a|aac|mp3|wav|caf|ogg|flac)$/;
 const AUDIO_REF_RE = /^zen-media:(media\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9_-]{1,120}\.(?:m4a|aac|mp3|wav|caf|ogg|flac))$/;
+const BLOB_PATH_RE = /^media\/([A-Za-z0-9_-]{1,128})\/([A-Za-z0-9_-]{1,120})\.(mp4|mov|webm|m4v|3gp|bin)$/;
+const BLOB_REF_RE = /^zen-media:(media\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9_-]{1,120}\.(?:mp4|mov|webm|m4v|3gp|bin))$/;
 
 export const isMediaRef = (v) => typeof v === 'string' && REF_RE.test(v);
 export const isAudioMediaRef = (v) => typeof v === 'string' && AUDIO_REF_RE.test(v);
-export const isAnyMediaRef = (v) => isMediaRef(v) || isAudioMediaRef(v);
+/** Video (.mp4/.mov/...) or general file (.bin) attachment refs. */
+export const isBlobMediaRef = (v) => typeof v === 'string' && BLOB_REF_RE.test(v);
+export const isAttachmentRef = (v) => isAudioMediaRef(v) || isBlobMediaRef(v);
+export const isAnyMediaRef = (v) => isMediaRef(v) || isAttachmentRef(v);
 export const mediaPathOf = (ref) => (isMediaRef(ref) ? REF_RE.exec(ref)[1] : null);
-export const anyMediaPathOf = (ref) => (isMediaRef(ref) ? REF_RE.exec(ref)[1] : isAudioMediaRef(ref) ? AUDIO_REF_RE.exec(ref)[1] : null);
+export const anyMediaPathOf = (ref) => (isMediaRef(ref) ? REF_RE.exec(ref)[1] : isAudioMediaRef(ref) ? AUDIO_REF_RE.exec(ref)[1] : isBlobMediaRef(ref) ? BLOB_REF_RE.exec(ref)[1] : null);
+export const blobMediaRef = (path) => (BLOB_PATH_RE.test(path) ? `${MEDIA_REF_PREFIX}${path}` : null);
+/** Storage path for a video or general file attachment (`ext` from storedExtFor). */
+export function blobMediaPath(uid, mediaId, ext) {
+  const path = `media/${uid}/${mediaId}.${ext}`;
+  return BLOB_PATH_RE.test(path) ? path : null;
+}
 export const mediaRef = (path) => (PATH_RE.test(path) ? `${MEDIA_REF_PREFIX}${path}` : null);
 export const audioMediaRef = (path) => (AUDIO_PATH_RE.test(path) ? `${MEDIA_REF_PREFIX}${path}` : null);
 
