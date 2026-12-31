@@ -1,9 +1,27 @@
-import { browserPopupRedirectResolver, connectAuthEmulator, getAuth, indexedDBLocalPersistence, initializeAuth } from 'firebase/auth';
-import { connectFirestoreEmulator, getFirestore, initializeFirestore } from 'firebase/firestore';
+import {
+  GoogleAuthProvider, browserPopupRedirectResolver, connectAuthEmulator, getAuth,
+  indexedDBLocalPersistence, initializeAuth, onAuthStateChanged,
+  signInAnonymously, signInWithCredential, signInWithCustomToken, signOut,
+} from 'firebase/auth';
+import {
+  collection, connectFirestoreEmulator, deleteDoc, deleteField, disableNetwork, doc, documentId,
+  enableNetwork, getDoc, getDocs, getFirestore, initializeFirestore, limit, onSnapshot, orderBy,
+  query, serverTimestamp, setDoc, startAfter, updateDoc, where, writeBatch,
+} from 'firebase/firestore';
 import { firebaseApp } from './firebaseApp.js';
 
-export { firebaseApp };
+export {
+  firebaseApp,
+  GoogleAuthProvider, onAuthStateChanged, signInAnonymously, signInWithCredential, signInWithCustomToken, signOut,
+  collection, deleteDoc, deleteField, disableNetwork, doc, documentId, enableNetwork,
+  getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, startAfter,
+  updateDoc, where, writeBatch,
+};
+
 const useEmulators = () => process.env.EXPO_PUBLIC_FIREBASE_EMULATOR === '1';
+
+/** Wait for initial auth state hydration (indexedDB persistence on web). */
+export const waitForAuthReady = (auth) => (typeof auth?.authStateReady === 'function' ? auth.authStateReady() : Promise.resolve());
 
 export function firebaseAuth() {
   const app = firebaseApp();

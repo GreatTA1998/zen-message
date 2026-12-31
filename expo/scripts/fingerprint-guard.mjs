@@ -24,6 +24,10 @@ export function iosFingerprint() {
 
 function main() {
   const live = JSON.parse(readFileSync(join(root, 'native-runtime.json'), 'utf8')).fingerprint;
+  if (!process.argv.includes('--ota')) {
+    // Runs for every PR, including rules-only changes that don't trigger the OTA gate.
+    execFileSync(process.execPath, ['--experimental-detect-module', '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', '--test', 'src/securityRulesSyntax.test.js'], { cwd: root, stdio: 'inherit' });
+  }
   const hash = iosFingerprint();
   if (process.argv.includes('--ota')) {
     if (hash !== live) {

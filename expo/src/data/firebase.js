@@ -1,9 +1,26 @@
-import { connectAuthEmulator, getAuth } from 'firebase/auth';
-import { connectFirestoreEmulator, getFirestore, initializeFirestore } from 'firebase/firestore';
+import {
+  GoogleAuthProvider, connectAuthEmulator, getAuth, onAuthStateChanged,
+  signInAnonymously, signInWithCredential, signInWithCustomToken, signOut,
+} from 'firebase/auth';
+import {
+  collection, connectFirestoreEmulator, deleteDoc, deleteField, disableNetwork, doc, documentId,
+  enableNetwork, getDoc, getDocs, getFirestore, initializeFirestore, limit, onSnapshot, orderBy,
+  query, serverTimestamp, setDoc, startAfter, updateDoc, where, writeBatch,
+} from 'firebase/firestore';
 import { firebaseApp } from './firebaseApp.js';
 
-export { firebaseApp };
+export {
+  firebaseApp,
+  GoogleAuthProvider, onAuthStateChanged, signInAnonymously, signInWithCredential, signInWithCustomToken, signOut,
+  collection, deleteDoc, deleteField, disableNetwork, doc, documentId, enableNetwork,
+  getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, startAfter,
+  updateDoc, where, writeBatch,
+};
+
 const useEmulators = () => process.env.EXPO_PUBLIC_FIREBASE_EMULATOR === '1';
+
+/** Wait for initial auth state hydration (no-op when unsupported). */
+export const waitForAuthReady = (auth) => (typeof auth?.authStateReady === 'function' ? auth.authStateReady() : Promise.resolve());
 
 /** Default/Node: memory auth. Native overrides via `firebase.native.js`; web via `firebase.web.js`. */
 export function firebaseAuth() {

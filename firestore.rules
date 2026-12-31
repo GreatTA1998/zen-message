@@ -20,6 +20,26 @@ service cloud.firestore {
     function mediaRef(v) {
       return v is string && v.matches('^zen-media:media/[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_-]{1,120}\\.(png|jpg|webp)$');
     }
+    function audioMediaRef(v) {
+      return v is string && v.matches('^zen-media:media/[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_-]{1,120}\\.(m4a|aac|mp3|wav|caf|ogg|flac)$');
+    }
+    function validFileAttachment(f) {
+      return f is map
+        && f.keys().hasOnly(['ref', 'name', 'mime', 'size', 'duration'])
+        && f.name is string && f.name.size() >= 1 && f.name.size() <= 160
+        && (!('duration' in f) || (f.duration is number && f.duration > 0 && f.duration <= 86400))
+        && (
+          (
+            audioMediaRef(f.ref)
+            && f.mime is string && f.mime.matches('^audio/(mp4|aac|mpeg|wav|x-caf|ogg|flac)$')
+            && (!('size' in f) || (f.size is int && f.size > 0 && f.size < 25 * 1024 * 1024))
+          ) || (
+            f.ref is string && f.ref.matches('^zen-media:media/[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_-]{1,120}\\.(mp4|mov|webm|m4v|3gp|bin)$')
+            && f.mime is string && f.mime.size() >= 1 && f.mime.size() <= 120
+            && (!('size' in f) || (f.size is int && f.size > 0 && f.size <= 100 * 1024 * 1024))
+          )
+        );
+    }
     function validReactionValue(v) {
       return (v is string && v.size() >= 1 && v.size() <= 32 && !v.matches('^zen-media:.*'))
         || mediaRef(v);
@@ -44,23 +64,26 @@ service cloud.firestore {
     }
     function validSettings() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['mode', 'dayHour', 'dayMinute', 'offsetMinutes', 'onboarded'])
+      return d.keys().hasOnly(['mode', 'dayHour', 'dayMinute', 'offsetMinutes', 'onboarded', 'intervalDays', 'anchorDate'])
         && d.mode in ['batched', 'relaxed']
         && d.dayHour is int && d.dayHour >= 0 && d.dayHour <= 23
         && d.dayMinute is int && d.dayMinute >= 0 && d.dayMinute <= 59
         && d.offsetMinutes is int && d.offsetMinutes >= -840 && d.offsetMinutes <= 840
-        && d.onboarded is bool;
+        && d.onboarded is bool
+        && (!('intervalDays' in d) || d.intervalDays in [1, 2, 3, 7])
+        && (!('anchorDate' in d) || d.anchorDate == null || (d.anchorDate is string && d.anchorDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')));
     }
     function validEdge() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['status', 'notifyAll', 'readAt'])
+      return d.keys().hasOnly(['status', 'notifyAll', 'readAt', 'replyLater'])
         && d.status in ['pending-out', 'pending-in', 'active', 'blocked']
         && (!('notifyAll' in d) || d.notifyAll is bool)
-        && (!('readAt' in d) || d.readAt == null || d.readAt is number);
+        && (!('readAt' in d) || d.readAt == null || d.readAt is number)
+        && (!('replyLater' in d) || d.replyLater is bool);
     }
     function validMessage() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['from', 'to', 'members', 'body', 'photo', 'sticker', 'intent', 'receiveBy', 'createdAt', 'sentAt', 'routedAt', 'parentId'])
+      return d.keys().hasOnly(['from', 'to', 'members', 'body', 'photo', 'sticker', 'file', 'intent', 'receiveBy', 'createdAt', 'sentAt', 'routedAt', 'parentId'])
         && d.from == uid() && d.sentAt == request.time && d.routedAt == null
         && zenId(d.from) && (zenId(d.to) || groupId(d.to)) && d.from != d.to
         && d.members is list && d.members.size() >= 2 && d.members.size() <= 12
@@ -71,7 +94,9 @@ service cloud.firestore {
         && (!('parentId' in d) || (d.parentId is string && d.parentId.size() > 0 && d.parentId.size() <= 200))
         && (!('photo' in d) || d.photo == null || mediaRef(d.photo))
         && (!('sticker' in d) || d.sticker == null || mediaRef(d.sticker))
-        && !(('photo' in d) && d.photo is string && ('sticker' in d) && d.sticker is string);
+        && (!('file' in d) || d.file == null || validFileAttachment(d.file))
+        && !(('photo' in d) && d.photo is string && ('sticker' in d) && d.sticker is string)
+        && !(('file' in d) && d.file is map && ((('photo' in d) && d.photo is string) || (('sticker' in d) && d.sticker is string)));
     }
 
     match /zenProfiles/{id} {

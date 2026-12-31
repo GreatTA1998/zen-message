@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  collection, doc, documentId, onSnapshot, query, where,
-} from 'firebase/firestore';
 import { GROUP, PROFILE, USER, isGroupId, isZenId, normalizeId } from './schema.js';
-import { firestoreDb } from './firebase';
+import {
+  collection, doc, documentId, firestoreDb, onSnapshot, query, where,
+} from './firebase';
 import { latestInboundQuery } from './thread.js';
 import { READ } from '../unread.js';
 import { useSnapshot } from './useSnapshot.js';
 import { loadCache, saveCache } from '../session.js';
+import { rememberInboxGroups } from './inboxGroups.js';
+import { rememberReplyLater } from './replyLater.js';
 
 const intOr = (v, fb) => (Number.isInteger(v) ? v : fb);
 const chunk = (ids, n = 30) => {
@@ -60,6 +61,7 @@ export function toInbox({ uid, profile, settings, edges = [], peers = {}, confir
       avatar: p.avatar || null,
       status,
       notifyAll: e.notifyAll === true,
+      ...(e.replyLater === true ? { replyLater: true } : {}),
       ...(groups[e.id] ? { members: groups[e.id] } : {}),
       dayHour: 19,
       dayMinute: 0,
@@ -76,6 +78,8 @@ export function toInbox({ uid, profile, settings, edges = [], peers = {}, confir
       mode: settings.mode || 'batched',
       dayHour: intOr(settings.dayHour, 19),
       dayMinute: intOr(settings.dayMinute, 0),
+      intervalDays: [1, 2, 3, 7].includes(settings.intervalDays) ? settings.intervalDays : 1,
+      anchorDate: typeof settings.anchorDate === 'string' ? settings.anchorDate : null,
       messages: messages.filter((m) => !blocked.some((b) => b.id === (m.from === uid ? m.to : m.from))).map((m) => toMessage(m, uid, peers)),
     },
   };
@@ -157,6 +161,7 @@ export function useInbox(uid) {
   const readRef = useMemo(() => (uid && db ? doc(db, READ, uid) : null), [uid, db]);
   const reads = useSnapshot(readRef, (s) => (s.exists() ? s.data().at || {} : null));
   const groups = useSnapshot(groupsQ, (s) => Object.fromEntries(s.docs.map((d) => [d.id, d.data().members || []])));
+  useEffect(() => rememberInboxGroups(uid, groups.error ? null : groups.value), [uid, groups.value, groups.error]);
   const edgeIds = useMemo(() => (edges.value || []).map((e) => e.id), [edges.value]);
   const profileIds = useMemo(() => [...new Set([...edgeIds, ...Object.values(groups.value || {}).flat()])].filter((id) => id !== uid), [edgeIds, groups.value, uid]);
   const { peers, ready: peersReady, confirmedPeers, answeredPeers } = usePeerProfiles(profileIds);
@@ -209,6 +214,8 @@ export function useInbox(uid) {
   // the saved-copy read and every peer profile query, instead of painting contacts with raw ids.
   const hold = !live && !savedHere && (!savedLoaded || !peersAnswered);
   const shown = pickInbox({ uid, live, inbox: hold ? null : inbox, saved });
+  const replyLaterSource = edges.value && !edges.error ? edges.value : shown?.user?.id === uid && uid ? shown.contacts : null;
+  useEffect(() => { rememberReplyLater(uid, replyLaterSource); }, [uid, replyLaterSource]);
   return { inbox: shown, ready: shown != null, error: settings.error || profile.error || edges.error || latest.error || null };
 }
 

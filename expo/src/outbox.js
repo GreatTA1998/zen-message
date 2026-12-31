@@ -8,7 +8,12 @@ export function mergeOutbox(disk, memory) {
   for (const item of memory || []) if (item?.id) map.set(item.id, item);
   return [...map.values()];
 }
-export const slimOutboxItem = ({ photo, sticker, hasPhoto, hasSticker, ...rest }) => ({ ...rest, photo: null, sticker: null });
+export const slimOutboxItem = ({ photo, sticker, hasPhoto, hasSticker, file, ...rest }) => ({
+  ...rest,
+  photo: null,
+  sticker: null,
+  ...(file ? { file: { uri: file.uri, name: file.name, mime: file.mime, ...(file.size ? { size: file.size } : {}), ...(file.duration ? { duration: file.duration } : {}), ...(file.kind ? { kind: file.kind } : {}), ...(file.file ? { file: file.file } : {}) } } : {}),
+});
 const outboxOk = (item) => item && typeof item.id === 'string' && typeof item.contactId === 'string' && typeof item.createdAt === 'number' && typeof item.body === 'string';
 /** Disk envelope `{ ownerId, items }` — other accounts on the device must not drain it. */
 export function parseOutbox(raw, ownerId) {
@@ -33,12 +38,12 @@ export const isPermanentSendError = (error) => !isAuthFailure(error) && (PERMANE
 const SEND_BACKOFF_MS = [15_000, 30_000, 60_000, 120_000];
 export const sendBackoffMs = (attempts = 0) => SEND_BACKOFF_MS[Math.min(Math.max(0, attempts | 0), SEND_BACKOFF_MS.length - 1)];
 const sendTimeout = () => { const e = new Error('send_timeout'); e.code = 'send_timeout'; return e; };
-const hasContent = (row) => Boolean(row && ((typeof row.body === 'string' && row.body.trim()) || row.photo || row.sticker));
+const hasContent = (row) => Boolean(row && ((typeof row.body === 'string' && row.body.trim()) || row.photo || row.sticker || row.file));
 const isData = (v) => typeof v === 'string' && v.startsWith('data:image/');
 const isFresh = (row) => row && row.status === 'queued' && !row.failed && !row.rejected;
 const canSend = (row, t) => row && !row.rejected && row.status !== 'sending' && !((row.status === 'failed' || row.failed) && (row.nextAt || 0) > t);
 const pickSendable = (rows, t) => rows.find((row) => canSend(row, t) && isFresh(row)) || rows.find((row) => canSend(row, t));
-export function createOutbox({ load, save, send, media, onChange = () => {}, timeoutMs = SEND_TIMEOUT_MS, now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createOutbox({ load, save, send, media, onChange = () => {}, onQueued = () => {}, timeoutMs = SEND_TIMEOUT_MS, now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout }) {
   let items = [], gate = Promise.resolve(), busy = false, timer = null;
   const setItems = (next) => { items = next; onChange(items); };
   const persist = (next) => {
@@ -108,6 +113,7 @@ export function createOutbox({ load, save, send, media, onChange = () => {}, tim
   async function enqueue(item) {
     const prev = items, row = { ...item, status: 'queued', failed: false, rejected: false, nextAt: 0, attempts: 0 };
     try { await persist([...prev, row]); } catch (error) { setItems(prev); throw error; }
+    onQueued(row);
     drain(); return row;
   }
   return {
@@ -119,7 +125,7 @@ export function createOutbox({ load, save, send, media, onChange = () => {}, tim
         const full = await restore(row); if (!hasContent(full)) continue;
         const failed = !!(full.status === 'failed' || full.failed);
         const nextAt = failed ? Math.max(full.nextAt || 0, t + sendBackoffMs(full.attempts || 0)) : (full.nextAt || 0);
-        disk.push({ ...full, status: failed ? 'failed' : 'queued', failed, rejected: !!full.rejected, attempts: full.attempts || 0, nextAt });
+        disk.push({ ...full, restored: true, status: failed ? 'failed' : 'queued', failed, rejected: !!full.rejected, attempts: full.attempts || 0, nextAt });
       }
       await persist(mergeOutbox(disk, items)); drain();
     },

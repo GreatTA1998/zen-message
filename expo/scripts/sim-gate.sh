@@ -155,7 +155,7 @@ appId: $BUNDLE
 - extendedWaitUntil:
     visible: "new contact"
     timeout: 45000
-- assertVisible: "notified by any message"
+- assertVisible: "Notified by all"
 - assertNotVisible: "Couldn't load"
 - assertNotVisible: "Continue with Google"
 YAML
