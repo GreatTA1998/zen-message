@@ -10,9 +10,10 @@ import { INTENTS, choiceLabel, composerPlaceholder, dayPhrase, messageSticker, s
 import { Redact, useTheme, tap, web } from './chatTheme';
 import { GlassPill } from './GlassPill';
 import { appendPastedText, captionTextFromClipboard, imageFilesFromClipboardData, photoFromPastePayload, plainTextFromClipboardData, shouldHandleComposerPaste } from './clipboardPhoto';
-import { pickCameraPhoto } from './pickPhoto';
+import { pickCameraPhoto, pickLibraryPhoto } from './pickPhoto';
+import { pickAudioFile } from './pickAudio';
 import { pickAnyFile, pickLibraryMedia } from './pickAttachment';
-import { storedAttachmentKind } from './attachments';
+import { ATTACH_VIDEO_FILE_ENABLED, storedAttachmentKind } from './attachments';
 import { loadDraft, saveDraft } from './session';
 import { DrawModal } from './DrawModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -58,8 +59,9 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   };
   const attach = async (source) => { if (attachBusy.current) return; attachBusy.current = true; setAttachError(''); try {
     const releaseAt = intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() : null;
+    if (!ATTACH_VIDEO_FILE_ENABLED && source === 'audio') { const res = await pickAudioFile(); if (res.error) setAttachError(res.error); else if (res.file) { setSticker(null); setPhoto(null); setAudioFile(res.file); } return; }
     if (source === 'audio') { const res = await pickAnyFile(); if (res.error) setAttachError(res.error); else if (res.file) { setSticker(null); setPhoto(null); setAudioFile(res.file); } return; }
-    const items = source === 'camera' ? [{ photo: await pickCameraPhoto() }] : await pickLibraryMedia();
+    const items = source === 'camera' ? [{ photo: await pickCameraPhoto() }] : ATTACH_VIDEO_FILE_ENABLED ? await pickLibraryMedia() : (await pickLibraryPhoto(true)).map((photo) => ({ photo }));
     const picked = items.filter((it) => it && (it.photo || it.file));
     const problem = items.find((it) => it?.error)?.error;
     if (problem) setAttachError(problem);
@@ -122,8 +124,8 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   const attachItems = [
     ...(drawEnabled && !onOpenStickers ? [{ id: 'attach-draw', label: 'Draw', icon: 'edit-3', onPress: () => { onAttachMenu?.(testID, null); Keyboard.dismiss(); setDrawOpen(true); } }] : []),
     { id: 'attach-camera', label: 'Camera', icon: 'camera', onPress: () => { onAttachMenu?.(testID, null); attach('camera'); } },
-    { id: 'attach-photo', label: 'Photos & Videos', icon: 'image', onPress: () => { onAttachMenu?.(testID, null); attach('library'); } },
-    { id: 'attach-audio', label: 'File', icon: 'file', onPress: () => { onAttachMenu?.(testID, null); attach('audio'); } },
+    { id: 'attach-photo', label: ATTACH_VIDEO_FILE_ENABLED ? 'Photos & Videos' : 'Photo', icon: 'image', onPress: () => { onAttachMenu?.(testID, null); attach('library'); } },
+    { id: 'attach-audio', label: ATTACH_VIDEO_FILE_ENABLED ? 'File' : 'Audio', icon: ATTACH_VIDEO_FILE_ENABLED ? 'file' : 'music', onPress: () => { onAttachMenu?.(testID, null); attach('audio'); } },
     ...(onOpenStickers ? [{ id: 'attach-stickers', label: 'Stickers', icon: 'smile', onPress: () => { onAttachMenu?.(testID, null); Keyboard.dismiss(); onOpenStickers(); } }] : []),
   ];
   const toggleAttach = () => {
@@ -151,7 +153,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
           <View testID="audio-preview" style={styles.audioChip}>
             <Feather name={storedAttachmentKind(audioFile) === 'audio' ? 'music' : storedAttachmentKind(audioFile) === 'video' ? 'video' : 'file'} size={15} color={ink} />
             <Text numberOfLines={1} ellipsizeMode="middle" style={styles.audioChipText}>{audioFile.name}</Text>
-            <Pressable testID="audio-clear" accessibilityRole="button" accessibilityLabel="Remove attachment" onPress={() => setAudioFile(null)} hitSlop={10} style={tap(styles.audioChipClear)}>
+            <Pressable testID="audio-clear" accessibilityRole="button" accessibilityLabel={ATTACH_VIDEO_FILE_ENABLED ? 'Remove attachment' : 'Remove audio file'} onPress={() => setAudioFile(null)} hitSlop={10} style={tap(styles.audioChipClear)}>
               <Feather name="x" size={14} color={ink} />
             </Pressable>
           </View>

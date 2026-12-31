@@ -193,8 +193,16 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
     // Only a touch lift is followed by a compatibility click; a mouse release must not arm the guard.
     const onLift = (e) => { if (!swallowLiftClick.current || (e.type === 'pointerup' && e.pointerType !== 'touch')) return; lifted = true; clearTimeout(timer); timer = setTimeout(() => { swallowLiftClick.current = false; lifted = false; }, 700); };
     const onClick = (e) => { if (!lifted) return; lifted = false; swallowLiftClick.current = false; clearTimeout(timer); e.preventDefault(); e.stopPropagation(); };
+    // Compatibility clicks happen before any new pointer down. A new interaction after the lift must reach its target.
+    const onNewInteraction = () => { if (!lifted) return; lifted = false; swallowLiftClick.current = false; clearTimeout(timer); };
+    const nextInteractions = ['pointerdown', 'touchstart', 'keydown'];
     document.addEventListener('touchend', onLift, true); document.addEventListener('pointerup', onLift, true); document.addEventListener('click', onClick, true);
-    return () => { clearTimeout(timer); document.removeEventListener('touchend', onLift, true); document.removeEventListener('pointerup', onLift, true); document.removeEventListener('click', onClick, true); };
+    for (const name of nextInteractions) document.addEventListener(name, onNewInteraction, true);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('touchend', onLift, true); document.removeEventListener('pointerup', onLift, true); document.removeEventListener('click', onClick, true);
+      for (const name of nextInteractions) document.removeEventListener(name, onNewInteraction, true);
+    };
   }, []);
   useEffect(() => { setReplyingTo(null); resetCollapsed(); }, [selectedContactId, panel, resetCollapsed]);
   const syncPickedAfterRemoval = (targetId) => {
