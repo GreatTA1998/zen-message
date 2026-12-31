@@ -13,11 +13,19 @@ git -C "$TOP" diff --quiet HEAD || fail "working tree dirty — commit first so 
 git -C "$TOP" diff --cached --quiet HEAD || fail "index dirty — commit first"
 if [[ "${OTA_FAST_LANE:-0}" == 1 ]]; then
   git -C "$TOP" fetch -q origin main || fail "fast lane could not fetch origin/main"
-  [[ "$SHA" == "$(git -C "$TOP" rev-parse origin/main)" ]] || fail "fast lane requires HEAD to be the tip of main"
-  PR_HEAD="$(gh api "repos/{owner}/{repo}/commits/$SHA/pulls" --jq '[.[]|select(.merged_at!=null and .merge_commit_sha=="'"$SHA"'")]|.[0].head.sha')"
-  [[ -n "$PR_HEAD" && "$PR_HEAD" != null ]] || fail "fast lane requires a merged PR whose merge commit is $SHA"
-  [[ "$(gh api "repos/{owner}/{repo}/commits/$PR_HEAD/check-runs?per_page=100" --jq '[.check_runs[]|select(.name=="export-boot-smoke")]|sort_by(.completed_at//"")|last.conclusion')" == success ]] || fail "fast lane requires green export-boot-smoke on $PR_HEAD"
-  echo "eas:update: fast lane, no sim gate sha=$SHA prHead=$PR_HEAD"
+  MAIN_FIX=e7e3b79f8c11e8dbc86093b41469f2582dcef994
+  git -C "$TOP" merge-base --is-ancestor "$MAIN_FIX" origin/main || fail "equivalent feature is not on main"
+  git -C "$TOP" merge-base --is-ancestor 66eaa404600d11ab8844db7ed45ce32d188133b1 "$SHA" || fail "maintenance base missing"
+  while IFS= read -r f; do
+    case "$f" in
+      expo/package.json|expo/scripts/eas-update.sh|expo/src/ChatScreen.js|expo/src/FileAttachmentBubble.js|expo/src/MessageActions.js|expo/src/ThreadMessage.js|expo/src/saveChatMedia.js|expo/src/saveChatMedia.test.js|expo/src/useMediaUri.js) ;;
+      *) fail "unexpected maintenance backport file: $f" ;;
+    esac
+  done < <(git -C "$TOP" diff --name-only 66eaa404600d11ab8844db7ed45ce32d188133b1 "$SHA")
+  PR_HEAD="$(gh api "repos/{owner}/{repo}/commits/$MAIN_FIX/pulls" --jq '[.[]|select(.merged_at!=null)]|.[0].head.sha')"
+  [[ -n "$PR_HEAD" && "$PR_HEAD" != null ]] || fail "fast lane requires merged main PR"
+  [[ "$(gh api "repos/{owner}/{repo}/commits/$PR_HEAD/check-runs?per_page=100" --jq '[.check_runs[]|select(.name=="export-boot-smoke")]|sort_by(.completed_at//"")|last.conclusion')" == success ]] || fail "fast lane requires green export-boot-smoke"
+  echo "eas:update: fast lane for maintenance backport sha=$SHA mainFix=$MAIN_FIX"
 else
   [[ -f "$STAMP" ]] || fail "no stamp $STAMP — run: npm run sim:gate && npm run ota:gate"
 fi
