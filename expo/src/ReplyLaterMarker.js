@@ -1,6 +1,9 @@
 import { StyleSheet, View } from 'react-native';
 
-/** Reply-later indicator, overlaid in the existing underline slot below the contact's name. */
+export const INDICATOR_HEIGHT = 12;
+const DOT_SIZE = 8;
+
+/** Mark-as-unread indicator, centered in the shared indicator slot below the contact's name. */
 export function ReplyLaterMarker({ id, mode }) {
   return (
     <View
@@ -8,12 +11,20 @@ export function ReplyLaterMarker({ id, mode }) {
       pointerEvents="none"
       importantForAccessibility="no"
       accessibilityElementsHidden
-      style={[styles.dot, { backgroundColor: mode === 'dark' ? '#8EACE6' : '#5B7FC7' }]}
+      style={[styles.dot, { backgroundColor: mode === 'dark' ? '#70BAFF' : '#007AFF' }]}
     />
   );
 }
 
-// Underline: bottom 3, height 3 (center 4.5). Center the 7px dot on the same line.
 const styles = StyleSheet.create({
-  dot: { position: 'absolute', bottom: 1, zIndex: 1, width: 7, height: 7, borderRadius: 3.5 },
+  dot: {
+    position: 'absolute',
+    top: (INDICATOR_HEIGHT - DOT_SIZE) / 2,
+    left: '50%',
+    marginLeft: -DOT_SIZE / 2,
+    zIndex: 1,
+    width: DOT_SIZE,
+    height: DOT_SIZE,
+    borderRadius: DOT_SIZE / 2,
+  },
 });
