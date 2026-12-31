@@ -13,7 +13,7 @@ git -C "$TOP" diff --quiet HEAD || fail "working tree dirty — commit first so 
 git -C "$TOP" diff --cached --quiet HEAD || fail "index dirty — commit first"
 if [[ "${OTA_FAST_LANE:-0}" == 1 ]]; then
   git -C "$TOP" fetch -q origin main || fail "fast lane could not fetch origin/main"
-  MAIN_FIX=86a4125f83ea0b10cdc7a82b08bc4c64b7f6ed66
+  MAIN_FIX=7041bdceb60825c2e79ba3ab0a319e149d4f2998
   git -C "$TOP" merge-base --is-ancestor "$MAIN_FIX" origin/main || fail "equivalent fix is not on main"
   git -C "$TOP" merge-base --is-ancestor 5624013d3d54b79b59149d90b4e17829a18339d4 "$SHA" || fail "legacy base missing"
   while IFS= read -r f; do
