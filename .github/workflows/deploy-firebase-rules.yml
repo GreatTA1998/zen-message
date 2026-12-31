@@ -7,6 +7,7 @@ on:
       - firestore.rules
       - storage.rules
       - firebase.json
+      - .firebaserc
       - firestore.indexes.json
       - .github/workflows/deploy-firebase-rules.yml
   pull_request:
@@ -14,6 +15,7 @@ on:
       - firestore.rules
       - storage.rules
       - firebase.json
+      - .firebaserc
       - firestore.indexes.json
       - .github/workflows/deploy-firebase-rules.yml
   workflow_dispatch:
@@ -38,8 +40,18 @@ jobs:
           const config = JSON.parse(fs.readFileSync("firebase.json", "utf8"));
           const expected = {
             firestore: { rules: "firestore.rules", indexes: "firestore.indexes.json" },
-            storage: { rules: "storage.rules" },
           };
+          const storage = config.storage;
+          if (!Array.isArray(storage) || storage.length !== 1 || storage[0].target !== "main") {
+            throw new Error("firebase.json storage must define the main bucket target.");
+          }
+          const storageRc = JSON.parse(fs.readFileSync(".firebaserc", "utf8"));
+          const buckets = storageRc.targets?.["project-z-e00fd"]?.storage?.main;
+          if (!Array.isArray(buckets) || buckets.length !== 1 || buckets[0] !== storage[0].bucket || !storage[0].bucket) {
+            throw new Error(".firebaserc must map the main storage target to the bucket in firebase.json.");
+          }
+          expected.storage = { rules: "storage.rules" };
+          config.storage = storage[0];
           for (const [service, files] of Object.entries(expected)) {
             for (const [kind, file] of Object.entries(files)) {
               const configured = config[service]?.[kind];
