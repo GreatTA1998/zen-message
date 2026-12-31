@@ -8,7 +8,8 @@ import { assignContactAvatars } from './defaultAvatarPick';
 import { DEFAULT_SLOT_STEP, clampScrollX, edgeScrollStep, reorderIds, siblingShiftForIndex, targetIndexFromLayouts } from './contactOrder';
 import { tick } from './feedback';
 import { starKind } from './notifications/policy';
-import { ReplyLaterMarker } from './ReplyLaterMarker';
+import { INDICATOR_HEIGHT, ReplyLaterMarker } from './ReplyLaterMarker';
+import { useFont } from './fontPrefs';
 import { normalizeCode } from './people';
 import { Redact, useTheme, tap, web } from './chatTheme';
 
@@ -52,9 +53,29 @@ function ActiveContactRing({ mode, hasUnread, hasStar, unreadSize }) {
   );
 }
 
+/** Shared caption so every contact, including the add button, has the same label and indicator geometry. */
+function ContactCaption({ id, name, active, marked, styles, ink, mode, scale }) {
+  return (
+    <>
+      <View style={[styles.contactLabelBox, { marginTop: 9 - 4 * scale, height: 18 * scale }]}>
+        {/* An invisible, identical reference fixes the baseline for bold, Latin and CJK labels. */}
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden
+          style={[styles.contactBaseline, { paddingTop: 4 * scale }]}>
+          <Text accessible={false} numberOfLines={1} style={styles.contactBaselineText}>Hg</Text>
+        </View>
+        <Text numberOfLines={1} style={[styles.contactLabel, !active && styles.contactLabelOff]}>{name}</Text>
+      </View>
+      <View testID={id ? 'contact-indicator-slot-' + id : undefined} pointerEvents="none" style={styles.contactIndicator}>
+        {active ? <View testID={id ? 'contact-indicator-' + id : undefined} pointerEvents="none" style={[styles.contactMark, { backgroundColor: ink }]} /> : null}
+        {marked ? <ReplyLaterMarker id={id} mode={mode} /> : null}
+      </View>
+    </>
+  );
+}
+
 function ContactSlot({
   item, id, index, selected, on, pending, override, star, hint, name, unreadCount, avatarIndex,
-  isDragged, shift, dragDx, dragScale, styles, ink, paper, mode,
+  isDragged, shift, dragDx, dragScale, styles, ink, paper, mode, fontScale,
   onLayout, cellRef, onPress, onLongPress, onPointerDown,
 }) {
   const shiftAnim = useRef(new Animated.Value(0)).current;
@@ -99,9 +120,7 @@ function ContactSlot({
           {on ? <ActiveContactRing mode={mode} hasUnread={!!unreadCount} hasStar={!!star} unreadSize={unreadSize} /> : null}
           {star ? <View testID={'notify-star-' + item.id} pointerEvents="none" style={[styles.contactStar, on && styles.selectedStar]} importantForAccessibility="no"><MaterialCommunityIcons name="star" size={12} color={mode === 'dark' ? '#F59E0B' : '#D97706'} /></View> : null}
         </View>
-        <Text numberOfLines={1} style={[styles.contactLabel, !on && styles.contactLabelOff]}>{name}</Text>
-        {on ? <View testID={'contact-indicator-' + item.id} pointerEvents="none" style={[styles.contactMark, { backgroundColor: ink }]} /> : null}
-        {item.replyLater === true ? <ReplyLaterMarker id={item.id} mode={mode} /> : null}
+        <ContactCaption id={item.id} name={name} active={on} marked={item.replyLater === true} styles={styles} ink={ink} mode={mode} scale={fontScale} />
       </Pressable>
     </Animated.View>
   );
@@ -116,6 +135,7 @@ function ContactSlot({
  */
 export function ContactStrip({ contacts, selectedContactId, panel, mode, unread = {}, onPick, onHold, onHoldDrag, onReorder, onToggleAdd }) {
   const { styles, ink, paper, mode: colorMode } = useTheme(makeStyles), redact = useContext(Redact);
+  const { scale: fontScale } = useFont();
   const cells = useRef({}), layouts = useRef([]), scrollRef = useRef(null), stripRef = useRef(null);
   // Edge auto-scroll bookkeeping while dragging: scroll offset, viewport/content sizes, strip window left.
   const scrollX = useRef(0), viewportWidth = useRef(0), contentWidth = useRef(0), stripLeft = useRef(0);
@@ -242,9 +262,18 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
   useEffect(() => {
     if (!web || !drag || typeof window === 'undefined') return undefined;
     const swallowNextTouchClick = () => {
-      const swallow = (ev) => { ev.preventDefault(); ev.stopPropagation(); window.removeEventListener('click', swallow, true); };
+      // The menu is already open while holding. If no compatibility click follows the lift,
+      // the next independent tap belongs to the menu and must not be swallowed.
+      const nextInteractions = ['pointerdown', 'touchstart', 'keydown'];
+      const clear = () => {
+        clearTimeout(timer);
+        window.removeEventListener('click', swallow, true);
+        for (const name of nextInteractions) window.removeEventListener(name, clear, true);
+      };
+      const swallow = (ev) => { ev.preventDefault(); ev.stopPropagation(); clear(); };
       window.addEventListener('click', swallow, true);
-      setTimeout(() => window.removeEventListener('click', swallow, true), 500);
+      for (const name of nextInteractions) window.addEventListener(name, clear, true);
+      const timer = setTimeout(clear, 500);
     };
     const onMove = (e) => {
       if (!dragRef.current.armed) return;
@@ -359,6 +388,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
               ink={ink}
               paper={paper}
               mode={colorMode}
+              fontScale={fontScale}
               onLayout={(e) => { layouts.current[index] = e.nativeEvent.layout; }}
               cellRef={(r) => { cells.current[id] = r; }}
               onPointerDown={(e) => {
@@ -377,24 +407,27 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
           <View style={styles.plus}>
             <PlusIcon size={22} color={ink} />
           </View>
-          <Text numberOfLines={1} style={[styles.contactLabel, panel !== 'add' && panel !== 'group' && styles.contactLabelOff]}>new</Text>
-          {panel === 'add' || panel === 'group' ? <View pointerEvents="none" style={[styles.contactMark, { backgroundColor: ink }]} /> : null}
+          <ContactCaption name="new" active={panel === 'add' || panel === 'group'} styles={styles} ink={ink} mode={colorMode} scale={fontScale} />
         </Pressable>
       </ScrollView>
     </View>
   );
 }
 const makeStyles = ({ ink, paper, band, mode }) => StyleSheet.create({
-  contacts: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6, gap: STRIP_GAP },
+  contacts: { alignItems: 'flex-start', paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6, gap: STRIP_GAP },
   slot: { overflow: 'visible' },
-  contact: { alignItems: 'center', minWidth: 52, paddingHorizontal: 2, paddingBottom: 9 },
+  contact: { alignItems: 'center', justifyContent: 'flex-start', minWidth: 52, paddingHorizontal: 2 },
   noSelect: Platform.OS === 'web' ? { userSelect: 'none' } : {},
   selectedUnreadBadge: { ...SELECTED_UNREAD, zIndex: 2 },
   selectedStar: { ...SELECTED_STAR, zIndex: 2 },
-  contactMark: { position: 'absolute', bottom: 3, width: 22, height: 3, borderRadius: 1.5 },
+  contactIndicator: { position: 'relative', alignSelf: 'stretch', height: INDICATOR_HEIGHT, flexShrink: 0, overflow: 'visible' },
+  contactMark: { position: 'absolute', top: (INDICATOR_HEIGHT - 3) / 2, left: '50%', marginLeft: -12, width: 24, height: 3, borderRadius: 1.5 },
   contactStar: { position: 'absolute', zIndex: 1, bottom: -1, right: -2, width: 18, height: 18, borderRadius: 9, backgroundColor: paper, boxShadow: mode === 'dark' ? '0 0 0 1px rgba(255,255,255,0.16), 0 1px 2px rgba(0,0,0,0.35)' : '0 0 0 1px rgba(60,60,67,0.14), 0 1px 2px rgba(0,0,0,0.10)', alignItems: 'center', justifyContent: 'center' },
   unreadBadge: { position: 'absolute', zIndex: 1, top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' }, unreadText: { fontSize: 10, lineHeight: 12, fontWeight: '700' },
   avatarHalo: { shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
-  contactLabel: { marginTop: 9, color: ink, fontSize: 11, lineHeight: 14, fontWeight: '700', textAlign: 'center' }, contactLabelOff: { color: ink, fontWeight: '500' },
+  contactLabelBox: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', alignSelf: 'stretch', flexShrink: 0, overflow: 'visible' },
+  contactBaseline: { width: 0, flexShrink: 0, overflow: 'hidden', opacity: 0 },
+  contactBaselineText: { width: 30, fontSize: 11, lineHeight: 14, fontWeight: '500', includeFontPadding: false },
+  contactLabel: { color: ink, fontSize: 11, lineHeight: 14, fontWeight: '700', textAlign: 'center', includeFontPadding: false, maxWidth: '100%' }, contactLabelOff: { color: ink, fontWeight: '500' },
   plus: { width: 50, height: 50, borderRadius: 25, backgroundColor: mode === 'dark' ? band : 'rgba(255,255,255,0.58)', boxShadow: mode === 'dark' ? '0 0 0 1px rgba(255,255,255,0.14)' : '0 0 0 1px rgba(60,60,67,0.16)', alignItems: 'center', justifyContent: 'center' },
 });

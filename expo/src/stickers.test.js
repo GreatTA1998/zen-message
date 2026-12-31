@@ -179,10 +179,10 @@ test('attach menu: Draw lives in Stickers when Stickers is available, otherwise 
       const items = runInNewContext(block[0] + '\nattachItems', {
         drawEnabled, onOpenStickers: hasStickers ? () => {} : null,
         onAttachMenu: null, testID: 'composer', Keyboard: { dismiss() {} },
-        setDrawOpen: (open) => { drew = open; }, attach() {},
+        setDrawOpen: (open) => { drew = open; }, attach() {}, ATTACH_VIDEO_FILE_ENABLED: false,
       });
-      const expected = hasStickers ? ['Camera', 'Photos & Videos', 'File', 'Stickers']
-        : [...(drawEnabled ? ['Draw'] : []), 'Camera', 'Photos & Videos', 'File'];
+      const expected = hasStickers ? ['Camera', 'Photo', 'Audio', 'Stickers']
+        : [...(drawEnabled ? ['Draw'] : []), 'Camera', 'Photo', 'Audio'];
       assert.deepEqual(Array.from(items, (item) => item.label), expected, platform + ' stickers=' + hasStickers);
       if (!hasStickers && drawEnabled) {
         items[0].onPress();

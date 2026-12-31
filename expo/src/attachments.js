@@ -1,6 +1,9 @@
 import { resolveAudioType } from './mediaRef.js';
 import { AUDIO_MAX_BYTES, sanitizeAudioFileName, audioFallbackBody, isAudioFallbackBody } from './audioFiles.js';
 
+// Enable only after deploying the matching Firestore and Storage rules.
+export const ATTACH_VIDEO_FILE_ENABLED = false;
+
 /** Videos and general files: 100 MB. Audio keeps its existing 25 MB cap. */
 export const FILE_MAX_BYTES = 100 * 1024 * 1024;
 export { AUDIO_MAX_BYTES };
