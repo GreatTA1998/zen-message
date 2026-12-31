@@ -345,7 +345,7 @@ for (const web of [false, true]) {
       try {
         assert.equal(t.marker(), false);
         t.open(compatibilityClick);
-        assert.equal(t.item('contact-reply-later').props.accessibilityLabel, 'Mark as unread');
+        assert.equal(t.item('contact-reply-later').props.accessibilityLabel, 'Mark as "Will reply soon"');
         t.press('contact-reply-later');
         assert.equal(t.c.replyLater, true);
         assert.equal(t.marker(), true);
