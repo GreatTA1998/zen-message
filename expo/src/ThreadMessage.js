@@ -151,7 +151,7 @@ function MediaBubble({ kind, uri: stored, incoming, flat, onOpenPhoto, onLongPre
       accessibilityRole="button"
       accessibilityLabel={sticker ? 'View drawing' : 'View photo'}
       delayLongPress={320}
-      onPress={() => { if (uri) onOpenPhoto?.(uri, sticker ? stored : null); }}
+      onPress={() => { if (uri) onOpenPhoto?.(uri, sticker ? stored : null, stored); }}
       onLongPress={onLongPress ? () => measureAndOpen(ref, onLongPress) : undefined}
       style={tap(styles.mediaBubble, sticker && styles.stickerBubble, !incoming && !flat && styles.mediaBubbleOut)}
       {...webCtx}
