@@ -14,6 +14,7 @@ import { isMediaRef } from '../mediaRef.js';
 import { rememberOwnDrawing } from './ownDrawingsStore.js';
 import { cachedGroupMembers } from './inboxGroups.js';
 import { noteReplyLater, takeReplyLater } from './replyLater.js';
+import { WILL_REPLY_SOON, willReplySoonDocId } from './willReplySoon.js';
 
 const fail = (code) => { const e = new Error(code); e.code = code; throw e; };
 const db = () => { const d = firestoreDb(); if (!d) fail('unavailable'); return d; };
@@ -147,24 +148,32 @@ export async function setNotifyAll(id, on) {
 export async function setReplyLater(id, on) {
   const me = requireUid(), them = normalizeId(id), d = db();
   noteReplyLater(me, them, on === true);
+  const shared = shareWillReplySoon(d, me, them, on === true);
   try {
     await updateDoc(contactRef(d, me, them), { replyLater: on === true });
   } catch (e) {
     if (firebaseAuth()?.currentUser?.uid === me) noteReplyLater(me, them, on !== true);
+    await shared;
+    await shareWillReplySoon(d, me, them, on !== true);
     fail(e.code === 'not-found' ? 'person_not_found' : e.code);
   }
+  await shared;
 }
 
 /** Sending a message to a person or a group clears that chat's reply-later marker. */
 export async function clearReplyLaterOnSend(id) {
   const me = requireUid(), them = normalizeId(id);
   if (!takeReplyLater(me, them)) return;
+  const shared = shareWillReplySoon(db(), me, them, false);
   try {
     await updateDoc(contactRef(db(), me, them), { replyLater: false });
   } catch (e) {
     if (firebaseAuth()?.currentUser?.uid === me) noteReplyLater(me, them, true);
+    await shared;
+    await shareWillReplySoon(db(), me, them, true);
     throw e;
   }
+  await shared;
 }
 
 /** Merge-only writes — avoids read/modify/write races (e.g. syncOffset clobbering setSchedule). */
@@ -340,4 +349,30 @@ export async function toggleReaction(messageId, value, currentValue = null) {
   if (!messageId || !isReactionValue(value)) fail('reaction_invalid');
   const next = currentValue === value ? deleteField() : value;
   await updateDoc(doc(db(), MESSAGE, messageId), { [`reactions.${me}`]: next });
+}
+
+/**
+ * Mirror my reply-later marker into the chat's shared "Will reply soon" doc, which the other people can read.
+ * Best effort: the private marker above is the source of truth, and a failed mirror never fails the action.
+ */
+async function shareWillReplySoon(d, me, chat, on) {
+  const key = willReplySoonDocId(me, chat);
+  if (!key) return;
+  const ref = doc(d, WILL_REPLY_SOON, key);
+  try {
+    if (on) await setDoc(ref, { soon: { [me]: serverTimestamp() } }, { merge: true });
+    else await updateDoc(ref, { ['soon.' + me]: deleteField() });
+  } catch (e) {
+    if (on || e?.code !== 'not-found') console.warn('[will-reply-soon] share', e?.code || e);
+  }
+}
+
+/**
+ * Bring the shared signal in line with my private marker for one chat (marks made before this feature, or
+ * cleared by an older client). `markedAt` is the shared timestamp already stored for me, if any.
+ */
+export async function syncWillReplySoon(id, marked, sharedOn) {
+  const me = requireUid(), them = normalizeId(id);
+  if ((marked === true) === (sharedOn === true)) return;
+  await shareWillReplySoon(db(), me, them, marked === true);
 }

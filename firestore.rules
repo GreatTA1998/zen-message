@@ -145,6 +145,28 @@ service cloud.firestore {
       allow read: if signedIn() && uid() in resource.data.members; // get, and the array-contains list (useInbox)
     }
 
+    // "Will reply soon": one doc per chat ({ soon: { uid: time } }) that everyone in the chat reads.
+    // A DM doc is "<smaller id>_<larger id>"; a group doc is the group id. Each person sets or clears only their own key.
+    match /zenWillReplySoon/{chat} {
+      function dmIds() { return chat.split('_'); }
+      function inChat() {
+        return groupId(chat)
+          ? uid() in get(/databases/$(database)/documents/zenGroups/$(chat)).data.members
+          : dmIds().size() == 2 && dmIds()[0] < dmIds()[1] && uid() in dmIds()
+            && (st(edge(dmIds()[0], dmIds()[1])) == 'active' || st(edge(dmIds()[1], dmIds()[0])) == 'active');
+      }
+      function soonOf(d) { return d.get('soon', {}); }
+      function onlyMineChanged() {
+        let next = soonOf(request.resource.data);
+        return request.resource.data.keys().hasOnly(['soon'])
+          && next is map && next.size() <= 12
+          && next.diff(resource == null ? {} : soonOf(resource.data)).affectedKeys().hasOnly([uid()])
+          && (!(uid() in next) || next[uid()] == request.time);
+      }
+      allow get: if signedIn() && inChat();
+      allow create, update: if signedIn() && inChat() && onlyMineChanged();
+    }
+
     // Read state (chat -> lastRead ms): only its owner reads or writes it; the host reads it for the push badge.
     match /zenReads/{id} {
       allow get: if signedIn() && uid() == id;
