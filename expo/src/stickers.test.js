@@ -164,3 +164,33 @@ test('a brand-new own drawing still in the outbox joins immediately; local rows 
   assert.deepEqual(collectOwnDrawings([...pending, ...rows], '07').map((x) => x.ref), ['data:image/jpeg;base64,AAAA', A2]);
   assert.deepEqual(collectPeerChatStickers(rows, '07').map((x) => x.ref), [B1]);
 });
+
+
+test('attach menu: Draw lives in Stickers when Stickers is available, otherwise stays in the menu', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const composer = src('./ComposerFooter.js');
+  const block = composer.match(/const attachItems = \[[\s\S]*?\n  \];/);
+  assert.ok(block, 'attach menu items exist');
+  for (const platform of ['ios', 'web', 'android']) {
+    const drawEnabled = platform !== 'android';
+    for (const hasStickers of [true, false]) {
+      let drew = false;
+      const items = runInNewContext(block[0] + '\nattachItems', {
+        drawEnabled, onOpenStickers: hasStickers ? () => {} : null,
+        onAttachMenu: null, testID: 'composer', Keyboard: { dismiss() {} },
+        setDrawOpen: (open) => { drew = open; }, attach() {},
+      });
+      const expected = hasStickers ? ['Camera', 'Photo', 'Audio', 'Stickers']
+        : [...(drawEnabled ? ['Draw'] : []), 'Camera', 'Photo', 'Audio'];
+      assert.deepEqual(Array.from(items, (item) => item.label), expected, platform + ' stickers=' + hasStickers);
+      if (!hasStickers && drawEnabled) {
+        items[0].onPress();
+        assert.equal(drew, true);
+      }
+    }
+  }
+  assert.match(composer, /const drawEnabled = Platform\.OS !== 'android'/);
+  assert.match(src('./StickerTray.js'), /testID="sticker-tray-draw"/);
+  assert.match(src('./ChatScreen.js'), /onDraw=\{\(\) => \{ setStickerTray\(null\); setDrawRequest/);
+});
