@@ -8,7 +8,7 @@ export function canPlayVideoInline() {
   try {
     // eslint-disable-next-line global-require
     const { requireOptionalNativeModule } = require('expo');
-    return Boolean(requireOptionalNativeModule?.('ExpoVideo') || requireOptionalNativeModule?.('ExponentAV'));
+    return Boolean(requireOptionalNativeModule?.('ExpoVideo'));
   } catch { return false; }
 }
 
@@ -41,4 +41,13 @@ export async function openAttachment(url, file) {
     if (Platform.OS === 'ios') { await Share.share({ url: local.uri }); return true; }
   } catch { /* fall through to browser */ }
   try { await Linking.openURL(url); return true; } catch { return false; }
+}
+
+/** Native player module, loaded only by binaries that contain expo-video. */
+export function nativeVideoPlayer() {
+  if (Platform.OS === 'web' || !canPlayVideoInline()) return null;
+  try {
+    // eslint-disable-next-line global-require
+    return require('./NativeVideoPlayer').default;
+  } catch { return null; }
 }
