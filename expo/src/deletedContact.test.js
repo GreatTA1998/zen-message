@@ -22,7 +22,7 @@ test('a deleted contact shows the pending-style card with Remove chat, no thread
   assert.match(screen, /This account was deleted\./);
   assert.match(screen, /testID="remove-chat"[\s\S]*removeChat\(id\)\.then\(\(\) => syncPickedAfterRemoval\(id\)\)/);
   assert.match(screen, />Remove chat<\/Text>/);
-  assert.match(screen, /contact && !contactPendingOut && !contactDeleted \? \(\s*<FlatList/);
+  assert.match(screen, /contact && !contactPendingOut && !contactDeleted \? \(\s*(?:<View[^>]*>\s*)?<FlatList/);
   // composerOn requires contactActive, which a deleted contact never is.
   assert.match(screen, /composerOn = panel === 'chat' && !contactPendingOut && contactActive/);
 });
