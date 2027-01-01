@@ -1,0 +1,52 @@
+name: Sync app update history
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: EAS update branch
+        required: false
+        default: production
+        type: string
+      days:
+        description: Number of recent days to synchronize
+        required: false
+        default: "14"
+        type: string
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sync-app-updates.yml
+      - expo/scripts/record-app-update.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-app-updates
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Sync missing EAS updates to Firestore
+        env:
+          FIREBASE_UPDATE_HISTORY_KEY: ${{ secrets.FIREBASE_UPDATE_HISTORY_KEY }}
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          SYNC_BRANCH: ${{ inputs.branch || 'production' }}
+          SYNC_DAYS: ${{ inputs.days || '14' }}
+        run: |
+          set -euo pipefail
+          node expo/scripts/record-app-update.mjs --sync --central --branch "$SYNC_BRANCH" --days "$SYNC_DAYS"
