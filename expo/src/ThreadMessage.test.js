@@ -76,7 +76,7 @@ test('edge-to-edge bottom: thread runs behind the composer pill and home indicat
   assert.match(screen, /style=\{\[styles\.footer, \{ bottom: footBottom \}\]\}/);
   assert.match(screen, /paddingTop: \(composerOn \? composerH : 0\) \+ footBottom \+ 16 \}\]/);
   assert.doesNotMatch(screen, /footer: \{[^}]*bottom: 0/);
-  assert.match(src('./useKeyboardInset.js'), /h - safeBottom/);
+  assert.match(src('./keyboardOverlap.js'), /containerBottom - top/);;
 });
 
 test('chat bubbles and tails are borderless and told apart by fill only', () => {
