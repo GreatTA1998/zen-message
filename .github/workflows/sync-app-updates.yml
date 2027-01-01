@@ -15,11 +15,12 @@ on:
         type: string
   schedule:
     - cron: "7,22,37,52 * * * *"
+  # Publishers without permission to dispatch workflows trigger a sync by pushing
+  # a metadata-only commit to automation/sync-app-updates.
   push:
-    branches: [main]
-    paths:
-      - .github/workflows/sync-app-updates.yml
-      - expo/scripts/record-app-update.mjs
+    branches:
+      - main
+      - automation/sync-app-updates
 
 permissions:
   contents: read
@@ -30,7 +31,7 @@ concurrency:
 
 jobs:
   sync:
-    if: github.ref == 'refs/heads/main'
+    if: github.event.deleted != true && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/automation/sync-app-updates')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -47,6 +48,7 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           SYNC_BRANCH: ${{ inputs.branch || 'production' }}
           SYNC_DAYS: ${{ inputs.days || '14' }}
+          TRIGGER_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           set -euo pipefail
           node expo/scripts/record-app-update.mjs --sync --central --branch "$SYNC_BRANCH" --days "$SYNC_DAYS"
