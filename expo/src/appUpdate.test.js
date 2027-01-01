@@ -114,7 +114,7 @@ test('pending banner is a tap-to-restart action; other banners are not', () => {
 
 test('Snackbar onPress: tap on release with tiny movement, button role only when pressable, swipe dismiss kept', () => {
   const snack = read('./Snackbar.js');
-  assert.match(snack, /top, onPress, action \}\)/);
+  assert.match(snack, /top, onPress, action, reserveSpace = false \}\)/);
   assert.match(snack, /if \(barPress && Math\.abs\(dy\) < 8\) barPress\(\)/);
   assert.match(snack, /accessibilityRole=\{barPress \? 'button' : undefined\}/);
   assert.match(snack, /if \(swipeDismisses\(dy\)\) onDismiss\?\.\(\)/);

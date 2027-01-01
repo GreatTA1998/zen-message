@@ -40,7 +40,17 @@ test('footer offset never double-counts the safe area: resting rounded uses m - 
 
 test('main composer and footer use the shared geometry', () => {
   const chat = src('./ChatScreen.js'), card = src('./ComposerFooter.js');
-  assert.match(chat, /footBottom = composerFootBottom\(\{ bottomInset: insets\.bottom, keyboardOpen: lifted \}\)/);
+  assert.match(chat, /footBottom = composerFootBottom\(\{ os: Platform\.OS, bottomInset: insets\.bottom, keyboardOpen: lifted \}\)/);
   assert.match(card, /composerCardGeometry\(\{ os: Platform\.OS, bottomInset: insets\.bottom \}\)/);
   assert.match(card, /marginBottom: 10/);
+});
+
+test('Android composer clears 3-button and gesture navigation without changing the keyboard gap', () => {
+  for (const bottomInset of [16, 24, 48]) {
+    const resting = composerGaps({ os: 'android', bottomInset });
+    assert.ok(resting.bottom >= bottomInset + 10);
+    const typing = composerGaps({ os: 'android', bottomInset, keyboardOpen: true });
+    assert.equal(typing.bottom, bottomInset + 10);
+    for (const os of ['ios', 'web']) assert.equal(composerGaps({ os, bottomInset }).bottom, 20);
+  }
 });
