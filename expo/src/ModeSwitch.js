@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import Animated, { cancelAnimation, interpolateColor, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import { moon, tap, useTheme, web } from './chatTheme';
+import { moon, starColor, tap, useTheme, web } from './chatTheme';
 import { INK_PILL_SPRING, clamp, snapSlot } from './inkPill';
 
 const MODE_SEG_W = 52;
@@ -19,7 +19,7 @@ export function snapMode(position, velocityX = 0) {
 function NotifyAllIcon({ mode, position, inactiveColor }) {
   const inactiveFx = useAnimatedStyle(() => ({ opacity: 1 - position.value }));
   const activeFx = useAnimatedStyle(() => ({ opacity: position.value }));
-  const gold = mode === 'dark' ? '#F59E0B' : '#D97706';
+  const gold = starColor(mode);
   return (
     <View>
       <Animated.View style={inactiveFx}>
