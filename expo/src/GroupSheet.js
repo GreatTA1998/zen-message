@@ -3,6 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { Ionicons } from '@expo/vector-icons';
 import { PersonAvatar } from './contacts';
 import { Toggle } from './Toggle';
+import { replySoonAction } from './data/willReplySoon';
 import { Redact, useTheme, tap } from './chatTheme';
 
 export const GROUP_CAP = 12;
@@ -90,7 +91,7 @@ export function GroupProfile({ group, people, me, contacts, notifyOn, onNotify, 
               ))}
             </ScrollView>
             <Toggle testID="group-notify" label="Every message notifies me" icon="bell" value={notifyOn} onChange={onNotify} text="Every message notifies me" textStyle={styles.toggleText} />
-            {onReplyLater ? <Toggle testID="group-reply-later" label={replyLater ? 'Mark as read' : 'Mark as "Will reply soon"'} icon={replyLater ? 'mail-open-outline' : 'time-outline'} value={replyLater === true} onChange={onReplyLater} text={replyLater ? 'Mark as read' : 'Mark as "Will reply soon"'} textStyle={styles.toggleText} /> : null}
+            {onReplyLater ? <Toggle testID="group-reply-later" label={replySoonAction(replyLater).label} icon={replyLater ? 'close-circle-outline' : 'time-outline'} value={replyLater === true} onChange={onReplyLater} text={replySoonAction(replyLater).label} textStyle={styles.toggleText} /> : null}
             {room > 0 && candidates.length ? <Pressable testID="group-add-member" accessibilityRole="button" onPress={() => setAdding(true)} style={tap(styles.btn)}><Text style={styles.text}>Add member</Text></Pressable> : room > 0 ? null : <Text style={styles.hint}>This group is full (12).</Text>}
             {onArchive ? <Pressable testID="group-archive" accessibilityRole="button" accessibilityLabel="Archive group" onPress={onArchive} style={tap(styles.btn)}><Text style={styles.text}>Archive</Text></Pressable> : null}
             <View style={styles.actions}>

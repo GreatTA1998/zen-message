@@ -353,7 +353,7 @@ for (const web of [false, true]) {
         assert.equal(t.marker(), true);
         assert.equal(t.menu(), null);
         t.open(compatibilityClick);
-        assert.equal(t.item('contact-reply-later').props.accessibilityLabel, 'Mark as read');
+        assert.equal(t.item('contact-reply-later').props.accessibilityLabel, 'Remove "Will reply soon"');
         t.press('contact-reply-later');
         assert.equal(t.c.replyLater, false);
         assert.equal(t.marker(), false);
