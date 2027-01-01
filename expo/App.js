@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
-import { signInWithCustomToken, signInWithEmailAndPassword } from './src/data/firebase';
+import { signInWithCustomToken } from './src/data/firebase';
 import { deleteAccount, signInWithProvider, signOutUser } from './src/data/auth';
 import { useAuthUser } from './src/data/useAuthUser';
 import { useInbox } from './src/data/useInbox';
@@ -23,6 +23,7 @@ import { ChatScreen } from './src/ChatScreen';
 import { installRelease, recordCrashError, setCrashUserId, withDiag } from './src/telemetry';
 import { setTelemetryUid } from './src/deviceTelemetry';
 import { isLookupCode, normalizeCode } from './src/people';
+import { testSignIn } from './src/testSignIn';
 import { clearHarnessToken, clearHarnessPassword, clearOutbox, loadHarness, clearDrafts, savePickedContact, setCacheUid } from './src/session';
 import { addPushTokenListener, readExpoPushToken } from './src/push';
 import { SilentUpdates, UpdatedNotice } from './src/SilentUpdates';
@@ -97,7 +98,7 @@ function Root() {
           const auth = firebaseAuth();
           if (auth) {
             try {
-              await signInWithEmailAndPassword(auth, harness.email, harness.password);
+              await testSignIn(auth, harness.email, harness.password);
             } catch { /* test seed may be stale */ }
             await clearHarnessPassword();
           }

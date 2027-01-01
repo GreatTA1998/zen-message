@@ -1,6 +1,6 @@
 import {
   GoogleAuthProvider, connectAuthEmulator, getAuth, onAuthStateChanged,
-  signInAnonymously, signInWithCredential, signInWithCustomToken, signInWithEmailAndPassword, signOut,
+  signInAnonymously, signInWithCredential, signInWithCustomToken, signOut,
 } from '@react-native-firebase/auth';
 import {
   collection, connectFirestoreEmulator, deleteDoc as rnfbDeleteDoc, deleteField,
@@ -11,7 +11,7 @@ import {
 } from '@react-native-firebase/firestore';
 
 export {
-  GoogleAuthProvider, onAuthStateChanged, signInAnonymously, signInWithCredential, signInWithCustomToken, signInWithEmailAndPassword, signOut,
+  GoogleAuthProvider, onAuthStateChanged, signInAnonymously, signInWithCredential, signInWithCustomToken, signOut,
   collection, deleteField, doc, documentId, limit, orderBy, query, serverTimestamp, startAfter, where,
 };
 
