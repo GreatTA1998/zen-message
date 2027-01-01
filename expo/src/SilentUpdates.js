@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import * as Updates from 'expo-updates';
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createForegroundUpdateChecker, FOREGROUND_UPDATE_CHECK_MS } from './updateNotice';
 import { Snackbar } from './Snackbar';
+import { SNACKBAR_TIMING } from './snackbarTiming.js';
 import { isExternalFlowActive } from './externalFlow.js';
-import { AUTO_RELOAD_KEY, autoReload, claimUpdatedNotice, UPDATED_TOAST_MS, createBackgroundTracker, currentPlace, pendingUpdateId, shouldAutoReloadOnForeground } from './silentUpdate';
+import { AUTO_RELOAD_KEY, autoReload, claimUpdatedNotice, createBackgroundTracker, currentPlace, pendingUpdateId, shouldAutoReloadOnForeground } from './silentUpdate';
 
 /**
  * Invisible update flow. Updates download silently (native check on launch, throttled check on foreground).
@@ -55,32 +56,34 @@ export function SilentUpdates() {
 
 let noticeClaim = null;
 let noticeText = '';
-let noticeUntil = 0;
+// null until first shown; 0 after dismissal or expiry.
+let noticeUntil = null;
 
-/** A small, non-interactive notice shown once after a different update starts running. */
+/** A dismissible notice shown once after a different update starts running. */
 export function UpdatedNotice({ ready }) {
-  const [text, setText] = useState('');
+  const [notice, setNotice] = useState(null);
   useEffect(() => {
     if (!ready || Platform.OS === 'web') return undefined;
     let live = true;
-    let hide = null;
-    // Let the first screen render before the short notice starts.
+    // Let the first screen render before the notice starts.
     const delay = setTimeout(() => {
-      noticeClaim ??= claimUpdatedNotice(Updates, AsyncStorage, Platform.OS, String(Constants.expoConfig?.extra?.updateTitle || '')).then((notice) => {
-        noticeText = notice || '';
-        noticeUntil = notice ? Date.now() + UPDATED_TOAST_MS : 0;
-        return notice;
+      noticeClaim ??= claimUpdatedNotice(Updates, AsyncStorage, Platform.OS, String(Constants.expoConfig?.extra?.updateTitle || '')).then((claimed) => {
+        noticeText = claimed || '';
+        return claimed;
       });
       void noticeClaim.then(() => {
         if (!live || !noticeText) return;
+        if (noticeUntil === null) noticeUntil = Date.now() + SNACKBAR_TIMING.updateVisibleMs;
         const remaining = noticeUntil - Date.now();
-        if (remaining <= 0) return;
-        setText(noticeText);
-        hide = setTimeout(() => { if (live) setText(''); }, remaining);
+        if (remaining <= 0) {
+          setNotice(null);
+          return;
+        }
+        setNotice((current) => current ?? { text: noticeText, durationMs: remaining });
       });
     }, 500);
-    return () => { live = false; clearTimeout(delay); clearTimeout(hide); };
+    return () => { live = false; clearTimeout(delay); };
   }, [ready]);
-  const dismiss = () => { noticeUntil = 0; setText(''); };
-  return <Snackbar testID="updated-notice" text={text} durationMs={null} onDismiss={dismiss} respectSafeArea />;
+  const dismiss = useCallback(() => { noticeUntil = 0; setNotice(null); }, []);
+  return <Snackbar testID="updated-notice" text={notice?.text ?? ''} durationMs={notice?.durationMs ?? SNACKBAR_TIMING.updateVisibleMs} onDismiss={dismiss} respectSafeArea />;
 }
