@@ -226,6 +226,12 @@ service cloud.firestore {
         && request.resource.data.message is string && request.resource.data.message.size() <= 500;
     }
 
+    // Update history: one doc per published EAS update group, written only by admin scripts (record-app-update.mjs).
+    match /appUpdates/{groupId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
     match /zenCodes/{code} {
       allow get: if signedIn() && code.matches('^[0-9]{2,}$');
     }
