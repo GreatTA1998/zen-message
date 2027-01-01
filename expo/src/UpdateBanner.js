@@ -35,7 +35,7 @@ export function UpdateBanner() {
   if (!banner || hide) return null;
   const tappable = banner.action === 'restart';
   return (
-    <Snackbar testID="app-update-notice" text={banner.text} durationMs={banner.ms} showSpinner={banner.spin} action={tappable ? { label: 'Restart', busyLabel: 'Restarting…', busy: restarting, onPress: restart, accessibilityHint: RESTART_HINT } : undefined} onDismiss={() => {
+    <Snackbar testID="app-update-notice" reserveSpace text={banner.text} durationMs={banner.ms} showSpinner={banner.spin} action={tappable ? { label: 'Restart', busyLabel: 'Restarting…', busy: restarting, onPress: restart, accessibilityHint: RESTART_HINT } : undefined} onDismiss={() => {
       if (banner.kind === 'applied' && id) AsyncStorage.setItem(APPLIED_UPDATE_KEY, id).then(() => setSeen(id)).catch(() => {});
       setHide(true);
     }} />

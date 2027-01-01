@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { FlatList, Image, Modal, PanResponder, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Image, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useTheme, tap } from './chatTheme';
 import { nameMatches } from './people';
@@ -78,11 +79,11 @@ function FontSlider({ value, onChange }) {
 
 /** Profile photo already set: Change / Remove (destructive) / Cancel, same Zen card on iOS and web. Rendered by ChatScreen. */
 export function PhotoOptionsSheet({ visible, onCancel, onChange, onRemove }) {
-  const { styles } = useTheme(makeStyles), pick = (fn) => () => { onCancel(); fn(); };
+  const { styles } = useTheme(makeStyles), insets = useSafeAreaInsets(), pick = (fn) => () => { onCancel(); fn(); };
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <Pressable testID="photo-options-backdrop" accessibilityLabel="Cancel" onPress={onCancel} style={styles.scrim} />
-      <View style={styles.sheetWrap} pointerEvents="box-none">
+      <View style={[styles.sheetWrap, Platform.OS === 'android' && insets.bottom > 0 ? { bottom: Math.max(28, insets.bottom + 12) } : null]} pointerEvents="box-none">
         <View testID="photo-options" style={styles.photoSheet}>
           <Pressable testID="photo-change" accessibilityRole="button" accessibilityLabel="Change photo" onPress={pick(onChange)} style={tap(styles.sheetRow)}><Text style={styles.sheetText}>Change photo</Text></Pressable>
           <View style={styles.sheetRule} />
