@@ -1,3 +1,4 @@
+import { withExternalFlow } from './externalFlow.js';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { Platform } from 'react-native';
 
@@ -5,9 +6,9 @@ export async function signInWithApple(onCredential) {
   try {
     if (Platform.OS !== 'ios') return { provider: 'apple', missing: 'apple_unavailable' };
     if (!(await AppleAuthentication.isAvailableAsync())) return { provider: 'apple', missing: 'apple_unavailable' };
-    const credential = await AppleAuthentication.signInAsync({
+    const credential = await withExternalFlow(() => AppleAuthentication.signInAsync({
       requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME, AppleAuthentication.AppleAuthenticationScope.EMAIL],
-    });
+    }));
     if (!credential?.user) return { provider: 'apple', error: 'apple_no_credential' };
     if (!credential.identityToken) {
       return { provider: 'apple', subject: credential.user, error: 'apple_no_identity_token' };
@@ -24,7 +25,7 @@ export async function signInWithApple(onCredential) {
 export async function appleAuthorizationCode() {
   try {
     if (Platform.OS !== 'ios' || !(await AppleAuthentication.isAvailableAsync())) return { unavailable: true };
-    const credential = await AppleAuthentication.signInAsync({ requestedScopes: [] });
+    const credential = await withExternalFlow(() => AppleAuthentication.signInAsync({ requestedScopes: [] }));
     return credential?.authorizationCode ? { code: credential.authorizationCode } : { error: 'apple_no_code' };
   } catch (error) {
     if (error?.code === 'ERR_REQUEST_CANCELED') return { cancelled: true };
