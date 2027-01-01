@@ -38,3 +38,25 @@ test('line goes under my latest message, including one still queued', () => {
   ]), 'c');
   assert.equal(lastOwnMessageId([{ id: 'b', direction: 'in', createdAt: 1 }]), null);
 });
+
+test('menu offers Mark as "Will reply soon" until marked, then Mark as read, and a tap sets the opposite state', async () => {
+  const { replySoonAction, applyReplyLaterOverrides, settleReplyLaterOverrides } = await import('./willReplySoon.js');
+  const unmarked = replySoonAction(undefined);
+  assert.equal(unmarked.label, 'Mark as "Will reply soon"');
+  assert.equal(unmarked.icon, 'clock');
+  assert.equal(unmarked.next, true);
+  const marked = replySoonAction(true);
+  assert.equal(marked.label, 'Mark as read');
+  assert.equal(marked.next, false);
+  assert.equal(replySoonAction(false).label, 'Mark as "Will reply soon"');
+
+  // A tap shows at once on top of a stale inbox copy, in both directions.
+  const stale = [{ id: '73', replyLater: true }, { id: '02' }];
+  assert.equal(applyReplyLaterOverrides(stale, { '73': false })[0].replyLater, undefined);
+  assert.equal(applyReplyLaterOverrides(stale, { '02': true })[1].replyLater, true);
+  assert.equal(applyReplyLaterOverrides(stale, {}), stale);
+  // Overrides drop once the inbox copy agrees, and stay while it disagrees.
+  assert.deepEqual(settleReplyLaterOverrides({ '73': false }, [{ id: '73', replyLater: false }]), {});
+  assert.deepEqual(settleReplyLaterOverrides({ '73': false }, stale), { '73': false });
+  assert.deepEqual(settleReplyLaterOverrides({ '02': true }, [{ id: '02', replyLater: true }]), {});
+});
