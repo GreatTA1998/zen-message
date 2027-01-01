@@ -6,7 +6,7 @@ import { connectFirestoreEmulator, getFirestore, initializeFirestore } from 'fir
 import { firebaseApp } from './firebaseApp.js';
 
 export { firebaseApp };
-export { doc } from 'firebase/firestore';
+export { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 const useEmulators = () => process.env.EXPO_PUBLIC_FIREBASE_EMULATOR === '1';
 // Babel `_interopDefault` may leave either the module or its `.default` here.
 const storage = AsyncStorage?.default ?? AsyncStorage;
