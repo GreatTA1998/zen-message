@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm';
 import * as attachments from './attachments.js';
 import * as bubbles from './messageBubble.js';
 import * as refs from './mediaRef.js';
+import * as externalFlow from './externalFlow.js';
 
 function setup(platform) {
   const calls = [], notices = [], files = new Map();
@@ -50,6 +51,7 @@ function setup(platform) {
         async share(content) { calls.push(['share', content.url]); return { action: 'sharedAction', activityType: 'com.apple.UIKit.activity.SaveToCameraRoll' }; },
       },
     },
+    './externalFlow.js': externalFlow,
     './attachments.js': attachments,
     './messageBubble.js': bubbles,
     './mediaRef.js': refs,

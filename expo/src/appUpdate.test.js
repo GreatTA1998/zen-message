@@ -7,10 +7,11 @@ import {
   createForegroundUpdateChecker, runUpdateCheck,
 } from './updateNotice.js';
 import {
-  SAFE_BACKGROUND_MS, MANUAL_UPDATE_TIMEOUT_MS, SELF_HEAL_TIMEOUT_MS, AUTO_RELOAD_KEY, RESTORE_KEY,
+  MANUAL_UPDATE_TIMEOUT_MS, SELF_HEAL_TIMEOUT_MS, AUTO_RELOAD_KEY, RESTORE_KEY,
   autoReload, checkNow, createBackgroundTracker, currentPlace, pendingUpdateId, registerPlaceReader,
-  selfHeal, settingsUpdateLabel, shouldAutoReloadOnForeground, shouldSelfHealReload, takeRestoreSnapshot,
+  selfHeal, settingsUpdateLabel, settingsUpdateRow, shouldAutoReloadOnForeground, shouldSelfHealReload, takeRestoreSnapshot,
 } from './silentUpdate.js';
+import { isExternalFlowActive, withExternalFlow, clearExternalHandoff } from './externalFlow.js';
 import { loadDraft, saveDraft } from './session.js';
 
 const expo = { version: '1.0.0', ios: { buildNumber: '13' } };
@@ -140,12 +141,13 @@ test('foreground check timeout releases the checker for a later foreground', asy
   assert.equal(checks, 2);
 });
 
-test('safe moment: only on return after 30+ seconds away, with a pending update, once per update id', () => {
-  assert.equal(SAFE_BACKGROUND_MS, 30000);
-  const ok = { returned: true, backgroundMs: 30000, pendingId: 'B', lastAutoReloadId: null };
+test('safe moment: every foreground return with a pending update, once per update id, without a minimum duration', () => {
+  const ok = { returned: true, pendingId: 'B', lastAutoReloadId: null };
   assert.equal(shouldAutoReloadOnForeground(ok), true);
-  assert.equal(shouldAutoReloadOnForeground({ ...ok, backgroundMs: 29999 }), false, 'short absence');
-  assert.equal(shouldAutoReloadOnForeground({ ...ok, backgroundMs: 0 }), false);
+  assert.equal(shouldAutoReloadOnForeground({ ...ok, backgroundMs: 0 }), true);
+  assert.equal(shouldAutoReloadOnForeground({ ...ok, backgroundMs: 1 }), true);
+  assert.equal(shouldAutoReloadOnForeground({ ...ok, backgroundMs: 60000, platform: 'android' }), true);
+  assert.equal(shouldAutoReloadOnForeground({ ...ok, externalFlowActive: true }), false, 'return from a system flow');
   assert.equal(shouldAutoReloadOnForeground({ ...ok, returned: false }), false, 'never while in the foreground');
   assert.equal(shouldAutoReloadOnForeground({ ...ok, pendingId: null }), false, 'nothing downloaded');
   assert.equal(shouldAutoReloadOnForeground({ ...ok, lastAutoReloadId: 'b' }), false, 'already auto-applied this update');
@@ -154,19 +156,79 @@ test('safe moment: only on return after 30+ seconds away, with a pending update,
   assert.equal(shouldAutoReloadOnForeground(), false);
 });
 
-test('background tracker measures time away across inactive and background', () => {
-  let time = 0;
-  const tracker = createBackgroundTracker({ now: () => time });
-  assert.deepEqual(tracker.change('inactive'), { returned: false, backgroundMs: 0 });
-  time = 10000;
-  assert.deepEqual(tracker.change('background'), { returned: false, backgroundMs: 0 });
-  time = 45000;
-  assert.deepEqual(tracker.change('active'), { returned: true, backgroundMs: 45000 });
-  time = 50000;
-  assert.deepEqual(tracker.change('active'), { returned: false, backgroundMs: 0 });
+test('background tracker reports only transitions back to the foreground', () => {
+  const tracker = createBackgroundTracker();
+  assert.deepEqual(tracker.change('inactive'), { returned: false, externalFlowActive: false });
+  assert.deepEqual(tracker.change('background'), { returned: false, externalFlowActive: false });
+  assert.deepEqual(tracker.change('active'), { returned: true, externalFlowActive: false });
+  assert.deepEqual(tracker.change('active'), { returned: false, externalFlowActive: false });
   tracker.change('background');
-  time = 55000;
-  assert.deepEqual(tracker.change('active'), { returned: true, backgroundMs: 5000 });
+  const back = tracker.change('active');
+  assert.deepEqual(back, { returned: true, externalFlowActive: false });
+  assert.equal(shouldAutoReloadOnForeground({ ...back, pendingId: 'B' }), true);
+});
+
+test('external flow helper marks nested flows and clears after success, cancellation and errors', async () => {
+  assert.equal(isExternalFlowActive(), false);
+  const result = await withExternalFlow(() => {
+    assert.equal(isExternalFlowActive(), true);
+    return withExternalFlow(async () => 'inner').then((value) => {
+      assert.equal(isExternalFlowActive(), true, 'outer flow is still active');
+      return value;
+    });
+  });
+  assert.equal(result, 'inner');
+  assert.equal(isExternalFlowActive(), false);
+  assert.deepEqual(await withExternalFlow(async () => ({ canceled: true })), { canceled: true });
+  assert.equal(isExternalFlowActive(), false);
+  await assert.rejects(withExternalFlow(() => { throw new Error('sync'); }), /sync/);
+  assert.equal(isExternalFlowActive(), false);
+  await assert.rejects(withExternalFlow(async () => { throw new Error('async'); }), /async/);
+  assert.equal(isExternalFlowActive(), false);
+});
+
+test('returning from an external flow keeps the update pending until the next ordinary return', async () => {
+  for (const finishBeforeReturn of [true, false]) {
+    const tracker = createBackgroundTracker();
+    let finish;
+    const flow = withExternalFlow(() => new Promise((resolve) => { finish = resolve; }));
+    tracker.change('inactive');
+    tracker.change('background');
+    if (finishBeforeReturn) { finish(); await flow; }
+    const back = tracker.change('active');
+    assert.equal(back.externalFlowActive, true);
+    assert.equal(shouldAutoReloadOnForeground({ ...back, pendingId: 'B' }), false);
+    if (!finishBeforeReturn) { finish(); await flow; }
+    tracker.change('background');
+    const next = tracker.change('active');
+    assert.equal(next.externalFlowActive, false);
+    assert.equal(shouldAutoReloadOnForeground({ ...next, pendingId: 'B' }), true);
+  }
+});
+
+test('a viewer that resolves before the app backgrounds still exempts the following return', async () => {
+  const tracker = createBackgroundTracker();
+  await withExternalFlow(async () => {}, { handoff: true });
+  assert.equal(isExternalFlowActive(), true);
+  tracker.change('background');
+  const back = tracker.change('active');
+  assert.equal(shouldAutoReloadOnForeground({ ...back, pendingId: 'B' }), false);
+  tracker.change('background');
+  assert.equal(shouldAutoReloadOnForeground({ ...tracker.change('active'), pendingId: 'B' }), true);
+
+  await assert.rejects(withExternalFlow(async () => { throw new Error('no viewer'); }, { handoff: true }));
+  assert.equal(isExternalFlowActive(), false);
+  clearExternalHandoff();
+});
+
+test('automatic reload does not start or record an update if a system flow began meanwhile', async () => {
+  const storage = memoryStorage();
+  let reloads = 0;
+  assert.equal(await autoReload({ reloadAsync: async () => { reloads++; } }, {
+    pendingId: 'B', storage, snapshot: { contactId: 'k' }, canReload: () => false,
+  }), false);
+  assert.equal(reloads, 0);
+  assert.equal(storage.map.size, 0);
 });
 
 test('pending update id comes from the downloaded update, rollback included', () => {
@@ -334,4 +396,33 @@ test('error screen keeps Retry, Log out and Details, and shows the self-heal lin
   assert.match(boot, /Looking for a fix…/);
   assert.match(boot, /No fix yet/);
   assert.match(boot, /selfHeal\(Updates/);
+});
+
+test('settings row offers Restart now only when a downloaded update is waiting', () => {
+  const base = { version: '1.0.5', updateId: '2b8f7a19-0000-1111-2222-333333333333', platform: 'ios' };
+  const idle = { ready: false, text: 'Up to date · 1.0.5 (2b8f7a19)', action: 'Check now' };
+  assert.deepEqual(settingsUpdateRow({ ...base, updates: { isUpdatePending: false } }), idle);
+  const ready = { ready: true, text: 'Update ready', action: 'Restart now' };
+  const pending = { isUpdatePending: true, downloadedUpdate: { updateId: 'B' } };
+  assert.deepEqual(settingsUpdateRow({ ...base, updates: pending }), ready);
+  assert.deepEqual(settingsUpdateRow({ ...base, platform: 'android', updates: pending, status: { phase: 'done', text: 'Up to date' } }), ready);
+  assert.deepEqual(settingsUpdateRow({ ...base, updates: { isUpdatePending: true, downloadedUpdate: { type: 'rollback' } } }), ready);
+  assert.deepEqual(settingsUpdateRow({ ...base, updates: { downloadProgress: 0.5 }, status: { phase: 'downloading', text: 'Downloading…' } }),
+    { ready: false, text: 'Downloading… 50%', action: 'Check now' });
+  assert.deepEqual(settingsUpdateRow({ ...base, updates: {}, status: { phase: 'checking', text: 'Checking…' } }),
+    { ready: false, text: 'Checking…', action: 'Check now' });
+  assert.deepEqual(settingsUpdateRow({ ...base, platform: 'web', updates: pending }), idle);
+  assert.deepEqual(settingsUpdateRow({ ...base, updates: pending, status: { phase: 'restart-failed', text: "Couldn't restart, try again" } }),
+    { ready: true, text: "Couldn't restart, try again", action: 'Restart now' });
+});
+
+test('manual Restart now saves the current chat before reloading, even if an automatic reload was already recorded', async () => {
+  const storage = memoryStorage({ [AUTO_RELOAD_KEY]: 'B' });
+  let savedAtReload = null;
+  const updates = { reloadAsync: async () => { savedAtReload = JSON.parse(storage.map.get(RESTORE_KEY)); } };
+  assert.equal(await autoReload(updates, { pendingId: 'B', storage, snapshot: { contactId: 'k7', panel: 'chat', scrollOffset: 12 }, manual: true }), true);
+  assert.equal(savedAtReload.contactId, 'k7');
+  assert.equal(savedAtReload.panel, 'chat');
+  assert.equal(savedAtReload.scrollOffset, 12);
+  assert.equal(storage.map.get(AUTO_RELOAD_KEY), 'B');
 });
