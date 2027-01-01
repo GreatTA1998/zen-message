@@ -1,4 +1,4 @@
-import { CODES, GROUP, PROFILE, USER, MESSAGE, PUSH, REPORT, isGroupId, profileDoc, settingsDoc } from '../../expo/src/data/schema.js';
+import { CODES, GROUP, PROFILE, USER, MESSAGE, PUSH, REPORT, isGroupId, isUid, profileDoc, settingsDoc } from '../../expo/src/data/schema.js';
 import { accountCodeCandidates } from './accountCodes.js';
 import { adminAuth, adminDb } from './admin.js';
 import { createAppleRevoker } from './appleRevoke.js';
@@ -58,8 +58,9 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
   }
 
   /** Write missing identity keys; refuse if a key already points at another uid (R32/R33). */
-  async function attachKeys(uid, keys, collide) {
+  async function attachKeys(uid, keys, collide, live) {
     await db.runTransaction(async (tx) => {
+      if (live && !(await tx.get(profiles.doc(uid))).exists) throw expected('sign_in_required');
       for (const key of keys) {
         const snap = await tx.get(idents.doc(key));
         if (snap.exists) {
@@ -102,9 +103,9 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
 
     /** Attach a verified Apple/Google token to the signed-in Zen uid (R33). */
     async linkIdentity({ uid, idToken } = {}) {
-      if (!uid) throw expected('sign_in_required');
+      if (!isUid(uid)) throw expected('sign_in_required');
       const { provider, subject, email } = await verify(idToken);
-      await attachKeys(uid, keysFor(provider, subject, email));
+      await attachKeys(uid, keysFor(provider, subject, email), undefined, true);
       return { ok: true, provider };
     },
 

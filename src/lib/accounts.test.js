@@ -149,7 +149,7 @@ test('mintToken refuses when provider and email map to different uids', async ()
 test('linkIdentity attaches a second provider; refuses foreign provider', async () => {
   const auth = { createCustomToken: async (uid) => `tok:${uid}` };
   const db = fakeDb({
-    profiles: new Map([['80', { firstName: 'Dennis' }]]),
+    profiles: new Map([['80', { firstName: 'Dennis' }], ['SZB', { firstName: 'Other' }]]),
     idents: new Map([['apple:a1', { uid: '80' }]]),
   });
   assert.deepEqual(
@@ -167,4 +167,8 @@ test('linkIdentity attaches a second provider; refuses foreign provider', async 
     { code: 'provider_in_use' },
   );
   assert.deepEqual(idpKeys(['apple:a', 'email:x@y.z', 'google:g', 'retired_SZB']), ['apple:a', 'google:g']);
+  await assert.rejects(
+    () => createAccounts({ db: fakeDb(), auth, verify: async () => ({ provider: 'google', subject: 'g2', email: '' }) }).linkIdentity({ uid: '80', idToken: 'x' }),
+    { code: 'sign_in_required' },
+  );
 });
