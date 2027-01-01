@@ -102,7 +102,7 @@ if [[ "$PLATFORM" == android ]]; then
   [[ -n "$APK" ]] || APK="$ROOT/android/app/build/outputs/apk/debug/app-debug.apk"
   if [[ "$FRESH" == 1 ]]; then "$ADB" shell pm clear "$BUNDLE" >/dev/null 2>&1 || true; fi
   if [[ -f "$APK" ]]; then
-    "$ADB" install -r -g "$APK" >/dev/null || fail "adb install failed"
+    "$ADB" install -r -d -g "$APK" >/dev/null || fail "adb install failed"
     log "installed $APK"
   else
     "$ADB" shell pm path "$BUNDLE" >/dev/null 2>&1 || fail "no debug APK at $APK and app not installed (build with: cd expo/android && ./gradlew assembleDebug)"
