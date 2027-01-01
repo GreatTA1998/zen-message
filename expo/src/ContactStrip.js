@@ -7,7 +7,8 @@ import { assignContactAvatars } from './defaultAvatarPick';
 import { DEFAULT_SLOT_STEP, clampScrollX, edgeScrollStep, reorderIds, siblingShiftForIndex, targetIndexFromLayouts } from './contactOrder';
 import { tick } from './feedback';
 import { starKind } from './notifications/policy';
-import { INDICATOR_HEIGHT, ReplyLaterMarker } from './ReplyLaterMarker';
+import { ReplyLaterMarker } from './ReplyLaterMarker';
+import { WILL_REPLY_SOON_LABEL } from './data/willReplySoon.js';
 import { useFont } from './fontPrefs';
 import { normalizeCode } from './people';
 import { bubbleColors } from './messageBubble.js';
@@ -17,36 +18,49 @@ const LONG_PRESS_MS = 350;
 const DRAG_THRESHOLD = 10;
 const STRIP_GAP = 10;
 
+const AVATAR_SIZE = 50;
 const ISLAND_INSET_Y = 7;
+const STRIP_EDGE_GAP = 3;
+const STRIP_PADDING_Y = ISLAND_INSET_Y + STRIP_EDGE_GAP;
 const ISLAND_INSET_X = 6; // beyond the contact's own 2px horizontal padding
 const SELECTED_UNREAD = { top: -5, right: -5 };
 const SELECTED_STAR = { bottom: -3, right: -4 };
 
 /** One island behind the active avatar and name, in the same color as incoming messages. */
-function ContactIsland({ id, marked, styles }) {
+function ContactIsland({ id, styles }) {
   return (
     <View testID={id ? 'contact-indicator-' + id : undefined} pointerEvents="none"
       importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden
-      style={[styles.contactIsland, marked && styles.contactIslandMarked]} />
+      style={styles.contactIsland} />
   );
 }
 
 /** Shared caption so every contact, including the add button, has the same label geometry. */
-function ContactCaption({ id, name, active, marked, styles, mode, scale }) {
+function ContactCaption({ name, active, styles, scale }) {
   return (
-    <>
-      <View style={[styles.contactLabelBox, { marginTop: 9 - 4 * scale, height: 18 * scale }]}>
-        {/* An invisible, identical reference fixes the baseline for bold, Latin and CJK labels. */}
-        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden
-          style={[styles.contactBaseline, { paddingTop: 4 * scale }]}>
-          <Text accessible={false} numberOfLines={1} style={styles.contactBaselineText}>Hg</Text>
-        </View>
-        <Text numberOfLines={1} style={[styles.contactLabel, !active && styles.contactLabelOff]}>{name}</Text>
+    <View style={[styles.contactLabelBox, { marginTop: 9 - 4 * scale, height: 18 * scale }]}>
+      {/* An invisible, identical reference fixes the baseline for bold, Latin and CJK labels. */}
+      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden
+        style={[styles.contactBaseline, { paddingTop: 4 * scale }]}>
+        <Text accessible={false} numberOfLines={1} style={styles.contactBaselineText}>Hg</Text>
       </View>
-      <View testID={id ? 'contact-indicator-slot-' + id : undefined} pointerEvents="none" style={styles.contactIndicator}>
-        {marked ? <ReplyLaterMarker id={id} mode={mode} /> : null}
-      </View>
-    </>
+      <Text numberOfLines={1} style={[styles.contactLabel, !active && styles.contactLabelOff]}>{name}</Text>
+    </View>
+  );
+}
+
+/** Absolute badges on opposite corners of the avatar; they never affect the contact's measured size. */
+function ContactAvatar({ item, id, unreadCount, pending, avatarIndex, star, on, styles, ink, paper, mode }) {
+  return (
+    <View style={styles.contactAvatar}>
+      {unreadCount ? <View testID={'unread-' + item.id} style={[styles.unreadBadge, { backgroundColor: ink }, on && styles.selectedUnreadBadge]} importantForAccessibility="no"><Text style={[styles.unreadText, { color: paper }]}>{unreadCount > 99 ? '99+' : unreadCount}</Text></View> : null}
+      <PersonAvatar id={id} name={item.firstName} uri={item.avatar} avatarIndex={avatarIndex} size={AVATAR_SIZE} dashed={pending} style={unreadCount ? styles.avatarHalo : null} />
+      {star ? <View testID={'notify-star-' + item.id} pointerEvents="none" style={[styles.contactStar, on && styles.selectedStar]} importantForAccessibility="no"><MaterialCommunityIcons name="star" size={12} color={starColor(mode)} /></View> : null}
+      {item.replyLater === true ? (
+        <ReplyLaterMarker id={id} mode={mode} avatarSize={AVATAR_SIZE}
+          ringColor={on ? bubbleColors(true, mode).fill : paper} />
+      ) : null}
+    </View>
   );
 }
 
@@ -82,7 +96,7 @@ function ContactSlot({
         ref={cellRef}
         testID={`contact-${item.id}`}
         accessibilityRole="button"
-        accessibilityLabel={override ? `${name}, getting all notifications` : name}
+        accessibilityLabel={[name, override && 'getting all notifications', item.replyLater === true && WILL_REPLY_SOON_LABEL].filter(Boolean).join(', ')}
         accessibilityHint={hint}
         accessibilityState={{ selected }}
         delayLongPress={LONG_PRESS_MS}
@@ -90,13 +104,9 @@ function ContactSlot({
         onLongPress={onLongPress}
         style={tap([styles.contact, web && styles.noSelect])}
       >
-        {on ? <ContactIsland id={item.id} marked={item.replyLater === true} styles={styles} /> : null}
-        <View>
-          {unreadCount ? <View testID={'unread-' + item.id} style={[styles.unreadBadge, { backgroundColor: ink }, on && styles.selectedUnreadBadge]} importantForAccessibility="no"><Text style={[styles.unreadText, { color: paper }]}>{unreadCount > 99 ? '99+' : unreadCount}</Text></View> : null}
-          <PersonAvatar id={id} name={item.firstName} uri={item.avatar} avatarIndex={avatarIndex} size={50} dashed={pending} style={unreadCount ? styles.avatarHalo : null} />
-          {star ? <View testID={'notify-star-' + item.id} pointerEvents="none" style={[styles.contactStar, on && styles.selectedStar]} importantForAccessibility="no"><MaterialCommunityIcons name="star" size={12} color={starColor(mode)} /></View> : null}
-        </View>
-        <ContactCaption id={item.id} name={name} active={on} marked={item.replyLater === true} styles={styles} mode={mode} scale={fontScale} />
+        {on ? <ContactIsland id={item.id} styles={styles} /> : null}
+        <ContactAvatar item={item} id={id} unreadCount={unreadCount} pending={pending} avatarIndex={avatarIndex} star={star} on={on} styles={styles} ink={ink} paper={paper} mode={mode} />
+        <ContactCaption name={name} active={on} styles={styles} scale={fontScale} />
       </Pressable>
     </Animated.View>
   );
@@ -384,31 +394,29 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
           <View style={styles.plus}>
             <PlusIcon size={22} color={ink} />
           </View>
-          <ContactCaption name="new" active={panel === 'add' || panel === 'group'} styles={styles} mode={colorMode} scale={fontScale} />
+          <ContactCaption name="new" active={panel === 'add' || panel === 'group'} styles={styles} scale={fontScale} />
         </Pressable>
       </ScrollView>
     </View>
   );
 }
 const makeStyles = ({ ink, paper, band, mode, edge }) => StyleSheet.create({
-  contacts: { alignItems: 'flex-start', paddingHorizontal: 12, paddingTop: 10, paddingBottom: 8, gap: STRIP_GAP },
+  contacts: { alignItems: 'flex-start', paddingHorizontal: 12, paddingTop: STRIP_PADDING_Y, paddingBottom: STRIP_PADDING_Y, gap: STRIP_GAP },
   slot: { overflow: 'visible' },
   contact: { position: 'relative', alignItems: 'center', justifyContent: 'flex-start', minWidth: 52, paddingHorizontal: 2 },
   noSelect: Platform.OS === 'web' ? { userSelect: 'none' } : {},
   selectedUnreadBadge: { ...SELECTED_UNREAD, zIndex: 2 },
   selectedStar: { ...SELECTED_STAR, zIndex: 2 },
-  contactIndicator: { position: 'relative', alignSelf: 'stretch', height: INDICATOR_HEIGHT, flexShrink: 0, overflow: 'visible' },
+  contactAvatar: { position: 'relative', width: AVATAR_SIZE, height: AVATAR_SIZE, overflow: 'visible' },
   // Decorative overflow keeps every contact's position and tap target unchanged when selection moves.
   contactIsland: {
     position: 'absolute', top: -ISLAND_INSET_Y, left: -ISLAND_INSET_X, right: -ISLAND_INSET_X,
-    bottom: INDICATOR_HEIGHT - ISLAND_INSET_Y, borderRadius: 18, borderCurve: 'continuous',
+    bottom: -ISLAND_INSET_Y, borderRadius: 18, borderCurve: 'continuous',
     backgroundColor: bubbleColors(true, mode).fill,
     boxShadow: mode === 'dark'
       ? `0 0 0 1px ${edge}`
       : '0 1px 2px rgba(28,28,28,0.08), 0 3px 6px rgba(28,28,28,0.12)',
   },
-  // Include the "Will reply soon" dot when the active contact has one.
-  contactIslandMarked: { bottom: -5 },
   contactStar: { position: 'absolute', zIndex: 1, bottom: -1, right: -2, width: 18, height: 18, borderRadius: 9, backgroundColor: paper, boxShadow: mode === 'dark' ? '0 0 0 1px rgba(255,255,255,0.16), 0 1px 2px rgba(0,0,0,0.35)' : '0 0 0 1px rgba(60,60,67,0.14), 0 1px 2px rgba(0,0,0,0.10)', alignItems: 'center', justifyContent: 'center' },
   unreadBadge: { position: 'absolute', zIndex: 1, top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' }, unreadText: { fontSize: 10, lineHeight: 12, fontWeight: '700' },
   avatarHalo: { shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
@@ -416,5 +424,5 @@ const makeStyles = ({ ink, paper, band, mode, edge }) => StyleSheet.create({
   contactBaseline: { width: 0, flexShrink: 0, overflow: 'hidden', opacity: 0 },
   contactBaselineText: { width: 30, fontSize: 11, lineHeight: 14, fontWeight: '500', includeFontPadding: false },
   contactLabel: { color: ink, fontSize: 11, lineHeight: 14, fontWeight: '700', textAlign: 'center', includeFontPadding: false, maxWidth: '100%' }, contactLabelOff: { color: ink, fontWeight: '500' },
-  plus: { width: 50, height: 50, borderRadius: 25, backgroundColor: mode === 'dark' ? band : 'rgba(255,255,255,0.58)', boxShadow: mode === 'dark' ? '0 0 0 1px rgba(255,255,255,0.14)' : '0 0 0 1px rgba(60,60,67,0.16)', alignItems: 'center', justifyContent: 'center' },
+  plus: { width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: AVATAR_SIZE / 2, backgroundColor: mode === 'dark' ? band : 'rgba(255,255,255,0.58)', boxShadow: mode === 'dark' ? '0 0 0 1px rgba(255,255,255,0.14)' : '0 0 0 1px rgba(60,60,67,0.16)', alignItems: 'center', justifyContent: 'center' },
 });
