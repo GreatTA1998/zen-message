@@ -8,17 +8,20 @@ SHA="$(git rev-parse HEAD)"
 STAMP="$ROOT/.ota-gate/$SHA.ok"
 fail() { echo "eas:update FAIL: $*" >&2; exit 1; }
 
+node scripts/check-named-imports.mjs || fail "named import check failed"
+android_hash="$(node node_modules/@expo/fingerprint/bin/cli.js fingerprint:generate --platform android | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).hash))')"
+[[ "$android_hash" == "3710701e2e425f4b087d6631c840d4b06f568bbd" ]] || fail "Android fingerprint differs ($android_hash)"
 node scripts/fingerprint-guard.mjs --ota || fail "fingerprint differs from native-runtime.json"
 git -C "$TOP" diff --quiet HEAD || fail "working tree dirty — commit first so stamp SHA matches the bundle"
 git -C "$TOP" diff --cached --quiet HEAD || fail "index dirty — commit first"
 if [[ "${OTA_FAST_LANE:-0}" == 1 ]]; then
   git -C "$TOP" fetch -q origin main || fail "fast lane could not fetch origin/main"
-  MAIN_FIX=ca2c3136478e4a45ad08b795f9914f687574b111
+  MAIN_FIX=9a26264c038f1e94cceda7180962a8daeb46df75
   git -C "$TOP" merge-base --is-ancestor "$MAIN_FIX" origin/main || fail "equivalent feature is not on main"
   git -C "$TOP" merge-base --is-ancestor 66eaa404600d11ab8844db7ed45ce32d188133b1 "$SHA" || fail "maintenance base missing"
   while IFS= read -r f; do
     case "$f" in
-      expo/package.json|expo/src/BugReportSheet.js|expo/src/ChatScreen.js|expo/src/ChatSettings.js|expo/src/Snackbar.js|expo/src/ThreadMessage.test.js|expo/src/UpdateBanner.js|expo/src/appUpdate.test.js|expo/src/composerGeometry.js|expo/src/composerGeometry.test.js|expo/src/deletedContact.test.js|expo/src/updateBannerSpace.js|expo/scripts/eas-update.sh|expo/src/ChatScreen.js|expo/src/FileAttachmentBubble.js|expo/src/MessageActions.js|expo/src/ThreadMessage.js|expo/src/saveChatMedia.js|expo/src/saveChatMedia.test.js|expo/src/useMediaUri.js) ;;
+      expo/src/appUpdate.js|expo/src/updateNotice.js|expo/scripts/check-named-imports.mjs|expo/package.json|expo/src/BugReportSheet.js|expo/src/ChatScreen.js|expo/src/ChatSettings.js|expo/src/Snackbar.js|expo/src/ThreadMessage.test.js|expo/src/UpdateBanner.js|expo/src/appUpdate.test.js|expo/src/composerGeometry.js|expo/src/composerGeometry.test.js|expo/src/deletedContact.test.js|expo/src/updateBannerSpace.js|expo/scripts/eas-update.sh|expo/src/ChatScreen.js|expo/src/FileAttachmentBubble.js|expo/src/MessageActions.js|expo/src/ThreadMessage.js|expo/src/saveChatMedia.js|expo/src/saveChatMedia.test.js|expo/src/useMediaUri.js) ;;
       *) fail "unexpected maintenance backport file: $f" ;;
     esac
   done < <(git -C "$TOP" diff --name-only 66eaa404600d11ab8844db7ed45ce32d188133b1 "$SHA")
