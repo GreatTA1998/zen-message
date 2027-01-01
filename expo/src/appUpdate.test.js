@@ -64,7 +64,7 @@ test('snackbar title on download, pending, and applied; checking stays generic',
   assert.equal(bannerFromNative({ ...base, isDownloading: true }).text, 'Downloading update…');
   assert.equal(bannerFromNative({ ...base, isUpdatePending: true }).text, 'Update ready');
   const banner = read('./UpdateBanner.js');
-  assert.match(banner, /u\.isDownloading \|\| u\.isUpdatePending/);
+  assert.match(banner, /u\.isDownloading \|\| pending/);
   assert.match(banner, /downloadedUpdate \|\| u\.availableUpdate/);
   assert.match(banner, /cr\?\.manifest/);
   assert.match(read('../scripts/eas-update.sh'), /OTA_TITLE/);
@@ -79,15 +79,14 @@ test('no forbidden update APIs; UpdateBanner + menu share runningLabel', () => {
   for (const p of ['../App.js', './boot.js', './bootPhase.js', './appUpdate.js', './ChatSettings.js', './Snackbar.js']) {
     assert.doesNotMatch(read(p), FORBIDDEN);
   }
-  // UpdateBanner may reload only from the tap handler: no automatic check/fetch, and reloadAsync never inside an effect or AppState path.
+  // Foreground checks are background-only. UpdateBanner may reload only from the tap handler.
   const ub = read('./UpdateBanner.js');
   assert.doesNotMatch(ub, AUTO_FORBIDDEN);
-  assert.doesNotMatch(ub, /AppState/);
   assert.equal((ub.match(/reloadAsync\s*\(/g) || []).length, 1);
   const restartBody = ub.slice(ub.indexOf('const restart = async () => {'), ub.indexOf('if (!banner || hide)'));
   assert.match(restartBody, /await Updates\.reloadAsync\(\)/);
   for (const effect of ub.match(/useEffect\(\(\) => \{[\s\S]*?\}, \[[^\]]*\]\);/g) || []) assert.doesNotMatch(effect, /reloadAsync|restart/);
-  assert.match(ub, /action=\{tappable \? \{ label: 'Restart', busyLabel: 'Restarting…', busy: restarting, onPress: restart, accessibilityHint: RESTART_HINT \} : undefined\}/);
+  assert.match(ub, /action=\{tappable \? \{ label: 'Restart', busyLabel: 'Restarting…', busy: restarting, onPress: restart, accessibilityHint: RESTART_HINT \}/);
   assert.doesNotMatch(ub, /\sonPress=/);
   assert.match(read('./UpdateBanner.js'), /Updates\.useUpdates\(/);
   assert.doesNotMatch(read('./UpdateBanner.js'), /runningLabel/);
@@ -124,7 +123,8 @@ test('restart is tap-only, guarded against double taps, and recovers if reloadAs
   const ub = read('./UpdateBanner.js');
   assert.match(ub, /if \(restartLock\.current\) return;/);
   assert.match(ub, /restartLock\.current = true;\s*setRestarting\(true\);/);
-  assert.match(ub, /catch \{\s*restartLock\.current = false;\s*setRestarting\(false\);\s*\}/);
+  assert.match(ub, /catch \{\s*recover\(\);\s*\}/);
+  assert.match(ub, /restartTimer\.current = setTimeout\(/);
   assert.match(ub, /busyLabel: 'Restarting…', busy: restarting/);
   const snack = read('./Snackbar.js');
   // Restart is a real pill button: button role, filled ink pill with paper label, tactile pressed state, disabled while restarting.
@@ -135,4 +135,143 @@ test('restart is tap-only, guarded against double taps, and recovers if reloadAs
   assert.match(snack, /actionText: \{ color: paper/);
   assert.match(snack, /action\.busy \? <ActivityIndicator testID=\{`\$\{testID\}-action-spinner`\}/);
   assert.match(snack, /const barPress = action \? undefined : onPress;/);
+});
+
+import {
+  UPDATE_CHECK_TIMEOUT_MS, FOREGROUND_UPDATE_CHECK_MS, UPDATE_DISMISS_MS,
+  createForegroundUpdateChecker, runUpdateCheck, dismissNotice, isNoticeDismissed, noticeOnForeground,
+} from './updateNotice.js';
+
+const never = () => new Promise(() => {});
+const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
+
+test('a stuck check stops waiting after five seconds and a late result downloads in the background', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let resolveCheck;
+  const ready = [];
+  const update = { isNew: true, manifest: { id: 'next' } };
+  let state = 'waiting';
+  const result = runUpdateCheck({
+    checkForUpdateAsync: () => new Promise((r) => { resolveCheck = r; }),
+    fetchUpdateAsync: async () => update,
+  }, { onPending: (v) => ready.push(v) }).then((v) => { state = v; });
+  await flush();
+  t.mock.timers.tick(UPDATE_CHECK_TIMEOUT_MS - 1);
+  await flush();
+  assert.equal(state, 'waiting');
+  t.mock.timers.tick(1);
+  await result;
+  assert.equal(state, 'timeout');
+  resolveCheck({ isAvailable: true, manifest: { id: 'next' } });
+  await flush();
+  assert.deepEqual(ready, [update]);
+});
+
+test('a slow download times out and still offers the update when it finishes', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let finishDownload;
+  let localPending = null;
+  const result = runUpdateCheck({
+    checkForUpdateAsync: async () => ({ isAvailable: true }),
+    fetchUpdateAsync: () => new Promise((r) => { finishDownload = r; }),
+  }, { onPending: (v) => { localPending = v; } });
+  await flush();
+  t.mock.timers.tick(UPDATE_CHECK_TIMEOUT_MS);
+  assert.equal(await result, 'timeout');
+  assert.equal(bannerFromNative({ ...base, isChecking: false }), null);
+  finishDownload({ isNew: true, manifest: { id: 'next' } });
+  await flush();
+  assert.equal(bannerFromNative({ ...base, isUpdatePending: Boolean(localPending) }).kind, 'pending');
+});
+
+test('check and download failures, including synchronous throws and missing APIs, fall through', async () => {
+  const cases = [
+    { checkForUpdateAsync: async () => { throw new Error('offline'); } },
+    { checkForUpdateAsync: () => { throw new Error('unavailable'); } },
+    { checkForUpdateAsync: async () => ({ isAvailable: true }), fetchUpdateAsync: async () => { throw new Error('download failed'); } },
+    { checkForUpdateAsync: async () => ({ isAvailable: true }) },
+    {},
+  ];
+  for (const updates of cases) assert.equal(await runUpdateCheck(updates), 'error');
+  assert.equal(await runUpdateCheck({ checkForUpdateAsync: async () => ({ isAvailable: false }), fetchUpdateAsync: never }), 'none');
+});
+
+test('download notice shows native progress when available and a spinner otherwise', () => {
+  assert.deepEqual(bannerFromNative({ ...base, isDownloading: true, downloadProgress: 0.42 }), {
+    kind: 'downloading', text: 'Downloading update… 42%', ms: null, spin: true,
+  });
+  for (const downloadProgress of [undefined, null, 0, NaN]) {
+    assert.equal(bannerFromNative({ ...base, isDownloading: true, downloadProgress }).text, 'Downloading update…');
+  }
+});
+
+test('dismissed pending update returns on foreground or next launch; another update is not hidden', () => {
+  const pending = bannerFromNative({ ...base, isUpdatePending: true });
+  const dismissed = dismissNotice(pending, 'one');
+  assert.equal(isNoticeDismissed(dismissed, pending, 'one'), true);
+  assert.equal(isNoticeDismissed(dismissed, pending, 'two'), false);
+  assert.equal(isNoticeDismissed(noticeOnForeground(dismissed), pending, 'one'), false);
+  assert.equal(isNoticeDismissed(null, pending, 'one'), false); // fresh launch
+  assert.equal(dismissNotice(bannerFromNative({ ...base, updateId: 'new', lastSeenId: 'old' }), 'one'), null);
+  const checking = dismissNotice(bannerFromNative({ ...base, isChecking: true }), 'one');
+  assert.equal(isNoticeDismissed(checking, pending, 'one'), false);
+  assert.equal(UPDATE_DISMISS_MS, 3600000);
+});
+
+test('dismissal never persists a pending update, and cold starts keep native automatic updates', () => {
+  const ub = read('./UpdateBanner.js');
+  const writes = ub.match(/AsyncStorage\.setItem\([^,]+/g) || [];
+  assert.deepEqual(writes, ['AsyncStorage.setItem(APPLIED_UPDATE_KEY']);
+  const config = JSON.parse(read('../app.json')).expo.updates;
+  assert.equal(config.checkAutomatically, 'ON_LOAD');
+  assert.equal(config.fallbackToCacheTimeout, 0);
+});
+
+test('foreground checks download updates, throttle to ten minutes, and retry after failure', async () => {
+  let time = 0, checks = 0, fetches = 0, fail = false;
+  const ready = [];
+  const check = createForegroundUpdateChecker({
+    isEnabled: true,
+    checkForUpdateAsync: async () => { checks++; if (fail) throw new Error('offline'); return { isAvailable: true, manifest: { id: 'NEXT' } }; },
+    fetchUpdateAsync: async () => { fetches++; return { isNew: true, manifest: { id: 'NEXT' } }; },
+  }, { now: () => time, onPending: (v) => ready.push(v) });
+  assert.equal(await check(), 'skipped');
+  time = FOREGROUND_UPDATE_CHECK_MS;
+  assert.equal(await check(), 'ready');
+  assert.equal(checks, 1);
+  assert.equal(fetches, 1);
+  assert.equal(ready.length, 1);
+  time += 1;
+  assert.equal(await check(), 'skipped');
+  time = FOREGROUND_UPDATE_CHECK_MS * 2;
+  assert.equal(await check({ pendingId: 'next' }), 'ready');
+  assert.equal(checks, 2);
+  assert.equal(fetches, 1, 'an already downloaded update is not downloaded again');
+  time = FOREGROUND_UPDATE_CHECK_MS * 3;
+  fail = true;
+  assert.equal(await check(), 'error');
+  time = FOREGROUND_UPDATE_CHECK_MS * 4;
+  fail = false;
+  assert.equal(await check(), 'ready');
+  assert.equal(checks, 4);
+});
+
+test('foreground check timeout releases the checker for a later foreground', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let time = 0, checks = 0;
+  const check = createForegroundUpdateChecker({
+    isEnabled: true,
+    checkForUpdateAsync: () => { checks++; return never(); },
+    fetchUpdateAsync: never,
+  }, { now: () => time });
+  time = FOREGROUND_UPDATE_CHECK_MS;
+  const first = check();
+  assert.equal(await check(), 'skipped');
+  t.mock.timers.tick(UPDATE_CHECK_TIMEOUT_MS);
+  assert.equal(await first, 'timeout');
+  time += FOREGROUND_UPDATE_CHECK_MS;
+  const second = check({ isChecking: true, timedOut: true });
+  t.mock.timers.tick(UPDATE_CHECK_TIMEOUT_MS);
+  assert.equal(await second, 'timeout');
+  assert.equal(checks, 2);
 });
