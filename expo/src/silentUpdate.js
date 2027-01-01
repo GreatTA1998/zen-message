@@ -1,7 +1,6 @@
 import { clearExternalHandoff, isExternalFlowActive } from './externalFlow.js';
 
-/** Settings "Check now" and the error screen's self-heal give up after this long. */
-export const MANUAL_UPDATE_TIMEOUT_MS = 15 * 1000;
+/** The error screen's self-heal gives up after this long. */
 export const SELF_HEAL_TIMEOUT_MS = 15 * 1000;
 /** Last update id an automatic reload (safe moment or self-heal) launched into, so one update reloads at most once. */
 export const AUTO_RELOAD_KEY = 'zen-message.auto-reloaded-update';
@@ -175,7 +174,7 @@ export function settingsUpdateLabel(version) {
   return `Up to date · ${version || '—'}`;
 }
 
-/** Settings row: a downloaded update offers an immediate restart; otherwise the row offers Check now. */
+/** Settings row: a downloaded update offers an immediate restart; otherwise the row only shows its status. */
 export function settingsUpdateRow({ updates = {}, version, updateId, embedded = false, status = null, platform = 'ios' } = {}) {
   if (platform !== 'web' && pendingUpdateId(updates)) {
     return {
@@ -185,11 +184,10 @@ export function settingsUpdateRow({ updates = {}, version, updateId, embedded = 
     };
   }
   if (platform !== 'web' && updates?.isDownloading) {
-    return { ready: false, text: downloadLabel(updates.downloadProgress), action: 'Check now' };
+    return { ready: false, text: downloadLabel(updates.downloadProgress), action: null };
   }
-  const idle = settingsUpdateLabel(version);
-  const text = status?.phase === 'downloading' ? downloadLabel(updates?.downloadProgress) : status?.text || idle;
-  return { ready: false, text, action: 'Check now' };
+  const text = status?.text || settingsUpdateLabel(version);
+  return { ready: false, text, action: null };
 }
 
 export function downloadLabel(progress) {
@@ -197,53 +195,6 @@ export function downloadLabel(progress) {
     return 'Downloading… ' + Math.min(100, Math.floor(progress * 100)) + '%';
   }
   return 'Downloading…';
-}
-
-/**
- * Settings "Check now": Checking… → Downloading… → Updating… and reload (the user asked), or "Up to date".
- * Gives up with "Couldn't check, try again later" after MANUAL_UPDATE_TIMEOUT_MS. `report(state)` receives
- * { phase, text }.
- */
-export function checkNow(updates, { report = () => {}, platform = 'ios', pendingId = null, timeoutMs = MANUAL_UPDATE_TIMEOUT_MS, beforeReload } = {}) {
-  if (platform === 'web' || !updates?.isEnabled || typeof updates.checkForUpdateAsync !== 'function') {
-    report({ phase: 'done', text: 'Up to date' });
-    return Promise.resolve('none');
-  }
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (status, text) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if (text) report({ phase: 'done', text });
-      resolve(status);
-    };
-    const timer = setTimeout(() => finish('timeout', "Couldn't check, try again later"), timeoutMs);
-    const reload = async (id) => {
-      if (settled) return;
-      report({ phase: 'updating', text: 'Updating…' });
-      clearTimeout(timer);
-      settled = true;
-      try { await beforeReload?.(); } catch { /* best effort */ }
-      try { await updates.reloadAsync(); resolve('reloading'); } catch { report({ phase: 'done', text: "Couldn't check, try again later" }); resolve('error'); }
-    };
-    (async () => {
-      try {
-        if (pendingId) { await reload(pendingId); return; }
-        report({ phase: 'checking', text: 'Checking…' });
-        const check = await updates.checkForUpdateAsync();
-        if (!check?.isAvailable && !check?.isRollBackToEmbedded) { finish('none', 'Up to date'); return; }
-        if (settled) return;
-        report({ phase: 'downloading', text: downloadLabel() });
-        const fetched = await updates.fetchUpdateAsync();
-        const id = fetchedUpdateId(fetched);
-        if (!id) { finish('none', 'Up to date'); return; }
-        await reload(id);
-      } catch {
-        finish('error', "Couldn't check, try again later");
-      }
-    })();
-  });
 }
 
 export const ANNOUNCED_UPDATE_KEY = 'zen-message.announced-update';
