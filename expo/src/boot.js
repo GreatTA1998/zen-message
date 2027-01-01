@@ -7,6 +7,7 @@ import { useTheme } from './chatTheme';
 import { LOGO } from './contacts';
 import { boundaryStateFromError, safeDetail } from './bootPhase';
 import { recordCrashError } from './telemetry';
+import { reportClientError, setTelemetryScreen } from './deviceTelemetry';
 
 export { resolveBootPhase, safeDetail } from './bootPhase';
 
@@ -43,7 +44,7 @@ export function SafeMode({ onRetry, onLogout, detail }) {
 export class ErrorBoundary extends Component {
   state = { error: null };
   static getDerivedStateFromError(error) { return boundaryStateFromError(error); }
-  componentDidCatch(error) { recordCrashError(error); }
+  componentDidCatch(error) { recordCrashError(error); setTelemetryScreen('couldnt-load'); void reportClientError(error, { kind: 'render', fatal: true }); }
   reset = () => { this.setState({ error: null }); this.props.onRetry?.(); };
   render() {
     if (this.state.error) return <SafeMode onRetry={this.reset} onLogout={this.props.onLogout} detail={safeDetail(this.state.error)} />;

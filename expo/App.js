@@ -21,6 +21,7 @@ import { useTheme } from './src/chatTheme';
 import { ErrorBoundary, SafeMode, resolveBootPhase, safeDetail } from './src/boot';
 import { ChatScreen } from './src/ChatScreen';
 import { installRelease, recordCrashError, setCrashUserId, withDiag } from './src/telemetry';
+import { setTelemetryUid } from './src/deviceTelemetry';
 import { isLookupCode, normalizeCode } from './src/people';
 import { clearHarnessToken, clearOutbox, loadHarness, clearDrafts, savePickedContact, setCacheUid } from './src/session';
 import { addPushTokenListener, readExpoPushToken } from './src/push';
@@ -69,6 +70,8 @@ function Root() {
       updateId: Updates.updateId || '', channel: Updates.channel || 'production', label: releaseLabel(),
     });
   }, []);
+
+  useEffect(() => { setTelemetryUid(uid); }, [uid]);
 
   // Any auth teardown must clear unscoped draft/pick so the next account cannot restore them.
   const prevUid = useRef(undefined);
