@@ -42,7 +42,7 @@ const makeStyles = ({ ink }) => StyleSheet.create({
   knobDark: { backgroundColor: '#D1D1D6' },
   text: { color: ink, fontSize: 16, lineHeight: 20, fontWeight: '600' },
   menuRow: { minHeight: 44, paddingVertical: 7 },
-  menuIcon: { width: 17, height: 21, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  menuIcon: { width: 21, height: 21, marginHorizontal: -2, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   menuText: { flex: 1, flexShrink: 1 },
   compactTrack: { width: 44, height: 27, borderRadius: 13.5, flexShrink: 0 },
   compactKnob: { width: 23, height: 23, borderRadius: 11.5 },
