@@ -83,3 +83,39 @@ test('one composer: only ComposerFooter.js implements it; ChatScreen renders it 
   assert.equal(composerHits('X.js', 'export function ReplyComposer() { return <Pressable testID="send" />; }').length, 2);
   assert.equal(composerHits('X.js', 'export const B = () => <ComposerFooter compact onSend={send} />;').length, 0);
 });
+
+test('system flows use withExternalFlow so returning from them does not interrupt them with an update', async () => {
+  const { fileURLToPath } = await import('node:url');
+  const { join, relative } = await import('node:path');
+  const base = fileURLToPath(new URL('../', import.meta.url));
+  const files = [join(base, 'App.js')];
+  const walk = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith('.js') && !e.name.endsWith('.test.js')) files.push(p);
+    }
+  };
+  walk(join(base, 'src'));
+  const systemCall = /^(launch(ImageLibrary|Camera)Async|getDocumentAsync|pickFileAsync|pickDirectoryAsync|request\w*Permissions?Async|preview|openURL|openSettings|shareAsync|signInAsync|openAuthSessionAsync|promptAsync)$/;
+  const hits = [];
+  for (const file of files) {
+    const source = readFileSync(file, 'utf8');
+    const name = relative(base, file);
+    traverse(parse(source, { sourceType: 'module', plugins: ['jsx'] }), {
+      CallExpression(path) {
+        const c = path.node.callee;
+        if (c.type !== 'MemberExpression' || c.computed || c.property.type !== 'Identifier') return;
+        const object = source.slice(c.object.start, c.object.end);
+        const method = c.property.name;
+        if (!systemCall.test(method) && !(object === 'Share' && method === 'share')
+          && !(object === 'GoogleSignin' && ['signIn', 'hasPlayServices'].includes(method))) return;
+        // Following a link in a message is an ordinary departure from the app.
+        if (name === 'src/ThreadMessage.js' && object === 'Linking') return;
+        const wrapped = path.findParent((p) => p.isCallExpression() && p.node.callee.type === 'Identifier' && p.node.callee.name === 'withExternalFlow');
+        if (!wrapped) hits.push(name + ':' + path.node.loc.start.line + ' ' + object + '.' + method);
+      },
+    });
+  }
+  assert.deepEqual(hits, []);
+});

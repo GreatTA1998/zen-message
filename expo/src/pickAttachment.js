@@ -9,7 +9,7 @@ import { validateAudioFile } from './audioFiles.js';
 
 /** "File": any document. Audio files keep the existing audio validation (25 MB, supported formats). */
 export async function pickAnyFile() {
-  const picked = await File.pickFileAsync({ mimeTypes: ['*/*'] });
+  const picked = await withExternalFlow(() => File.pickFileAsync({ mimeTypes: ['*/*'] }));
   if (!picked || picked.canceled || !picked.result) return { canceled: true, file: null, error: null };
   const f = Array.isArray(picked.result) ? picked.result[0] : picked.result;
   const asset = { uri: f.uri, name: f.name, mimeType: f.type || '', size: f.size ?? undefined };

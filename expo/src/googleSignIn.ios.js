@@ -1,3 +1,4 @@
+import { withExternalFlow } from './externalFlow.js';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { GoogleAuthProvider, signInWithCredential } from 'firebase/auth';
 import { firebaseAuth, googleSubjectFromUser, signedInSubject } from './firebaseAuth.js';
@@ -19,7 +20,7 @@ export async function signInWithGoogle(onCredential) {
     const auth = firebaseAuth();
     if (!auth) return { provider: 'google', error: 'firebase_auth_unavailable' };
     ensureConfigured();
-    const result = await GoogleSignin.signIn();
+    const result = await withExternalFlow(() => GoogleSignin.signIn());
     // v17 resolves cancel as { type: 'cancelled' } instead of throwing.
     if (result?.type === 'cancelled') return { provider: 'google', cancelled: true };
     const idToken = result?.data?.idToken || result?.idToken;

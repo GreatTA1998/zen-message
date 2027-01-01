@@ -1,3 +1,4 @@
+import { withExternalFlow } from './externalFlow.js';
 import { Alert, Platform, Share } from 'react-native';
 import { storedAttachmentKind } from './attachments.js';
 import { messageBubbleParts } from './messageBubble.js';
@@ -201,7 +202,7 @@ export async function saveChatMedia(media, notify) {
         local = target;
       }
       clearPreparing();
-      const result = await Share.share({ url: local.uri });
+      const result = await withExternalFlow(() => Share.share({ url: local.uri }));
       if (result.action === Share.sharedAction && result.activityType === 'com.apple.UIKit.activity.SaveToCameraRoll') notify('Saved');
     } else if (Platform.OS === 'android') {
       clearPreparing();
@@ -210,7 +211,7 @@ export async function saveChatMedia(media, notify) {
       const folder = media.kind === 'video' ? 'Movies' : 'Pictures';
       let destination;
       try {
-        destination = await Directory.pickDirectoryAsync('content://com.android.externalstorage.documents/document/primary%3A' + folder);
+        destination = await withExternalFlow(() => Directory.pickDirectoryAsync('content://com.android.externalstorage.documents/document/primary%3A' + folder));
       } catch (error) {
         if (isCancelled(error)) return;
         throw error;
