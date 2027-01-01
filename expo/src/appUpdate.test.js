@@ -347,8 +347,7 @@ test('composer drafts already persist per chat, so a reload keeps them', async (
 });
 
 test('settings row label and Check now states', async () => {
-  assert.equal(settingsUpdateLabel('1.0.5', '2b8f7a19-0000-1111-2222-333333333333'), 'Up to date · 1.0.5 (2b8f7a19)');
-  assert.equal(settingsUpdateLabel('1.0.5', null), 'Up to date · 1.0.5 (embedded)');
+  assert.equal(settingsUpdateLabel('1.0.5'), 'Up to date · 1.0.5');
   const row = read('./UpdateStatusRow.js');
   assert.match(row, /Check now/);
   assert.match(read('./ChatSettings.js'), /<UpdateStatusRow /);
@@ -401,7 +400,7 @@ test('error screen keeps Retry, Log out and Details, and shows the self-heal lin
 
 test('settings row offers Restart now only when a downloaded update is waiting', () => {
   const base = { version: '1.0.5', updateId: '2b8f7a19-0000-1111-2222-333333333333', platform: 'ios' };
-  const idle = { ready: false, text: 'Up to date · 1.0.5 (2b8f7a19)', action: 'Check now' };
+  const idle = { ready: false, text: 'Up to date · 1.0.5', action: 'Check now' };
   assert.deepEqual(settingsUpdateRow({ ...base, updates: { isUpdatePending: false } }), idle);
   const ready = { ready: true, text: 'Update ready', action: 'Restart now' };
   const pending = { isUpdatePending: true, downloadedUpdate: { updateId: 'B' } };
@@ -432,7 +431,7 @@ test('downloaded background updates and embedded builds are visible in the setti
   const base = { version: '1.0.5', updateId: 'abc', embedded: true, platform: 'ios' };
   assert.deepEqual(settingsUpdateRow({ ...base, updates: { isDownloading: true, downloadProgress: 0.25 } }),
     { ready: false, text: 'Downloading… 25%', action: 'Check now' });
-  assert.equal(settingsUpdateRow({ ...base, updates: {} }).text, 'Up to date · 1.0.5 (built-in)');
+  assert.equal(settingsUpdateRow({ ...base, updates: {} }).text, 'Up to date · 1.0.5');
   assert.equal(settingsUpdateRow({ ...base, updates: { isUpdatePending: true, downloadedUpdate: { updateId: 'next' } } }).text, 'Update ready');
 });
 

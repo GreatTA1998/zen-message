@@ -13,7 +13,7 @@ async function savePlace() {
 
 const nativeVersion = nativeApplicationVersion(Platform.OS);
 
-/** Quiet account-menu row: "Up to date · 1.0.5 (2b8f7a19)" with Check now, or "Update ready" with Restart now. */
+/** Quiet account-menu row: "Up to date · 1.0.5" with Check now, or "Update ready" with Restart now. */
 export function UpdateStatusRow({ styles, quiet, tap }) {
   const u = Updates.useUpdates();
   const [status, setStatus] = useState(null), [busy, setBusy] = useState(false);
