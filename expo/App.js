@@ -24,7 +24,7 @@ import { installRelease, recordCrashError, setCrashUserId, withDiag } from './sr
 import { isLookupCode, normalizeCode } from './src/people';
 import { clearHarnessToken, clearOutbox, loadHarness, clearDrafts, savePickedContact, setCacheUid } from './src/session';
 import { addPushTokenListener, readExpoPushToken } from './src/push';
-import { UpdateBanner } from './src/UpdateBanner';
+import { SilentUpdates } from './src/SilentUpdates';
 import { runningLabel } from './src/appUpdate';
 import { useFont } from './src/fontPrefs';
 const MISSING = {
@@ -178,7 +178,7 @@ function Root() {
           onRetryBoot={retryBoot}
         />
       </ErrorBoundary>
-      <UpdateBanner />
+      <SilentUpdates />
     </SafeAreaView>
   );
 }

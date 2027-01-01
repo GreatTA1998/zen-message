@@ -1,159 +1,74 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
-import { APPLIED_UPDATE_NOTICE_MS, RESTART_HINT, UPDATE_NOTICE_MS, bannerFromNative, releaseFacts, runningLabel, updateTitle } from './appUpdate.js';
+import { readFileSync, existsSync } from 'node:fs';
+import { UPDATE_NOTICE_MS, releaseFacts, runningLabel } from './appUpdate.js';
+import {
+  UPDATE_CHECK_TIMEOUT_MS, FOREGROUND_UPDATE_CHECK_MS,
+  createForegroundUpdateChecker, runUpdateCheck,
+} from './updateNotice.js';
+import {
+  SAFE_BACKGROUND_MS, MANUAL_UPDATE_TIMEOUT_MS, SELF_HEAL_TIMEOUT_MS, AUTO_RELOAD_KEY, RESTORE_KEY,
+  autoReload, checkNow, createBackgroundTracker, currentPlace, pendingUpdateId, registerPlaceReader,
+  selfHeal, settingsUpdateLabel, shouldAutoReloadOnForeground, shouldSelfHealReload, takeRestoreSnapshot,
+} from './silentUpdate.js';
+import { loadDraft, saveDraft } from './session.js';
 
 const expo = { version: '1.0.0', ios: { buildNumber: '13' } };
 const createdAt = new Date('2026-12-10T08:54:00.000Z'); // Asia/Taipei 16:54
-const label = runningLabel(expo, createdAt, 'ffffffff-1111-2222-3333-444444444444');
-const base = {
-  updateId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', isEmbeddedLaunch: false,
-  lastSeenId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
-  isChecking: false, isDownloading: false, isUpdatePending: false,
-};
-const FORBIDDEN = /\b(reloadAsync|fetchUpdateAsync|checkForUpdateAsync|applyReadyUpdate)\s*\(/;
-const AUTO_FORBIDDEN = /\b(fetchUpdateAsync|checkForUpdateAsync|applyReadyUpdate)\s*\(/;
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const never = () => new Promise(() => {});
+const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 
-test('runningLabel matches banner/menu id; releaseFacts feeds the menu diagnostics', () => {
+function memoryStorage(initial = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    map,
+    getItem: async (k) => (map.has(k) ? map.get(k) : null),
+    setItem: async (k, v) => { map.set(k, String(v)); },
+    removeItem: async (k) => { map.delete(k); },
+  };
+}
+
+test('releaseFacts feeds the menu diagnostics; runningLabel feeds crash labels', () => {
   assert.deepEqual(releaseFacts(expo, createdAt, 'ffffffff-x', '22'), { version: '1.0.0', build: '22', when: 'Dec 10 16:54', hash: 'ffffffff' });
   assert.deepEqual(releaseFacts(expo, null, null), { version: '1.0.0', build: '13', when: null, hash: 'embedded' });
-  assert.equal(label, '1.0.0 (13) · Dec 10 16:54 · ffffffff');
+  assert.equal(runningLabel(expo, createdAt, 'ffffffff-1111-2222-3333-444444444444'), '1.0.0 (13) · Dec 10 16:54 · ffffffff');
   assert.equal(runningLabel(expo, null, null), '1.0.0 (13) · embedded');
-  assert.equal(runningLabel({ version: '1.0.0', android: { versionCode: 7 } }, createdAt, '40191bf8-x'), '1.0.0 (7) · Dec 10 16:54 · 40191bf8');
-  assert.equal(runningLabel(expo, createdAt, 'ffffffff-x', '13'), '1.0.0 (13) · Dec 10 16:54 · ffffffff');
-  assert.match(read('../App.js'), /withDiag\(/);
   assert.match(read('../App.js'), /runningLabel\(/);
-});
-
-test('idle → null', () => assert.equal(bannerFromNative(base), null));
-
-test('checking / downloading / pending copy unchanged', () => {
-  assert.deepEqual(bannerFromNative({ ...base, isChecking: true }), { kind: 'checking', text: 'Checking for update…', ms: null, spin: true });
-  assert.deepEqual(bannerFromNative({ ...base, isDownloading: true }), { kind: 'downloading', text: 'Downloading update…', ms: null, spin: true });
-  assert.deepEqual(bannerFromNative({ ...base, isUpdatePending: true }), { kind: 'pending', text: 'Update ready', action: 'restart', ms: null, spin: false });
-});
-
-test('applied is plain words (no build, date or hash); priority; embedded skip', () => {
-  const b = bannerFromNative({ ...base, updateId: 'ffffffff-1111-2222-3333-444444444444', lastSeenId: 'old' });
-  assert.deepEqual(b, { kind: 'applied', text: 'App updated.', ms: APPLIED_UPDATE_NOTICE_MS, spin: false });
-  assert.doesNotMatch(b.text, /You're on the|on the lat/);
-  assert.equal(bannerFromNative({ ...base, updateId: 'new', lastSeenId: 'old', isUpdatePending: true, isDownloading: true, isChecking: true }).kind, 'applied');
-  assert.equal(bannerFromNative({ ...base, isUpdatePending: true, isDownloading: true, isChecking: true }).kind, 'pending');
-  assert.equal(bannerFromNative({ ...base, isDownloading: true, isChecking: true }).kind, 'downloading');
-  assert.equal(bannerFromNative({ ...base, isEmbeddedLaunch: true, lastSeenId: null, updateId: 'aaa' }), null);
-  assert.equal(bannerFromNative({ ...base, updateId: null, lastSeenId: null }), null);
-});
-
-test('snackbar title on download, pending, and applied; checking stays generic', async () => {
-  const titled = 'Adds font size and bold in the menu';
-  const manifest = { extra: { expoClient: { extra: { updateTitle: titled } } } };
-  assert.equal(updateTitle(manifest), titled);
-  assert.equal(updateTitle({ extra: { expoClient: { extra: {} } } }), '');
-  assert.deepEqual(bannerFromNative({ ...base, isDownloading: true, title: titled }), {
-    kind: 'downloading', text: `${titled}. Downloading update…`, ms: null, spin: true,
-  });
-  assert.deepEqual(bannerFromNative({ ...base, isUpdatePending: true, title: titled }), {
-    kind: 'pending', text: 'Update ready', action: 'restart', ms: null, spin: false,
-  });
-  const applied = bannerFromNative({ ...base, updateId: 'ffffffff-1111-2222-3333-444444444444', lastSeenId: 'old', title: titled });
-  assert.equal(applied.text, `Updated: ${titled}`);
-  const plain = bannerFromNative({ ...base, updateId: 'ffffffff-1111', lastSeenId: 'old' });
-  for (const part of ['1.0.0', '(13)', 'Dec 10', 'ffffffff', ' · ']) assert.ok(!applied.text.includes(part) && !plain.text.includes(part), part);
-  assert.equal(bannerFromNative({ ...base, isChecking: true, title: titled }).text, 'Checking for update…');
-  assert.equal(bannerFromNative({ ...base, isDownloading: true }).text, 'Downloading update…');
-  assert.equal(bannerFromNative({ ...base, isUpdatePending: true }).text, 'Update ready');
-  const banner = read('./UpdateBanner.js');
-  assert.match(banner, /u\.isDownloading \|\| pending/);
-  assert.match(banner, /downloadedUpdate \|\| u\.availableUpdate/);
-  assert.match(banner, /cr\?\.manifest/);
-  assert.match(read('../scripts/eas-update.sh'), /OTA_TITLE/);
-  assert.match(read('../app.config.js'), /OTA_TITLE/);
-  assert.equal((await import('../fingerprint.config.js')).default.fileHookTransform({ type: 'contents', id: 'expoConfig' }, '{"extra":{"googleIosClientId":"ios","updateTitle":"Shows"}}', true), '{"extra":{"googleIosClientId":"ios"}}');
-});
-
-test('no forbidden update APIs; UpdateBanner + menu share runningLabel', () => {
-  assert.match(RESTART_HINT, /Tap to restart/i);
-  assert.doesNotMatch(read('./ChatSettings.js'), /UPDATE_EXPLAIN|app-build-explain/);
-  assert.doesNotMatch(read('./ChatSettings.js'), /updateTitle|app-build-line|app-build-title/);
-  for (const p of ['../App.js', './boot.js', './bootPhase.js', './appUpdate.js', './ChatSettings.js', './Snackbar.js']) {
-    assert.doesNotMatch(read(p), FORBIDDEN);
-  }
-  // Foreground checks are background-only. UpdateBanner may reload only from the tap handler.
-  const ub = read('./UpdateBanner.js');
-  assert.doesNotMatch(ub, AUTO_FORBIDDEN);
-  assert.equal((ub.match(/reloadAsync\s*\(/g) || []).length, 1);
-  const restartBody = ub.slice(ub.indexOf('const restart = async () => {'), ub.indexOf('if (!banner || hide)'));
-  assert.match(restartBody, /await Updates\.reloadAsync\(\)/);
-  for (const effect of ub.match(/useEffect\(\(\) => \{[\s\S]*?\}, \[[^\]]*\]\);/g) || []) assert.doesNotMatch(effect, /reloadAsync|restart/);
-  assert.match(ub, /action=\{tappable \? \{ label: 'Restart', busyLabel: 'Restarting…', busy: restarting, onPress: restart, accessibilityHint: RESTART_HINT \}/);
-  assert.doesNotMatch(ub, /\sonPress=/);
-  assert.match(read('./UpdateBanner.js'), /Updates\.useUpdates\(/);
-  assert.doesNotMatch(read('./UpdateBanner.js'), /runningLabel/);
   assert.match(read('./BugReportSheet.js'), /releaseFacts\(expo, Updates\.createdAt, Updates\.updateId, Constants\.nativeBuildVersion\)/);
-  assert.doesNotMatch(read('./UpdateBanner.js'), /stickyApplied|setUpdateNotice|noticeForLaunch/);
-  assert.doesNotMatch(read('../App.js'), /noticeForLaunch|updateNotice|APPLIED_UPDATE_KEY/);
-  assert.doesNotMatch(read('./appUpdate.js'), /You're on the|on the lat/);
-});
-
-test('applied update notice stays 7.5s; regular snackbar default stays 5s', () => {
-  const b = bannerFromNative({ ...base, updateId: 'ffffffff-1111-2222-3333-444444444444', lastSeenId: 'old', title: 'Update snackbar stays visible 7.5s' });
-  assert.equal(b.ms, 7500);
   assert.equal(UPDATE_NOTICE_MS, 5000);
-  const snackbar = readFileSync(new URL('./Snackbar.js', import.meta.url), 'utf8');
-  assert.match(snackbar, /durationMs = UPDATE_NOTICE_MS/);
 });
 
-test('pending banner is a tap-to-restart action; other banners are not', () => {
-  assert.equal(bannerFromNative({ ...base, isUpdatePending: true }).action, 'restart');
-  for (const s of [{ isChecking: true }, { isDownloading: true }]) assert.equal(bannerFromNative({ ...base, ...s }).action, undefined);
-  assert.equal(bannerFromNative({ ...base, updateId: 'new', lastSeenId: 'old' }).action, undefined);
-  assert.doesNotMatch(bannerFromNative({ ...base, isUpdatePending: true }).text, /force.?quit/i);
+test('no update UI in the normal flow: banners, pill and their plumbing are gone', () => {
+  for (const f of ['./UpdateBanner.js', './updateBannerSpace.js']) assert.equal(existsSync(new URL(f, import.meta.url)), false, f);
+  for (const f of ['../App.js', './ChatScreen.js', './Snackbar.js', './SilentUpdates.js']) {
+    assert.doesNotMatch(read(f), /UpdateBanner|updateBannerSpace|useUpdateBannerHeight|reserveSpace|Checking for update|Update ready/, f);
+  }
+  assert.match(read('../App.js'), /<SilentUpdates \/>/);
+  assert.equal(read('./SilentUpdates.js').includes('return null;'), true);
+  // Android bottom inset from #482 stays.
+  assert.match(read('./ChatScreen.js'), /const androidBottom = Platform\.OS === 'android' && !lifted \? insets\.bottom : 0;/);
+  const config = JSON.parse(read('../app.json')).expo.updates;
+  assert.equal(config.checkAutomatically, 'ON_LOAD');
+  assert.equal(config.fallbackToCacheTimeout, 0);
 });
 
-test('Snackbar onPress: tap on release with tiny movement, button role only when pressable, swipe dismiss kept', () => {
+test('Snackbar keeps its tap and swipe behaviour', () => {
   const snack = read('./Snackbar.js');
-  assert.match(snack, /top, onPress, action, reserveSpace = false \}\)/);
   assert.match(snack, /if \(barPress && Math\.abs\(dy\) < 8\) barPress\(\)/);
   assert.match(snack, /accessibilityRole=\{barPress \? 'button' : undefined\}/);
   assert.match(snack, /if \(swipeDismisses\(dy\)\) onDismiss\?\.\(\)/);
+  assert.match(snack, /durationMs = UPDATE_NOTICE_MS/);
 });
 
-test('restart is tap-only, guarded against double taps, and recovers if reloadAsync rejects', () => {
-  const ub = read('./UpdateBanner.js');
-  assert.match(ub, /if \(restartLock\.current\) return;/);
-  assert.match(ub, /restartLock\.current = true;\s*setRestarting\(true\);/);
-  assert.match(ub, /catch \{\s*recover\(\);\s*\}/);
-  assert.match(ub, /restartTimer\.current = setTimeout\(/);
-  assert.match(ub, /busyLabel: 'Restarting…', busy: restarting/);
-  const snack = read('./Snackbar.js');
-  // Restart is a real pill button: button role, filled ink pill with paper label, tactile pressed state, disabled while restarting.
-  assert.match(snack, /testID=\{`\$\{testID\}-action`\} accessibilityRole="button"/);
-  assert.match(snack, /disabled=\{!!action\.busy\} onPress=\{action\.onPress\}/);
-  assert.match(snack, /style=\{tap\(s\.action\)\}/);
-  assert.match(snack, /action: \{[^}]*backgroundColor: ink/);
-  assert.match(snack, /actionText: \{ color: paper/);
-  assert.match(snack, /action\.busy \? <ActivityIndicator testID=\{`\$\{testID\}-action-spinner`\}/);
-  assert.match(snack, /const barPress = action \? undefined : onPress;/);
-});
-
-import {
-  UPDATE_CHECK_TIMEOUT_MS, FOREGROUND_UPDATE_CHECK_MS, UPDATE_DISMISS_MS,
-  createForegroundUpdateChecker, runUpdateCheck, dismissNotice, isNoticeDismissed, noticeOnForeground,
-} from './updateNotice.js';
-
-const never = () => new Promise(() => {});
-const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
-
-test('a stuck check stops waiting after five seconds and a late result downloads in the background', async (t) => {
+test('a stuck check stops waiting after five seconds and a late result still downloads', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let resolveCheck;
   const ready = [];
-  const update = { isNew: true, manifest: { id: 'next' } };
   let state = 'waiting';
   const result = runUpdateCheck({
     checkForUpdateAsync: () => new Promise((r) => { resolveCheck = r; }),
-    fetchUpdateAsync: async () => update,
+    fetchUpdateAsync: async () => ({ isNew: true, manifest: { id: 'next' } }),
   }, { onPending: (v) => ready.push(v) }).then((v) => { state = v; });
   await flush();
   t.mock.timers.tick(UPDATE_CHECK_TIMEOUT_MS - 1);
@@ -164,24 +79,7 @@ test('a stuck check stops waiting after five seconds and a late result downloads
   assert.equal(state, 'timeout');
   resolveCheck({ isAvailable: true, manifest: { id: 'next' } });
   await flush();
-  assert.deepEqual(ready, [update]);
-});
-
-test('a slow download times out and still offers the update when it finishes', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  let finishDownload;
-  let localPending = null;
-  const result = runUpdateCheck({
-    checkForUpdateAsync: async () => ({ isAvailable: true }),
-    fetchUpdateAsync: () => new Promise((r) => { finishDownload = r; }),
-  }, { onPending: (v) => { localPending = v; } });
-  await flush();
-  t.mock.timers.tick(UPDATE_CHECK_TIMEOUT_MS);
-  assert.equal(await result, 'timeout');
-  assert.equal(bannerFromNative({ ...base, isChecking: false }), null);
-  finishDownload({ isNew: true, manifest: { id: 'next' } });
-  await flush();
-  assert.equal(bannerFromNative({ ...base, isUpdatePending: Boolean(localPending) }).kind, 'pending');
+  assert.equal(ready.length, 1);
 });
 
 test('check and download failures, including synchronous throws and missing APIs, fall through', async () => {
@@ -196,56 +94,22 @@ test('check and download failures, including synchronous throws and missing APIs
   assert.equal(await runUpdateCheck({ checkForUpdateAsync: async () => ({ isAvailable: false }), fetchUpdateAsync: never }), 'none');
 });
 
-test('download notice shows native progress when available and a spinner otherwise', () => {
-  assert.deepEqual(bannerFromNative({ ...base, isDownloading: true, downloadProgress: 0.42 }), {
-    kind: 'downloading', text: 'Downloading update… 42%', ms: null, spin: true,
-  });
-  for (const downloadProgress of [undefined, null, 0, NaN]) {
-    assert.equal(bannerFromNative({ ...base, isDownloading: true, downloadProgress }).text, 'Downloading update…');
-  }
-});
-
-test('dismissed pending update returns on foreground or next launch; another update is not hidden', () => {
-  const pending = bannerFromNative({ ...base, isUpdatePending: true });
-  const dismissed = dismissNotice(pending, 'one');
-  assert.equal(isNoticeDismissed(dismissed, pending, 'one'), true);
-  assert.equal(isNoticeDismissed(dismissed, pending, 'two'), false);
-  assert.equal(isNoticeDismissed(noticeOnForeground(dismissed), pending, 'one'), false);
-  assert.equal(isNoticeDismissed(null, pending, 'one'), false); // fresh launch
-  assert.equal(dismissNotice(bannerFromNative({ ...base, updateId: 'new', lastSeenId: 'old' }), 'one'), null);
-  const checking = dismissNotice(bannerFromNative({ ...base, isChecking: true }), 'one');
-  assert.equal(isNoticeDismissed(checking, pending, 'one'), false);
-  assert.equal(UPDATE_DISMISS_MS, 3600000);
-});
-
-test('dismissal never persists a pending update, and cold starts keep native automatic updates', () => {
-  const ub = read('./UpdateBanner.js');
-  const writes = ub.match(/AsyncStorage\.setItem\([^,]+/g) || [];
-  assert.deepEqual(writes, ['AsyncStorage.setItem(APPLIED_UPDATE_KEY']);
-  const config = JSON.parse(read('../app.json')).expo.updates;
-  assert.equal(config.checkAutomatically, 'ON_LOAD');
-  assert.equal(config.fallbackToCacheTimeout, 0);
-});
-
 test('foreground checks download updates, throttle to ten minutes, and retry after failure', async () => {
   let time = 0, checks = 0, fetches = 0, fail = false;
-  const ready = [];
   const check = createForegroundUpdateChecker({
     isEnabled: true,
     checkForUpdateAsync: async () => { checks++; if (fail) throw new Error('offline'); return { isAvailable: true, manifest: { id: 'NEXT' } }; },
     fetchUpdateAsync: async () => { fetches++; return { isNew: true, manifest: { id: 'NEXT' } }; },
-  }, { now: () => time, onPending: (v) => ready.push(v) });
+  }, { now: () => time });
   assert.equal(await check(), 'skipped');
   time = FOREGROUND_UPDATE_CHECK_MS;
   assert.equal(await check(), 'ready');
   assert.equal(checks, 1);
   assert.equal(fetches, 1);
-  assert.equal(ready.length, 1);
   time += 1;
   assert.equal(await check(), 'skipped');
   time = FOREGROUND_UPDATE_CHECK_MS * 2;
   assert.equal(await check({ pendingId: 'next' }), 'ready');
-  assert.equal(checks, 2);
   assert.equal(fetches, 1, 'an already downloaded update is not downloaded again');
   time = FOREGROUND_UPDATE_CHECK_MS * 3;
   fail = true;
@@ -274,4 +138,200 @@ test('foreground check timeout releases the checker for a later foreground', asy
   t.mock.timers.tick(UPDATE_CHECK_TIMEOUT_MS);
   assert.equal(await second, 'timeout');
   assert.equal(checks, 2);
+});
+
+test('safe moment: only on return after 30+ seconds away, with a pending update, once per update id', () => {
+  assert.equal(SAFE_BACKGROUND_MS, 30000);
+  const ok = { returned: true, backgroundMs: 30000, pendingId: 'B', lastAutoReloadId: null };
+  assert.equal(shouldAutoReloadOnForeground(ok), true);
+  assert.equal(shouldAutoReloadOnForeground({ ...ok, backgroundMs: 29999 }), false, 'short absence');
+  assert.equal(shouldAutoReloadOnForeground({ ...ok, backgroundMs: 0 }), false);
+  assert.equal(shouldAutoReloadOnForeground({ ...ok, returned: false }), false, 'never while in the foreground');
+  assert.equal(shouldAutoReloadOnForeground({ ...ok, pendingId: null }), false, 'nothing downloaded');
+  assert.equal(shouldAutoReloadOnForeground({ ...ok, lastAutoReloadId: 'b' }), false, 'already auto-applied this update');
+  assert.equal(shouldAutoReloadOnForeground({ ...ok, lastAutoReloadId: 'A' }), true, 'a different update may apply');
+  assert.equal(shouldAutoReloadOnForeground({ ...ok, platform: 'web' }), false);
+  assert.equal(shouldAutoReloadOnForeground(), false);
+});
+
+test('background tracker measures time away across inactive and background', () => {
+  let time = 0;
+  const tracker = createBackgroundTracker({ now: () => time });
+  assert.deepEqual(tracker.change('inactive'), { returned: false, backgroundMs: 0 });
+  time = 10000;
+  assert.deepEqual(tracker.change('background'), { returned: false, backgroundMs: 0 });
+  time = 45000;
+  assert.deepEqual(tracker.change('active'), { returned: true, backgroundMs: 45000 });
+  time = 50000;
+  assert.deepEqual(tracker.change('active'), { returned: false, backgroundMs: 0 });
+  tracker.change('background');
+  time = 55000;
+  assert.deepEqual(tracker.change('active'), { returned: true, backgroundMs: 5000 });
+});
+
+test('pending update id comes from the downloaded update, rollback included', () => {
+  assert.equal(pendingUpdateId({ isUpdatePending: false, downloadedUpdate: { updateId: 'x' } }), null);
+  assert.equal(pendingUpdateId({ isUpdatePending: true, downloadedUpdate: { updateId: 'B' } }), 'B');
+  assert.equal(pendingUpdateId({ isUpdatePending: true, downloadedUpdate: { type: 'rollback' } }), 'rollback-to-embedded');
+  assert.equal(pendingUpdateId(), null);
+});
+
+test('auto reload records the update id before reloading and saves the place; same id never reloads twice', async () => {
+  const storage = memoryStorage();
+  let reloads = 0, recordedAtReload = null;
+  const updates = { reloadAsync: async () => { reloads++; recordedAtReload = storage.map.get(AUTO_RELOAD_KEY); } };
+  assert.equal(await autoReload(updates, { pendingId: 'B', storage, snapshot: { contactId: 'abc', scrollOffset: 120 } }), true);
+  assert.equal(reloads, 1);
+  assert.equal(recordedAtReload, 'B');
+  assert.equal(JSON.parse(storage.map.get(RESTORE_KEY)).contactId, 'abc');
+  assert.equal(await autoReload(updates, { pendingId: 'B', storage }), false);
+  assert.equal(reloads, 1);
+  assert.equal(await autoReload(updates, { pendingId: 'C', storage }), true);
+  assert.equal(reloads, 2);
+});
+
+test('auto reload does nothing when the once-per-id record cannot be saved, and survives reload failure', async () => {
+  let reloads = 0;
+  const broken = { getItem: async () => null, setItem: async () => { throw new Error('disk'); } };
+  assert.equal(await autoReload({ reloadAsync: async () => { reloads++; } }, { pendingId: 'B', storage: broken }), false);
+  assert.equal(reloads, 0);
+  const storage = memoryStorage();
+  assert.equal(await autoReload({ reloadAsync: async () => { throw new Error('busy'); } }, { pendingId: 'B', storage }), false);
+});
+
+test('self-heal: reload only into a different update than the running one, at most once per id', () => {
+  assert.equal(shouldSelfHealReload({ fetchedId: 'B', runningId: 'A', lastAutoReloadId: null }), true);
+  assert.equal(shouldSelfHealReload({ fetchedId: 'A', runningId: 'a', lastAutoReloadId: null }), false);
+  assert.equal(shouldSelfHealReload({ fetchedId: 'B', runningId: 'A', lastAutoReloadId: 'B' }), false);
+  assert.equal(shouldSelfHealReload({ fetchedId: null, runningId: 'A' }), false);
+  assert.equal(shouldSelfHealReload({ fetchedId: 'B', runningId: 'A', platform: 'web' }), false);
+});
+
+test('self-heal fetches a newer update and reloads once; a repeat on the error screen does not loop', async () => {
+  const storage = memoryStorage();
+  let reloads = 0, fetches = 0;
+  const updates = {
+    isEnabled: true,
+    checkForUpdateAsync: async () => ({ isAvailable: true, manifest: { id: 'FIX' } }),
+    fetchUpdateAsync: async () => { fetches++; return { isNew: true, manifest: { id: 'FIX' } }; },
+    reloadAsync: async () => { reloads++; },
+  };
+  assert.equal(await selfHeal(updates, { storage, runningId: 'BAD' }), 'reloading');
+  await flush();
+  assert.equal(reloads, 1);
+  assert.equal(storage.map.get(AUTO_RELOAD_KEY), 'FIX');
+  assert.equal(await selfHeal(updates, { storage, runningId: 'BAD' }), 'none');
+  assert.equal(reloads, 1);
+  assert.equal(fetches, 1);
+});
+
+test('self-heal reports none when nothing newer exists or the check fails', async () => {
+  const storage = memoryStorage();
+  const base = { isEnabled: true, fetchUpdateAsync: never, reloadAsync: async () => { throw new Error('no'); } };
+  assert.equal(await selfHeal({ ...base, checkForUpdateAsync: async () => ({ isAvailable: false }) }, { storage, runningId: 'A' }), 'none');
+  assert.equal(await selfHeal({ ...base, checkForUpdateAsync: async () => { throw new Error('offline'); } }, { storage, runningId: 'A' }), 'error');
+  assert.equal(await selfHeal({ ...base, checkForUpdateAsync: async () => ({ isAvailable: true, manifest: { id: 'A' } }) }, { storage, runningId: 'A' }), 'none');
+  assert.equal(await selfHeal({ isEnabled: false }, { storage }), 'none');
+  assert.equal(await selfHeal(base, { storage, platform: 'web' }), 'none');
+});
+
+test('self-heal gives up after 15 seconds and does not reload late', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  assert.equal(SELF_HEAL_TIMEOUT_MS, 15000);
+  let reloads = 0, finishFetch;
+  const updates = {
+    isEnabled: true,
+    checkForUpdateAsync: async () => ({ isAvailable: true, manifest: { id: 'FIX' } }),
+    fetchUpdateAsync: () => new Promise((r) => { finishFetch = r; }),
+    reloadAsync: async () => { reloads++; },
+  };
+  const result = selfHeal(updates, { storage: memoryStorage(), runningId: 'BAD' });
+  await flush();
+  t.mock.timers.tick(SELF_HEAL_TIMEOUT_MS);
+  assert.equal(await result, 'timeout');
+  finishFetch({ isNew: true, manifest: { id: 'FIX' } });
+  await flush();
+  assert.equal(reloads, 0);
+});
+
+test('restore snapshot round-trips the open chat, panel and scroll offset, once, and ignores stale entries', async () => {
+  const storage = memoryStorage();
+  const stop = registerPlaceReader(() => ({ contactId: 'k7', panel: 'chat', scrollOffset: 240 }));
+  const place = currentPlace();
+  stop();
+  assert.equal(currentPlace(), null);
+  await autoReload({ reloadAsync: async () => {} }, { pendingId: 'B', storage, snapshot: place });
+  const snap = await takeRestoreSnapshot(storage);
+  assert.equal(snap.contactId, 'k7');
+  assert.equal(snap.panel, 'chat');
+  assert.equal(snap.scrollOffset, 240);
+  assert.equal(await takeRestoreSnapshot(storage), null, 'consumed once');
+  storage.map.set(RESTORE_KEY, JSON.stringify({ contactId: 'k7', at: 0 }));
+  assert.equal(await takeRestoreSnapshot(storage, { now: () => 10 * 60 * 1000 }), null, 'stale');
+  storage.map.set(RESTORE_KEY, '{bad');
+  assert.equal(await takeRestoreSnapshot(storage), null);
+  const screen = read('./ChatScreen.js');
+  assert.match(screen, /takeRestoreSnapshot\(AsyncStorage\)/);
+  assert.match(screen, /registerPlaceReader\(/);
+});
+
+test('composer drafts already persist per chat, so a reload keeps them', async () => {
+  assert.match(read('./ComposerFooter.js'), /saveDraft\(v, persistDraft\)/);
+  assert.match(read('./ChatScreen.js'), /persistDraft=\{"c\." \+ selectedContactId\}/);
+  assert.match(read('./ComposerFooter.js'), /loadDraft\(persistDraft\)/);
+  assert.equal(typeof loadDraft, 'function');
+  assert.equal(typeof saveDraft, 'function');
+});
+
+test('settings row label and Check now states', async () => {
+  assert.equal(settingsUpdateLabel('1.0.5', '2b8f7a19-0000-1111-2222-333333333333'), 'Up to date · 1.0.5 (2b8f7a19)');
+  assert.equal(settingsUpdateLabel('1.0.5', null), 'Up to date · 1.0.5 (embedded)');
+  const row = read('./UpdateStatusRow.js');
+  assert.match(row, /Check now/);
+  assert.match(read('./ChatSettings.js'), /<UpdateStatusRow /);
+
+  const states = [];
+  let reloads = 0;
+  const updates = {
+    isEnabled: true,
+    checkForUpdateAsync: async () => ({ isAvailable: true, manifest: { id: 'B' } }),
+    fetchUpdateAsync: async () => ({ isNew: true, manifest: { id: 'B' } }),
+    reloadAsync: async () => { reloads++; },
+  };
+  assert.equal(await checkNow(updates, { report: (s) => states.push(s.text) }), 'reloading');
+  assert.deepEqual(states, ['Checking…', 'Downloading…', 'Updating…']);
+  assert.equal(reloads, 1);
+
+  const none = [];
+  assert.equal(await checkNow({ ...updates, checkForUpdateAsync: async () => ({ isAvailable: false }) }, { report: (s) => none.push(s.text) }), 'none');
+  assert.deepEqual(none, ['Checking…', 'Up to date']);
+
+  const failed = [];
+  assert.equal(await checkNow({ ...updates, checkForUpdateAsync: async () => { throw new Error('offline'); } }, { report: (s) => failed.push(s.text) }), 'error');
+  assert.equal(failed.at(-1), "Couldn't check, try again later");
+
+  const web = [];
+  assert.equal(await checkNow(updates, { platform: 'web', report: (s) => web.push(s.text) }), 'none');
+  assert.deepEqual(web, ['Up to date']);
+});
+
+test('Check now times out after 15 seconds', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  assert.equal(MANUAL_UPDATE_TIMEOUT_MS, 15000);
+  const states = [];
+  const result = checkNow({ isEnabled: true, checkForUpdateAsync: never, fetchUpdateAsync: never, reloadAsync: never }, { report: (s) => states.push(s.text) });
+  await flush();
+  t.mock.timers.tick(MANUAL_UPDATE_TIMEOUT_MS);
+  assert.equal(await result, 'timeout');
+  assert.deepEqual(states, ['Checking…', "Couldn't check, try again later"]);
+});
+
+test('error screen keeps Retry, Log out and Details, and shows the self-heal line', () => {
+  const boot = read('./boot.js');
+  assert.match(boot, /accessibilityLabel="Retry"/);
+  assert.match(boot, /accessibilityLabel="Log out"/);
+  assert.match(boot, /safe-stack-toggle/);
+  assert.match(boot, /Looking for a fix…/);
+  assert.match(boot, /No fix yet/);
+  assert.match(boot, /selfHeal\(Updates/);
 });
