@@ -145,7 +145,6 @@ test('mintToken refuses when provider and email map to different uids', async ()
   );
 });
 
-/** R33: signed-in link attaches a second provider; refuses stealing another uid's provider. */
 test('linkIdentity attaches a second provider; refuses foreign provider', async () => {
   const auth = { createCustomToken: async (uid) => `tok:${uid}` };
   const db = fakeDb({

@@ -6,7 +6,6 @@ import { createTokenVerifier } from './signInToken.js';
 
 const IDENTS = 'zenIdentities';
 const expected = (code) => Object.assign(new Error(code), { code, expected: true });
-/** IdP aliases only — ignore `email:` (ops tombstones live in `zenMeta/`, not here). */
 export const idpKeys = (ids) => ids.filter((id) => id.startsWith('apple:') || id.startsWith('google:'));
 
 async function deleteQuery(db, query) {
@@ -101,7 +100,6 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
       return { customToken: await auth.createCustomToken(uid), uid };
     },
 
-    /** Attach a verified Apple/Google token to the signed-in Zen uid (R33). */
     async linkIdentity({ uid, idToken } = {}) {
       if (!isUid(uid)) throw expected('sign_in_required');
       const { provider, subject, email } = await verify(idToken);
@@ -109,7 +107,6 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
       return { ok: true, provider };
     },
 
-    /** Linked IdPs for a Zen uid — `apple:` / `google:` only (never `email:`). */
     async listProviders(uid) {
       if (!uid) return [];
       const snap = await idents.where('uid', '==', uid).get();
@@ -124,10 +121,6 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
       // Kept so people who had this account as a contact can see "<Name> deleted their account."
       const firstName = String((await profiles.doc(uid).get()).data()?.firstName || '').trim();
       const batch = db.batch();
-      idSnap.docs.forEach((doc) => {
-        if (doc.id.startsWith('google:')) googleSubjects.push(doc.id.slice(7));
-        batch.delete(doc.ref);
-      });
       // Mark peers first: the contact list and the name are only readable while this account still exists, and a
       // failure here leaves the account intact so a retry can finish. Deleting first stranded peers with active edges.
       const contacts = await users.doc(uid).collection('contacts').listDocuments();
@@ -148,6 +141,13 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
       batch.delete(users.doc(uid));
       batch.delete(db.doc(`zenNotify/${uid}`));
       await batch.commit();
+      // Identities go after the profile so a link that raced the first read cannot map a recycled uid.
+      const sweep = db.batch();
+      (await idents.where('uid', '==', uid).get()).docs.forEach((doc) => {
+        if (doc.id.startsWith('google:')) googleSubjects.push(doc.id.slice(7));
+        sweep.delete(doc.ref);
+      });
+      await sweep.commit();
 
       for (let i = 0; i < contacts.length; i += 400) {
         const b = db.batch();
