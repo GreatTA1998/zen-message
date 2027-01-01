@@ -181,6 +181,29 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.uid == uid();
     }
 
+    // Device telemetry: each install reports its build/update status to deviceStatus/{uid}_{installId}.
+    // Owner writes only its own docs; nobody reads from a client (admin reads with the service account).
+    function telemetryId(v) { return v is string && v.matches('^[a-f0-9]{8,32}$'); }
+    function ownTelemetryDoc(d) {
+      return signedIn() && d.uid == uid() && telemetryId(d.installId) && d.keys().size() <= 30;
+    }
+    match /deviceStatus/{docId} {
+      allow read: if false;
+      allow create, update: if ownTelemetryDoc(request.resource.data)
+        && docId == uid() + '_' + request.resource.data.installId
+        && request.resource.data.lastSeen == request.time;
+      allow delete: if signedIn() && resource.data.uid == uid();
+    }
+
+    // JS error reports: clientErrors/{uid}_{installId}_{suffix}. Same ownership rule.
+    match /clientErrors/{docId} {
+      allow read: if false;
+      allow create: if ownTelemetryDoc(request.resource.data)
+        && docId.matches('^' + uid() + '_' + request.resource.data.installId + '_[a-z0-9]{1,20}$')
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.message is string && request.resource.data.message.size() <= 500;
+    }
+
     match /zenCodes/{code} {
       allow get: if signedIn() && code.matches('^[0-9]{2,}$');
     }

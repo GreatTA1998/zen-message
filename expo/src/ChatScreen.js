@@ -54,6 +54,7 @@ import { dropLegacyOpenedAt, takeLegacyOpenedAt, loadArchivedContacts, loadConta
 import { createOutbox } from './outbox';
 import { keyboardShiftConfig, useKeyboardInset } from './useKeyboardInset';
 import { useThreadZoom } from './useThreadZoom';
+import { setTelemetryScreen } from './deviceTelemetry';
 import { keyboardShift } from './keyboardShift';
 import { Snackbar, composerLift } from './Snackbar';
 import { chatMedia, photoMedia, saveChatMedia, saveMediaLabel } from './saveChatMedia';
@@ -118,6 +119,7 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
   const contacts = useMemo(() => filterAndOrderContacts(rawContacts, { order: contactOrder, archived: archivedContacts, latestInbound }), [rawContacts, contactOrder, archivedContacts, latestInbound]);
   const placeRef = useRef(null);
   useEffect(() => registerPlaceReader(() => placeRef.current), []);
+  useEffect(() => { setTelemetryScreen(pickedId ? 'chat' : 'inbox'); }, [pickedId]);
   const selectedContactId = normalizeCode(contacts.find((c) => normalizeCode(c.id) === normalizeCode(pickedId))?.id || contacts[0]?.id) || null, lastRead = inbox?.lastRead, readLoaded = lastRead !== undefined;
   placeRef.current = { contactId: selectedContactId, panel, scrollOffset: scrollOffsetRef.current };
   const thread = useThread(inbox?.user?.id, selectedContactId);
