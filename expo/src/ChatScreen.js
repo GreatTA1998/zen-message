@@ -21,10 +21,10 @@ import { chatSceneAsset } from './chatScenes';
 import { formatTimeDivider, timeDividerMap } from './timeDividers';
 import { ComposerFooter } from './ComposerFooter';
 import { composerFootBottom } from './composerGeometry';
-import { useUpdateBannerHeight } from './updateBannerSpace';
+import { registerPlaceReader, takeRestoreSnapshot } from './silentUpdate';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ThreadMessage } from './ThreadMessage';
-import { doc } from 'firebase/firestore';
-import { firestoreDb } from './data/firebase';
+import { doc, firestoreDb } from './data/firebase';
 import { useSnapshot } from './data/useSnapshot';
 import { WILL_REPLY_SOON, lastOwnMessageId, willReplySoonDocId, willReplySoonFrom, willReplySoonText } from './data/willReplySoon';
 import { beginAnchor, cancelAnchor, createAnchorState, noteCellLayout, noteContentSize, resolveAnchor } from './threadScrollAnchor';
@@ -94,16 +94,36 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
     noteCellLayout(anchorRef.current, rootId, height, cellHeightsRef.current);
     applyAnchor();
   };
-  const onThreadContentSize = (_w, height) => { noteContentSize(anchorRef.current, height); applyAnchor(); };
+  const onThreadContentSize = (_w, height) => {
+    noteContentSize(anchorRef.current, height);
+    applyAnchor();
+    const restore = restoreScrollRef.current;
+    if (restore && normalizeCode(restore.contactId) === normalizeCode(selectedContactId)) listRef.current?.scrollToOffset({ offset: restore.offset, animated: false });
+  };
   const focusRequest = useRef(0), outboxRef = useRef(null), ownerRef = useRef(''), layerRef = useRef(null);
   const [keyboardInset, , kbDuration] = useKeyboardInset(), insets = useSafeAreaInsets(), lifted = keyboardInset > 0, footBottom = composerFootBottom({ os: Platform.OS, bottomInset: insets.bottom, keyboardOpen: lifted }), hideChrome = Platform.OS !== 'web' && lifted && panel === 'chat', stripPad = hideChrome ? 0 : headerH, { styles, quiet, ink, paper, modeIcon } = useTheme(makeStyles), { scale: fontScale } = useFont();
   useEffect(() => { loadPickedContact().then((id) => { if (id) setPickedId(id); }); }, []);
+  // Silent update reloads save where the user was; put it back once so the reload feels seamless.
+  const restoreScrollRef = useRef(null);
+  useEffect(() => {
+    let live = true;
+    takeRestoreSnapshot(AsyncStorage).then((snap) => {
+      if (!live || !snap) return;
+      if (snap.contactId) setPickedId(snap.contactId);
+      if (['chat', 'add', 'group', 'request'].includes(snap.panel)) setPanel(snap.panel);
+      if (snap.contactId && Number.isFinite(snap.scrollOffset) && snap.scrollOffset > 0) restoreScrollRef.current = { contactId: snap.contactId, offset: snap.scrollOffset };
+    });
+    return () => { live = false; };
+  }, []);
   // Header collapse is derived from the keyboard: the slide eases with the iOS keyboard curve & duration, and nothing here touches focus or menus.
   const kbTiming = web ? { duration: 0 } : keyboardShiftConfig(kbDuration);
   const chrome = useDerivedValue(() => withTiming(hideChrome ? 1 : 0, kbTiming), [hideChrome, kbDuration]), topFx = useAnimatedStyle(() => ({ transform: [{ translateY: -headerH * chrome.value }] }));
   const state = inbox?.state, rawContacts = inbox?.contacts ?? [], latestInbound = useMemo(() => latestInboundByContact(state?.messages), [state?.messages]);
   const contacts = useMemo(() => filterAndOrderContacts(rawContacts, { order: contactOrder, archived: archivedContacts, latestInbound }), [rawContacts, contactOrder, archivedContacts, latestInbound]);
+  const placeRef = useRef(null);
+  useEffect(() => registerPlaceReader(() => placeRef.current), []);
   const selectedContactId = normalizeCode(contacts.find((c) => normalizeCode(c.id) === normalizeCode(pickedId))?.id || contacts[0]?.id) || null, lastRead = inbox?.lastRead, readLoaded = lastRead !== undefined;
+  placeRef.current = { contactId: selectedContactId, panel, scrollOffset: scrollOffsetRef.current };
   const thread = useThread(inbox?.user?.id, selectedContactId);
   const { savedStickers, patchSticker } = useStickers(inbox?.user?.id);
   const people = inbox?.people ?? {}, blocked = inbox?.blocked, blockedIds = useMemo(() => (blocked ?? []).map((b) => b.id), [blocked]), directs = rawContacts.filter((c) => !isGroupId(c.id) && (c.status === 'active' || !c.status)), group = contacts.find((c) => c.id === groupSheet && isGroupId(c.id));
@@ -390,10 +410,8 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { close(); return true; });
     return () => sub.remove();
   }, [layerOpen, deferMenuOpen, replyingTo]);
-  const updateHeight = useUpdateBannerHeight();
-  const updateArea = updateHeight ? (showComposer ? composerH + footBottom : Math.max(16, insets.bottom)) + 8 + updateHeight : 0;
   const androidBottom = Platform.OS === 'android' && !lifted ? insets.bottom : 0;
-  const otherPanelBottom = updateArea ? updateArea + 8 : Math.max(androidBottom, 0);
+  const otherPanelBottom = Math.max(androidBottom, 0);
   const panelBottomStyle = otherPanelBottom ? { paddingBottom: otherPanelBottom } : null;
   const { zoomProps, recordZoom } = useThreadZoom(listRef, selectedContactId + ':' + fontScale);
   return (
@@ -422,8 +440,8 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
           {panel === 'chat' && contactDeleted ? <View testID="thread-deleted" style={[styles.pendingMain, { paddingTop: stripPad }, panelBottomStyle]}><Text style={styles.pendingText}>{contact.firstName ? (redacted ? '••' : contact.firstName) + ' deleted their account.' : 'This account was deleted.'}</Text><Pressable testID="remove-chat" accessibilityRole="button" accessibilityLabel="Remove chat" onPress={() => { const id = contact.id; removeChat(id).then(() => syncPickedAfterRemoval(id)).catch(() => flashNotice('Could not remove chat. Try again.', true)); }} style={tap(styles.removeChat)}><Text style={styles.removeChatText}>Remove chat</Text></Pressable></View> : null}
           {panel === 'chat' && !contactDeleted && (contactPendingOut || !contact) ? <View testID="thread-empty" style={[styles.pendingMain, { paddingTop: stripPad }, panelBottomStyle]}><Text style={styles.pendingText}>{contact ? `Waiting for ${redacted ? '••' : contact.firstName || contact.id} to accept.` : 'Tap + new contact to add someone.'}</Text></View> : null}
           {panel === 'chat' && contact && !contactPendingOut && !contactDeleted ? (
-            <View style={[styles.stage, updateArea ? { marginBottom: updateArea, overflow: 'hidden' } : null]}>
-            <FlatList ref={listRef} key={selectedContactId + ':' + fontScale} testID="thread" inverted data={messages} keyExtractor={(m) => m.id} renderItem={({ item }) => <View onLayout={(e) => onRootLayout(item.id, e.nativeEvent.layout.height)}>{renderMessage(item, 0)}</View>} style={styles.stage} contentContainerStyle={[styles.threadContent, { flexGrow: 1, paddingBottom: stripPad + 22, paddingTop: updateArea ? 8 : (composerOn ? composerH : 0) + footBottom + 16 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false} contentInsetAdjustmentBehavior="never" scrollEventThrottle={16} onContentSizeChange={onThreadContentSize} onScrollBeginDrag={() => cancelAnchor(anchorRef.current)} {...zoomProps} onScroll={(e) => { const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent; recordZoom?.(e.nativeEvent); scrollOffsetRef.current = contentOffset.y; if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 32) thread.loadOlder(); }} />
+            <View style={styles.stage}>
+            <FlatList ref={listRef} key={selectedContactId + ':' + fontScale} testID="thread" inverted data={messages} keyExtractor={(m) => m.id} renderItem={({ item }) => <View onLayout={(e) => onRootLayout(item.id, e.nativeEvent.layout.height)}>{renderMessage(item, 0)}</View>} style={styles.stage} contentContainerStyle={[styles.threadContent, { flexGrow: 1, paddingBottom: stripPad + 22, paddingTop: (composerOn ? composerH : 0) + footBottom + 16 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false} contentInsetAdjustmentBehavior="never" scrollEventThrottle={16} onContentSizeChange={onThreadContentSize} onScrollBeginDrag={() => { cancelAnchor(anchorRef.current); restoreScrollRef.current = null; }} {...zoomProps} onScroll={(e) => { const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent; recordZoom?.(e.nativeEvent); scrollOffsetRef.current = contentOffset.y; if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 32) thread.loadOlder(); }} />
             </View>
           ) : null}
           {deferMenuOpen ? <Pressable testID="menu-backdrop" accessibilityLabel="Close menu" onPress={closeAllMenus} style={StyleSheet.absoluteFill} /> : null}
