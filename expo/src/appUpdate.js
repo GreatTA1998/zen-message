@@ -1,5 +1,6 @@
+import { SNACKBAR_TIMING } from './snackbarTiming.js';
 /** Updates download silently and apply on the next cold launch or at a safe moment (SilentUpdates). */
-export const UPDATE_NOTICE_MS = 5000;
+export const UPDATE_NOTICE_MS = SNACKBAR_TIMING.defaultVisibleMs;
 
 /** Version, native build, update date (Asia/Taipei) and short update hash for the menu diagnostics. */
 export function releaseFacts(expo, createdAt, updateId, nativeBuild) {
