@@ -28,11 +28,14 @@ export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDelet
   const photo = useMediaUri(hasPhoto ? photoUri : null);
   return (
     <View testID="account-menu" style={{ width: 300 }}>
-      <View style={styles.idRow}>
-        <Pressable testID="account-id" accessibilityRole="text" accessibilityLabel={`ID ${userId}`} onLongPress={crashTestEnabled ? () => { try { crashTest(); } catch { /* no native SDK */ } } : undefined} delayLongPress={1200} style={[styles.menuRow, { flex: 1 }]}>
+      <View style={[styles.idRow, styles.identityRow]}>
+        <Pressable testID="profile-photo" accessibilityRole="button" accessibilityLabel="Profile photo" onPress={hasPhoto ? onPhotoOptions : () => onPhoto(false)} hitSlop={2} style={tap(styles.photoAvatar)}>
+          {hasPhoto && photo ? <Image testID="profile-photo-preview" source={{ uri: photo }} resizeMode="cover" style={styles.photoPreview} /> : <Feather name="camera" size={19} color={quiet} />}
+        </Pressable>
+        <Pressable testID="account-id" accessibilityRole="text" accessibilityLabel={`ID ${userId}`} onLongPress={crashTestEnabled ? () => { try { crashTest(); } catch { /* no native SDK */ } } : undefined} delayLongPress={1200} style={[styles.menuRow, styles.identityId]}>
           <Text style={styles.menuText}>ID {userId}</Text>
         </Pressable>
-        <Pressable testID="account-more" accessibilityRole="button" accessibilityLabel="More" accessibilityState={{ expanded: more }} onPress={() => setMore((v) => !v)} hitSlop={8} style={tap(styles.more)}><Feather name="more-vertical" size={18} color={quiet} /></Pressable>
+        <Pressable testID="account-more" accessibilityRole="button" accessibilityLabel="More" accessibilityState={{ expanded: more }} onPress={() => setMore((v) => !v)} hitSlop={8} style={tap(styles.more)}><Feather name="more-horizontal" size={18} color={quiet} /></Pressable>
       </View>
       {more ? <Pressable testID="delete-account-button" accessibilityRole="button" accessibilityLabel="Delete account" onPress={onDeleteAccount} style={tap(styles.menuRow)}><Text style={[styles.menuText, styles.menuTextAlert]}>Delete account</Text></Pressable> : null}
       {blocked.length ? menuPress(styles, 'blocked-people', `Blocked (${blocked.length})`, () => setBlockedOpen((v) => !v), styles.menuRow) : null}
@@ -42,10 +45,6 @@ export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDelet
           <Pressable testID={'unblock-' + p.id} accessibilityRole="button" accessibilityLabel={`Unblock ${p.firstName || p.id}`} onPress={() => onUnblock(p)} hitSlop={6} style={tap(styles.more)}><Text style={styles.menuText}>Unblock</Text></Pressable>
         </View>
       )) : null}
-      <Pressable testID="profile-photo" accessibilityRole="button" accessibilityLabel="Profile photo" onPress={hasPhoto ? onPhotoOptions : () => onPhoto(false)} style={tap([styles.menuRow, styles.photoMenuRow])}>
-        <Text style={styles.menuText}>Profile photo</Text>
-        {hasPhoto && photo ? <Image testID="profile-photo-preview" source={{ uri: photo }} resizeMode="cover" style={styles.photoPreview} /> : null}
-      </Pressable>
       <View style={styles.menuRowQuiet}><FontSlider value={scale} onChange={(step) => setFont({ scale: step })} /></View>
       {menuPress(styles, 'bug-report-button', 'Give feedback', onReportBug, styles.menuRow)}
       {menuPress(styles, 'logout-button', 'Log out', onLogout, styles.menuRow)}
@@ -197,8 +196,10 @@ const makeStyles = ({ ink, paper, well, quiet, alert, band, faint, link }) => St
   menuConsequence: { color: ink, fontSize: 14, lineHeight: 19 },
   menuTextAlert: { color: alert },
   menuRow: { paddingVertical: 13, paddingHorizontal: 18 },
-  photoMenuRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  photoPreview: { width: 26, height: 26, borderRadius: 13 },
+  identityRow: { paddingLeft: 18, paddingVertical: 8, gap: 12 },
+  identityId: { flex: 1, paddingHorizontal: 0, paddingVertical: 0, alignSelf: 'stretch', justifyContent: 'center' },
+  photoAvatar: { width: 40, height: 40, borderRadius: 20, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: band },
+  photoPreview: { width: 40, height: 40, borderRadius: 20 },
   sheetWrap: { position: 'absolute', left: 12, right: 12, bottom: 28, gap: 8 },
   photoSheet: { borderRadius: 16, borderCurve: 'continuous', backgroundColor: paper, overflow: 'hidden' },
   sheetRow: { minHeight: 56, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, paddingVertical: 14 },
