@@ -38,4 +38,12 @@ export OTA_TITLE="$TITLE"
 [[ $has_channel -eq 1 ]] || ARGS=(--channel production --environment production "${ARGS[@]}")
 
 echo "eas:update: $([[ "${OTA_FAST_LANE:-0}" == 1 ]] && echo 'fast lane, no sim gate' || echo "stamp ok") for $SHA title=$OTA_TITLE → eas update ${ARGS[*]}"
-exec npx eas-cli@latest update "${ARGS[@]}" --non-interactive
+# Publish, then record the update in Firestore appUpdates for "Update history".
+# Recording is best effort: a failure only warns and never fails the publish.
+OUT="$(mktemp)"
+trap 'rm -f "$OUT"' EXIT
+if npx eas-cli@latest update "${ARGS[@]}" --non-interactive --json | tee "$OUT"; then
+  node scripts/record-app-update.mjs --from-publish "$OUT" --soft || echo "warning: update history not recorded" >&2
+else
+  exit "${PIPESTATUS[0]}"
+fi
