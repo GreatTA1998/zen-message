@@ -39,14 +39,15 @@ test('line goes under my latest message, including one still queued', () => {
   assert.equal(lastOwnMessageId([{ id: 'b', direction: 'in', createdAt: 1 }]), null);
 });
 
-test('menu offers Mark as "Will reply soon" until marked, then Mark as read, and a tap sets the opposite state', async () => {
+test('menu offers Mark as "Will reply soon" until marked, then Remove "Will reply soon", and a tap sets the opposite state', async () => {
   const { replySoonAction, applyReplyLaterOverrides, settleReplyLaterOverrides } = await import('./willReplySoon.js');
   const unmarked = replySoonAction(undefined);
   assert.equal(unmarked.label, 'Mark as "Will reply soon"');
   assert.equal(unmarked.icon, 'clock');
   assert.equal(unmarked.next, true);
   const marked = replySoonAction(true);
-  assert.equal(marked.label, 'Mark as read');
+  assert.equal(marked.label, 'Remove "Will reply soon"');
+  assert.equal(marked.icon, 'x-circle');
   assert.equal(marked.next, false);
   assert.equal(replySoonAction(false).label, 'Mark as "Will reply soon"');
 

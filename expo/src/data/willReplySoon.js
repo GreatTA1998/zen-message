@@ -4,7 +4,7 @@ export const WILL_REPLY_SOON = 'zenWillReplySoon';
 export const WILL_REPLY_SOON_LABEL = 'Will reply soon';
 /** Long-press / group action that turns the private dot and the shared signal on. */
 export const MARK_WILL_REPLY_SOON = 'Mark as "Will reply soon"';
-export const MARK_AS_READ = 'Mark as read';
+export const REMOVE_WILL_REPLY_SOON = 'Remove "Will reply soon"';
 
 /**
  * One shared doc per chat, readable by everyone in it: { soon: { [uid]: serverTimestamp } }.
@@ -53,12 +53,12 @@ export function willReplySoonText(from, { group = false, nameOf = () => '' } = {
 
 /**
  * The contact menu / group toggle for my own marker: `Mark as "Will reply soon"` until I have marked the chat,
- * then "Mark as read" to clear it. `next` is the marker state a tap sets.
+ * then `Remove "Will reply soon"` to clear it. `next` is the marker state a tap sets.
  */
 export function replySoonAction(marked) {
   const on = marked === true;
   return on
-    ? { label: MARK_AS_READ, icon: 'mail', next: false }
+    ? { label: REMOVE_WILL_REPLY_SOON, icon: 'x-circle', next: false }
     : { label: MARK_WILL_REPLY_SOON, icon: 'clock', next: true };
 }
 
