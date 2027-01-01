@@ -14,12 +14,12 @@ git -C "$TOP" diff --quiet HEAD || fail "working tree dirty — commit first so 
 git -C "$TOP" diff --cached --quiet HEAD || fail "index dirty — commit first"
 if [[ "${OTA_FAST_LANE:-0}" == 1 ]]; then
   git -C "$TOP" fetch -q origin main || fail "fast lane could not fetch origin/main"
-  MAIN_FIX=aa70b275fe47a9b36cbf4988da377d6c6846cb10
+  MAIN_FIX=d53e3b1adcf91eb84e83d5091e5c7813129390c0
   git -C "$TOP" merge-base --is-ancestor "$MAIN_FIX" origin/main || fail "equivalent feature is not on main"
   git -C "$TOP" merge-base --is-ancestor 66eaa404600d11ab8844db7ed45ce32d188133b1 "$SHA" || fail "maintenance base missing"
   while IFS= read -r f; do
     case "$f" in
-      expo/src/appUpdate.js|expo/src/updateNotice.js|expo/scripts/check-named-imports.mjs|expo/package.json|expo/src/BugReportSheet.js|expo/src/ChatScreen.js|expo/src/ChatSettings.js|expo/src/Snackbar.js|expo/src/ThreadMessage.test.js|expo/src/UpdateBanner.js|expo/src/appUpdate.test.js|expo/src/composerGeometry.js|expo/src/composerGeometry.test.js|expo/src/deletedContact.test.js|expo/src/updateBannerSpace.js|expo/scripts/eas-update.sh|expo/src/ChatScreen.js|expo/src/FileAttachmentBubble.js|expo/src/MessageActions.js|expo/src/ThreadMessage.js|expo/src/saveChatMedia.js|expo/src/saveChatMedia.test.js|expo/src/useMediaUri.js|expo/App.js|expo/src/SilentUpdates.js|expo/src/UpdateStatusRow.js|expo/src/silentUpdate.js|expo/src/boot.js|expo/scripts/ota-gate.sh|expo/src/updateNotice.js) ;;
+      expo/src/appUpdate.js|expo/src/updateNotice.js|expo/scripts/check-named-imports.mjs|expo/package.json|expo/src/BugReportSheet.js|expo/src/ChatScreen.js|expo/src/ChatSettings.js|expo/src/Snackbar.js|expo/src/ThreadMessage.test.js|expo/src/UpdateBanner.js|expo/src/appUpdate.test.js|expo/src/composerGeometry.js|expo/src/composerGeometry.test.js|expo/src/deletedContact.test.js|expo/src/updateBannerSpace.js|expo/scripts/eas-update.sh|expo/src/ChatScreen.js|expo/src/FileAttachmentBubble.js|expo/src/MessageActions.js|expo/src/ThreadMessage.js|expo/src/saveChatMedia.js|expo/src/saveChatMedia.test.js|expo/src/useMediaUri.js|expo/App.js|expo/src/SilentUpdates.js|expo/src/UpdateStatusRow.js|expo/src/silentUpdate.js|expo/src/boot.js|expo/scripts/ota-gate.sh|expo/src/updateNotice.js|expo/src/appleSignIn.js|expo/src/externalFlow.js|expo/src/googleSignIn.android.js|expo/src/googleSignIn.ios.js|expo/src/installedVersion.js|expo/src/notify.js|expo/src/openAttachment.js|expo/src/pickAttachment.js|expo/src/pickAudio.js|expo/src/pickPhoto.js|expo/src/push.js|expo/src/reuseGuard.test.js) ;;
       *) fail "unexpected maintenance backport file: $f" ;;
     esac
   done < <(git -C "$TOP" diff --name-only 66eaa404600d11ab8844db7ed45ce32d188133b1 "$SHA")
