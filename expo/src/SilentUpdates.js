@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import * as Updates from 'expo-updates';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createForegroundUpdateChecker } from './updateNotice';
+import { createForegroundUpdateChecker, FOREGROUND_UPDATE_CHECK_MS } from './updateNotice';
+import { Snackbar } from './Snackbar';
 import { isExternalFlowActive } from './externalFlow.js';
-import { AUTO_RELOAD_KEY, autoReload, createBackgroundTracker, currentPlace, pendingUpdateId, shouldAutoReloadOnForeground } from './silentUpdate';
+import { AUTO_RELOAD_KEY, autoReload, claimUpdatedNotice, UPDATED_TOAST_MS, createBackgroundTracker, currentPlace, pendingUpdateId, shouldAutoReloadOnForeground } from './silentUpdate';
 
 /**
  * Invisible update flow. Updates download silently (native check on launch, throttled check on foreground).
@@ -29,8 +30,8 @@ export function SilentUpdates() {
       if (!returned) return;
       void (async () => {
         try {
-          const state = latest.current || {};
           const lastAutoReloadId = await AsyncStorage.getItem(AUTO_RELOAD_KEY).catch(() => null);
+          const state = latest.current || {};
           if (!reloading && shouldAutoReloadOnForeground({ returned, externalFlowActive: externalFlowActive || isExternalFlowActive(), pendingId: state.pendingId, lastAutoReloadId, platform: Platform.OS })) {
             reloading = true;
             const started = await autoReload(Updates, { pendingId: state.pendingId, storage: AsyncStorage, snapshot: currentPlace(), canReload: () => !isExternalFlowActive() });
@@ -41,8 +42,43 @@ export function SilentUpdates() {
         void check(latest.current || {});
       })();
     });
-    return () => subscription.remove();
+    // Keep the downloaded-update state current even while the app stays open for a long time.
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active' && !reloading) void check(latest.current || {});
+    }, FOREGROUND_UPDATE_CHECK_MS);
+    return () => { clearInterval(timer); subscription.remove(); };
   }, []);
 
   return null;
+}
+
+let noticeClaim = null;
+let noticeText = '';
+let noticeUntil = 0;
+
+/** A small, non-interactive notice shown once after a different update starts running. */
+export function UpdatedNotice({ ready }) {
+  const [text, setText] = useState('');
+  useEffect(() => {
+    if (!ready || Platform.OS === 'web') return undefined;
+    let live = true;
+    let hide = null;
+    // Let the first screen render before the short notice starts.
+    const delay = setTimeout(() => {
+      noticeClaim ??= claimUpdatedNotice(Updates, AsyncStorage, Platform.OS).then((notice) => {
+        noticeText = notice || '';
+        noticeUntil = notice ? Date.now() + UPDATED_TOAST_MS : 0;
+        return notice;
+      });
+      void noticeClaim.then(() => {
+        if (!live || !noticeText) return;
+        const remaining = noticeUntil - Date.now();
+        if (remaining <= 0) return;
+        setText(noticeText);
+        hide = setTimeout(() => { if (live) setText(''); }, remaining);
+      });
+    }, 500);
+    return () => { live = false; clearTimeout(delay); clearTimeout(hide); };
+  }, [ready]);
+  return <Snackbar testID="updated-notice" text={text} top={8} durationMs={null} subtle />;
 }
