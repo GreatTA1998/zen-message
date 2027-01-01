@@ -5,7 +5,7 @@ import { connectFirestoreEmulator, getFirestore, initializeFirestore } from 'fir
 import { firebaseApp } from './firebaseApp.js';
 
 export { firebaseApp };
-export { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+export { collection, doc, getDocs, limit, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
 const useEmulators = () => process.env.EXPO_PUBLIC_FIREBASE_EMULATOR === '1';
 
 export function firebaseAuth() {
