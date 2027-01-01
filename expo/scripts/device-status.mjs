@@ -151,6 +151,12 @@ async function latestUpdates() {
   return map;
 }
 
+function staleError(d) {
+  const at = d.lastError?.at ? +new Date(d.lastError.at) : NaN;
+  const since = d.updateCreatedAt ? +new Date(d.updateCreatedAt) : NaN;
+  return Number.isFinite(at) && Number.isFinite(since) && at < since;
+}
+
 const ts = (v) => (v && typeof v.toDate === 'function' ? v.toDate() : v ? new Date(v) : null);
 const fmt = (v) => {
   const d = ts(v);
@@ -210,7 +216,8 @@ async function main() {
       runtime: short(d.runtimeVersion), channel: channel || (d.platform === 'web' ? 'web' : 'NONE'),
       update: (d.isEmbeddedLaunch ? 'built-in ' : '') + short(d.updateId),
       published: fmt(d.updateCreatedAt),
-      lastError: d.lastError ? short(d.lastError.code || d.lastError.message, 28) : '—',
+      // Older app versions report expo-updates log errors from before the running update existed.
+      lastError: d.lastError && !staleError(d) ? short(d.lastError.code || d.lastError.message, 28) : '—',
       flag,
     };
   });
