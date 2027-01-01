@@ -7,6 +7,7 @@ Static-linked apps (no Frameworks/*.framework, or no broken @rpath binds) PASS.
 from __future__ import annotations
 
 import os
+import plistlib
 import struct
 import sys
 import tempfile
@@ -194,6 +195,40 @@ def check_app(app: str) -> int:
     return 0
 
 
+
+def check_update_channel(app: str) -> int:
+    """Fail a device build whose Expo.plist has no production expo-channel-name.
+
+    iOS 1.0.3-1.0.5 local archives shipped without EXUpdatesRequestHeaders, so EAS Update
+    rejected their update checks (HTTP 400). Simulator apps are skipped: gates pin their
+    EXUpdatesURL to one update and do not use the channel.
+    """
+    info_path = os.path.join(app, "Info.plist")
+    try:
+        with open(info_path, "rb") as f:
+            platform = plistlib.load(f).get("DTPlatformName", "")
+    except Exception:
+        platform = ""
+    if platform == "iphonesimulator":
+        print("update-channel SKIP simulator app")
+        return 0
+    expo_plist = os.path.join(app, "Expo.plist")
+    if not os.path.isfile(expo_plist):
+        print("update-channel SKIP no Expo.plist (not an expo-updates app)")
+        return 0
+    with open(expo_plist, "rb") as f:
+        headers = plistlib.load(f).get("EXUpdatesRequestHeaders") or {}
+    if headers.get("expo-channel-name") == "production":
+        print("update-channel PASS expo-channel-name=production")
+        return 0
+    print(
+        "update-channel FAIL: Expo.plist has no expo-channel-name=production. "
+        "This build cannot download OTA updates. Run: node scripts/ensure-ios-update-channel.mjs "
+        "after expo prebuild, then rebuild.",
+        file=sys.stderr,
+    )
+    return 1
+
 def main():
     if len(sys.argv) != 2:
         print("usage: check-native-abi.py <ZenMessage.app|build.ipa>", file=sys.stderr)
@@ -205,7 +240,9 @@ def main():
         except SystemExit as e:
             print(e, file=sys.stderr)
             return 1
-        return check_app(app)
+        abi = check_app(app)
+        channel = check_update_channel(app)
+        return 1 if abi or channel else 0
 
 
 if __name__ == "__main__":
