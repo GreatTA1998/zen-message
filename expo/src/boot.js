@@ -1,19 +1,22 @@
-import { Component } from 'react';
+import { Component, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from './chatTheme';
 import { LOGO } from './contacts';
-import { boundaryStateFromError, safeDetail } from './bootPhase';
+import { boundaryStateFromError, safeDetail, stackTop } from './bootPhase';
 import { recordCrashError } from './telemetry';
 
-export { resolveBootPhase, safeDetail } from './bootPhase';
+export { resolveBootPhase, safeDetail, stackTop } from './bootPhase';
 
-export function SafeMode({ onRetry, onLogout, detail }) {
+export function SafeMode({ onRetry, onLogout, detail, stack }) {
   const { styles: s } = useTheme(makeStyles);
+  const [showStack, setShowStack] = useState(false);
   return (
     <View testID="safe-mode" style={s.screen}>
       <Image source={LOGO} style={s.mark} />
       <Text style={s.title}>Couldn't load</Text>
       {detail ? <Text testID="safe-detail" style={s.detail}>{detail}</Text> : null}
+      {stack ? <Pressable testID="safe-stack-toggle" accessibilityRole="button" onPress={() => setShowStack((v) => !v)} hitSlop={8}><Text style={s.stackToggle}>{showStack ? 'Hide details' : 'Details'}</Text></Pressable> : null}
+      {stack && showStack ? <Text testID="safe-stack" selectable style={s.stack}>{stack}</Text> : null}
       <Pressable testID="safe-retry" accessibilityRole="button" accessibilityLabel="Retry" onPress={onRetry} style={[s.btn, s.ink]}><Text style={s.inkText}>Retry</Text></Pressable>
       <Pressable testID="safe-logout" accessibilityRole="button" accessibilityLabel="Log out" onPress={onLogout} style={s.btn}><Text style={s.text}>Log out</Text></Pressable>
     </View>
@@ -27,7 +30,7 @@ export class ErrorBoundary extends Component {
   componentDidCatch(error) { recordCrashError(error); }
   reset = () => { this.setState({ error: null }); this.props.onRetry?.(); };
   render() {
-    if (this.state.error) return <SafeMode onRetry={this.reset} onLogout={this.props.onLogout} detail={safeDetail(this.state.error)} />;
+    if (this.state.error) return <SafeMode onRetry={this.reset} onLogout={this.props.onLogout} detail={safeDetail(this.state.error)} stack={stackTop(this.state.error) ? String(this.state.error?.stack || '').split('\n').slice(0, 8).join('\n') : ''} />;
     return this.props.children;
   }
 }
@@ -37,6 +40,8 @@ const makeStyles = ({ ink, paper }) => StyleSheet.create({
   mark: { width: 72, height: 72, borderRadius: 36, borderWidth: 1, borderColor: ink },
   title: { color: ink, fontSize: 28, lineHeight: 34, marginBottom: 8 },
   detail: { color: ink, fontSize: 13, lineHeight: 18, textAlign: 'center', opacity: 0.7, marginBottom: 4 },
+  stackToggle: { color: ink, fontSize: 13, opacity: 0.7, textDecorationLine: 'underline' },
+  stack: { color: ink, fontSize: 11, lineHeight: 15, opacity: 0.7, alignSelf: 'stretch' },
   btn: { width: '100%', maxWidth: 360, minHeight: 52, borderRadius: 8, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: ink, backgroundColor: paper },
   ink: { backgroundColor: ink },
   text: { color: ink, fontSize: 17 },

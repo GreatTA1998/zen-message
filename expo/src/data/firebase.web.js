@@ -1,8 +1,11 @@
 import { browserPopupRedirectResolver, connectAuthEmulator, getAuth, indexedDBLocalPersistence, initializeAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore, initializeFirestore } from 'firebase/firestore';
+
+// Re-exported so screens can import `doc` from './data/firebase' on every runtime (iOS 1.0.2 uses the JS SDK).
 import { firebaseApp } from './firebaseApp.js';
 
 export { firebaseApp };
+export { doc } from 'firebase/firestore';
 const useEmulators = () => process.env.EXPO_PUBLIC_FIREBASE_EMULATOR === '1';
 
 export function firebaseAuth() {

@@ -1,9 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { connectAuthEmulator, getAuth, getReactNativePersistence, initializeAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore, initializeFirestore } from 'firebase/firestore';
+
+// Re-exported so screens can import `doc` from './data/firebase' on every runtime (iOS 1.0.2 uses the JS SDK).
 import { firebaseApp } from './firebaseApp.js';
 
 export { firebaseApp };
+export { doc } from 'firebase/firestore';
 const useEmulators = () => process.env.EXPO_PUBLIC_FIREBASE_EMULATOR === '1';
 // Babel `_interopDefault` may leave either the module or its `.default` here.
 const storage = AsyncStorage?.default ?? AsyncStorage;
