@@ -96,6 +96,8 @@ if [[ "$PLATFORM" == android ]]; then
   for _ in $(seq 1 180); do [[ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]] && break; sleep 2; done
   [[ "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] || fail "emulator did not boot"
   "$ADB" shell input keyevent 82 >/dev/null 2>&1 || true
+  # The ATD image can boot with HWUI drawing disabled, which makes every screenshot black.
+  "$ADB" shell setprop debug.hwui.drawing_enabled 1 >/dev/null 2>&1 || true
   log "emulator booted"
 
   # ---------- install debug APK ----------
