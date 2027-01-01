@@ -9,7 +9,7 @@ import {
 import {
   MANUAL_UPDATE_TIMEOUT_MS, SELF_HEAL_TIMEOUT_MS, AUTO_RELOAD_KEY, RESTORE_KEY,
   autoReload, checkNow, createBackgroundTracker, currentPlace, pendingUpdateId, registerPlaceReader,
-  claimUpdatedNotice, UPDATED_TOAST_MS, selfHeal, settingsUpdateLabel, settingsUpdateRow, shouldAutoReloadOnForeground, shouldSelfHealReload, takeRestoreSnapshot,
+  claimUpdatedNotice, selfHeal, settingsUpdateLabel, settingsUpdateRow, shouldAutoReloadOnForeground, shouldSelfHealReload, takeRestoreSnapshot,
 } from './silentUpdate.js';
 import { isExternalFlowActive, withExternalFlow, clearExternalHandoff } from './externalFlow.js';
 import { installedVersionLabel, nativeApplicationVersion } from './installedVersion.js';
@@ -60,7 +60,7 @@ test('Snackbar keeps its tap and swipe behaviour', () => {
   assert.match(snack, /if \(barPress && Math\.abs\(dy\) < 8\) barPress\(\)/);
   assert.match(snack, /accessibilityRole=\{barPress \? 'button' : undefined\}/);
   assert.match(snack, /if \(swipeDismisses\(dy\)\) onDismiss\?\.\(\)/);
-  assert.match(snack, /durationMs = UPDATE_NOTICE_MS/);
+  assert.match(snack, /durationMs = SNACKBAR_TIMING.defaultVisibleMs/);
 });
 
 test('a stuck check stops waiting after five seconds and a late result still downloads', async (t) => {
@@ -492,7 +492,6 @@ test('updated toast is claimed once per applied update and not for a fresh embed
   assert.equal(await claimUpdatedNotice({ ...update, updateId: '87d628b5-0000' }, storage, 'android'), 'Updated');
   assert.equal(await claimUpdatedNotice(embedded, storage, 'ios'), 'Updated');
   assert.equal(await claimUpdatedNotice(update, memoryStorage(), 'web'), null);
-  assert.equal(UPDATED_TOAST_MS, 2000);
 });
 
 test('updated snackbar shows the published description or just Updated', async () => {
