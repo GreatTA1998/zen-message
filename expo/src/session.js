@@ -44,6 +44,13 @@ export async function loadHarness() {
   const parsed = await getJson(H);
   return parsed && typeof parsed === 'object' && typeof parsed.id === 'string' ? parsed : null;
 }
+/** Drop a one-shot sim test password after Firebase has consumed it (never log it). */
+export async function clearHarnessPassword() {
+  const harness = await loadHarness();
+  if (!harness?.password) return;
+  const { password: _drop, ...rest } = harness;
+  await put(H, JSON.stringify(rest));
+}
 /** Drop a one-shot sim customToken after Firebase has consumed it (never log the token). */
 export async function clearHarnessToken() {
   const harness = await loadHarness();

@@ -1,7 +1,7 @@
 import {
   GoogleAuthProvider, browserPopupRedirectResolver, connectAuthEmulator, getAuth,
   indexedDBLocalPersistence, initializeAuth, onAuthStateChanged,
-  signInAnonymously, signInWithCredential, signInWithCustomToken, signOut,
+  signInAnonymously, signInWithCredential, signInWithCustomToken, signInWithEmailAndPassword, signOut,
 } from 'firebase/auth';
 import {
   collection, connectFirestoreEmulator, deleteDoc, deleteField, disableNetwork, doc, documentId,
@@ -12,7 +12,7 @@ import { firebaseApp } from './firebaseApp.js';
 
 export {
   firebaseApp,
-  GoogleAuthProvider, onAuthStateChanged, signInAnonymously, signInWithCredential, signInWithCustomToken, signOut,
+  GoogleAuthProvider, onAuthStateChanged, signInAnonymously, signInWithCredential, signInWithCustomToken, signInWithEmailAndPassword, signOut,
   collection, deleteDoc, deleteField, disableNetwork, doc, documentId, enableNetwork,
   getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, startAfter,
   updateDoc, where, writeBatch,

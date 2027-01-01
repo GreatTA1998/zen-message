@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
-import { signInWithCustomToken } from './src/data/firebase';
+import { signInWithCustomToken, signInWithEmailAndPassword } from './src/data/firebase';
 import { deleteAccount, signInWithProvider, signOutUser } from './src/data/auth';
 import { useAuthUser } from './src/data/useAuthUser';
 import { useInbox } from './src/data/useInbox';
@@ -23,7 +23,7 @@ import { ChatScreen } from './src/ChatScreen';
 import { installRelease, recordCrashError, setCrashUserId, withDiag } from './src/telemetry';
 import { setTelemetryUid } from './src/deviceTelemetry';
 import { isLookupCode, normalizeCode } from './src/people';
-import { clearHarnessToken, clearOutbox, loadHarness, clearDrafts, savePickedContact, setCacheUid } from './src/session';
+import { clearHarnessToken, clearHarnessPassword, clearOutbox, loadHarness, clearDrafts, savePickedContact, setCacheUid } from './src/session';
 import { addPushTokenListener, readExpoPushToken } from './src/push';
 import { SilentUpdates, UpdatedNotice } from './src/SilentUpdates';
 import { runningLabel } from './src/appUpdate';
@@ -91,7 +91,17 @@ function Root() {
         await Promise.race([prepareNotifications(), new Promise((r) => setTimeout(r, 4000))]);
         await cancelArmedDigest();
         const harness = await loadHarness();
-        if (harness?.customToken && alive) {
+        // Test-only sign-in (emulator/simulator smoke runs). Debug bundles only: release and OTA
+        // bundles have __DEV__ === false, so production installs never read these harness fields.
+        if (__DEV__ && harness?.email && harness?.password && alive) {
+          const auth = firebaseAuth();
+          if (auth) {
+            try {
+              await signInWithEmailAndPassword(auth, harness.email, harness.password);
+            } catch { /* test seed may be stale */ }
+            await clearHarnessPassword();
+          }
+        } else if (__DEV__ && harness?.customToken && alive) {
           const auth = firebaseAuth();
           if (auth) {
             try {
