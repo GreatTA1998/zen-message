@@ -5,7 +5,8 @@ import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import * as contactOrder from './contactOrder.js';
 import * as messageBubble from './messageBubble.js';
-import { replySoonAction } from './data/willReplySoon.js';
+import * as willReplySoon from './data/willReplySoon.js';
+const { replySoonAction } = willReplySoon;
 
 const require = createRequire(import.meta.url);
 const babel = require('@babel/core');
@@ -55,7 +56,8 @@ function setup(web = false, deferred = false) {
     './contactOrder': contactOrder,
     './feedback': { tick: (kind) => events.push(['haptic', kind]) },
     './notifications/policy': { starKind: () => null },
-    './ReplyLaterMarker': { ReplyLaterMarker: 'ReplyLaterMarker', INDICATOR_HEIGHT: 12 },
+    './ReplyLaterMarker': { ReplyLaterMarker: 'ReplyLaterMarker' },
+    './data/willReplySoon.js': willReplySoon,
     './fontPrefs': { useFont: () => ({ scale: 1.25 }) },
     './people': { normalizeCode: (id) => id },
     './messageBubble.js': messageBubble,
@@ -129,13 +131,19 @@ function setup(web = false, deferred = false) {
   };
   const hold = (id = '1') => { start(id).onLongPress(); render(); };
   return {
-    events, start, hold, emit, contact, props, caption: (id) => {
+    events, start, hold, emit, contact, props, avatar: (id) => {
+      // ContactSlot has its own hooks in React; isolate them from the parent strip in this mock.
       const slot = nodes.find((n) => n.props?.item?.id === id);
-      const add = nodes.find((n) => n.props?.testID === 'add-person');
+      assert.ok(slot);
+      const savedCursor = cursor;
+      cursor = 1000;
+      const rendered = slot.type(slot.props);
+      cursor = savedCursor;
       const flatten = (el) => Array.isArray(el) ? el.flatMap(flatten) : el && typeof el === 'object' && el.props ? [el, ...flatten(el.props.children)] : [];
-      const base = flatten(add).find((n) => typeof n.type === 'function' && n.type.name === 'ContactCaption');
-      assert.ok(base && slot);
-      return { type: base.type, props: { ...base.props, id, name: slot.props.name, active: slot.props.on, marked: slot.props.item.replyLater === true } };
+      const all = flatten(rendered);
+      const avatar = all.find((n) => typeof n.type === 'function' && n.type.name === 'ContactAvatar');
+      assert.ok(avatar);
+      return { avatar, all };
     }, listeners, render, find: (id) => nodes.find((n) => n.props?.testID === id),
     menu: () => menu, contacts,
     measure: () => { while (measurements.length) measurements.shift()(); render(); },
@@ -310,9 +318,11 @@ function menuSetup(web) {
   const item = (id) => { const m = menu(); return m ? walk(m.type(m.props)).find((n) => n.props.testID === id) : null; };
   const marker = () => {
     h.render();
-    const caption = h.caption('1');
-    assert.ok(caption, 'contact caption renders');
-    return walk(caption.type(caption.props)).some((n) => n.type === 'ReplyLaterMarker' && n.props.id === '1');
+    const { avatar, all } = h.avatar('1');
+    const marked = walk(avatar.type(avatar.props)).some((n) => n.type === 'ReplyLaterMarker' && n.props.id === '1');
+    const button = all.find((n) => n.props.testID === 'contact-1');
+    assert.equal(button.props.accessibilityLabel.includes('Will reply soon'), marked);
+    return marked;
   };
   const open = (compatibilityClick = false) => {
     if (web) dispatch('pointerdown');
