@@ -26,7 +26,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ThreadMessage } from './ThreadMessage';
 import { doc, firestoreDb } from './data/firebase';
 import { useSnapshot } from './data/useSnapshot';
-import { WILL_REPLY_SOON, lastOwnMessageId, willReplySoonDocId, willReplySoonFrom, willReplySoonText } from './data/willReplySoon';
+import { WILL_REPLY_SOON, applyReplyLaterOverrides, lastOwnMessageId, replySoonAction, settleReplyLaterOverrides, willReplySoonDocId, willReplySoonFrom, willReplySoonText } from './data/willReplySoon';
 import { beginAnchor, cancelAnchor, createAnchorState, noteCellLayout, noteContentSize, resolveAnchor } from './threadScrollAnchor';
 import { ContactStrip } from './ContactStrip';
 import { archiveTimestamp, filterAndOrderContacts, latestInboundByContact, staleArchivedIds } from './contactOrder';
@@ -58,7 +58,7 @@ import { dropLegacyOpenedAt, takeLegacyOpenedAt, loadArchivedContacts, loadConta
 import { createOutbox } from './outbox';
 import { keyboardShiftConfig, useKeyboardInset } from './useKeyboardInset';
 import { useThreadZoom } from './useThreadZoom';
-import { setTelemetryScreen } from './deviceTelemetry';
+import { reportClientError, setTelemetryScreen } from './deviceTelemetry';
 import { keyboardShift } from './keyboardShift';
 import { Snackbar, composerLift } from './Snackbar';
 import { chatMedia, photoMedia, saveChatMedia, saveMediaLabel } from './saveChatMedia';
@@ -120,7 +120,12 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
   const kbTiming = web ? { duration: 0 } : keyboardShiftConfig(kbDuration);
   const chrome = useDerivedValue(() => withTiming(hideChrome ? 1 : 0, kbTiming), [hideChrome, kbDuration]), topFx = useAnimatedStyle(() => ({ transform: [{ translateY: -headerH * chrome.value }] }));
   const state = inbox?.state, rawContacts = inbox?.contacts ?? [], latestInbound = useMemo(() => latestInboundByContact(state?.messages), [state?.messages]);
-  const contacts = useMemo(() => filterAndOrderContacts(rawContacts, { order: contactOrder, archived: archivedContacts, latestInbound }), [rawContacts, contactOrder, archivedContacts, latestInbound]);
+  const inboxContacts = useMemo(() => filterAndOrderContacts(rawContacts, { order: contactOrder, archived: archivedContacts, latestInbound }), [rawContacts, contactOrder, archivedContacts, latestInbound]);
+  // My "Will reply soon" taps, shown at once on top of the inbox copy until that copy catches up.
+  const [replyLaterTaps, setReplyLaterTaps] = useState({});
+  const contacts = useMemo(() => applyReplyLaterOverrides(inboxContacts, replyLaterTaps), [inboxContacts, replyLaterTaps]);
+  useEffect(() => { setReplyLaterTaps((cur) => settleReplyLaterOverrides(cur, inboxContacts)); }, [inboxContacts]);
+  const noteReplyLaterTap = (id, on) => setReplyLaterTaps((cur) => ({ ...cur, [id]: on === true }));
   const placeRef = useRef(null);
   useEffect(() => registerPlaceReader(() => placeRef.current), []);
   useEffect(() => { setTelemetryScreen(pickedId ? 'chat' : 'inbox'); }, [pickedId]);
@@ -272,7 +277,7 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
     if (accountId) saveContactOrder(accountId, nextOrder).catch(() => {});
   };
   const withRequestBusy = async (fn) => { setRequestBusy(true); try { await fn(); } finally { setRequestBusy(false); } };
-  if (!outboxRef.current) outboxRef.current = createOutbox({ load: () => loadOutbox(ownerRef.current), save: (items) => saveOutbox(items, ownerRef.current), media: outboxMedia, onChange: setPendingOutbound, onQueued: (item) => { Promise.resolve().then(() => clearReplyLaterOnSend(item.contactId)).catch((e) => console.warn('[reply-later] clear', e)); }, send: (item) => sendMessage(item) });
+  if (!outboxRef.current) outboxRef.current = createOutbox({ load: () => loadOutbox(ownerRef.current), save: (items) => saveOutbox(items, ownerRef.current), media: outboxMedia, onChange: setPendingOutbound, onQueued: (item) => { Promise.resolve().then(() => { setReplyLaterTaps((cur) => ({ ...cur, [item.contactId]: false })); return clearReplyLaterOnSend(item.contactId); }).catch((e) => console.warn('[reply-later] clear', e)); }, send: (item) => sendMessage(item) });
   const outbox = outboxRef.current;
   useEffect(() => { if (!accountId) return undefined; let alive = true; outbox.hydrate().catch(() => {}); const sub = AppState.addEventListener('change', (s) => { if (s === 'active' && alive) outbox.drain(); }); return () => { alive = false; sub.remove(); }; }, [outbox, accountId]);
   const { sharedPayload, clearShare } = useIncomingShare();
@@ -371,7 +376,14 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
   };
   const onReplyLater = (on, target) => {
     if (!target) return;
-    setReplyLater(target.id, on).catch((e) => { console.warn('[reply-later] toggle', e); flashNotice('Could not update read status. Try again.'); });
+    noteReplyLaterTap(target.id, on);
+    setReplyLater(target.id, on).catch((e) => {
+      // Undo the optimistic marker only when the private marker itself was not saved.
+      if (!e?.markerSaved) setReplyLaterTaps((cur) => ({ ...cur, [target.id]: on !== true }));
+      console.warn('[reply-later] toggle', e);
+      void reportClientError(e instanceof Error ? e : new Error(String(e)), { kind: 'error' });
+      flashNotice('Could not update read status. Try again.');
+    });
   };
   const openGroup = async ({ name, add }) => { const { groupId } = await saveGroup({ name, add }); setPickedId(groupId); savePickedContact(groupId).catch((e) => console.warn('[groups] pick', e)); setPanel('chat'); };
   const who = (m) => (m.speaker ? { id: m.speaker, name: people[m.speaker]?.firstName, uri: people[m.speaker]?.avatar || null } : m.direction === 'in' ? { id: contact?.id, name: contact?.firstName, uri: contact?.avatar } : { id: accountId, name: inbox?.user?.firstName, uri: inbox?.user?.avatar });
@@ -385,7 +397,7 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
   const mySoon = Boolean(soonSnap.value && accountId in soonSnap.value), myMarked = contact?.replyLater === true;
   useEffect(() => {
     if (!soonSnap.ready || soonSnap.error || !selectedContactId || !contactActive) return;
-    syncWillReplySoon(selectedContactId, myMarked, mySoon).catch((e) => console.warn('[will-reply-soon] sync', e));
+    syncWillReplySoon(selectedContactId, myMarked, mySoon).catch((e) => { console.warn('[will-reply-soon] sync', e); void reportClientError(e instanceof Error ? e : new Error(String(e)), { kind: 'error' }); });
   }, [soonSnap.ready, soonSnap.error, soonSnap.value, selectedContactId, contactActive, myMarked, mySoon]);
   const renderMessage = (item, depth = 0, ancestors = []) => {
     const kids = (replies.get(item.id) || []).filter((m) => !ancestors.includes(m.id));
@@ -453,7 +465,7 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
           {scheduleOpen ? <GlassPill testID="schedule-popover" style={[styles.popover, styles.schedulePopover, { top: headerH }]}><ScheduleSettings hour={clock.hour} minute={clock.minute} intervalDays={intervalDays} anchorDate={anchorDate} weekdayName={WEEKDAY_NAMES[anchorWeekday(intervalDays === 7 && anchorDate ? anchorDate : anchorDateFor(new Date(), clock.hour, clock.minute, new Date().getTimezoneOffset()))] || 'Wednesday'} onChoose={(h, m) => { setPendingClock({ hour: h, minute: m }); setSchedule(h, m).catch(() => setPendingClock(null)); }} onInterval={(days) => { const offset = new Date().getTimezoneOffset(); setSummaryInterval(days, days === 1 ? null : anchorDateFor(new Date(), clock.hour, clock.minute, offset)).catch(() => {}); }} /></GlassPill> : null}
           {accountOpen ? <GlassPill testID="account-popover" style={[styles.popover, { top: headerH }]}><AccountMenu userId={myCode} blocked={blocked} onUnblock={(p) => blockPerson(p.id, false).then(() => flashNotice(`Unblocked ${p.firstName || p.id}`, true), () => flashNotice('Could not unblock. Try again.', true))} onLogout={() => { setAccountOpen(false); onLogout(); }} onDeleteAccount={() => { setAccountOpen(false); setDeleting(true); }} onReportBug={openReport} hasPhoto={!!inbox?.user?.avatar} photoUri={inbox?.user?.avatar} onPhotoOptions={() => { setAccountOpen(false); setPhotoOptions(true); }} onPhoto={(remove) => { setAccountOpen(false); (remove ? saveAvatar(null) : pickAvatarPhoto().then((p) => p && saveAvatar(p))).catch(() => flashNotice('Could not update your photo. Try again.', true)); }} /></GlassPill> : null}
           {attachMenu ? <ActionMenu testID="attach-popover" anchor={attachMenu.anchor} origin={layerAt} rows={attachMenu.rows} placement="above" align="start" width={ATTACH_MENU_WIDTH} minTop={stripPad} /> : null}
-          {contactMenu && contacts.some((c) => c.id === contactMenu.id) ? <ActionMenu testID="contact-menu" width={300} anchor={contactMenu.anchor} origin={layerAt} rows={(() => { const c = contacts.find((x) => x.id === contactMenu.id); return [...(c.status === 'active' || !c.status ? [{ id: 'contact-notify', label: `Notify on every message: ${notifyFor(c) ? 'On' : 'Off'}`, onPress: () => { setContactMenu(null); const next = !notifyFor(c); tick('Medium'); onNotifyAll(next, c); if (next) flashNotice(`Every message from ${c.firstName || c.id} will notify you`, true); } }, { id: 'contact-reply-later', label: c.replyLater === true ? 'Mark as read' : 'Mark as "Will reply soon"', icon: c.replyLater === true ? 'mail' : 'clock', onPress: () => { setContactMenu(null); tick('Medium'); onReplyLater(c.replyLater !== true, c); } }] : []), { id: 'contact-archive', label: 'Archive', onPress: () => { setContactMenu(null); archiveContact(c); } }, { id: 'contact-report', label: 'Report', onPress: () => { setContactMenu(null); setReporting({ id: c.id, name: c.firstName || c.id, canBlock: true }); } }, { id: 'contact-block', label: 'Block', alert: true, onPress: async () => { setContactMenu(null); flashNotice(await block(c), true); } }]; })()} /> : null}
+          {contactMenu && contacts.some((c) => c.id === contactMenu.id) ? <ActionMenu testID="contact-menu" width={300} anchor={contactMenu.anchor} origin={layerAt} rows={(() => { const c = contacts.find((x) => x.id === contactMenu.id); return [...(c.status === 'active' || !c.status ? [{ id: 'contact-notify', label: `Notify on every message: ${notifyFor(c) ? 'On' : 'Off'}`, onPress: () => { setContactMenu(null); const next = !notifyFor(c); tick('Medium'); onNotifyAll(next, c); if (next) flashNotice(`Every message from ${c.firstName || c.id} will notify you`, true); } }, { id: 'contact-reply-later', label: replySoonAction(c.replyLater).label, icon: replySoonAction(c.replyLater).icon, onPress: () => { setContactMenu(null); tick('Medium'); onReplyLater(replySoonAction(c.replyLater).next, c); } }] : []), { id: 'contact-archive', label: 'Archive', onPress: () => { setContactMenu(null); archiveContact(c); } }, { id: 'contact-report', label: 'Report', onPress: () => { setContactMenu(null); setReporting({ id: c.id, name: c.firstName || c.id, canBlock: true }); } }, { id: 'contact-block', label: 'Block', alert: true, onPress: async () => { setContactMenu(null); flashNotice(await block(c), true); } }]; })()} /> : null}
           {menuTarget ? <MessageMenu anchor={msgMenu.anchor} origin={layerAt} incoming={menuTarget.direction === 'in'} minTop={stripPad} timestamp={formatTimeDivider(menuTarget.createdAt)?.label || ''} messageType={messageTypeLabel(menuTarget.intent)} myReaction={menuTarget.reactions?.[accountId] ?? null} quickStickers={quickStickers} onReact={(value) => { const { id } = msgMenu; setMsgMenu(null); handleToggleReaction(id, value); }} onMoreStickers={() => { const { id } = msgMenu; setMsgMenu(null); setStickerTray({ mode: 'react', messageId: id }); }} onReply={() => { const { id } = msgMenu; setMsgMenu(null); setReplyingTo(id); }} onCopy={menuTarget.body ? () => { const text = menuTarget.body; setMsgMenu(null); Clipboard.setStringAsync(text).then(() => flashNotice('Copied'), () => flashNotice('Could not copy. Try again.')); } : undefined} onSaveMedia={chatMedia(menuTarget) ? () => { const media = chatMedia(menuTarget); setMsgMenu(null); saveChatMedia(media, flashNotice); } : undefined} saveMediaLabel={saveMediaLabel()} stickerSaved={Boolean(menuTarget.sticker && isStickerSaved(shelfSaved, menuTarget.sticker))} onSaveSticker={isStickerRef(menuTarget.sticker) ? () => { const ref = menuTarget.sticker; setMsgMenu(null); handleSaveSticker(ref, true); } : undefined} onRemoveSticker={isStickerRef(menuTarget.sticker) ? () => { const ref = menuTarget.sticker; setMsgMenu(null); handleSaveSticker(ref, false); } : undefined} canEdit={menuTarget.direction === 'out' && Boolean(menuTarget.body)} onEdit={() => { setMsgMenu(null); setMsgSheet({ mode: 'edit', message: menuTarget }); }} canDelete={menuTarget.direction === 'out'} onDelete={() => { setMsgMenu(null); setMsgSheet({ mode: 'delete', message: menuTarget }); }} /> : null}</View> : null}
         <Modal visible={Boolean(photoViewerUri)} transparent animationType="fade" onRequestClose={() => { setPhotoViewerUri(null); setPhotoViewerRef(null); }}>
           <Pressable testID="photo-viewer" accessibilityRole="button" accessibilityLabel="Close photo" onPress={() => { setPhotoViewerUri(null); setPhotoViewerRef(null); }} style={styles.photoViewer}>

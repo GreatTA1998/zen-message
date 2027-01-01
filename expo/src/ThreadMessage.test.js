@@ -153,6 +153,7 @@ test('tapping the selected contact again or using the long-press menu toggles no
     openThread: async (id) => { opened.push(id); },
     setNotifyAll: async (id, on) => { writes.push([id, on]); contacts.find((c) => c.id === id).notifyAll = on; },
     setContactMenu() {}, archiveContact() {}, setReporting() {}, block() {}, tick: (kind) => haptics.push(kind), flashNotice: (...args) => notices.push(args),
+    replySoonAction: (await import('./data/willReplySoon.js')).replySoonAction, noteReplyLaterTap() {}, setReplyLaterTaps() {}, reportClientError() {}, setReplyLater: async () => {},
   };
 const renderPick = () => {
     context.notifyOn = first.notifyAll;
