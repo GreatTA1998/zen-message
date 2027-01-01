@@ -244,6 +244,7 @@ function menuSetup(web) {
     },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     './GlassPill': { GlassPill: 'GlassPill' },
+    './Toggle': { ToggleMenuRow: 'ToggleMenuRow' },
     './OutlineIcons': { OutlineIcon: 'OutlineIcon' },
     './ReactionBar': { ReactionStrip: 'ReactionStrip' },
     './chatTheme': { useTheme: () => ({ styles: {} }), tap: (...x) => x },
@@ -376,6 +377,12 @@ for (const web of [false, true]) {
       const t = menuSetup(web);
       try {
         t.open(false);
+        if (id === 'contact-notify') {
+          const row = t.item(id);
+          assert.equal(row.type, 'ToggleMenuRow');
+          assert.equal(row.props.label, 'Always notify');
+          assert.equal(row.props.value, false);
+        }
         t.press(id);
         assert.deepEqual(t.actions, [expected]);
         assert.equal(t.menu(), null);

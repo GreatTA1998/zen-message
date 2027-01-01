@@ -11,7 +11,7 @@ import { INDICATOR_HEIGHT, ReplyLaterMarker } from './ReplyLaterMarker';
 import { useFont } from './fontPrefs';
 import { normalizeCode } from './people';
 import { bubbleColors } from './messageBubble.js';
-import { Redact, useTheme, tap, web } from './chatTheme';
+import { Redact, starColor, useTheme, tap, web } from './chatTheme';
 
 const LONG_PRESS_MS = 350;
 const DRAG_THRESHOLD = 10;
@@ -94,7 +94,7 @@ function ContactSlot({
         <View>
           {unreadCount ? <View testID={'unread-' + item.id} style={[styles.unreadBadge, { backgroundColor: ink }, on && styles.selectedUnreadBadge]} importantForAccessibility="no"><Text style={[styles.unreadText, { color: paper }]}>{unreadCount > 99 ? '99+' : unreadCount}</Text></View> : null}
           <PersonAvatar id={id} name={item.firstName} uri={item.avatar} avatarIndex={avatarIndex} size={50} dashed={pending} style={unreadCount ? styles.avatarHalo : null} />
-          {star ? <View testID={'notify-star-' + item.id} pointerEvents="none" style={[styles.contactStar, on && styles.selectedStar]} importantForAccessibility="no"><MaterialCommunityIcons name="star" size={12} color={mode === 'dark' ? '#F59E0B' : '#D97706'} /></View> : null}
+          {star ? <View testID={'notify-star-' + item.id} pointerEvents="none" style={[styles.contactStar, on && styles.selectedStar]} importantForAccessibility="no"><MaterialCommunityIcons name="star" size={12} color={starColor(mode)} /></View> : null}
         </View>
         <ContactCaption id={item.id} name={name} active={on} marked={item.replyLater === true} styles={styles} mode={mode} scale={fontScale} />
       </Pressable>
