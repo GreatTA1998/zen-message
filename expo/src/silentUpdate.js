@@ -133,6 +133,14 @@ export async function autoReload(updates, { pendingId, storage, snapshot, manual
     await updates.reloadAsync();
     return true;
   } catch {
+    // reloadAsync rejected, so this runtime is still alive: allow another attempt on a later return.
+    // A new update that loads and then crashes keeps its record, which prevents a reload loop.
+    if (recorded) {
+      try {
+        if (last == null) await storage.removeItem(AUTO_RELOAD_KEY);
+        else await storage.setItem(AUTO_RELOAD_KEY, last);
+      } catch { /* manual Restart now remains available */ }
+    }
     return false;
   }
 }
@@ -169,7 +177,7 @@ export function settingsUpdateLabel(version, updateId) {
 }
 
 /** Settings row: a downloaded update offers an immediate restart; otherwise the row offers Check now. */
-export function settingsUpdateRow({ updates = {}, version, updateId, status = null, platform = 'ios' } = {}) {
+export function settingsUpdateRow({ updates = {}, version, updateId, embedded = false, status = null, platform = 'ios' } = {}) {
   if (platform !== 'web' && pendingUpdateId(updates)) {
     return {
       ready: true,
@@ -177,7 +185,10 @@ export function settingsUpdateRow({ updates = {}, version, updateId, status = nu
       action: 'Restart now',
     };
   }
-  const idle = settingsUpdateLabel(version, updateId);
+  if (platform !== 'web' && updates?.isDownloading) {
+    return { ready: false, text: downloadLabel(updates.downloadProgress), action: 'Check now' };
+  }
+  const idle = settingsUpdateLabel(version, embedded ? null : updateId).replace(' (embedded)', ' (built-in)');
   const text = status?.phase === 'downloading' ? downloadLabel(updates?.downloadProgress) : status?.text || idle;
   return { ready: false, text, action: 'Check now' };
 }
@@ -234,4 +245,23 @@ export function checkNow(updates, { report = () => {}, platform = 'ios', pending
       }
     })();
   });
+}
+
+export const ANNOUNCED_UPDATE_KEY = 'zen-message.announced-update';
+export const UPDATED_TOAST_MS = 2000;
+
+/** Returns a one-time notice for a newly running OTA update. Embedded fresh installs stay quiet. */
+export async function claimUpdatedNotice(updates, storage, platform = 'ios') {
+  if (platform === 'web' || !updates?.isEnabled) return null;
+  try {
+    const embedded = updates.isEmbeddedLaunch || !updates.updateId;
+    const id = embedded ? 'built-in' : String(updates.updateId).toLowerCase();
+    const previous = await storage.getItem(ANNOUNCED_UPDATE_KEY);
+    if (previous === id) return null;
+    await storage.setItem(ANNOUNCED_UPDATE_KEY, id);
+    if (embedded) return previous ? 'Updated · built-in' : null;
+    return 'Updated · ' + id.slice(0, 7);
+  } catch {
+    return null;
+  }
 }

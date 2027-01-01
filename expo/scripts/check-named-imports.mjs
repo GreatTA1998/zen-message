@@ -102,9 +102,35 @@ export function missingNamedImports({ platform = PLATFORMS, dirs = ['src', '.'] 
   return problems;
 }
 
+/** The account menu version line must work on every supported binary, including iOS 1.0.2. */
+function versionCompatibilityProblems() {
+  const problems = [];
+  const allowed = {
+    'src/installedVersion.js': ['expo-modules-core'],
+    'src/UpdateStatusRow.js': ['react', 'react-native', 'expo-constants', 'expo-updates', '@react-native-async-storage/async-storage', './installedVersion.js', './silentUpdate'],
+  };
+  for (const [file, permitted] of Object.entries(allowed)) {
+    const abs = path.join(root, file);
+    if (!existsSync(abs)) { problems.push(file + ': version display file is missing'); continue; }
+    const ast = parseFile(abs);
+    const visit = (node) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) { node.forEach(visit); return; }
+      let spec = null;
+      if (node.type === 'ImportDeclaration' || node.type === 'ExportNamedDeclaration' || node.type === 'ExportAllDeclaration') spec = node.source?.value;
+      if (node.type === 'ImportExpression') spec = node.source?.value ?? '<dynamic>';
+      if (node.type === 'CallExpression' && node.callee?.type === 'Identifier' && node.callee.name === 'require') spec = node.arguments[0]?.value ?? '<dynamic>';
+      if (spec != null && !permitted.includes(spec)) problems.push(file + ": '" + spec + "' is not an approved module for the version display on older runtimes");
+      for (const [key, value] of Object.entries(node)) if (key !== 'loc' && key !== 'start' && key !== 'end') visit(value);
+    };
+    visit(ast.program);
+  }
+  return problems;
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const problems = [...missingNamedImports({ platform: ['native', 'ios'] }), ...missingNamedImports({ platform: ['native', 'android'] }), ...missingNamedImports({ platform: ['web'] })];
-  const unique = [...new Set(problems)];
+  const unique = [...new Set([...problems, ...versionCompatibilityProblems()])];
   if (unique.length) {
     console.error('check-named-imports FAIL');
     for (const p of unique) console.error('  ' + p);

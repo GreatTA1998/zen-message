@@ -3,15 +3,16 @@ import test from 'node:test';
 import { readFileSync, existsSync } from 'node:fs';
 import { UPDATE_NOTICE_MS, releaseFacts, runningLabel } from './appUpdate.js';
 import {
-  UPDATE_CHECK_TIMEOUT_MS, FOREGROUND_UPDATE_CHECK_MS,
+  UPDATE_CHECK_TIMEOUT_MS, FOREGROUND_UPDATE_CHECK_MS, FAILED_UPDATE_CHECK_RETRY_MS,
   createForegroundUpdateChecker, runUpdateCheck,
 } from './updateNotice.js';
 import {
   MANUAL_UPDATE_TIMEOUT_MS, SELF_HEAL_TIMEOUT_MS, AUTO_RELOAD_KEY, RESTORE_KEY,
   autoReload, checkNow, createBackgroundTracker, currentPlace, pendingUpdateId, registerPlaceReader,
-  selfHeal, settingsUpdateLabel, settingsUpdateRow, shouldAutoReloadOnForeground, shouldSelfHealReload, takeRestoreSnapshot,
+  claimUpdatedNotice, UPDATED_TOAST_MS, selfHeal, settingsUpdateLabel, settingsUpdateRow, shouldAutoReloadOnForeground, shouldSelfHealReload, takeRestoreSnapshot,
 } from './silentUpdate.js';
 import { isExternalFlowActive, withExternalFlow, clearExternalHandoff } from './externalFlow.js';
+import { installedVersionLabel, nativeApplicationVersion } from './installedVersion.js';
 import { loadDraft, saveDraft } from './session.js';
 
 const expo = { version: '1.0.0', ios: { buildNumber: '13' } };
@@ -95,7 +96,7 @@ test('check and download failures, including synchronous throws and missing APIs
   assert.equal(await runUpdateCheck({ checkForUpdateAsync: async () => ({ isAvailable: false }), fetchUpdateAsync: never }), 'none');
 });
 
-test('foreground checks download updates, throttle to ten minutes, and retry after failure', async () => {
+test('foreground checks download updates, throttle to one minute, and retry after failure', async () => {
   let time = 0, checks = 0, fetches = 0, fail = false;
   const check = createForegroundUpdateChecker({
     isEnabled: true,
@@ -424,4 +425,73 @@ test('manual Restart now saves the current chat before reloading, even if an aut
   assert.equal(savedAtReload.panel, 'chat');
   assert.equal(savedAtReload.scrollOffset, 12);
   assert.equal(storage.map.get(AUTO_RELOAD_KEY), 'B');
+});
+
+test('downloaded background updates and embedded builds are visible in the settings row', () => {
+  const base = { version: '1.0.5', updateId: 'abc', embedded: true, platform: 'ios' };
+  assert.deepEqual(settingsUpdateRow({ ...base, updates: { isDownloading: true, downloadProgress: 0.25 } }),
+    { ready: false, text: 'Downloading… 25%', action: 'Check now' });
+  assert.equal(settingsUpdateRow({ ...base, updates: {} }).text, 'Up to date · 1.0.5 (built-in)');
+  assert.equal(settingsUpdateRow({ ...base, updates: { isUpdatePending: true, downloadedUpdate: { updateId: 'next' } } }).text, 'Update ready');
+});
+
+test('rejected automatic reload can retry, while a successful one remains recorded', async () => {
+  const storage = memoryStorage({ [AUTO_RELOAD_KEY]: 'previous' });
+  assert.equal(await autoReload({ reloadAsync: async () => { throw new Error('busy'); } }, { pendingId: 'B', storage }), false);
+  assert.equal(storage.map.get(AUTO_RELOAD_KEY), 'previous');
+  let reloads = 0;
+  const updates = { reloadAsync: async () => { reloads++; } };
+  assert.equal(await autoReload(updates, { pendingId: 'B', storage }), true);
+  assert.equal(await autoReload(updates, { pendingId: 'B', storage }), false);
+  assert.equal(reloads, 1);
+});
+
+test('failed foreground check can retry sooner than a successful check', async () => {
+  let time = 0, fail = true, checks = 0;
+  const check = createForegroundUpdateChecker({
+    isEnabled: true,
+    checkForUpdateAsync: async () => { checks++; if (fail) throw new Error('offline'); return { isAvailable: false }; },
+    fetchUpdateAsync: async () => ({ isNew: false }),
+  }, { now: () => time });
+  time = FOREGROUND_UPDATE_CHECK_MS;
+  assert.equal(await check(), 'error');
+  time += FAILED_UPDATE_CHECK_RETRY_MS;
+  fail = false;
+  assert.equal(await check(), 'none');
+  time += FAILED_UPDATE_CHECK_RETRY_MS;
+  assert.equal(await check(), 'skipped');
+  assert.equal(checks, 2);
+});
+
+test('installed version shows native version and build, running update and Taipei time, or built-in', () => {
+  const constants = { expoConfig: { version: '1.0.2', ios: { buildNumber: '1' } }, platform: { ios: { buildNumber: '27' } } };
+  const createdAt = new Date('2027-01-01T06:30:00Z');
+  const updates = { updateId: '52d86349-0000', createdAt, isEmbeddedLaunch: false };
+  assert.equal(installedVersionLabel({ constants, native: { version: '1.0.5', build: '28' }, updates, platform: 'ios' }),
+    '1.0.5 (28) · update 52d8634 · Jan 1 2:30 PM');
+  assert.equal(installedVersionLabel({ constants, updates: { ...updates, isEmbeddedLaunch: true }, platform: 'ios' }),
+    '1.0.2 (27) · built-in');
+  assert.equal(installedVersionLabel({ constants, native: { version: '1.0.4', build: '6' }, updates, platform: 'android' }),
+    '1.0.4 (6) · update 52d8634 · Jan 1 2:30 PM');
+
+  assert.deepEqual(nativeApplicationVersion('ios', { requireOptionalNativeModule: (name) => {
+    assert.equal(name, 'ExpoApplication');
+    return { nativeApplicationVersion: '1.0.2', nativeBuildVersion: '25' };
+  } }), { version: '1.0.2', build: '25' });
+  assert.deepEqual(nativeApplicationVersion('ios', { requireOptionalNativeModule: () => null }), {});
+  assert.deepEqual(nativeApplicationVersion('web', { requireOptionalNativeModule: () => { throw new Error('web'); } }), {});
+  assert.match(read('./UpdateStatusRow.js'), /testID="installed-version"/);
+});
+
+test('updated toast is claimed once per applied update and not for a fresh embedded install', async () => {
+  const storage = memoryStorage();
+  const embedded = { isEnabled: true, isEmbeddedLaunch: true, updateId: 'embedded' };
+  const update = { isEnabled: true, isEmbeddedLaunch: false, updateId: '52d86349-0000' };
+  assert.equal(await claimUpdatedNotice(embedded, storage, 'ios'), null);
+  assert.equal(await claimUpdatedNotice(update, storage, 'ios'), 'Updated · 52d8634');
+  assert.equal(await claimUpdatedNotice(update, storage, 'ios'), null);
+  assert.equal(await claimUpdatedNotice({ ...update, updateId: '87d628b5-0000' }, storage, 'android'), 'Updated · 87d628b');
+  assert.equal(await claimUpdatedNotice(embedded, storage, 'ios'), 'Updated · built-in');
+  assert.equal(await claimUpdatedNotice(update, memoryStorage(), 'web'), null);
+  assert.equal(UPDATED_TOAST_MS, 2000);
 });
