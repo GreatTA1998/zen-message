@@ -192,12 +192,16 @@ const renderPick = () => {
   writes.length = 0;
 
   assert.match(screen, /onHold=\{\(item, anchor\) => \{ if \(isGroupId\(item\.id\)\) setGroupSheet\(item\.id\); else if \(anchor\) \{ closeMenus\(\); swallowLiftClick\.current = web; setContactMenu\(/);
-  assert.equal(notifyRow('10').label, 'Notify on every message: Off');
+  assert.equal(notifyRow('10').label, 'Always notify');
+  assert.equal(notifyRow('10').toggle.value, false);
   notifyRow('10').onPress();
-  assert.equal(notifyRow('10').label, 'Notify on every message: On');
-  assert.equal(notifyRow('20').label, 'Notify on every message: On');
+  assert.equal(notifyRow('10').label, 'Always notify');
+  assert.equal(notifyRow('10').toggle.value, true);
+  assert.equal(notifyRow('20').label, 'Always notify');
+  assert.equal(notifyRow('20').toggle.value, true);
   notifyRow('20').onPress();
   assert.deepEqual(writes, [['10', true], ['20', false]]);
-  assert.equal(notifyRow('20').label, 'Notify on every message: Off');
+  assert.equal(notifyRow('20').label, 'Always notify');
+  assert.equal(notifyRow('20').toggle.value, false);
   assert.equal(notifyRow('30'), undefined);
 });
