@@ -122,7 +122,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   const attachItems = [
     ...(drawEnabled && !onOpenStickers ? [{ id: 'attach-draw', label: 'Draw', icon: 'edit-3', onPress: () => { onAttachMenu?.(testID, null); Keyboard.dismiss(); setDrawOpen(true); } }] : []),
     { id: 'attach-camera', label: 'Camera', icon: 'camera', onPress: () => { onAttachMenu?.(testID, null); attach('camera'); } },
-    { id: 'attach-photo', label: 'Photos & Videos', icon: 'image', onPress: () => { onAttachMenu?.(testID, null); attach('library'); } },
+    { id: 'attach-photo', label: 'Photos', icon: 'image', onPress: () => { onAttachMenu?.(testID, null); attach('library'); } },
     { id: 'attach-audio', label: 'File', icon: 'file', onPress: () => { onAttachMenu?.(testID, null); attach('audio'); } },
     ...(onOpenStickers ? [{ id: 'attach-stickers', label: 'Stickers', icon: 'smile', onPress: () => { onAttachMenu?.(testID, null); Keyboard.dismiss(); onOpenStickers(); } }] : []),
   ];
