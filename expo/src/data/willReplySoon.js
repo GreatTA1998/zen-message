@@ -50,3 +50,42 @@ export function willReplySoonText(from, { group = false, nameOf = () => '' } = {
   if (!group) return WILL_REPLY_SOON_LABEL;
   return from.map(({ id }) => nameOf(id) || id).join(', ') + ' · ' + WILL_REPLY_SOON_LABEL;
 }
+
+/**
+ * The contact menu / group toggle for my own marker: `Mark as "Will reply soon"` until I have marked the chat,
+ * then "Mark as read" to clear it. `next` is the marker state a tap sets.
+ */
+export function replySoonAction(marked) {
+  const on = marked === true;
+  return on
+    ? { label: MARK_AS_READ, icon: 'mail', next: false }
+    : { label: MARK_WILL_REPLY_SOON, icon: 'clock', next: true };
+}
+
+/**
+ * Contacts with my own just-tapped marker applied on top of the inbox copy, so the dot and the menu follow the
+ * tap at once even while the inbox is still showing an older copy. `overrides` maps chat id -> boolean.
+ */
+export function applyReplyLaterOverrides(contacts = [], overrides = {}) {
+  if (!overrides || !Object.keys(overrides).length) return contacts;
+  return contacts.map((c) => {
+    if (!Object.prototype.hasOwnProperty.call(overrides, c.id)) return c;
+    if (overrides[c.id] === true) return c.replyLater === true ? c : { ...c, replyLater: true };
+    if (c.replyLater !== true) return c;
+    const { replyLater, ...rest } = c;
+    return rest;
+  });
+}
+
+/** Drop overrides the inbox copy has caught up with, so later changes from other devices show through. */
+export function settleReplyLaterOverrides(overrides, contacts = []) {
+  const ids = Object.keys(overrides || {});
+  if (!ids.length) return overrides;
+  const next = { ...overrides };
+  let changed = false;
+  for (const id of ids) {
+    const c = contacts.find((x) => x.id === id);
+    if (c && (c.replyLater === true) === (overrides[id] === true)) { delete next[id]; changed = true; }
+  }
+  return changed ? next : overrides;
+}
