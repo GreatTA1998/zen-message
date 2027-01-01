@@ -93,7 +93,7 @@ function ContactSlot({
         {on ? <ContactIsland id={item.id} marked={item.replyLater === true} styles={styles} /> : null}
         <View>
           {unreadCount ? <View testID={'unread-' + item.id} style={[styles.unreadBadge, { backgroundColor: ink }, on && styles.selectedUnreadBadge]} importantForAccessibility="no"><Text style={[styles.unreadText, { color: paper }]}>{unreadCount > 99 ? '99+' : unreadCount}</Text></View> : null}
-          <PersonAvatar id={id} name={item.firstName} uri={item.avatar} avatarIndex={avatarIndex} size={50} dashed={pending} style={[unreadCount ? styles.avatarHalo : null, !on && styles.avatarOff]} />
+          <PersonAvatar id={id} name={item.firstName} uri={item.avatar} avatarIndex={avatarIndex} size={50} dashed={pending} style={unreadCount ? styles.avatarHalo : null} />
           {star ? <View testID={'notify-star-' + item.id} pointerEvents="none" style={[styles.contactStar, on && styles.selectedStar]} importantForAccessibility="no"><MaterialCommunityIcons name="star" size={12} color={mode === 'dark' ? '#F59E0B' : '#D97706'} /></View> : null}
         </View>
         <ContactCaption id={item.id} name={name} active={on} marked={item.replyLater === true} styles={styles} mode={mode} scale={fontScale} />
@@ -381,7 +381,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
         })}
         <Pressable testID="add-person" accessibilityRole="button" accessibilityLabel="new contact" accessibilityState={{ selected: panel === 'add' || panel === 'group' }} onPress={onToggleAdd} style={tap([styles.contact])}>
           {panel === 'add' || panel === 'group' ? <ContactIsland styles={styles} /> : null}
-          <View style={[styles.plus, !(panel === 'add' || panel === 'group') && styles.avatarOff]}>
+          <View style={styles.plus}>
             <PlusIcon size={22} color={ink} />
           </View>
           <ContactCaption name="new" active={panel === 'add' || panel === 'group'} styles={styles} mode={colorMode} scale={fontScale} />
@@ -390,7 +390,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
     </View>
   );
 }
-const makeStyles = ({ ink, paper, band, mode, quiet, edge }) => StyleSheet.create({
+const makeStyles = ({ ink, paper, band, mode, edge }) => StyleSheet.create({
   contacts: { alignItems: 'flex-start', paddingHorizontal: 12, paddingTop: 10, paddingBottom: 8, gap: STRIP_GAP },
   slot: { overflow: 'visible' },
   contact: { position: 'relative', alignItems: 'center', justifyContent: 'flex-start', minWidth: 52, paddingHorizontal: 2 },
@@ -409,13 +409,12 @@ const makeStyles = ({ ink, paper, band, mode, quiet, edge }) => StyleSheet.creat
   },
   // Include the "Will reply soon" dot when the active contact has one.
   contactIslandMarked: { bottom: -5 },
-  avatarOff: { opacity: 0.55 },
   contactStar: { position: 'absolute', zIndex: 1, bottom: -1, right: -2, width: 18, height: 18, borderRadius: 9, backgroundColor: paper, boxShadow: mode === 'dark' ? '0 0 0 1px rgba(255,255,255,0.16), 0 1px 2px rgba(0,0,0,0.35)' : '0 0 0 1px rgba(60,60,67,0.14), 0 1px 2px rgba(0,0,0,0.10)', alignItems: 'center', justifyContent: 'center' },
   unreadBadge: { position: 'absolute', zIndex: 1, top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' }, unreadText: { fontSize: 10, lineHeight: 12, fontWeight: '700' },
   avatarHalo: { shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
   contactLabelBox: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', alignSelf: 'stretch', flexShrink: 0, overflow: 'visible' },
   contactBaseline: { width: 0, flexShrink: 0, overflow: 'hidden', opacity: 0 },
   contactBaselineText: { width: 30, fontSize: 11, lineHeight: 14, fontWeight: '500', includeFontPadding: false },
-  contactLabel: { color: ink, fontSize: 11, lineHeight: 14, fontWeight: '700', textAlign: 'center', includeFontPadding: false, maxWidth: '100%' }, contactLabelOff: { color: quiet, fontWeight: '500' },
+  contactLabel: { color: ink, fontSize: 11, lineHeight: 14, fontWeight: '700', textAlign: 'center', includeFontPadding: false, maxWidth: '100%' }, contactLabelOff: { color: ink, fontWeight: '500' },
   plus: { width: 50, height: 50, borderRadius: 25, backgroundColor: mode === 'dark' ? band : 'rgba(255,255,255,0.58)', boxShadow: mode === 'dark' ? '0 0 0 1px rgba(255,255,255,0.14)' : '0 0 0 1px rgba(60,60,67,0.16)', alignItems: 'center', justifyContent: 'center' },
 });
