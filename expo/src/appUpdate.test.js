@@ -14,13 +14,11 @@ import {
 import { isExternalFlowActive, withExternalFlow, clearExternalHandoff } from './externalFlow.js';
 import { installedVersionLabel, nativeApplicationVersion } from './installedVersion.js';
 import { loadDraft, saveDraft } from './session.js';
-
 const expo = { version: '1.0.0', ios: { buildNumber: '13' } };
 const createdAt = new Date('2026-12-10T08:54:00.000Z'); // Asia/Taipei 16:54
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const never = () => new Promise(() => {});
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
-
 function memoryStorage(initial = {}) {
   const map = new Map(Object.entries(initial));
   return {
@@ -30,7 +28,6 @@ function memoryStorage(initial = {}) {
     removeItem: async (k) => { map.delete(k); },
   };
 }
-
 test('releaseFacts feeds the menu diagnostics; runningLabel feeds crash labels', () => {
   assert.deepEqual(releaseFacts(expo, createdAt, 'ffffffff-x', '22'), { version: '1.0.0', build: '22', when: 'Dec 10 16:54', hash: 'ffffffff' });
   assert.deepEqual(releaseFacts(expo, null, null), { version: '1.0.0', build: '13', when: null, hash: 'embedded' });
@@ -40,7 +37,6 @@ test('releaseFacts feeds the menu diagnostics; runningLabel feeds crash labels',
   assert.match(read('./BugReportSheet.js'), /releaseFacts\(expo, Updates\.createdAt, Updates\.updateId, Constants\.nativeBuildVersion\)/);
   assert.equal(UPDATE_NOTICE_MS, 5000);
 });
-
 test('no update UI in the normal flow: banners, pill and their plumbing are gone', () => {
   for (const f of ['./UpdateBanner.js', './updateBannerSpace.js']) assert.equal(existsSync(new URL(f, import.meta.url)), false, f);
   for (const f of ['../App.js', './ChatScreen.js', './Snackbar.js', './SilentUpdates.js']) {
@@ -54,7 +50,6 @@ test('no update UI in the normal flow: banners, pill and their plumbing are gone
   assert.equal(config.checkAutomatically, 'ON_LOAD');
   assert.equal(config.fallbackToCacheTimeout, 0);
 });
-
 test('Snackbar keeps its tap and swipe behaviour', () => {
   const snack = read('./Snackbar.js');
   assert.match(snack, /if \(barPress && Math\.abs\(dy\) < 8\) barPress\(\)/);
@@ -62,7 +57,6 @@ test('Snackbar keeps its tap and swipe behaviour', () => {
   assert.match(snack, /if \(swipeDismisses\(dy\)\) onDismiss\?\.\(\)/);
   assert.match(snack, /durationMs = UPDATE_NOTICE_MS/);
 });
-
 test('a stuck check stops waiting after five seconds and a late result still downloads', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let resolveCheck;
@@ -83,7 +77,6 @@ test('a stuck check stops waiting after five seconds and a late result still dow
   await flush();
   assert.equal(ready.length, 1);
 });
-
 test('check and download failures, including synchronous throws and missing APIs, fall through', async () => {
   const cases = [
     { checkForUpdateAsync: async () => { throw new Error('offline'); } },
@@ -95,7 +88,6 @@ test('check and download failures, including synchronous throws and missing APIs
   for (const updates of cases) assert.equal(await runUpdateCheck(updates), 'error');
   assert.equal(await runUpdateCheck({ checkForUpdateAsync: async () => ({ isAvailable: false }), fetchUpdateAsync: never }), 'none');
 });
-
 test('foreground checks download updates, throttle to one minute, and retry after failure', async () => {
   let time = 0, checks = 0, fetches = 0, fail = false;
   const check = createForegroundUpdateChecker({
@@ -121,7 +113,6 @@ test('foreground checks download updates, throttle to one minute, and retry afte
   assert.equal(await check(), 'ready');
   assert.equal(checks, 4);
 });
-
 test('foreground check timeout releases the checker for a later foreground', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let time = 0, checks = 0;
@@ -141,7 +132,6 @@ test('foreground check timeout releases the checker for a later foreground', asy
   assert.equal(await second, 'timeout');
   assert.equal(checks, 2);
 });
-
 test('safe moment: every foreground return with a pending update, once per update id, without a minimum duration', () => {
   const ok = { returned: true, pendingId: 'B', lastAutoReloadId: null };
   assert.equal(shouldAutoReloadOnForeground(ok), true);
@@ -156,7 +146,6 @@ test('safe moment: every foreground return with a pending update, once per updat
   assert.equal(shouldAutoReloadOnForeground({ ...ok, platform: 'web' }), false);
   assert.equal(shouldAutoReloadOnForeground(), false);
 });
-
 test('background tracker reports only transitions back to the foreground', () => {
   const tracker = createBackgroundTracker();
   assert.deepEqual(tracker.change('inactive'), { returned: false, externalFlowActive: false });
@@ -168,7 +157,6 @@ test('background tracker reports only transitions back to the foreground', () =>
   assert.deepEqual(back, { returned: true, externalFlowActive: false });
   assert.equal(shouldAutoReloadOnForeground({ ...back, pendingId: 'B' }), true);
 });
-
 test('external flow helper marks nested flows and clears after success, cancellation and errors', async () => {
   assert.equal(isExternalFlowActive(), false);
   const result = await withExternalFlow(() => {
@@ -187,7 +175,6 @@ test('external flow helper marks nested flows and clears after success, cancella
   await assert.rejects(withExternalFlow(async () => { throw new Error('async'); }), /async/);
   assert.equal(isExternalFlowActive(), false);
 });
-
 test('returning from an external flow keeps the update pending until the next ordinary return', async () => {
   for (const finishBeforeReturn of [true, false]) {
     const tracker = createBackgroundTracker();
@@ -206,7 +193,6 @@ test('returning from an external flow keeps the update pending until the next or
     assert.equal(shouldAutoReloadOnForeground({ ...next, pendingId: 'B' }), true);
   }
 });
-
 test('a viewer that resolves before the app backgrounds still exempts the following return', async () => {
   const tracker = createBackgroundTracker();
   await withExternalFlow(async () => {}, { handoff: true });
@@ -216,12 +202,10 @@ test('a viewer that resolves before the app backgrounds still exempts the follow
   assert.equal(shouldAutoReloadOnForeground({ ...back, pendingId: 'B' }), false);
   tracker.change('background');
   assert.equal(shouldAutoReloadOnForeground({ ...tracker.change('active'), pendingId: 'B' }), true);
-
   await assert.rejects(withExternalFlow(async () => { throw new Error('no viewer'); }, { handoff: true }));
   assert.equal(isExternalFlowActive(), false);
   clearExternalHandoff();
 });
-
 test('automatic reload does not start or record an update if a system flow began meanwhile', async () => {
   const storage = memoryStorage();
   let reloads = 0;
@@ -231,14 +215,12 @@ test('automatic reload does not start or record an update if a system flow began
   assert.equal(reloads, 0);
   assert.equal(storage.map.size, 0);
 });
-
 test('pending update id comes from the downloaded update, rollback included', () => {
   assert.equal(pendingUpdateId({ isUpdatePending: false, downloadedUpdate: { updateId: 'x' } }), null);
   assert.equal(pendingUpdateId({ isUpdatePending: true, downloadedUpdate: { updateId: 'B' } }), 'B');
   assert.equal(pendingUpdateId({ isUpdatePending: true, downloadedUpdate: { type: 'rollback' } }), 'rollback-to-embedded');
   assert.equal(pendingUpdateId(), null);
 });
-
 test('auto reload records the update id before reloading and saves the place; same id never reloads twice', async () => {
   const storage = memoryStorage();
   let reloads = 0, recordedAtReload = null;
@@ -252,7 +234,6 @@ test('auto reload records the update id before reloading and saves the place; sa
   assert.equal(await autoReload(updates, { pendingId: 'C', storage }), true);
   assert.equal(reloads, 2);
 });
-
 test('auto reload does nothing when the once-per-id record cannot be saved, and survives reload failure', async () => {
   let reloads = 0;
   const broken = { getItem: async () => null, setItem: async () => { throw new Error('disk'); } };
@@ -261,7 +242,6 @@ test('auto reload does nothing when the once-per-id record cannot be saved, and 
   const storage = memoryStorage();
   assert.equal(await autoReload({ reloadAsync: async () => { throw new Error('busy'); } }, { pendingId: 'B', storage }), false);
 });
-
 test('self-heal: reload only into a different update than the running one, at most once per id', () => {
   assert.equal(shouldSelfHealReload({ fetchedId: 'B', runningId: 'A', lastAutoReloadId: null }), true);
   assert.equal(shouldSelfHealReload({ fetchedId: 'A', runningId: 'a', lastAutoReloadId: null }), false);
@@ -269,7 +249,6 @@ test('self-heal: reload only into a different update than the running one, at mo
   assert.equal(shouldSelfHealReload({ fetchedId: null, runningId: 'A' }), false);
   assert.equal(shouldSelfHealReload({ fetchedId: 'B', runningId: 'A', platform: 'web' }), false);
 });
-
 test('self-heal fetches a newer update and reloads once; a repeat on the error screen does not loop', async () => {
   const storage = memoryStorage();
   let reloads = 0, fetches = 0;
@@ -287,7 +266,6 @@ test('self-heal fetches a newer update and reloads once; a repeat on the error s
   assert.equal(reloads, 1);
   assert.equal(fetches, 1);
 });
-
 test('self-heal reports none when nothing newer exists or the check fails', async () => {
   const storage = memoryStorage();
   const base = { isEnabled: true, fetchUpdateAsync: never, reloadAsync: async () => { throw new Error('no'); } };
@@ -297,7 +275,6 @@ test('self-heal reports none when nothing newer exists or the check fails', asyn
   assert.equal(await selfHeal({ isEnabled: false }, { storage }), 'none');
   assert.equal(await selfHeal(base, { storage, platform: 'web' }), 'none');
 });
-
 test('self-heal gives up after 15 seconds and does not reload late', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   assert.equal(SELF_HEAL_TIMEOUT_MS, 15000);
@@ -316,7 +293,6 @@ test('self-heal gives up after 15 seconds and does not reload late', async (t) =
   await flush();
   assert.equal(reloads, 0);
 });
-
 test('restore snapshot round-trips the open chat, panel and scroll offset, once, and ignores stale entries', async () => {
   const storage = memoryStorage();
   const stop = registerPlaceReader(() => ({ contactId: 'k7', panel: 'chat', scrollOffset: 240 }));
@@ -337,7 +313,6 @@ test('restore snapshot round-trips the open chat, panel and scroll offset, once,
   assert.match(screen, /takeRestoreSnapshot\(AsyncStorage\)/);
   assert.match(screen, /registerPlaceReader\(/);
 });
-
 test('composer drafts already persist per chat, so a reload keeps them', async () => {
   assert.match(read('./ComposerFooter.js'), /saveDraft\(v, persistDraft\)/);
   assert.match(read('./ChatScreen.js'), /persistDraft=\{"c\." \+ selectedContactId\}/);
@@ -345,14 +320,12 @@ test('composer drafts already persist per chat, so a reload keeps them', async (
   assert.equal(typeof loadDraft, 'function');
   assert.equal(typeof saveDraft, 'function');
 });
-
 test('settings row label and Check now states', async () => {
   assert.equal(settingsUpdateLabel('1.0.5', '2b8f7a19-0000-1111-2222-333333333333'), 'Up to date · 1.0.5 (2b8f7a19)');
   assert.equal(settingsUpdateLabel('1.0.5', null), 'Up to date · 1.0.5 (embedded)');
   const row = read('./UpdateStatusRow.js');
   assert.match(row, /Check now/);
   assert.match(read('./ChatSettings.js'), /<UpdateStatusRow /);
-
   const states = [];
   let reloads = 0;
   const updates = {
@@ -364,20 +337,16 @@ test('settings row label and Check now states', async () => {
   assert.equal(await checkNow(updates, { report: (s) => states.push(s.text) }), 'reloading');
   assert.deepEqual(states, ['Checking…', 'Downloading…', 'Updating…']);
   assert.equal(reloads, 1);
-
   const none = [];
   assert.equal(await checkNow({ ...updates, checkForUpdateAsync: async () => ({ isAvailable: false }) }, { report: (s) => none.push(s.text) }), 'none');
   assert.deepEqual(none, ['Checking…', 'Up to date']);
-
   const failed = [];
   assert.equal(await checkNow({ ...updates, checkForUpdateAsync: async () => { throw new Error('offline'); } }, { report: (s) => failed.push(s.text) }), 'error');
   assert.equal(failed.at(-1), "Couldn't check, try again later");
-
   const web = [];
   assert.equal(await checkNow(updates, { platform: 'web', report: (s) => web.push(s.text) }), 'none');
   assert.deepEqual(web, ['Up to date']);
 });
-
 test('Check now times out after 15 seconds', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   assert.equal(MANUAL_UPDATE_TIMEOUT_MS, 15000);
@@ -388,7 +357,6 @@ test('Check now times out after 15 seconds', async (t) => {
   assert.equal(await result, 'timeout');
   assert.deepEqual(states, ['Checking…', "Couldn't check, try again later"]);
 });
-
 test('error screen keeps Retry, Log out and Details, and shows the self-heal line', () => {
   const boot = read('./boot.js');
   assert.match(boot, /accessibilityLabel="Retry"/);
@@ -398,7 +366,6 @@ test('error screen keeps Retry, Log out and Details, and shows the self-heal lin
   assert.match(boot, /No fix yet/);
   assert.match(boot, /selfHeal\(Updates/);
 });
-
 test('settings row offers Restart now only when a downloaded update is waiting', () => {
   const base = { version: '1.0.5', updateId: '2b8f7a19-0000-1111-2222-333333333333', platform: 'ios' };
   const idle = { ready: false, text: 'Up to date · 1.0.5 (2b8f7a19)', action: 'Check now' };
@@ -408,15 +375,11 @@ test('settings row offers Restart now only when a downloaded update is waiting',
   assert.deepEqual(settingsUpdateRow({ ...base, updates: pending }), ready);
   assert.deepEqual(settingsUpdateRow({ ...base, platform: 'android', updates: pending, status: { phase: 'done', text: 'Up to date' } }), ready);
   assert.deepEqual(settingsUpdateRow({ ...base, updates: { isUpdatePending: true, downloadedUpdate: { type: 'rollback' } } }), ready);
-  assert.deepEqual(settingsUpdateRow({ ...base, updates: { downloadProgress: 0.5 }, status: { phase: 'downloading', text: 'Downloading…' } }),
-    { ready: false, text: 'Downloading… 50%', action: 'Check now' });
-  assert.deepEqual(settingsUpdateRow({ ...base, updates: {}, status: { phase: 'checking', text: 'Checking…' } }),
-    { ready: false, text: 'Checking…', action: 'Check now' });
+  assert.deepEqual(settingsUpdateRow({ ...base, updates: { downloadProgress: 0.5 }, status: { phase: 'downloading', text: 'Downloading…' } }), { ready: false, text: 'Downloading… 50%', action: 'Check now' });
+  assert.deepEqual(settingsUpdateRow({ ...base, updates: {}, status: { phase: 'checking', text: 'Checking…' } }), { ready: false, text: 'Checking…', action: 'Check now' });
   assert.deepEqual(settingsUpdateRow({ ...base, platform: 'web', updates: pending }), idle);
-  assert.deepEqual(settingsUpdateRow({ ...base, updates: pending, status: { phase: 'restart-failed', text: "Couldn't restart, try again" } }),
-    { ready: true, text: "Couldn't restart, try again", action: 'Restart now' });
+  assert.deepEqual(settingsUpdateRow({ ...base, updates: pending, status: { phase: 'restart-failed', text: "Couldn't restart, try again" } }), { ready: true, text: "Couldn't restart, try again", action: 'Restart now' });
 });
-
 test('manual Restart now saves the current chat before reloading, even if an automatic reload was already recorded', async () => {
   const storage = memoryStorage({ [AUTO_RELOAD_KEY]: 'B' });
   let savedAtReload = null;
@@ -427,15 +390,12 @@ test('manual Restart now saves the current chat before reloading, even if an aut
   assert.equal(savedAtReload.scrollOffset, 12);
   assert.equal(storage.map.get(AUTO_RELOAD_KEY), 'B');
 });
-
 test('downloaded background updates and embedded builds are visible in the settings row', () => {
   const base = { version: '1.0.5', updateId: 'abc', embedded: true, platform: 'ios' };
-  assert.deepEqual(settingsUpdateRow({ ...base, updates: { isDownloading: true, downloadProgress: 0.25 } }),
-    { ready: false, text: 'Downloading… 25%', action: 'Check now' });
+  assert.deepEqual(settingsUpdateRow({ ...base, updates: { isDownloading: true, downloadProgress: 0.25 } }), { ready: false, text: 'Downloading… 25%', action: 'Check now' });
   assert.equal(settingsUpdateRow({ ...base, updates: {} }).text, 'Up to date · 1.0.5 (built-in)');
   assert.equal(settingsUpdateRow({ ...base, updates: { isUpdatePending: true, downloadedUpdate: { updateId: 'next' } } }).text, 'Update ready');
 });
-
 test('rejected automatic reload can retry, while a successful one remains recorded', async () => {
   const storage = memoryStorage({ [AUTO_RELOAD_KEY]: 'previous' });
   assert.equal(await autoReload({ reloadAsync: async () => { throw new Error('busy'); } }, { pendingId: 'B', storage }), false);
@@ -446,7 +406,6 @@ test('rejected automatic reload can retry, while a successful one remains record
   assert.equal(await autoReload(updates, { pendingId: 'B', storage }), false);
   assert.equal(reloads, 1);
 });
-
 test('failed foreground check can retry sooner than a successful check', async () => {
   let time = 0, fail = true, checks = 0;
   const check = createForegroundUpdateChecker({
@@ -463,18 +422,13 @@ test('failed foreground check can retry sooner than a successful check', async (
   assert.equal(await check(), 'skipped');
   assert.equal(checks, 2);
 });
-
 test('installed version shows native version and build, running update and Taipei time, or built-in', () => {
   const constants = { expoConfig: { version: '1.0.2', ios: { buildNumber: '1' } }, platform: { ios: { buildNumber: '27' } } };
   const createdAt = new Date('2027-01-01T06:30:00Z');
   const updates = { updateId: '52d86349-0000', createdAt, isEmbeddedLaunch: false };
-  assert.equal(installedVersionLabel({ constants, native: { version: '1.0.5', build: '28' }, updates, platform: 'ios' }),
-    '1.0.5 (28) · update 52d8634 · Jan 1 2:30 PM');
-  assert.equal(installedVersionLabel({ constants, updates: { ...updates, isEmbeddedLaunch: true }, platform: 'ios' }),
-    '1.0.2 (27) · built-in');
-  assert.equal(installedVersionLabel({ constants, native: { version: '1.0.4', build: '6' }, updates, platform: 'android' }),
-    '1.0.4 (6) · update 52d8634 · Jan 1 2:30 PM');
-
+  assert.equal(installedVersionLabel({ constants, native: { version: '1.0.5', build: '28' }, updates, platform: 'ios' }), '1.0.5 (28) · update 52d8634 · Jan 1 2:30 PM');
+  assert.equal(installedVersionLabel({ constants, updates: { ...updates, isEmbeddedLaunch: true }, platform: 'ios' }), '1.0.2 (27) · built-in');
+  assert.equal(installedVersionLabel({ constants, native: { version: '1.0.4', build: '6' }, updates, platform: 'android' }), '1.0.4 (6) · update 52d8634 · Jan 1 2:30 PM');
   assert.deepEqual(nativeApplicationVersion('ios', { requireOptionalNativeModule: (name) => {
     assert.equal(name, 'ExpoApplication');
     return { nativeApplicationVersion: '1.0.2', nativeBuildVersion: '25' };
@@ -483,7 +437,6 @@ test('installed version shows native version and build, running update and Taipe
   assert.deepEqual(nativeApplicationVersion('web', { requireOptionalNativeModule: () => { throw new Error('web'); } }), {});
   assert.match(read('./UpdateStatusRow.js'), /testID="installed-version"/);
 });
-
 test('updated toast is claimed once per applied update and not for a fresh embedded install', async () => {
   const storage = memoryStorage();
   const embedded = { isEnabled: true, isEmbeddedLaunch: true, updateId: 'embedded' };

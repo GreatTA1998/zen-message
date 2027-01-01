@@ -7,10 +7,10 @@ import {
   enableNetwork, getDoc, getDocs, getFirestore, initializeFirestore, limit, onSnapshot, orderBy,
   query, serverTimestamp, setDoc, startAfter, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
-import { firebaseApp } from './firebaseApp.js';
+import { firebaseApp, linkAuth } from './firebaseApp.js';
 
 export {
-  firebaseApp,
+  firebaseApp, linkAuth,
   GoogleAuthProvider, onAuthStateChanged, signInAnonymously, signInWithCredential, signInWithCustomToken, signOut,
   collection, deleteDoc, deleteField, disableNetwork, doc, documentId, enableNetwork,
   getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, startAfter,

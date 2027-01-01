@@ -1,5 +1,6 @@
 import { withExternalFlow } from './externalFlow.js';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
+import { GoogleAuthProvider as LinkGoogleAuthProvider, signInWithCredential as signInLinkCredential } from 'firebase/auth';
 import { GoogleAuthProvider, signInWithCredential } from './data/firebase';
 import { firebaseAuth, googleSubjectFromUser, signedInSubject } from './firebaseAuth.js';
 import { GOOGLE_WEB_CLIENT_ID, googleErrorCode } from './googleOAuth.js';
@@ -14,12 +15,12 @@ function ensureConfigured() {
   configured = true;
 }
 
-export async function signInWithGoogle(onCredential) {
+export async function signInWithGoogle(onCredential, session) {
   // Same contract as iOS: missing: google_unavailable only for a real missing prerequisite; SDK/Firebase failures
   // surface their own code as result.error so they are never hidden behind "not available right now".
   if (!GOOGLE_WEB_CLIENT_ID) return { provider: 'google', missing: 'google_unavailable' };
   try {
-    const auth = firebaseAuth();
+    const auth = session === undefined ? firebaseAuth() : session;
     if (!auth) return { provider: 'google', error: 'firebase_auth_unavailable' };
     await withExternalFlow(() => GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true }));
     ensureConfigured();
@@ -29,7 +30,8 @@ export async function signInWithGoogle(onCredential) {
     const idToken = result?.data?.idToken || result?.idToken;
     if (!idToken) return { provider: 'google', error: 'google_no_id_token' };
     onCredential?.();
-    const subject = await signedInSubject((await signInWithCredential(auth, GoogleAuthProvider.credential(idToken)))?.user, googleSubjectFromUser);
+    const signed = session === undefined ? await signInWithCredential(auth, GoogleAuthProvider.credential(idToken)) : await signInLinkCredential(auth, LinkGoogleAuthProvider.credential(idToken));
+    const subject = await signedInSubject(signed?.user, googleSubjectFromUser);
     if (!subject) return { provider: 'google', error: 'google_no_subject' };
     return subject;
   } catch (error) {

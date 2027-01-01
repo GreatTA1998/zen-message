@@ -8,7 +8,7 @@ import {
   enableNetwork, getDoc, getDocs, getFirestore, initializeFirestore, limit, onSnapshot, orderBy,
   query, serverTimestamp, setDoc, startAfter, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
-import { firebaseApp } from './firebaseApp.js';
+import { firebaseApp, linkAuth as sideAuth } from './firebaseApp.js';
 
 export {
   firebaseApp,
@@ -17,6 +17,7 @@ export {
   getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, startAfter,
   updateDoc, where, writeBatch,
 };
+export const linkAuth = () => sideAuth({ popupRedirectResolver: browserPopupRedirectResolver });
 
 const useEmulators = () => process.env.EXPO_PUBLIC_FIREBASE_EMULATOR === '1';
 

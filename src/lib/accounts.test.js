@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAccounts } from './accounts.js';
+import { createAccounts, idpKeys } from './accounts.js';
 import { nextAccountCode } from './accountCodes.js';
 
 test('nextAccountCode mints at width 2, then auto-widens when a width is exhausted', () => {
@@ -69,7 +69,8 @@ function fakeDb({ profiles = new Map(), idents = new Map(), codes = new Map() } 
 
 test('mintToken creates an auto-widened account', async () => {
   const verify = async () => ({ provider: 'apple', subject: 'sub-1', email: 'a@b.co' });
-  const auth = { createCustomToken: async (uid) => `tok:${uid}`, deleteUser: async () => {} };
+  let claim;
+  const auth = { createCustomToken: async (uid, claims) => { claim = claims?.zenBorn; return `tok:${uid}`; }, deleteUser: async () => {} };
 
   const profiles = new Map();
   for (let i = 0; i < 100; i += 1) profiles.set(String(i).padStart(2, '0'), { firstName: 'x' });
@@ -80,6 +81,7 @@ test('mintToken creates an auto-widened account', async () => {
   assert.ok(db.writes.some((w) => w.path === `zenProfiles/${uid}` && w.data.firstName === 'Ada'));
   assert.ok(db.writes.some((w) => w.path === 'zenIdentities/apple:sub-1'));
   assert.ok(db.writes.some((w) => w.path === 'zenIdentities/email:a@b.co'));
+  assert.equal(claim, db.store[`zenMeta/born_${uid}`]?.born);
 });
 
 test('mintToken reuses an existing identity mapping', async () => {
@@ -143,4 +145,36 @@ test('mintToken refuses when provider and email map to different uids', async ()
     () => createAccounts({ db, auth, verify }).mintToken({ idToken: 'x' }),
     { code: 'identity_collision' },
   );
+});
+
+test('linkIdentity attaches a second provider; refuses foreign provider', async () => {
+  const auth = { createCustomToken: async (uid) => `tok:${uid}` };
+  const db = fakeDb({
+    profiles: new Map([['80', { firstName: 'Dennis' }], ['SZB', { firstName: 'Other' }]]),
+    idents: new Map([['apple:a1', { uid: '80' }]]),
+  });
+  assert.deepEqual(
+    await createAccounts({
+      db, auth, verify: async () => ({ provider: 'google', subject: 'g1', email: 'd@x.co' }),
+    }).linkIdentity({ uid: '80', idToken: 'x' }),
+    { ok: true, provider: 'google' },
+  );
+  assert.equal(db.store['zenIdentities/google:g1']?.uid, '80');
+  assert.equal(db.store['zenIdentities/email:d@x.co']?.uid, '80');
+  await assert.rejects(
+    () => createAccounts({
+      db, auth, verify: async () => ({ provider: 'google', subject: 'g1', email: '' }),
+    }).linkIdentity({ uid: 'SZB', idToken: 'x' }),
+    { code: 'provider_in_use' },
+  );
+  assert.deepEqual(idpKeys(['apple:a', 'email:x@y.z', 'google:g', 'retired_SZB']), ['apple:a', 'google:g']);
+  await assert.rejects(
+    () => createAccounts({ db: fakeDb(), auth, verify: async () => ({ provider: 'google', subject: 'g2', email: '' }) }).linkIdentity({ uid: '80', idToken: 'x' }),
+    { code: 'sign_in_required' },
+  );
+  db.store['zenMeta/born_80'] = { born: 'n1' };
+  const again = (subject, zenBorn) => createAccounts({ db, auth, verify: async () => ({ provider: 'google', subject, email: '' }) }).linkIdentity({ uid: '80', idToken: 'x', zenBorn });
+  await assert.rejects(() => again('g-old'), { code: 'sign_in_required' });
+  assert.equal(db.store['zenIdentities/google:g-old'], undefined);
+  assert.deepEqual(await again('g1', 'n1'), { ok: true, provider: 'google' });
 });

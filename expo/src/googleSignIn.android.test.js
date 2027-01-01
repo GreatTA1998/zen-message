@@ -28,7 +28,7 @@ test('Android never maps SDK/Firebase failures to missing google_unavailable', (
   assert.match(source, /error: 'google_no_id_token'/);
   assert.match(source, /error: 'google_no_subject'/);
   assert.match(source, /googleErrorCode\(error\)/);
-  assert.match(source, /try \{\s*const auth = firebaseAuth\(\)/);
+  assert.match(source, /try \{\s*const auth = session === undefined \? firebaseAuth\(\) : session/);
   assert.equal((source.match(/missing: 'google_unavailable'/g) || []).length, 1);
 });
 

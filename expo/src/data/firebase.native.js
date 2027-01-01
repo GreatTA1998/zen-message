@@ -15,6 +15,7 @@ export {
   collection, deleteField, doc, documentId, limit, orderBy, query, serverTimestamp, startAfter, where,
 };
 
+export { firebaseApp, linkAuth } from './firebaseApp.js';
 const useEmulators = () => process.env.EXPO_PUBLIC_FIREBASE_EMULATOR === '1';
 
 /** Strip RNFB's leading `firestore/` prefix so error-code checks match Firebase JS SDK bare codes. */

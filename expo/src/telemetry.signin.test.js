@@ -17,6 +17,7 @@ test('sign-in stage events emit on mint failure and success (R25)', async () => 
       getAuth: () => ({}),
       initializeAuth: () => ({}),
       getReactNativePersistence: () => ({}),
+      inMemoryPersistence: {},
     },
   });
   await mock.module('firebase/app', {

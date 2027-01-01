@@ -1,4 +1,5 @@
-import { CODES, GROUP, PROFILE, USER, MESSAGE, PUSH, REPORT, isGroupId, profileDoc, settingsDoc } from '../../expo/src/data/schema.js';
+import { randomUUID } from 'node:crypto';
+import { CODES, GROUP, PROFILE, USER, MESSAGE, PUSH, REPORT, isGroupId, isUid, profileDoc, settingsDoc } from '../../expo/src/data/schema.js';
 import { accountCodeCandidates } from './accountCodes.js';
 import { adminAuth, adminDb } from './admin.js';
 import { createAppleRevoker } from './appleRevoke.js';
@@ -6,6 +7,7 @@ import { createTokenVerifier } from './signInToken.js';
 
 const IDENTS = 'zenIdentities';
 const expected = (code) => Object.assign(new Error(code), { code, expected: true });
+export const idpKeys = (ids) => ids.filter((id) => id.startsWith('apple:') || id.startsWith('google:'));
 
 async function deleteQuery(db, query) {
   for (;;) {
@@ -55,13 +57,19 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
     return null;
   }
 
-  /** Write missing identity keys; refuse if a key already points at another uid (R32). */
-  async function attachKeys(uid, keys) {
+  /** Write missing identity keys; refuse if a key already points at another uid (R32/R33). */
+  async function attachKeys(uid, keys, collide, link) {
     await db.runTransaction(async (tx) => {
+      if (link) {
+        const born = (await tx.get(db.doc(`zenMeta/born_${uid}`))).data()?.born;
+        if (!(await tx.get(profiles.doc(uid))).exists || (born && born !== link.born)) throw expected('sign_in_required');
+      }
       for (const key of keys) {
         const snap = await tx.get(idents.doc(key));
         if (snap.exists) {
-          if (snap.data().uid !== uid) throw expected('identity_collision');
+          if (snap.data().uid !== uid) {
+            throw expected(collide || (key.startsWith('email:') ? 'identity_collision' : 'provider_in_use'));
+          }
         } else tx.set(idents.doc(key), { uid });
       }
     });
@@ -81,6 +89,7 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
       }
       if (!uid) throw expected('code_exhausted');
       tx.set(profiles.doc(uid), profileDoc({ firstName }));
+      tx.set(db.doc(`zenMeta/born_${uid}`), { born: randomUUID() });
       tx.set(users.doc(uid), settingsDoc({}));
       for (const key of keys) tx.set(idents.doc(key), { uid });
       return uid;
@@ -92,8 +101,22 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
       const { provider, subject, email } = await verify(idToken);
       const keys = keysFor(provider, subject, email);
       const uid = (await uidFor(keys)) || (await createUid(provider, subject, email, firstName));
-      await attachKeys(uid, keys);
-      return { customToken: await auth.createCustomToken(uid), uid };
+      await attachKeys(uid, keys, 'identity_collision');
+      const born = (await db.doc(`zenMeta/born_${uid}`).get()).data()?.born;
+      return { customToken: await auth.createCustomToken(uid, born ? { zenBorn: born } : undefined), uid };
+    },
+
+    async linkIdentity({ uid, idToken, zenBorn } = {}) {
+      if (!isUid(uid)) throw expected('sign_in_required');
+      const { provider, subject, email } = await verify(idToken);
+      await attachKeys(uid, keysFor(provider, subject, email), undefined, { born: zenBorn });
+      return { ok: true, provider };
+    },
+
+    async listProviders(uid) {
+      if (!uid) return [];
+      const snap = await idents.where('uid', '==', uid).get();
+      return idpKeys(snap.docs.map((d) => d.id)).map((id) => id.slice(0, id.indexOf(':')));
     },
 
     async deleteAccount(uid, { appleCode = '', appleUnavailable = false } = {}) {
@@ -104,10 +127,6 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
       // Kept so people who had this account as a contact can see "<Name> deleted their account."
       const firstName = String((await profiles.doc(uid).get()).data()?.firstName || '').trim();
       const batch = db.batch();
-      idSnap.docs.forEach((doc) => {
-        if (doc.id.startsWith('google:')) googleSubjects.push(doc.id.slice(7));
-        batch.delete(doc.ref);
-      });
       // Mark peers first: the contact list and the name are only readable while this account still exists, and a
       // failure here leaves the account intact so a retry can finish. Deleting first stranded peers with active edges.
       const contacts = await users.doc(uid).collection('contacts').listDocuments();
@@ -127,7 +146,15 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
       batch.delete(profiles.doc(uid));
       batch.delete(users.doc(uid));
       batch.delete(db.doc(`zenNotify/${uid}`));
+      batch.delete(db.doc(`zenMeta/born_${uid}`));
       await batch.commit();
+      // Identities go after the profile so a link that raced the first read cannot map a recycled uid.
+      const sweep = db.batch();
+      (await idents.where('uid', '==', uid).get()).docs.forEach((doc) => {
+        if (doc.id.startsWith('google:')) googleSubjects.push(doc.id.slice(7));
+        sweep.delete(doc.ref);
+      });
+      await sweep.commit();
 
       for (let i = 0; i < contacts.length; i += 400) {
         const b = db.batch();
