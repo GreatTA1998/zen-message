@@ -1,5 +1,17 @@
 {
   "projects": {
     "default": "project-z-e00fd"
+  },
+  "targets": {
+    "project-z-e00fd": {
+      "storage": {
+        "main": ["project-z-e00fd.appspot.com"]
+      }
+    },
+    "demo-zen": {
+      "storage": {
+        "main": ["project-z-e00fd.appspot.com", "demo-zen.appspot.com"]
+      }
+    }
   }
 }

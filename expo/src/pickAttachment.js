@@ -1,3 +1,4 @@
+import { withExternalFlow } from './externalFlow.js';
 import { Platform } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
@@ -9,7 +10,7 @@ import { validateAudioFile } from './audioFiles.js';
 
 /** "File": any document. Audio files keep the existing audio validation (25 MB, supported formats). */
 export async function pickAnyFile() {
-  const result = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true, multiple: false });
+  const result = await withExternalFlow(() => DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true, multiple: false }));
   if (result.canceled || !result.assets?.length) return { canceled: true, file: null, error: null };
   const asset = result.assets[0];
   const input = { uri: asset.uri, file: asset.file, name: asset.name, mimeType: asset.mimeType, size: asset.size };
@@ -34,10 +35,10 @@ async function photoFromAsset(asset) {
 
 /** "Photos & Videos": library images and videos in selection order, up to 10. Items: { photo } or { file } or { error }. */
 export async function pickLibraryMedia() {
-  if (!(await ImagePicker.requestMediaLibraryPermissionsAsync()).granted) return [];
+  if (!(await withExternalFlow(() => ImagePicker.requestMediaLibraryPermissionsAsync())).granted) return [];
   const options = { mediaTypes: ['images', 'videos'], quality: PHOTO_QUALITY, base64: true, exif: false, allowsMultipleSelection: true, selectionLimit: 10, orderedSelection: true, presentationStyle: 'pageSheet' };
   if (Platform.OS === 'ios') options.preferredAssetRepresentationMode = ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible;
-  const result = await ImagePicker.launchImageLibraryAsync(options);
+  const result = await withExternalFlow(() => ImagePicker.launchImageLibraryAsync(options));
   const items = [];
   for (const asset of result.canceled ? [] : result.assets ?? []) {
     if (isVideoAsset(asset)) {

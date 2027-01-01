@@ -1,4 +1,8 @@
 import './src/fontInstall';
+import { startDeviceTelemetry } from './src/deviceTelemetry';
+
+// Install JS error handlers before the app loads, so boot errors are reported too.
+startDeviceTelemetry();
 import { registerRootComponent } from 'expo';
 
 import App from './App';

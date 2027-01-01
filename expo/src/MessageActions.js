@@ -53,6 +53,8 @@ export function MessageMenu({
   onMoreStickers,
   onReply,
   onCopy,
+  onSaveMedia,
+  saveMediaLabel = 'Save…',
   stickerSaved = false,
   onSaveSticker,
   onRemoveSticker,
@@ -72,6 +74,7 @@ export function MessageMenu({
   const rows = [
     ...(onReply ? [{ id: 'message-reply', label: 'Reply', icon: 'corner-up-left', onPress: onReply }] : []),
     ...(onCopy ? [{ id: 'message-copy', label: 'Copy', icon: 'copy', onPress: onCopy }] : []),
+    ...(onSaveMedia ? [{ id: 'message-save-media', label: saveMediaLabel, icon: 'download', onPress: onSaveMedia }] : []),
     ...(onSaveSticker && !stickerSaved ? [{ id: 'message-save-sticker', label: 'Save sticker', icon: 'bookmark', onPress: onSaveSticker }] : []),
     ...(onRemoveSticker && stickerSaved ? [{ id: 'message-remove-sticker', label: 'Remove sticker', icon: 'bookmark', onPress: onRemoveSticker }] : []),
     ...(canEdit ? [{ id: 'message-edit', label: 'Edit', icon: 'edit-2', onPress: onEdit }] : []),

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useTheme, tap } from './chatTheme';
 import { DrawModal } from './DrawModal';
@@ -11,19 +12,22 @@ import * as Clipboard from 'expo-clipboard';
 import * as Updates from 'expo-updates';
 import { releaseFacts } from './appUpdate';
 import { diagnosticsText } from './telemetry';
+import { nativeApplicationVersion } from './installedVersion.js';
 
 const expo = Constants.expoConfig;
 
 /** Give feedback page sheet (with a collapsed Diagnostics subsection at the bottom): one attachment card (portrait screenshot + its control rail), a compact note, and Send. */
 export function BugReportSheet({ visible, report, onChange, onClose, onSend }) {
   const [note, setNote] = useState(''), [diag, setDiag] = useState(false), [busy, setBusy] = useState(false), [drawing, setDrawing] = useState(false), { ink, paper, faint, placeholder, quiet, mode, styles } = useTheme(makeStyles);
+  const insets = useSafeAreaInsets();
   const { raw, masked, plain } = report || {}, base = plain ? raw : masked, shot = reportShot(report), ready = !busy && Boolean(note.trim() || shot);
   const f = releaseFacts(expo, Updates.createdAt, Updates.updateId, Constants.nativeBuildVersion);
-  const diagText = [`Build ${f.version} (${f.build})`, `Update ${f.hash}`, f.when && `Updated ${f.when}`, ...diagnosticsText().split('\n').slice(2)].filter(Boolean).join('\n');
+  const native = nativeApplicationVersion(Platform.OS);
+  const diagText = [`Build ${native.version || f.version} (${native.build || f.build})`, `Update ${f.hash}${Updates.isEmbeddedLaunch ? ' (built-in)' : ''}`, f.when && `Updated ${f.when}`, `Runtime ${Updates.runtimeVersion ? String(Updates.runtimeVersion).slice(0, 8) : '—'} · channel ${Platform.OS === 'web' ? 'web' : Updates.channel || 'none'}`, ...diagnosticsText().split('\n').slice(2)].filter(Boolean).join('\n');
   const send = async () => { setBusy(true); try { await onSend({ note, shot }); setNote(''); } finally { setBusy(false); } };
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View testID="bug-report" style={styles.sheet}>
+      <View testID="bug-report" style={[styles.sheet, Platform.OS === 'android' && { paddingBottom: 16 + insets.bottom }]}>
         <View style={styles.head}>
           <Pressable testID="bug-cancel" accessibilityRole="button" onPress={onClose} hitSlop={8} style={tap(styles.side)}><Text style={styles.action}>Cancel</Text></Pressable>
           <Text style={styles.title}>Give feedback</Text>

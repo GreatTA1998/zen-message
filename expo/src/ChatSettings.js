@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react';
-import { FlatList, Image, Modal, PanResponder, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Image, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useTheme, tap } from './chatTheme';
 import { nameMatches } from './people';
 import { FONT_SCALES, INSET, setFont, snapStep, useFont } from './fontPrefs';
 import { crashTest } from './telemetry';
 import { useMediaUri } from './useMediaUri';
+import { UpdateStatusRow } from './UpdateStatusRow';
 import {
   HOURS24, MINUTES5, WHEEL_IDLE_MS, WHEEL_ROW, WHEEL_ROWS,
   clampHour24, initialIndex, snapMinute, valueAtOffset, wheelPad, wheelY,
@@ -25,7 +27,7 @@ export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDelet
   const { scale } = useFont(), { styles, quiet } = useTheme(makeStyles);
   const photo = useMediaUri(hasPhoto ? photoUri : null);
   return (
-    <View testID="account-menu" style={{ width: 248 }}>
+    <View testID="account-menu" style={{ width: 300 }}>
       <View style={styles.idRow}>
         <Pressable testID="account-id" accessibilityRole="text" accessibilityLabel={`ID ${userId}`} onLongPress={crashTestEnabled ? () => { try { crashTest(); } catch { /* no native SDK */ } } : undefined} delayLongPress={1200} style={[styles.menuRow, { flex: 1 }]}>
           <Text style={styles.menuText}>ID {userId}</Text>
@@ -47,6 +49,7 @@ export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDelet
       <View style={styles.menuRowQuiet}><FontSlider value={scale} onChange={(step) => setFont({ scale: step })} /></View>
       {menuPress(styles, 'bug-report-button', 'Give feedback', onReportBug, styles.menuRow)}
       {menuPress(styles, 'logout-button', 'Log out', onLogout, styles.menuRow)}
+      <UpdateStatusRow styles={styles} quiet={quiet} tap={tap} />
     </View>
   );
 }
@@ -78,11 +81,11 @@ function FontSlider({ value, onChange }) {
 
 /** Profile photo already set: Change / Remove (destructive) / Cancel, same Zen card on iOS and web. Rendered by ChatScreen. */
 export function PhotoOptionsSheet({ visible, onCancel, onChange, onRemove }) {
-  const { styles } = useTheme(makeStyles), pick = (fn) => () => { onCancel(); fn(); };
+  const { styles } = useTheme(makeStyles), insets = useSafeAreaInsets(), pick = (fn) => () => { onCancel(); fn(); };
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <Pressable testID="photo-options-backdrop" accessibilityLabel="Cancel" onPress={onCancel} style={styles.scrim} />
-      <View style={styles.sheetWrap} pointerEvents="box-none">
+      <View style={[styles.sheetWrap, Platform.OS === 'android' && insets.bottom > 0 ? { bottom: Math.max(28, insets.bottom + 12) } : null]} pointerEvents="box-none">
         <View testID="photo-options" style={styles.photoSheet}>
           <Pressable testID="photo-change" accessibilityRole="button" accessibilityLabel="Change photo" onPress={pick(onChange)} style={tap(styles.sheetRow)}><Text style={styles.sheetText}>Change photo</Text></Pressable>
           <View style={styles.sheetRule} />
