@@ -27,7 +27,7 @@ export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDelet
   const { scale } = useFont(), { styles, quiet } = useTheme(makeStyles);
   const photo = useMediaUri(hasPhoto ? photoUri : null);
   return (
-    <View testID="account-menu" style={{ width: 248 }}>
+    <View testID="account-menu" style={{ width: 300 }}>
       <View style={styles.idRow}>
         <Pressable testID="account-id" accessibilityRole="text" accessibilityLabel={`ID ${userId}`} onLongPress={crashTestEnabled ? () => { try { crashTest(); } catch { /* no native SDK */ } } : undefined} delayLongPress={1200} style={[styles.menuRow, { flex: 1 }]}>
           <Text style={styles.menuText}>ID {userId}</Text>

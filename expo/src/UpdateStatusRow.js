@@ -38,7 +38,7 @@ export function UpdateStatusRow({ styles, quiet, tap }) {
   };
   return (
     <View testID="update-status-row" style={[styles.idRow, styles.menuRowQuiet]}>
-      <Text testID="update-status-text" numberOfLines={1} style={[styles.menuTextQuiet, { flex: 1 }]}>{text}</Text>
+      <Text testID="update-status-text" style={[styles.menuTextQuiet, { flex: 1 }]}>{text}</Text>
       <Pressable testID="update-check-now" accessibilityRole="button" accessibilityLabel="Check now" accessibilityState={{ busy, disabled: busy }} disabled={busy} onPress={onCheck} hitSlop={8} style={tap({ paddingLeft: 10 })}>
         <Text style={[styles.menuTextQuiet, { color: quiet, fontWeight: '600' }]}>Check now</Text>
       </Pressable>
