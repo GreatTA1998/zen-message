@@ -170,10 +170,9 @@ export function currentPlace() {
   try { return placeReader ? placeReader() : null; } catch { return null; }
 }
 
-/** Settings row label: "Up to date · 1.0.5 (2b8f7a19)". */
-export function settingsUpdateLabel(version, updateId) {
-  const short = updateId ? String(updateId).slice(0, 8) : 'embedded';
-  return `Up to date · ${version || '—'} (${short})`;
+/** Settings row label: "Up to date · 1.0.5". The installed-version line below shows the update id. */
+export function settingsUpdateLabel(version) {
+  return `Up to date · ${version || '—'}`;
 }
 
 /** Settings row: a downloaded update offers an immediate restart; otherwise the row offers Check now. */
@@ -188,7 +187,7 @@ export function settingsUpdateRow({ updates = {}, version, updateId, embedded = 
   if (platform !== 'web' && updates?.isDownloading) {
     return { ready: false, text: downloadLabel(updates.downloadProgress), action: 'Check now' };
   }
-  const idle = settingsUpdateLabel(version, embedded ? null : updateId).replace(' (embedded)', ' (built-in)');
+  const idle = settingsUpdateLabel(version);
   const text = status?.phase === 'downloading' ? downloadLabel(updates?.downloadProgress) : status?.text || idle;
   return { ready: false, text, action: 'Check now' };
 }
