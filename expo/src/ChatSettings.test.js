@@ -74,7 +74,7 @@ test('ZMB-35 account menu: ⋮ hides Delete, typed-name confirm, stepped slider,
   assert.ok(nameMatches('Mary  Ann', 'Mary Ann'));
   assert.ok(!nameMatches('elton', 'Elton'));
   assert.ok(!nameMatches('', ''));
-  assert.match(settings, /testID="account-more"[^\n]*more-vertical/);
+  assert.match(settings, /testID="account-more"[^\n]*more-horizontal/);
   assert.match(settings, /\{more \? <Pressable testID="delete-account-button"[^\n]*onPress=\{onDeleteAccount\}/);
   assert.match(settings, /disabled=\{!ok\}/);
   assert.match(settings, /Type <Text style=\{\{ fontWeight: '700' \}\}>\{name\}<\/Text> to confirm\./);
