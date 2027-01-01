@@ -23,7 +23,8 @@ import { ChatScreen } from './src/ChatScreen';
 import { installRelease, recordCrashError, setCrashUserId, withDiag } from './src/telemetry';
 import { setTelemetryUid } from './src/deviceTelemetry';
 import { isLookupCode, normalizeCode } from './src/people';
-import { clearHarnessToken, clearOutbox, loadHarness, clearDrafts, savePickedContact, setCacheUid } from './src/session';
+import { testSignIn } from './src/testSignIn';
+import { clearHarnessToken, clearHarnessPassword, clearOutbox, loadHarness, clearDrafts, savePickedContact, setCacheUid } from './src/session';
 import { addPushTokenListener, readExpoPushToken } from './src/push';
 import { SilentUpdates, UpdatedNotice } from './src/SilentUpdates';
 import { runningLabel } from './src/appUpdate';
@@ -91,7 +92,17 @@ function Root() {
         await Promise.race([prepareNotifications(), new Promise((r) => setTimeout(r, 4000))]);
         await cancelArmedDigest();
         const harness = await loadHarness();
-        if (harness?.customToken && alive) {
+        // Test-only sign-in (emulator/simulator smoke runs). Debug bundles only: release and OTA
+        // bundles have __DEV__ === false, so production installs never read these harness fields.
+        if (__DEV__ && harness?.email && harness?.password && alive) {
+          const auth = firebaseAuth();
+          if (auth) {
+            try {
+              await testSignIn(auth, harness.email, harness.password);
+            } catch { /* test seed may be stale */ }
+            await clearHarnessPassword();
+          }
+        } else if (__DEV__ && harness?.customToken && alive) {
           const auth = firebaseAuth();
           if (auth) {
             try {
