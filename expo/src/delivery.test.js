@@ -9,10 +9,7 @@ const createState = () => ({ mode: 'batched', dayHour: 19, dayMinute: 0, contact
 import { reduce } from './testing/reduce.js';
 
 const at = (hour, minute, day = 17) => new Date(2026, 9, day, hour, minute, 0, 0);
-const send = (state, fields, now) => reduce(state, {
-  type: 'send', id: fields.id, contactId: fields.contactId ?? 'wren', contactName: fields.contactName ?? 'Wren',
-  body: fields.body, photo: fields.photo, sticker: fields.sticker, intent: fields.intent, now: now.getTime(),
-});
+const send = (state, fields, now) => reduce(state, { type: 'send', id: fields.id, contactId: fields.contactId ?? 'wren', contactName: fields.contactName ?? 'Wren', body: fields.body, photo: fields.photo, sticker: fields.sticker, intent: fields.intent, now: now.getTime() });
 
 test('the daily summary is 7:00 pm and is strictly after now', () => {
   assert.equal(dailyClock(createState()).hour, 19);
@@ -86,10 +83,7 @@ test('batched does not hide a message that was already visible', () => {
 test('receive-by is visible now and does not notify early', () => {
   const noon = at(12, 0).getTime();
   const held = send(createState(), { id: 'a', body: 'Hello world', intent: 'anytime' }, at(10, 15));
-  const result = reduce(held.state, {
-    type: 'send', id: 'c', contactId: 'wren', contactName: 'Wren', body: 'Today',
-    intent: 'scheduled', releaseAt: noon, now: at(10, 20).getTime(),
-  });
+  const result = reduce(held.state, { type: 'send', id: 'c', contactId: 'wren', contactName: 'Wren', body: 'Today', intent: 'scheduled', releaseAt: noon, now: at(10, 20).getTime() });
   const scheduled = result.state.messages.find((item) => item.id === 'c');
   assert.equal(scheduled.visible, true);
   assert.equal(scheduled.releaseAt, noon);
@@ -113,10 +107,7 @@ test('receive-by is visible now and does not notify early', () => {
 test('realtime is one normal notification', () => {
   const result = send(createState(), { id: 'd', body: 'Now', intent: 'realtime' }, at(10, 15));
   assert.equal(result.state.messages[0].visible, true);
-  assert.deepEqual(result.effects, [{
-    type: 'present',
-    plan: { title: 'Wren', body: 'Now', quiet: false, data: { kind: 'realtime', quiet: false, messageIds: ['d'] } },
-  }]);
+  assert.deepEqual(result.effects, [{ type: 'present', plan: { title: 'Wren', body: 'Now', quiet: false, data: { kind: 'realtime', quiet: false, messageIds: ['d'] } } }]);
 });
 
 test('notifyAll alerts immediately for zen in focus and relaxed', () => {
@@ -139,10 +130,7 @@ test('local-armed digest reveals without Expo present; keeps flag across batch g
 
 test('relaxed scheduled is readable now, pushes now, and stays private', () => {
   const relaxed = reduce(createState(), { type: 'set-mode', mode: 'relaxed' }).state;
-  const scheduled = reduce(relaxed, {
-    type: 'send', id: 't', contactId: 'wren', contactName: 'Wren', body: 'Soon',
-    intent: 'scheduled', releaseAt: at(19, 0).getTime(), now: at(10, 15).getTime(),
-  });
+  const scheduled = reduce(relaxed, { type: 'send', id: 't', contactId: 'wren', contactName: 'Wren', body: 'Soon', intent: 'scheduled', releaseAt: at(19, 0).getTime(), now: at(10, 15).getTime() });
   const realtime = send(relaxed, { id: 'r', body: 'Now', intent: 'realtime' }, at(10, 16));
   assert.equal(scheduled.state.messages[0].visible, true);
   assert.equal(scheduled.effects.length, 1);
@@ -153,10 +141,7 @@ test('relaxed scheduled is readable now, pushes now, and stays private', () => {
 
 test('a daily time change moves anytime and leaves a scheduled message', () => {
   const held = send(createState(), { id: 'a', body: 'Hello world', intent: 'anytime' }, at(10, 15));
-  const scheduled = reduce(held.state, {
-    type: 'send', id: 'c', contactId: 'wren', contactName: 'Wren', body: 'Noon',
-    intent: 'scheduled', releaseAt: at(12, 0).getTime(), now: at(10, 20).getTime(),
-  });
+  const scheduled = reduce(held.state, { type: 'send', id: 'c', contactId: 'wren', contactName: 'Wren', body: 'Noon', intent: 'scheduled', releaseAt: at(12, 0).getTime(), now: at(10, 20).getTime() });
   const moved = reduce(scheduled.state, { type: 'set-schedule', dayHour: 8, dayMinute: 0, now: at(10, 40).getTime() });
   assert.equal(moved.state.dayHour, 8);
   assert.equal(moved.state.messages.find((item) => item.id === 'a').releaseAt, at(8, 0, 18).getTime());
@@ -198,10 +183,7 @@ test('a photo uses the same delivery as text and is not a video', () => {
   assert.equal(shown.state.messages[0].visible, true);
   assert.equal(shown.effects[0].plan.body, 'Photo');
   assert.equal(JSON.stringify(shown.effects).includes('base64'), false);
-  const scheduled = reduce(createState(), {
-    type: 'send', id: 'p3', contactId: 'wren', contactName: 'Wren', body: 'Look', photo,
-    intent: 'scheduled', releaseAt: at(12, 0).getTime(), now: at(10, 15).getTime(),
-  });
+  const scheduled = reduce(createState(), { type: 'send', id: 'p3', contactId: 'wren', contactName: 'Wren', body: 'Look', photo, intent: 'scheduled', releaseAt: at(12, 0).getTime(), now: at(10, 15).getTime() });
   assert.equal(scheduled.state.messages[0].visible, true);
   assert.equal(scheduled.state.messages[0].photo, photo);
   assert.equal(scheduled.effects[0].type, 'schedule-digest');
@@ -223,9 +205,7 @@ test('a window can use the recipient clock', () => {
 });
 
 test('an outgoing message is visible and tells the sender nothing', () => {
-  const result = reduce(createState(), {
-    type: 'outgoing', id: 'a', contactId: 'ada', contactName: 'ada', body: 'Hello', intent: 'anytime', now: at(10, 15).getTime(),
-  });
+  const result = reduce(createState(), { type: 'outgoing', id: 'a', contactId: 'ada', contactName: 'ada', body: 'Hello', intent: 'anytime', now: at(10, 15).getTime() });
   assert.equal(result.state.messages[0].visible, true);
   assert.equal(result.state.messages[0].direction, 'out');
   assert.deepEqual(result.effects, []);
@@ -243,10 +223,7 @@ test('realtime label is display-only; wire ids and aliases stay stable (R-P4 / o
 });
 
 test('thread lists Focus-held GHV rows; pick is independent of poll contactId', () => {
-  const messages = [
-    { id: '1', contactId: 'S36', body: 'elton', visible: true },
-    { id: '2', contactId: 'GHV', body: 'zjf', visible: false, intent: 'anytime' },
-  ];
+  const messages = [{ id: '1', contactId: 'S36', body: 'elton', visible: true }, { id: '2', contactId: 'GHV', body: 'zjf', visible: false, intent: 'anytime' }];
   assert.deepEqual(threadMessages(messages, 'GHV').map((item) => item.id), ['2']);
 });
 

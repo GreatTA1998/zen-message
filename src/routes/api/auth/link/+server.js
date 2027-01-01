@@ -14,8 +14,8 @@ export async function POST({ request }) {
   let body;
   try { body = await request.json(); } catch { return json({ code: 'sign_in_unverified' }, 400); }
   try {
-    const { uid } = await adminAuth().verifyIdToken(sessionToken, true);
-    return json(await createAccounts().linkIdentity({ uid, idToken: body?.idToken }), 200);
+    const { uid, zenBorn } = await adminAuth().verifyIdToken(sessionToken, true);
+    return json(await createAccounts().linkIdentity({ uid, idToken: body?.idToken, zenBorn }), 200);
   } catch (error) {
     const code = error?.code;
     if (code === 'auth/id-token-expired' || code === 'auth/id-token-revoked' || code === 'auth/user-not-found' || code === 'auth/argument-error' || code === 'sign_in_required') {

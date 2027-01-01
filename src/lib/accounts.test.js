@@ -69,7 +69,8 @@ function fakeDb({ profiles = new Map(), idents = new Map(), codes = new Map() } 
 
 test('mintToken creates an auto-widened account', async () => {
   const verify = async () => ({ provider: 'apple', subject: 'sub-1', email: 'a@b.co' });
-  const auth = { createCustomToken: async (uid) => `tok:${uid}`, deleteUser: async () => {} };
+  let claim;
+  const auth = { createCustomToken: async (uid, claims) => { claim = claims?.zenBorn; return `tok:${uid}`; }, deleteUser: async () => {} };
 
   const profiles = new Map();
   for (let i = 0; i < 100; i += 1) profiles.set(String(i).padStart(2, '0'), { firstName: 'x' });
@@ -80,6 +81,7 @@ test('mintToken creates an auto-widened account', async () => {
   assert.ok(db.writes.some((w) => w.path === `zenProfiles/${uid}` && w.data.firstName === 'Ada'));
   assert.ok(db.writes.some((w) => w.path === 'zenIdentities/apple:sub-1'));
   assert.ok(db.writes.some((w) => w.path === 'zenIdentities/email:a@b.co'));
+  assert.equal(claim, db.store[`zenMeta/born_${uid}`]?.born);
 });
 
 test('mintToken reuses an existing identity mapping', async () => {
@@ -170,4 +172,9 @@ test('linkIdentity attaches a second provider; refuses foreign provider', async 
     () => createAccounts({ db: fakeDb(), auth, verify: async () => ({ provider: 'google', subject: 'g2', email: '' }) }).linkIdentity({ uid: '80', idToken: 'x' }),
     { code: 'sign_in_required' },
   );
+  db.store['zenMeta/born_80'] = { born: 'n1' };
+  const again = (subject, zenBorn) => createAccounts({ db, auth, verify: async () => ({ provider: 'google', subject, email: '' }) }).linkIdentity({ uid: '80', idToken: 'x', zenBorn });
+  await assert.rejects(() => again('g-old'), { code: 'sign_in_required' });
+  assert.equal(db.store['zenIdentities/google:g-old'], undefined);
+  assert.deepEqual(await again('g1', 'n1'), { ok: true, provider: 'google' });
 });

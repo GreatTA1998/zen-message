@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { CODES, GROUP, PROFILE, USER, MESSAGE, PUSH, REPORT, isGroupId, isUid, profileDoc, settingsDoc } from '../../expo/src/data/schema.js';
 import { accountCodeCandidates } from './accountCodes.js';
 import { adminAuth, adminDb } from './admin.js';
@@ -57,9 +58,12 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
   }
 
   /** Write missing identity keys; refuse if a key already points at another uid (R32/R33). */
-  async function attachKeys(uid, keys, collide, live) {
+  async function attachKeys(uid, keys, collide, link) {
     await db.runTransaction(async (tx) => {
-      if (live && !(await tx.get(profiles.doc(uid))).exists) throw expected('sign_in_required');
+      if (link) {
+        const born = (await tx.get(db.doc(`zenMeta/born_${uid}`))).data()?.born;
+        if (!(await tx.get(profiles.doc(uid))).exists || (born && born !== link.born)) throw expected('sign_in_required');
+      }
       for (const key of keys) {
         const snap = await tx.get(idents.doc(key));
         if (snap.exists) {
@@ -85,6 +89,7 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
       }
       if (!uid) throw expected('code_exhausted');
       tx.set(profiles.doc(uid), profileDoc({ firstName }));
+      tx.set(db.doc(`zenMeta/born_${uid}`), { born: randomUUID() });
       tx.set(users.doc(uid), settingsDoc({}));
       for (const key of keys) tx.set(idents.doc(key), { uid });
       return uid;
@@ -97,13 +102,14 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
       const keys = keysFor(provider, subject, email);
       const uid = (await uidFor(keys)) || (await createUid(provider, subject, email, firstName));
       await attachKeys(uid, keys, 'identity_collision');
-      return { customToken: await auth.createCustomToken(uid), uid };
+      const born = (await db.doc(`zenMeta/born_${uid}`).get()).data()?.born;
+      return { customToken: await auth.createCustomToken(uid, born ? { zenBorn: born } : undefined), uid };
     },
 
-    async linkIdentity({ uid, idToken } = {}) {
+    async linkIdentity({ uid, idToken, zenBorn } = {}) {
       if (!isUid(uid)) throw expected('sign_in_required');
       const { provider, subject, email } = await verify(idToken);
-      await attachKeys(uid, keysFor(provider, subject, email), undefined, true);
+      await attachKeys(uid, keysFor(provider, subject, email), undefined, { born: zenBorn });
       return { ok: true, provider };
     },
 
@@ -140,6 +146,7 @@ export function createAccounts({ db = adminDb(), auth = adminAuth(), verify = cr
       batch.delete(profiles.doc(uid));
       batch.delete(users.doc(uid));
       batch.delete(db.doc(`zenNotify/${uid}`));
+      batch.delete(db.doc(`zenMeta/born_${uid}`));
       await batch.commit();
       // Identities go after the profile so a link that raced the first read cannot map a recycled uid.
       const sweep = db.batch();
