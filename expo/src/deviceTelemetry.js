@@ -96,8 +96,14 @@ export function releaseContext({ platform = Platform.OS, updates = Updates, nati
 }
 
 /** Summarize expo-updates logs: last check, last download, last error, and the last few error entries. */
-export function summarizeUpdateLogs(entries = []) {
-  const sorted = [...entries].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+export function summarizeUpdateLogs(entries = [], { since = null } = {}) {
+  // expo-updates keeps its log across app updates, so errors from an earlier install (for example a
+  // previous build without an update channel) would otherwise be reported as this launch's lastError.
+  // Only errors logged since the running update was created describe the running update.
+  const sinceMs = since ? +new Date(since) : NaN;
+  const sorted = [...entries]
+    .filter((e) => !(Number.isFinite(sinceMs) && e.timestamp && e.timestamp < sinceMs))
+    .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
   let lastCheck = null, lastDownload = null, lastError = null;
   const errors = [];
   for (const e of sorted) {
@@ -129,7 +135,7 @@ export async function reportDeviceStatus({ force = false, reason = 'launch' } = 
     const db = firestoreDb();
     if (!db) return false;
     const installId = await getInstallId();
-    const logs = summarizeUpdateLogs(await readUpdateLogs());
+    const logs = summarizeUpdateLogs(await readUpdateLogs(), { since: releaseContext().updateCreatedAt });
     await setDoc(doc(db, 'deviceStatus', uid + '_' + installId), {
       uid, installId, ...releaseContext(), ...logs,
       reason: str(reason, 20),
