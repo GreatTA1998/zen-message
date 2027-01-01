@@ -153,11 +153,17 @@ export async function setReplyLater(id, on) {
     await updateDoc(contactRef(d, me, them), { replyLater: on === true });
   } catch (e) {
     if (firebaseAuth()?.currentUser?.uid === me) noteReplyLater(me, them, on !== true);
-    await shared;
-    await shareWillReplySoon(d, me, them, on !== true);
+    await shared.catch(() => {});
+    await shareWillReplySoon(d, me, them, on !== true).catch(() => {});
     fail(e.code === 'not-found' ? 'person_not_found' : e.code);
   }
-  await shared;
+  // The private marker is saved; a failed mirror still rejects so the caller can report it (never silently).
+  try {
+    await shared;
+  } catch (e) {
+    if (e && typeof e === 'object') e.markerSaved = true;
+    throw e;
+  }
 }
 
 /** Sending a message to a person or a group clears that chat's reply-later marker. */
@@ -169,11 +175,11 @@ export async function clearReplyLaterOnSend(id) {
     await updateDoc(contactRef(db(), me, them), { replyLater: false });
   } catch (e) {
     if (firebaseAuth()?.currentUser?.uid === me) noteReplyLater(me, them, true);
-    await shared;
-    await shareWillReplySoon(db(), me, them, true);
+    await shared.catch(() => {});
+    await shareWillReplySoon(db(), me, them, true).catch(() => {});
     throw e;
   }
-  await shared;
+  await shared.catch((e) => console.warn('[will-reply-soon] clear on send', e?.code || e));
 }
 
 /** Merge-only writes — avoids read/modify/write races (e.g. syncOffset clobbering setSchedule). */
@@ -363,7 +369,9 @@ async function shareWillReplySoon(d, me, chat, on) {
     if (on) await setDoc(ref, { soon: { [me]: serverTimestamp() } }, { merge: true });
     else await updateDoc(ref, { ['soon.' + me]: deleteField() });
   } catch (e) {
-    if (on || e?.code !== 'not-found') console.warn('[will-reply-soon] share', e?.code || e);
+    if (!on && e?.code === 'not-found') return; // nothing shared yet, so nothing to clear
+    console.warn('[will-reply-soon] share', e?.code || e);
+    throw e;
   }
 }
 

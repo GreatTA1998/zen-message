@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import * as contactOrder from './contactOrder.js';
+import { replySoonAction } from './data/willReplySoon.js';
 
 const require = createRequire(import.meta.url);
 const babel = require('@babel/core');
@@ -227,6 +228,7 @@ function menuSetup(web) {
     notifyFor: (item) => item.notifyAll === true,
     tick() {}, flashNotice() {}, console,
     setReplyLater: async (id, on) => { actions.push(['unread', id, on]); h.contacts.find((x) => x.id === id).replyLater = on; },
+    replySoonAction, noteReplyLaterTap() {}, setReplyLaterTaps() {}, reportClientError() {},
     onNotifyAll: (on, item) => { actions.push(['notify', item.id, on]); item.notifyAll = on; },
     archiveContact: (item) => actions.push(['archive', item.id]),
     setReporting: (item) => actions.push(['report', item.id]),
