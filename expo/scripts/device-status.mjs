@@ -102,22 +102,44 @@ async function readCollectionRest(token, name) {
   return out;
 }
 
+/** Channel name -> branch name, for channels whose branch is named differently. Empty if unavailable. */
+async function channelBranchMap() {
+  const out = new Map();
+  try {
+    const cwd = new URL('../', import.meta.url).pathname;
+    const txt = execFileSync('npx', ['-y', 'eas-cli@latest', 'channel:list', '--json', '--non-interactive'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const parsed = JSON.parse(txt);
+    for (const c of Array.isArray(parsed) ? parsed : parsed.currentPage || []) {
+      const branches = (c.branchMapping && JSON.parse(c.branchMapping).data || []).map((m) => m.branchId);
+      const names = (c.updateBranches || []).filter((b) => !branches.length || branches.includes(b.id)).map((b) => b.name);
+      if (c.name && names.length === 1) out.set(c.name, names[0]);
+    }
+  } catch { /* assume channel name == branch name */ }
+  return out;
+}
+
 async function latestUpdates() {
   // Latest update per runtime|platform|branch from EAS (needs EXPO_TOKEN or eas login).
+  // Returns null when EAS cannot be queried, so callers don't mistake that for "nothing published".
   const map = new Map();
   try {
-    const cwd = new URL('../expo/', import.meta.url).pathname;
+    // This script lives in expo/scripts, so the Expo project root is the parent directory.
+    const cwd = new URL('../', import.meta.url).pathname;
     for (let offset = 0; offset < 150; offset += 50) {
       const txt = execFileSync('npx', ['-y', 'eas-cli@latest', 'update:list', '--all', '--json', '--non-interactive', '--limit', '50', '--offset', String(offset)], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
       const page = JSON.parse(txt).currentPage || [];
       for (const u of page) {
-        if (u.isRollBackToEmbedded) continue;
-        const key = `${u.runtimeVersion}|${u.platforms}|${u.branch}`;
-        if (!map.has(key)) map.set(key, { group: u.group, ids: [], createdAt: 0 });
+        // A rollback-to-embedded is still the latest thing published for that runtime.
+        // `platforms` is a comma-separated list ("ios" or "ios, android").
+        for (const platform of String(u.platforms || '').split(',').map((p) => p.trim()).filter(Boolean)) {
+          const key = `${u.runtimeVersion}|${platform}|${u.branch}`;
+          if (!map.has(key)) map.set(key, { group: u.group, rollback: Boolean(u.isRollBackToEmbedded), ids: [], createdAt: 0 });
+        }
       }
       if (page.length < 50) break;
     }
     for (const top of map.values()) {
+      if (top.rollback) { top.ids = ['embedded']; continue; }
       try {
         const txt = execFileSync('npx', ['-y', 'eas-cli@latest', 'update:view', top.group, '--json'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
         const ups = JSON.parse(txt);
@@ -125,7 +147,7 @@ async function latestUpdates() {
         top.createdAt = Math.max(...ups.map((u) => +new Date(u.createdAt)));
       } catch { /* leave empty */ }
     }
-  } catch { /* offline or not logged in: skip flags */ }
+  } catch { return null; }
   return map;
 }
 
@@ -158,19 +180,27 @@ async function main() {
     [devices, errors] = await Promise.all([readCollectionRest(token, 'deviceStatus'), readCollectionRest(token, 'clientErrors')]);
   }
   const latest = await latestUpdates();
+  const channelBranches = await channelBranchMap();
   devices.sort((a, b) => (+ts(b.lastSeen) || 0) - (+ts(a.lastSeen) || 0));
   const rows = devices.map((d) => {
     const channel = d.channel || null;
     let flag = '';
     if (d.platform === 'web') flag = 'web';
     else if (!channel) flag = 'NO CHANNEL: binary cannot fetch updates';
+    else if (!latest) flag = 'update lookup failed';
     else {
-      const top = latest.get(`${d.runtimeVersion}|${d.platform}|${channel}`);
+      // Devices report their channel; updates live on the branch that channel points to.
+      const branch = channelBranches.get(channel) || channel;
+      const top = latest.get(`${d.runtimeVersion}|${d.platform}|${branch}`);
       if (!top) flag = 'no published update';
+      else if (top.rollback) flag = d.isEmbeddedLaunch ? 'ok' : 'BEHIND (rolled back to built-in)';
       else if (top.ids.some((id) => id === String(d.updateId || '').toLowerCase())) flag = 'ok';
       else {
-        const mine = d.isEmbeddedLaunch ? 0 : (d.updateCreatedAt ? +new Date(d.updateCreatedAt) : 0);
-        flag = mine && mine >= top.createdAt ? 'ok' : `BEHIND (latest ${short(top.ids[0])}${d.isEmbeddedLaunch ? ', on built-in' : ''})`;
+        const mine = d.updateCreatedAt ? +new Date(d.updateCreatedAt) : 0;
+        // expo-updates only loads an update newer than the running one, so a built-in bundle newer
+        // than the latest publish is the correct state, not a stale one.
+        if (mine && mine >= top.createdAt) flag = d.isEmbeddedLaunch ? 'ok (built-in newer than latest update)' : 'ok';
+        else flag = `BEHIND (latest ${short(top.ids[0])}${d.isEmbeddedLaunch ? ', on built-in' : ''})`;
       }
     }
     return {
