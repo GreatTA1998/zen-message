@@ -489,10 +489,23 @@ test('updated toast is claimed once per applied update and not for a fresh embed
   const embedded = { isEnabled: true, isEmbeddedLaunch: true, updateId: 'embedded' };
   const update = { isEnabled: true, isEmbeddedLaunch: false, updateId: '52d86349-0000' };
   assert.equal(await claimUpdatedNotice(embedded, storage, 'ios'), null);
-  assert.equal(await claimUpdatedNotice(update, storage, 'ios'), 'Updated · 52d8634');
+  assert.equal(await claimUpdatedNotice(update, storage, 'ios'), 'Updated');
   assert.equal(await claimUpdatedNotice(update, storage, 'ios'), null);
-  assert.equal(await claimUpdatedNotice({ ...update, updateId: '87d628b5-0000' }, storage, 'android'), 'Updated · 87d628b');
-  assert.equal(await claimUpdatedNotice(embedded, storage, 'ios'), 'Updated · built-in');
+  assert.equal(await claimUpdatedNotice({ ...update, updateId: '87d628b5-0000' }, storage, 'android'), 'Updated');
+  assert.equal(await claimUpdatedNotice(embedded, storage, 'ios'), 'Updated');
   assert.equal(await claimUpdatedNotice(update, memoryStorage(), 'web'), null);
   assert.equal(UPDATED_TOAST_MS, 2000);
+});
+
+test('updated snackbar shows the published description or just Updated', async () => {
+  const update = { isEnabled: true, isEmbeddedLaunch: false, updateId: '52d86349-0000' };
+  const titled = { ...update, manifest: { extra: { expoClient: { extra: { updateTitle: '  Update notice shows what changed  ' } } } } };
+  assert.equal(await claimUpdatedNotice(titled, memoryStorage(), 'ios'), 'Updated · Update notice shows what changed');
+  assert.equal(await claimUpdatedNotice(update, memoryStorage(), 'android', 'Adds device update status'), 'Updated · Adds device update status');
+  const untitled = { ...update, manifest: { extra: { expoClient: { extra: { updateTitle: '   ' } } } } };
+  assert.equal(await claimUpdatedNotice(untitled, memoryStorage(), 'ios'), 'Updated');
+  assert.equal(await claimUpdatedNotice(update, memoryStorage(), 'android'), 'Updated');
+  assert.equal(await claimUpdatedNotice({ ...update, isEmbeddedLaunch: true }, {
+    getItem: async () => 'previous', setItem: async () => {},
+  }, 'ios'), 'Updated');
 });

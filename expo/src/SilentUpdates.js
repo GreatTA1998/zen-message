@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import * as Updates from 'expo-updates';
+import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createForegroundUpdateChecker, FOREGROUND_UPDATE_CHECK_MS } from './updateNotice';
 import { Snackbar } from './Snackbar';
@@ -65,7 +66,7 @@ export function UpdatedNotice({ ready }) {
     let hide = null;
     // Let the first screen render before the short notice starts.
     const delay = setTimeout(() => {
-      noticeClaim ??= claimUpdatedNotice(Updates, AsyncStorage, Platform.OS).then((notice) => {
+      noticeClaim ??= claimUpdatedNotice(Updates, AsyncStorage, Platform.OS, String(Constants.expoConfig?.extra?.updateTitle || '')).then((notice) => {
         noticeText = notice || '';
         noticeUntil = notice ? Date.now() + UPDATED_TOAST_MS : 0;
         return notice;
