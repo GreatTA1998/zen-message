@@ -3,6 +3,7 @@ import { Platform, useColorScheme } from 'react-native';
 /** True for the one masked bug-report frame: message text → soft bars, photos and contact names hidden. */
 export const Redact = createContext(false);
 export const moon = '#5E5CE6';
+export const starColor = (mode) => mode === 'dark' ? '#F59E0B' : '#D97706';
 export const web = Platform.OS === 'web';
 export const tap = (...base) => ({ pressed }) => [...base, pressed && { opacity: 0.7, transform: [{ scale: 0.97 }] }];
 export const photoMaxWidth = web ? 320 : 280;

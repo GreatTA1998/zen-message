@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, TextInput, View, useWindowDimension
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassPill } from './GlassPill';
 import { OutlineIcon } from './OutlineIcons';
+import { ToggleMenuRow } from './Toggle';
 import { ReactionStrip } from './ReactionBar';
 import { useTheme, tap } from './chatTheme';
 import { popoverFrame } from './replies';
@@ -10,7 +11,7 @@ import { popoverFrame } from './replies';
 const MENU_WIDTH = 196;
 const HOLD_MENU_WIDTH = 228; // wide enough for 'Today 11:17 AM' + the mode badge on one line at 1.25x text
 const REACTION_MENU_WIDTH = 332;
-/** The one popover menu: optional timestamp header + rows [{ id, label, icon, onPress, alert }] in a frosted glass pill. */
+/** The one popover menu: optional timestamp header + rows [{ id, label, icon, onPress, alert, toggle }] in a frosted glass pill. */
 export const ATTACH_MENU_WIDTH = 196;
 /** placement 'above' keeps the menu over its anchor's top edge (the attach menu sits above its composer); align 'start' lines its left edge up with the anchor's. */
 export function ActionMenu({ testID, anchor, origin, header, detail, rows, placement = 'auto', align = 'center', width = MENU_WIDTH, minTop = 0 }) {
@@ -28,7 +29,9 @@ export function ActionMenu({ testID, anchor, origin, header, detail, rows, place
             <View style={styles.divider} />
           </>
         ) : null}
-        {rows.map(({ id, label, icon, onPress, alert }) => (
+        {rows.map(({ id, label, icon, onPress, alert, toggle }) => toggle ? (
+          <ToggleMenuRow key={id} testID={id} label={label} value={toggle.value} onPress={onPress} style={styles.row} textStyle={styles.text} />
+        ) : (
           <Pressable key={id} testID={id} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={tap(styles.row)}>
             {icon ? <OutlineIcon name={icon} size={17} color={alert ? alertColor : ink} /> : null}
             <Text style={[styles.text, alert && styles.alert]}>{label}</Text>
