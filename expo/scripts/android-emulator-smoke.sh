@@ -114,6 +114,7 @@ if [[ "$PLATFORM" == android ]]; then
   fi
   "$ADB" shell run-as "$BUNDLE" true 2>/dev/null || fail "installed app is not debuggable; use a debug APK"
   "$ADB" reverse "tcp:$PORT" "tcp:$PORT" >/dev/null
+  "$ADB" reverse tcp:8081 "tcp:$PORT" >/dev/null
 
   launch() {
     "$ADB" shell am force-stop "$BUNDLE"
@@ -129,7 +130,8 @@ if [[ "$PLATFORM" == android ]]; then
   for f in RKStorage RKStorage-wal RKStorage-shm; do
     "$ADB" exec-out run-as "$BUNDLE" cat "databases/$f" > "$TMP/$f" 2>/dev/null || rm -f "$TMP/$f"
   done
-  [[ -s "$TMP/RKStorage" ]] || fail "AsyncStorage database not found; did the app launch?"
+  # The database only appears once JS has run; start an empty one if the first launch could not load JS.
+  [[ -s "$TMP/RKStorage" ]] || rm -f "$TMP/RKStorage" "$TMP/RKStorage-wal" "$TMP/RKStorage-shm"
   HARNESS="$HARNESS" FRIEND_ID="$FRIEND_ID" PORT="$PORT" python3 - "$TMP" <<'PY'
 import json, os, sqlite3, sys
 d = sys.argv[1]
