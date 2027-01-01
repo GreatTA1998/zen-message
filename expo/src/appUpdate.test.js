@@ -7,8 +7,8 @@ import {
   createForegroundUpdateChecker, runUpdateCheck,
 } from './updateNotice.js';
 import {
-  MANUAL_UPDATE_TIMEOUT_MS, SELF_HEAL_TIMEOUT_MS, AUTO_RELOAD_KEY, RESTORE_KEY,
-  autoReload, checkNow, createBackgroundTracker, currentPlace, pendingUpdateId, registerPlaceReader,
+  SELF_HEAL_TIMEOUT_MS, AUTO_RELOAD_KEY, RESTORE_KEY,
+  autoReload, createBackgroundTracker, currentPlace, pendingUpdateId, registerPlaceReader,
   claimUpdatedNotice, selfHeal, settingsUpdateLabel, settingsUpdateRow, shouldAutoReloadOnForeground, shouldSelfHealReload, takeRestoreSnapshot,
 } from './silentUpdate.js';
 import { isExternalFlowActive, withExternalFlow, clearExternalHandoff } from './externalFlow.js';
@@ -346,46 +346,13 @@ test('composer drafts already persist per chat, so a reload keeps them', async (
   assert.equal(typeof saveDraft, 'function');
 });
 
-test('settings row label and Check now states', async () => {
+test('settings row shows its label and Restart now without a manual check', () => {
   assert.equal(settingsUpdateLabel('1.0.5'), 'Up to date · 1.0.5');
   const row = read('./UpdateStatusRow.js');
-  assert.match(row, /Check now/);
+  assert.doesNotMatch(row, /Check now|checkNow|update-check-now/);
+  assert.match(row, /\{row\.ready \? \(\s*<Pressable testID="update-restart-now"/);
+  assert.match(row, /testID="installed-version"/);
   assert.match(read('./ChatSettings.js'), /<UpdateStatusRow /);
-
-  const states = [];
-  let reloads = 0;
-  const updates = {
-    isEnabled: true,
-    checkForUpdateAsync: async () => ({ isAvailable: true, manifest: { id: 'B' } }),
-    fetchUpdateAsync: async () => ({ isNew: true, manifest: { id: 'B' } }),
-    reloadAsync: async () => { reloads++; },
-  };
-  assert.equal(await checkNow(updates, { report: (s) => states.push(s.text) }), 'reloading');
-  assert.deepEqual(states, ['Checking…', 'Downloading…', 'Updating…']);
-  assert.equal(reloads, 1);
-
-  const none = [];
-  assert.equal(await checkNow({ ...updates, checkForUpdateAsync: async () => ({ isAvailable: false }) }, { report: (s) => none.push(s.text) }), 'none');
-  assert.deepEqual(none, ['Checking…', 'Up to date']);
-
-  const failed = [];
-  assert.equal(await checkNow({ ...updates, checkForUpdateAsync: async () => { throw new Error('offline'); } }, { report: (s) => failed.push(s.text) }), 'error');
-  assert.equal(failed.at(-1), "Couldn't check, try again later");
-
-  const web = [];
-  assert.equal(await checkNow(updates, { platform: 'web', report: (s) => web.push(s.text) }), 'none');
-  assert.deepEqual(web, ['Up to date']);
-});
-
-test('Check now times out after 15 seconds', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  assert.equal(MANUAL_UPDATE_TIMEOUT_MS, 15000);
-  const states = [];
-  const result = checkNow({ isEnabled: true, checkForUpdateAsync: never, fetchUpdateAsync: never, reloadAsync: never }, { report: (s) => states.push(s.text) });
-  await flush();
-  t.mock.timers.tick(MANUAL_UPDATE_TIMEOUT_MS);
-  assert.equal(await result, 'timeout');
-  assert.deepEqual(states, ['Checking…', "Couldn't check, try again later"]);
 });
 
 test('error screen keeps Retry and Log out, and shows the self-heal line', () => {
@@ -399,17 +366,16 @@ test('error screen keeps Retry and Log out, and shows the self-heal line', () =>
 
 test('settings row offers Restart now only when a downloaded update is waiting', () => {
   const base = { version: '1.0.5', updateId: '2b8f7a19-0000-1111-2222-333333333333', platform: 'ios' };
-  const idle = { ready: false, text: 'Up to date · 1.0.5', action: 'Check now' };
+  const idle = { ready: false, text: 'Up to date · 1.0.5', action: null };
   assert.deepEqual(settingsUpdateRow({ ...base, updates: { isUpdatePending: false } }), idle);
   const ready = { ready: true, text: 'Update ready', action: 'Restart now' };
   const pending = { isUpdatePending: true, downloadedUpdate: { updateId: 'B' } };
   assert.deepEqual(settingsUpdateRow({ ...base, updates: pending }), ready);
   assert.deepEqual(settingsUpdateRow({ ...base, platform: 'android', updates: pending, status: { phase: 'done', text: 'Up to date' } }), ready);
   assert.deepEqual(settingsUpdateRow({ ...base, updates: { isUpdatePending: true, downloadedUpdate: { type: 'rollback' } } }), ready);
-  assert.deepEqual(settingsUpdateRow({ ...base, updates: { downloadProgress: 0.5 }, status: { phase: 'downloading', text: 'Downloading…' } }),
-    { ready: false, text: 'Downloading… 50%', action: 'Check now' });
-  assert.deepEqual(settingsUpdateRow({ ...base, updates: {}, status: { phase: 'checking', text: 'Checking…' } }),
-    { ready: false, text: 'Checking…', action: 'Check now' });
+  assert.deepEqual(settingsUpdateRow({ ...base, updates: { isDownloading: true, downloadProgress: 0.5 } }),
+    { ready: false, text: 'Downloading… 50%', action: null });
+  assert.deepEqual(settingsUpdateRow({ ...base, updates: { isChecking: true, isAvailable: true, isDownloading: false, isUpdatePending: false } }), idle);
   assert.deepEqual(settingsUpdateRow({ ...base, platform: 'web', updates: pending }), idle);
   assert.deepEqual(settingsUpdateRow({ ...base, updates: pending, status: { phase: 'restart-failed', text: "Couldn't restart, try again" } }),
     { ready: true, text: "Couldn't restart, try again", action: 'Restart now' });
@@ -429,7 +395,7 @@ test('manual Restart now saves the current chat before reloading, even if an aut
 test('downloaded background updates and embedded builds are visible in the settings row', () => {
   const base = { version: '1.0.5', updateId: 'abc', embedded: true, platform: 'ios' };
   assert.deepEqual(settingsUpdateRow({ ...base, updates: { isDownloading: true, downloadProgress: 0.25 } }),
-    { ready: false, text: 'Downloading… 25%', action: 'Check now' });
+    { ready: false, text: 'Downloading… 25%', action: null });
   assert.equal(settingsUpdateRow({ ...base, updates: {} }).text, 'Up to date · 1.0.5');
   assert.equal(settingsUpdateRow({ ...base, updates: { isUpdatePending: true, downloadedUpdate: { updateId: 'next' } } }).text, 'Update ready');
 });
