@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -23,10 +23,11 @@ import { useTheme } from './src/chatTheme';
 import { ErrorBoundary, SafeMode, resolveBootPhase, safeDetail } from './src/boot';
 import { ChatScreen } from './src/ChatScreen';
 import { installRelease, recordCrashError, setCrashUserId, withDiag } from './src/telemetry';
+import { setTelemetryUid } from './src/deviceTelemetry';
 import { isLookupCode, normalizeCode } from './src/people';
 import { clearHarnessToken, clearOutbox, loadHarness, clearDrafts, savePickedContact, setCacheUid } from './src/session';
 import { addPushTokenListener, readExpoPushToken } from './src/push';
-import { UpdateBanner } from './src/UpdateBanner';
+import { SilentUpdates, UpdatedNotice } from './src/SilentUpdates';
 import { runningLabel } from './src/appUpdate';
 import { useFont } from './src/fontPrefs';
 const MISSING = {
@@ -71,6 +72,8 @@ function Root() {
       updateId: Updates.updateId || '', channel: Updates.channel || 'production', label: releaseLabel(),
     });
   }, []);
+
+  useEffect(() => { setTelemetryUid(uid); }, [uid]);
 
   // Any auth teardown must clear unscoped draft/pick so the next account cannot restore them.
   const prevUid = useRef(undefined);
@@ -180,7 +183,7 @@ function Root() {
           onRetryBoot={retryBoot}
         />
       </ErrorBoundary>
-      <UpdateBanner />
+      <SilentUpdates />
     </SafeAreaView>
   );
 }
@@ -269,5 +272,10 @@ function Session({
       ? <OnboardingView userId={sessionUser.id} onSaveNickname={onSaveNickname} onContinue={() => setHoldOnboarding(false)} />
       : <ChatScreen inbox={inbox} onAdd={onAdd} addFailed={addFailed} onLookup={onLookup} onLogout={onLogout} onDeleteAccount={onDeleteAccount} onLinkProvider={(p) => linkProvider((auth) => (p === 'apple' ? signInWithApple : signInWithGoogle)(undefined, auth))} />;
   }
-  return body;
+  return (
+    <Fragment>
+      {body}
+      <UpdatedNotice ready={phase !== 'loading'} />
+    </Fragment>
+  );
 }

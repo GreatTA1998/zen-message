@@ -1,3 +1,4 @@
+import { withExternalFlow } from './externalFlow.js';
 import { Linking, Platform, Share } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
 import { storedAttachmentKind } from './attachments.js';
@@ -8,7 +9,7 @@ export function canPlayVideoInline() {
   try {
     // eslint-disable-next-line global-require
     const { requireOptionalNativeModule } = require('expo');
-    return Boolean(requireOptionalNativeModule?.('ExpoVideo') || requireOptionalNativeModule?.('ExponentAV'));
+    return Boolean(requireOptionalNativeModule?.('ExpoVideo'));
   } catch { return false; }
 }
 
@@ -36,9 +37,18 @@ export async function openAttachment(url, file) {
     const target = new File(dir, name);
     const local = await File.downloadFileAsync(url, target, { idempotent: true });
     try {
-      if (await local.canPreview()) { await local.preview(); return true; }
+      if (await local.canPreview()) { await withExternalFlow(() => local.preview(), { handoff: Platform.OS === 'android' }); return true; }
     } catch { /* fall through to share */ }
-    if (Platform.OS === 'ios') { await Share.share({ url: local.uri }); return true; }
+    if (Platform.OS === 'ios') { await withExternalFlow(() => Share.share({ url: local.uri })); return true; }
   } catch { /* fall through to browser */ }
-  try { await Linking.openURL(url); return true; } catch { return false; }
+  try { await withExternalFlow(() => Linking.openURL(url), { handoff: true }); return true; } catch { return false; }
+}
+
+/** Native player module, loaded only by binaries that contain expo-video. */
+export function nativeVideoPlayer() {
+  if (Platform.OS === 'web' || !canPlayVideoInline()) return null;
+  try {
+    // eslint-disable-next-line global-require
+    return require('./NativeVideoPlayer').default;
+  } catch { return null; }
 }

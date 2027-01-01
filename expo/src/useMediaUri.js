@@ -7,6 +7,13 @@ import { cacheMediaBytes, isDrawingRef, mediaCacheReady, peekMediaUri } from './
 const storage = createStorageMedia({ auth: mediaAuth });
 const mediaUri = (ref) => resolveMediaUri(ref, { url: (path) => storage.url(path) });
 
+/** Original media for saving; cached bytes also allow offline saves. */
+export async function resolveMediaUriForSave(ref) {
+  if (!isAnyMediaRef(ref)) return typeof ref === 'string' ? ref : null;
+  await mediaCacheReady();
+  return peekMediaUri(ref) || mediaUri(ref);
+}
+
 /** Cached URI for frame 1: a data: URI or download URL saved locally, else null while loading. */
 const initialUri = (ref) => (isAnyMediaRef(ref) ? peekMediaUri(ref) : ref);
 
