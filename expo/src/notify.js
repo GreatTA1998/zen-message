@@ -1,3 +1,4 @@
+import { withExternalFlow } from './externalFlow.js';
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 
@@ -18,7 +19,7 @@ export async function prepareNotifications() {
       await Notifications.setNotificationChannelAsync('zen-chirp', { name: 'Messages', importance: Notifications.AndroidImportance.HIGH, sound: 'zen_chirp.wav' });
       await Notifications.setNotificationChannelAsync('zen-quiet', { name: 'Quiet messages', importance: Notifications.AndroidImportance.LOW, sound: null, enableVibrate: false });
     }
-    if ((await Notifications.getPermissionsAsync()).status !== 'granted') await Notifications.requestPermissionsAsync();
+    if ((await Notifications.getPermissionsAsync()).status !== 'granted') await withExternalFlow(() => Notifications.requestPermissionsAsync());
   } catch { /* web / simulators */ }
 }
 

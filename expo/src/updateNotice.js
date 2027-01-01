@@ -1,5 +1,6 @@
 export const UPDATE_CHECK_TIMEOUT_MS = 5000;
-export const FOREGROUND_UPDATE_CHECK_MS = 10 * 60 * 1000;
+export const FOREGROUND_UPDATE_CHECK_MS = 60 * 1000;
+export const FAILED_UPDATE_CHECK_RETRY_MS = 10 * 1000;
 
 const sameId = (a, b) => Boolean(a && b && String(a).toLowerCase() === String(b).toLowerCase());
 
@@ -31,14 +32,15 @@ export function runUpdateCheck(updates, { onPending, pendingId } = {}) {
   });
 }
 
-/** Launch already checks natively. Each later foreground checks at most once per ten minutes. */
+/** Launch already checks natively. Later foreground returns check at most once a minute; failed checks retry sooner. */
 export function createForegroundUpdateChecker(updates, { now = Date.now, onPending } = {}) {
   let lastCheck = now();
   let running = false;
+  let retrySoon = false;
   return async function checkOnForeground(state = {}) {
     try {
       const time = now();
-      if (running || (time >= lastCheck && time - lastCheck < FOREGROUND_UPDATE_CHECK_MS)) return 'skipped';
+      if (running || (time >= lastCheck && time - lastCheck < (retrySoon ? FAILED_UPDATE_CHECK_RETRY_MS : FOREGROUND_UPDATE_CHECK_MS))) return 'skipped';
       if (!updates.isEnabled || typeof updates.checkForUpdateAsync !== 'function' || typeof updates.fetchUpdateAsync !== 'function') return 'skipped';
       // Android serializes update operations; don't queue another check behind a healthy one.
       if ((state.isChecking || state.isDownloading) && !state.timedOut) return 'skipped';
@@ -46,7 +48,9 @@ export function createForegroundUpdateChecker(updates, { now = Date.now, onPendi
       lastCheck = time;
       running = true;
       try {
-        return await runUpdateCheck(updates, { onPending, pendingId: state.pendingId });
+        const result = await runUpdateCheck(updates, { onPending, pendingId: state.pendingId });
+        retrySoon = result === 'error' || result === 'timeout';
+        return result;
       } finally {
         running = false;
       }

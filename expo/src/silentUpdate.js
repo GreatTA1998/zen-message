@@ -1,5 +1,5 @@
-/** Returning to the app after at least this long away is a safe moment to apply a downloaded update. */
-export const SAFE_BACKGROUND_MS = 30 * 1000;
+import { clearExternalHandoff, isExternalFlowActive } from './externalFlow.js';
+
 /** Settings "Check now" and the error screen's self-heal give up after this long. */
 export const MANUAL_UPDATE_TIMEOUT_MS = 15 * 1000;
 export const SELF_HEAL_TIMEOUT_MS = 15 * 1000;
@@ -20,35 +20,40 @@ export function pendingUpdateId({ isUpdatePending, downloadedUpdate } = {}) {
 }
 
 /**
- * Safe-moment decision. Reload only when the app comes back to the foreground after a real stay in the
- * background (>= 30 s), an update is downloaded and pending, and this update was not already auto-applied.
- * Never while the app is in use.
+ * Safe-moment decision. Reload whenever the app comes back to the foreground, an update is downloaded and
+ * pending, and this update was not already auto-applied. Never while the app is in use, and never when
+ * returning from a system flow the app launched itself.
  */
-export function shouldAutoReloadOnForeground({ returned, backgroundMs, pendingId, lastAutoReloadId, platform = 'ios' } = {}) {
+export function shouldAutoReloadOnForeground({ returned, externalFlowActive = false, pendingId, lastAutoReloadId, platform = 'ios' } = {}) {
   if (platform === 'web') return false;
   if (!returned) return false;
   if (!pendingId) return false;
-  if (!Number.isFinite(backgroundMs) || backgroundMs < SAFE_BACKGROUND_MS) return false;
+  if (externalFlowActive) return false;
   if (sameId(pendingId, lastAutoReloadId)) return false;
   return true;
 }
 
-/** Tracks how long the app stayed away from the foreground. */
-export function createBackgroundTracker({ now = Date.now } = {}) {
+/** Tracks each stay away from the foreground and remembers whether a system flow caused it. */
+export function createBackgroundTracker() {
   let previous = 'active';
-  let leftAt = null;
+  let externalFlowActive = false;
   return {
-    /** Feed each AppState change; returns { returned, backgroundMs }. */
+    /** Feed each AppState change; returns { returned, externalFlowActive }. */
     change(next) {
       const wasActive = previous === 'active';
       previous = next;
-      if (wasActive && next !== 'active') { leftAt = now(); return { returned: false, backgroundMs: 0 }; }
-      if (!wasActive && next === 'active') {
-        const backgroundMs = leftAt == null ? 0 : Math.max(0, now() - leftAt);
-        leftAt = null;
-        return { returned: true, backgroundMs };
+      if (next !== 'active') {
+        if (wasActive) externalFlowActive = false;
+        if (isExternalFlowActive()) externalFlowActive = true;
+        clearExternalHandoff();
+        return { returned: false, externalFlowActive };
       }
-      return { returned: false, backgroundMs: 0 };
+      if (!wasActive && next === 'active') {
+        const exempt = externalFlowActive || isExternalFlowActive();
+        externalFlowActive = false;
+        return { returned: true, externalFlowActive: exempt };
+      }
+      return { returned: false, externalFlowActive: false };
     },
   };
 }
@@ -116,16 +121,26 @@ async function writeKey(storage, key, value) {
  * Safe-moment reload. Records the update id first (once per id), saves where the user was, then reloads.
  * Resolves true when a reload was requested.
  */
-export async function autoReload(updates, { pendingId, storage, snapshot } = {}) {
+export async function autoReload(updates, { pendingId, storage, snapshot, manual = false, canReload } = {}) {
   if (!pendingId) return false;
   const last = await readKey(storage, AUTO_RELOAD_KEY);
-  if (sameId(last, pendingId)) return false;
-  if (!(await writeKey(storage, AUTO_RELOAD_KEY, pendingId))) return false;
+  if (!manual && sameId(last, pendingId)) return false;
+  if (canReload && !canReload()) return false;
+  const recorded = await writeKey(storage, AUTO_RELOAD_KEY, pendingId);
+  if (!recorded && !manual) return false;
   if (snapshot) await writeKey(storage, RESTORE_KEY, JSON.stringify({ ...snapshot, at: Date.now() }));
   try {
     await updates.reloadAsync();
     return true;
   } catch {
+    // reloadAsync rejected, so this runtime is still alive: allow another attempt on a later return.
+    // A new update that loads and then crashes keeps its record, which prevents a reload loop.
+    if (recorded) {
+      try {
+        if (last == null) await storage.removeItem(AUTO_RELOAD_KEY);
+        else await storage.setItem(AUTO_RELOAD_KEY, last);
+      } catch { /* manual Restart now remains available */ }
+    }
     return false;
   }
 }
@@ -159,6 +174,23 @@ export function currentPlace() {
 export function settingsUpdateLabel(version, updateId) {
   const short = updateId ? String(updateId).slice(0, 8) : 'embedded';
   return `Up to date · ${version || '—'} (${short})`;
+}
+
+/** Settings row: a downloaded update offers an immediate restart; otherwise the row offers Check now. */
+export function settingsUpdateRow({ updates = {}, version, updateId, embedded = false, status = null, platform = 'ios' } = {}) {
+  if (platform !== 'web' && pendingUpdateId(updates)) {
+    return {
+      ready: true,
+      text: status?.phase === 'restart-failed' ? status.text : 'Update ready',
+      action: 'Restart now',
+    };
+  }
+  if (platform !== 'web' && updates?.isDownloading) {
+    return { ready: false, text: downloadLabel(updates.downloadProgress), action: 'Check now' };
+  }
+  const idle = settingsUpdateLabel(version, embedded ? null : updateId).replace(' (embedded)', ' (built-in)');
+  const text = status?.phase === 'downloading' ? downloadLabel(updates?.downloadProgress) : status?.text || idle;
+  return { ready: false, text, action: 'Check now' };
 }
 
 export function downloadLabel(progress) {
@@ -213,4 +245,23 @@ export function checkNow(updates, { report = () => {}, platform = 'ios', pending
       }
     })();
   });
+}
+
+export const ANNOUNCED_UPDATE_KEY = 'zen-message.announced-update';
+export const UPDATED_TOAST_MS = 2000;
+
+/** Returns a one-time notice for a newly running OTA update. Embedded fresh installs stay quiet. */
+export async function claimUpdatedNotice(updates, storage, platform = 'ios') {
+  if (platform === 'web' || !updates?.isEnabled) return null;
+  try {
+    const embedded = updates.isEmbeddedLaunch || !updates.updateId;
+    const id = embedded ? 'built-in' : String(updates.updateId).toLowerCase();
+    const previous = await storage.getItem(ANNOUNCED_UPDATE_KEY);
+    if (previous === id) return null;
+    await storage.setItem(ANNOUNCED_UPDATE_KEY, id);
+    if (embedded) return previous ? 'Updated · built-in' : null;
+    return 'Updated · ' + id.slice(0, 7);
+  } catch {
+    return null;
+  }
 }
