@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { setUpdateBannerHeight, useUpdateBannerHeight } from './updateBannerSpace';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeOut, makeMutable, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -11,9 +12,17 @@ import { UPDATE_NOTICE_MS, swipeDismisses } from './appUpdate';
 export const composerLift = makeMutable(96);
 
 /** Snackbar above keyboard + composer, or pinned at `top` (below the header) for header-triggered feedback: close tap, finger-tracking swipe dismiss, optional auto-hide. `action` ({ label, busyLabel, busy, onPress, accessibilityHint }) adds a high-contrast pill button. */
-export function Snackbar({ testID = 'snackbar', text, onDismiss, durationMs = UPDATE_NOTICE_MS, showSpinner = false, top, onPress, action }) {
+export function Snackbar({ testID = 'snackbar', text, onDismiss, durationMs = UPDATE_NOTICE_MS, showSpinner = false, top, onPress, action, reserveSpace = false }) {
   const [, keyboard] = useKeyboardInset(), startY = useRef(0), dragY = useSharedValue(0), dir = top == null ? 1 : -1, pull = (e) => dir * (e.nativeEvent.pageY - startY.current), { ink, paper, faint, styles: s } = useTheme(makeStyles);
-  const lift = useAnimatedStyle(() => ({ ...(top == null ? { bottom: composerLift.value + 8 + keyboard.value } : { top }), transform: [{ translateY: dragY.value }] }));
+  const updateHeight = useUpdateBannerHeight();
+  const otherUpdate = !reserveSpace && updateHeight ? updateHeight + 8 : 0;
+  const measuredHeight = useRef(0);
+  useLayoutEffect(() => {
+    if (!reserveSpace || !text) return undefined;
+    setUpdateBannerHeight(measuredHeight.current || 50);
+    return () => setUpdateBannerHeight(0);
+  }, [reserveSpace, Boolean(text)]);
+  const lift = useAnimatedStyle(() => ({ ...(top == null ? { bottom: composerLift.value + 8 + keyboard.value + otherUpdate } : { top }), transform: [{ translateY: dragY.value }] }));
   const release = (dy) => { if (swipeDismisses(dy)) onDismiss?.(); else dragY.value = withSpring(0); };
   useEffect(() => {
     dragY.value = 0;
@@ -24,7 +33,7 @@ export function Snackbar({ testID = 'snackbar', text, onDismiss, durationMs = UP
   // With an action button, the button owns the press; the bar itself only swipes/dismisses.
   const barPress = action ? undefined : onPress;
   return (
-    <Animated.View testID={testID} entering={FadeIn.duration(160)} exiting={FadeOut.duration(160)} style={[s.wrap, lift]} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={(e) => { startY.current = e.nativeEvent.pageY; }} onResponderMove={(e) => { dragY.value = dir * Math.max(0, pull(e)); }} onResponderRelease={(e) => { const dy = pull(e); release(dy); if (barPress && Math.abs(dy) < 8) barPress(); }} onResponderTerminate={() => release(0)} accessible={barPress ? true : undefined} accessibilityRole={barPress ? 'button' : undefined} accessibilityLabel={barPress ? text : undefined} onAccessibilityTap={barPress}>
+    <Animated.View testID={testID} entering={FadeIn.duration(160)} exiting={FadeOut.duration(160)} style={[s.wrap, lift]} onLayout={reserveSpace ? (e) => { measuredHeight.current = Math.ceil(e.nativeEvent.layout.height); if (measuredHeight.current > 0) setUpdateBannerHeight(measuredHeight.current); } : undefined} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={(e) => { startY.current = e.nativeEvent.pageY; }} onResponderMove={(e) => { dragY.value = dir * Math.max(0, pull(e)); }} onResponderRelease={(e) => { const dy = pull(e); release(dy); if (barPress && Math.abs(dy) < 8) barPress(); }} onResponderTerminate={() => release(0)} accessible={barPress ? true : undefined} accessibilityRole={barPress ? 'button' : undefined} accessibilityLabel={barPress ? text : undefined} onAccessibilityTap={barPress}>
       <GlassPill style={[s.bar, action && s.barAction]}>
         {showSpinner ? <ActivityIndicator testID={`${testID}-spinner`} color={ink} /> : null}
         <Text style={s.text} numberOfLines={action ? 1 : undefined}>{text}</Text>

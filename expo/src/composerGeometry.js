@@ -11,10 +11,13 @@ export const SCREEN_CORNER_RADIUS = 55;
 export const COMPOSER_INNER_BOTTOM = 10; // composer card's own marginBottom, kept from the previous layout
 
 /** Distance from the screen bottom to the footer box (the card adds COMPOSER_INNER_BOTTOM below itself). */
-export function composerFootBottom({ bottomInset = 0, keyboardOpen = false }) {
+export function composerFootBottom({ os, bottomInset = 0, keyboardOpen = false }) {
   if (keyboardOpen) return bottomInset; // unchanged: card sits COMPOSER_INNER_BOTTOM above the keyboard
-  if (!bottomInset) return COMPOSER_MARGIN - COMPOSER_INNER_BOTTOM;
-  return COMPOSER_MARGIN - COMPOSER_INNER_BOTTOM;
+  const resting = COMPOSER_MARGIN - COMPOSER_INNER_BOTTOM;
+  // Android draws edge to edge over both 3-button and gesture navigation bars.
+  // iOS keeps its designed margin over the home indicator; web has no system navigation bar.
+  if (os === 'android') return Math.max(resting, Math.max(0, bottomInset));
+  return resting;
 }
 
 /** Card style: equal side margins and a corner radius concentric with a rounded screen. */
@@ -26,6 +29,6 @@ export function composerCardGeometry({ os, bottomInset = 0 }) {
 /** Screen-edge gaps of the rendered card, for reasoning and tests. */
 export function composerGaps({ os, bottomInset = 0, keyboardOpen = false }) {
   const card = composerCardGeometry({ os, bottomInset });
-  const bottom = composerFootBottom({ bottomInset, keyboardOpen }) + COMPOSER_INNER_BOTTOM;
+  const bottom = composerFootBottom({ os, bottomInset, keyboardOpen }) + COMPOSER_INNER_BOTTOM;
   return { left: card.marginHorizontal, right: card.marginHorizontal, bottom, borderRadius: card.borderRadius, borderCurve: card.borderCurve };
 }
