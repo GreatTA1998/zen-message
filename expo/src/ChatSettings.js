@@ -35,9 +35,7 @@ export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDelet
         <Pressable testID="account-id" accessibilityRole="text" accessibilityLabel={`ID ${userId}`} onLongPress={crashTestEnabled ? () => { try { crashTest(); } catch { /* no native SDK */ } } : undefined} delayLongPress={1200} style={[styles.menuRow, styles.identityId]}>
           <Text style={styles.menuText}>ID {userId}</Text>
         </Pressable>
-        <Pressable testID="account-more" accessibilityRole="button" accessibilityLabel="More" accessibilityState={{ expanded: more }} onPress={() => setMore((v) => !v)} hitSlop={8} style={tap(styles.more)}><Feather name="more-horizontal" size={18} color={quiet} /></Pressable>
       </View>
-      {more ? <Pressable testID="delete-account-button" accessibilityRole="button" accessibilityLabel="Delete account" onPress={onDeleteAccount} style={tap(styles.menuRow)}><Text style={[styles.menuText, styles.menuTextAlert]}>Delete account</Text></Pressable> : null}
       {blocked.length ? menuPress(styles, 'blocked-people', `Blocked (${blocked.length})`, () => setBlockedOpen((v) => !v), styles.menuRow) : null}
       {blocked.length && blockedOpen ? blocked.map((p) => (
         <View key={p.id} testID={'blocked-' + p.id} style={styles.idRow}>
@@ -47,7 +45,11 @@ export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDelet
       )) : null}
       <View style={styles.menuRowQuiet}><FontSlider value={scale} onChange={(step) => setFont({ scale: step })} /></View>
       {menuPress(styles, 'bug-report-button', 'Give feedback', onReportBug, styles.menuRow)}
-      {menuPress(styles, 'logout-button', 'Log out', onLogout, styles.menuRow)}
+      <View testID="logout-row" style={styles.logoutRow}>
+        {menuPress(styles, 'logout-button', 'Log out', onLogout, [styles.menuRow, styles.logoutButton])}
+        <Pressable testID="account-more" accessibilityRole="button" accessibilityLabel="More" accessibilityState={{ expanded: more }} onPress={() => setMore((v) => !v)} style={tap(styles.accountMore)}><Feather name="more-horizontal" size={18} color={quiet} /></Pressable>
+      </View>
+      {more ? <Pressable testID="delete-account-button" accessibilityRole="button" accessibilityLabel="Delete account" onPress={onDeleteAccount} style={tap(styles.menuRow)}><Text style={[styles.menuText, styles.menuTextAlert]}>Delete account</Text></Pressable> : null}
       {onUpdateHistory ? menuPress(styles, 'update-history-button', 'Update history', onUpdateHistory, styles.menuRow) : null}
       <UpdateStatusRow styles={styles} quiet={quiet} tap={tap} />
     </View>
@@ -197,7 +199,10 @@ const makeStyles = ({ ink, paper, well, quiet, alert, band, faint, link }) => St
   menuConsequence: { color: ink, fontSize: 14, lineHeight: 19 },
   menuTextAlert: { color: alert },
   menuRow: { paddingVertical: 13, paddingHorizontal: 18 },
-  identityRow: { paddingLeft: 18, paddingVertical: 8, gap: 12 },
+  identityRow: { paddingHorizontal: 18, paddingVertical: 8, gap: 12 },
+  logoutRow: { flexDirection: 'row', alignItems: 'stretch' },
+  logoutButton: { flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center' },
+  accountMore: { width: 46, minHeight: 44, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
   identityId: { flex: 1, paddingHorizontal: 0, paddingVertical: 0, alignSelf: 'stretch', justifyContent: 'center' },
   photoAvatar: { width: 40, height: 40, borderRadius: 20, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: band },
   photoPreview: { width: 40, height: 40, borderRadius: 20 },
