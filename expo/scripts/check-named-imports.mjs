@@ -103,7 +103,7 @@ export function missingNamedImports({ platform = PLATFORMS, dirs = ['src', '.'] 
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const problems = [...missingNamedImports({ platform: ['native', 'ios'] }), ...missingNamedImports({ platform: ['web'] })];
+  const problems = [...missingNamedImports({ platform: ['native', 'ios'] }), ...missingNamedImports({ platform: ['native', 'android'] }), ...missingNamedImports({ platform: ['web'] })];
   const unique = [...new Set(problems)];
   if (unique.length) {
     console.error('check-named-imports FAIL');
