@@ -326,11 +326,10 @@ test('Check now times out after 15 seconds', async (t) => {
   assert.deepEqual(states, ['Checking…', "Couldn't check, try again later"]);
 });
 
-test('error screen keeps Retry, Log out and Details, and shows the self-heal line', () => {
+test('error screen keeps Retry and Log out, and shows the self-heal line', () => {
   const boot = read('./boot.js');
   assert.match(boot, /accessibilityLabel="Retry"/);
   assert.match(boot, /accessibilityLabel="Log out"/);
-  assert.match(boot, /safe-stack-toggle/);
   assert.match(boot, /Looking for a fix…/);
   assert.match(boot, /No fix yet/);
   assert.match(boot, /selfHeal\(Updates/);
