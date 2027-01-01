@@ -172,18 +172,18 @@ async function verify() {
   results.allMessagesUnfiltered = await runQuery({ from: [{ collectionId: MESSAGE }], limit: 5 });
   results.deviceStatus = await runQuery({ from: [{ collectionId: 'deviceStatus' }], limit: 1 });
   results.identities = await runQuery({ from: [{ collectionId: 'zenIdentities' }], limit: 1 });
-  // Which chats do the test accounts have? Every contact edge on both sides.
+  // Which chats do the test accounts have? Their own edges, plus anyone else's edge pointing at them.
   const edges = {};
   for (const id of [a.uid, b.uid]) {
     const snap = await db.collection(`${USER}/${id}/contacts`).get();
     edges[id] = snap.docs.map((d) => `${d.id}:${d.data().status}`);
-    const reverse = await db.collectionGroup('contacts').where('__name__', '>=', '').get().catch(() => null);
-    void reverse;
-  }
-  // Anyone else who has an edge pointing at a test account.
-  for (const id of [a.uid, b.uid]) {
-    const inbound = await db.collectionGroup('contacts').get();
-    edges[`${id}-inbound-from`] = inbound.docs.filter((d) => d.id === id).map((d) => `${d.ref.parent.parent.id}:${d.data().status}`);
+    const inbound = [];
+    for (const p of (await db.collection(USER).listDocuments())) {
+      if (p.id === id) continue;
+      const e = await p.collection('contacts').doc(id).get();
+      if (e.exists) inbound.push(`${p.id}:${e.data().status}`);
+    }
+    edges[`${id}-inbound-from`] = inbound;
   }
   results.edges = edges;
   console.log(JSON.stringify(results, null, 2));
