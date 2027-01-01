@@ -207,7 +207,24 @@ XML
       SIZE="$("$ADB" shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)"
       "$ADB" shell input tap $(( ${SIZE%x*} * 45 / 100 )) $(( ${SIZE#*x} * 95 / 100 ))
     fi
-    for _ in $(seq 1 10); do "$ADB" shell dumpsys input_method | grep -q 'mInputShown=true' && break; sleep 1; done
+    for _ in $(seq 1 6); do "$ADB" shell dumpsys input_method | grep -q 'mInputShown=true' && break; sleep 1; done
+    if ! "$ADB" shell dumpsys input_method | grep -q 'mInputShown=true'; then
+      # Tap again in case the first tap only dismissed a toast or the dev menu.
+      "$ADB" shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 )) 2>/dev/null || true
+      for _ in $(seq 1 6); do "$ADB" shell dumpsys input_method | grep -q 'mInputShown=true' && break; sleep 1; done
+    fi
+    # The ATD image's keyboard app can come up without drawing; restarting it fixes that.
+    if "$ADB" shell dumpsys SurfaceFlinger 2>/dev/null | grep -A1 'InputMethod#' | grep -q 'nothing to draw'; then
+      log "keyboard window not drawing; restarting the keyboard app"
+      "$ADB" shell am force-stop com.android.inputmethod.latin
+      sleep 1
+      "$ADB" shell monkey -p com.android.inputmethod.latin 1 >/dev/null 2>&1 || true
+      sleep 2
+      "$ADB" shell am start -n "$BUNDLE/.MainActivity" >/dev/null 2>&1
+      sleep 4
+      "$ADB" shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 )) 2>/dev/null || "$ADB" shell input tap 300 2149
+      sleep 3
+    fi
     "$ADB" shell dumpsys input_method | grep -q 'mInputShown=true' && log "keyboard open" || log "WARN keyboard not detected"
     sleep 2
   fi
