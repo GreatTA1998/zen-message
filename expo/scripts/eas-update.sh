@@ -43,7 +43,7 @@ echo "eas:update: $([[ "${OTA_FAST_LANE:-0}" == 1 ]] && echo 'fast lane, no sim 
 OUT="$(mktemp)"
 trap 'rm -f "$OUT"' EXIT
 if npx eas-cli@latest update "${ARGS[@]}" --non-interactive --json | tee "$OUT"; then
-  node scripts/record-app-update.mjs --from-publish "$OUT" --soft || echo "warning: update history not recorded" >&2
+  node scripts/record-app-update.mjs --from-publish "$OUT" --github --soft || echo "warning: update history not recorded" >&2
 else
   exit "${PIPESTATUS[0]}"
 fi
