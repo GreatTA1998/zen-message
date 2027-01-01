@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import * as contactOrder from './contactOrder.js';
+import * as messageBubble from './messageBubble.js';
 import { replySoonAction } from './data/willReplySoon.js';
 
 const require = createRequire(import.meta.url);
@@ -57,6 +58,7 @@ function setup(web = false, deferred = false) {
     './ReplyLaterMarker': { ReplyLaterMarker: 'ReplyLaterMarker', INDICATOR_HEIGHT: 12 },
     './fontPrefs': { useFont: () => ({ scale: 1.25 }) },
     './people': { normalizeCode: (id) => id },
+    './messageBubble.js': messageBubble,
     './chatTheme': {
       Redact: {}, web, tap: (...s) => s,
       useTheme: () => ({ styles: {}, mode: 'dark' }),
