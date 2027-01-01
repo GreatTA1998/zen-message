@@ -251,7 +251,7 @@ export const ANNOUNCED_UPDATE_KEY = 'zen-message.announced-update';
 export const UPDATED_TOAST_MS = 2000;
 
 /** Returns a one-time notice for a newly running OTA update. Embedded fresh installs stay quiet. */
-export async function claimUpdatedNotice(updates, storage, platform = 'ios') {
+export async function claimUpdatedNotice(updates, storage, platform = 'ios', fallbackTitle = '') {
   if (platform === 'web' || !updates?.isEnabled) return null;
   try {
     const embedded = updates.isEmbeddedLaunch || !updates.updateId;
@@ -259,8 +259,10 @@ export async function claimUpdatedNotice(updates, storage, platform = 'ios') {
     const previous = await storage.getItem(ANNOUNCED_UPDATE_KEY);
     if (previous === id) return null;
     await storage.setItem(ANNOUNCED_UPDATE_KEY, id);
-    if (embedded) return previous ? 'Updated · built-in' : null;
-    return 'Updated · ' + id.slice(0, 7);
+    if (embedded && !previous) return null;
+    const title = updates.manifest?.extra?.expoClient?.extra?.updateTitle;
+    const description = (typeof title === 'string' ? title.trim() : '') || fallbackTitle.trim();
+    return description ? 'Updated · ' + description : 'Updated';
   } catch {
     return null;
   }
