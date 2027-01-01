@@ -22,7 +22,7 @@ const menuPress = (styles, testID, label, onPress, style) => (
   </Pressable>
 );
 
-export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDeleteAccount, onReportBug, hasPhoto, photoUri, onPhoto, onPhotoOptions }) {
+export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDeleteAccount, onReportBug, onUpdateHistory, hasPhoto, photoUri, onPhoto, onPhotoOptions }) {
   const [more, setMore] = useState(false), [blockedOpen, setBlockedOpen] = useState(false);
   const { scale } = useFont(), { styles, quiet } = useTheme(makeStyles);
   const photo = useMediaUri(hasPhoto ? photoUri : null);
@@ -48,6 +48,7 @@ export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDelet
       <View style={styles.menuRowQuiet}><FontSlider value={scale} onChange={(step) => setFont({ scale: step })} /></View>
       {menuPress(styles, 'bug-report-button', 'Give feedback', onReportBug, styles.menuRow)}
       {menuPress(styles, 'logout-button', 'Log out', onLogout, styles.menuRow)}
+      {onUpdateHistory ? menuPress(styles, 'update-history-button', 'Update history', onUpdateHistory, styles.menuRow) : null}
       <UpdateStatusRow styles={styles} quiet={quiet} tap={tap} />
     </View>
   );
