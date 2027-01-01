@@ -247,7 +247,6 @@ export function checkNow(updates, { report = () => {}, platform = 'ios', pending
 }
 
 export const ANNOUNCED_UPDATE_KEY = 'zen-message.announced-update';
-export const UPDATED_TOAST_MS = 2000;
 
 /** Returns a one-time notice for a newly running OTA update. Embedded fresh installs stay quiet. */
 export async function claimUpdatedNotice(updates, storage, platform = 'ios', fallbackTitle = '') {
