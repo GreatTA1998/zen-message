@@ -37,7 +37,7 @@ test('empty contacts ignore a stale saved pick: no composer, clean add prompt', 
 
 test('snackbar clears the measured composer + keyboard and tracks the finger', () => {
   const snack = src('./Snackbar.js');
-  assert.match(snack, /bottom: composerLift\.value \+ 8 \+ keyboard\.value/);
+  assert.match(snack, /bottom: Math\.max\(composerLift\.value, safeBottom\) \+ 8 \+ keyboard\.value/);
   assert.match(snack, /onResponderMove=\{\(e\) => \{ dragY\.value = /);
   assert.match(screen, /composerLift\.value = showComposer \? composerH \+ footBottom : Math\.max\(16, insets\.bottom\)/);
 });

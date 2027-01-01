@@ -80,5 +80,6 @@ export function UpdatedNotice({ ready }) {
     }, 500);
     return () => { live = false; clearTimeout(delay); clearTimeout(hide); };
   }, [ready]);
-  return <Snackbar testID="updated-notice" text={text} top={8} durationMs={null} subtle />;
+  const dismiss = () => { noticeUntil = 0; setText(''); };
+  return <Snackbar testID="updated-notice" text={text} durationMs={null} onDismiss={dismiss} respectSafeArea />;
 }
