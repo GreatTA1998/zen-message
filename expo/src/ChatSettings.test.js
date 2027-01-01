@@ -105,3 +105,31 @@ test('ZMB-35 account menu: ⋮ hides Delete, typed-name confirm, stepped slider,
   assert.match(chat, /testID="photo-viewer-close"[^\n]*<GlassPill colorScheme="dark" style=\{styles\.photoViewerGlass\}><Feather name="x"/);
   assert.match(chat, /testID="photo-viewer" accessibilityRole="button" accessibilityLabel="Close photo" onPress=\{\(\) => \{ setPhotoViewerUri\(null\); setPhotoViewerRef\(null\); \}\}/);
 });
+
+test('account menu: Log out row holds More, with Delete account directly below and separate hit areas', () => {
+  const account = settings.slice(settings.indexOf('export function AccountMenu'), settings.indexOf('function FontSlider'));
+  const identity = account.slice(account.indexOf('<View style={[styles.idRow, styles.identityRow]}>'));
+  const identityEnd = identity.indexOf('</View>');
+  assert.ok(identityEnd > 0);
+  const identityRow = identity.slice(0, identityEnd);
+  assert.match(identityRow, /testID="profile-photo"/);
+  assert.match(identityRow, /testID="account-id"[^]*onLongPress=/);
+  assert.doesNotMatch(identityRow, /account-more|delete-account-button/);
+
+  const start = account.indexOf('<View testID="logout-row"');
+  assert.ok(start >= 0);
+  const end = account.indexOf('</View>', start) + '</View>'.length;
+  const row = account.slice(start, end);
+  assert.match(row, /menuPress\(styles, 'logout-button', 'Log out', onLogout, \[styles.menuRow, styles.logoutButton\]\)/);
+  const moreButton = row.match(/<Pressable testID="account-more"[^\n]*/)[0];
+  assert.match(moreButton, /accessibilityLabel="More"/);
+  assert.match(moreButton, /accessibilityState=\{\{ expanded: more \}\}/);
+  assert.match(moreButton, /setMore\(\(v\) => !v\)/);
+  assert.match(moreButton, /tap\(styles.accountMore\)/);
+  assert.doesNotMatch(moreButton, /hitSlop/);
+  assert.ok(row.indexOf("'logout-button'") < row.indexOf('testID="account-more"'));
+  assert.match(account.slice(end), /^\s*\{more \? <Pressable testID="delete-account-button"[^\n]*onPress=\{onDeleteAccount\}[^\n]*>Delete account/);
+  assert.match(settings, /logoutRow: \{ flexDirection: 'row', alignItems: 'stretch' \}/);
+  assert.match(settings, /logoutButton: \{ flex: 1, minWidth: 0, minHeight: 44/);
+  assert.match(settings, /accountMore: \{ width: 46, minHeight: 44, flexShrink: 0/);
+});
