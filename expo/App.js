@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -24,7 +24,7 @@ import { installRelease, recordCrashError, setCrashUserId, withDiag } from './sr
 import { isLookupCode, normalizeCode } from './src/people';
 import { clearHarnessToken, clearOutbox, loadHarness, clearDrafts, savePickedContact, setCacheUid } from './src/session';
 import { addPushTokenListener, readExpoPushToken } from './src/push';
-import { SilentUpdates } from './src/SilentUpdates';
+import { SilentUpdates, UpdatedNotice } from './src/SilentUpdates';
 import { runningLabel } from './src/appUpdate';
 import { useFont } from './src/fontPrefs';
 const MISSING = {
@@ -267,5 +267,10 @@ function Session({
       ? <OnboardingView userId={sessionUser.id} onSaveNickname={onSaveNickname} onContinue={() => setHoldOnboarding(false)} />
       : <ChatScreen inbox={inbox} onAdd={onAdd} addFailed={addFailed} onLookup={onLookup} onLogout={onLogout} onDeleteAccount={onDeleteAccount} />;
   }
-  return body;
+  return (
+    <Fragment>
+      {body}
+      <UpdatedNotice ready={phase !== 'loading'} />
+    </Fragment>
+  );
 }
