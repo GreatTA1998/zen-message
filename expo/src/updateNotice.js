@@ -1,7 +1,5 @@
 export const UPDATE_CHECK_TIMEOUT_MS = 5000;
-export const UPDATE_DOWNLOAD_STALL_MS = 60000;
 export const FOREGROUND_UPDATE_CHECK_MS = 10 * 60 * 1000;
-export const UPDATE_DISMISS_MS = 60 * 60 * 1000;
 
 const sameId = (a, b) => Boolean(a && b && String(a).toLowerCase() === String(b).toLowerCase());
 
@@ -57,26 +55,4 @@ export function createForegroundUpdateChecker(updates, { now = Date.now, onPendi
       return 'error';
     }
   };
-}
-
-export function dismissNotice(banner, pendingKey) {
-  if (!banner || banner.kind === 'applied') return null;
-  return { kind: banner.kind, key: banner.kind === 'pending' ? pendingKey : null };
-}
-
-export function isNoticeDismissed(dismissed, banner, pendingKey) {
-  if (!dismissed || !banner || dismissed.kind !== banner.kind) return false;
-  return banner.kind !== 'pending' || dismissed.key === pendingKey;
-}
-
-/** Dismissal is memory-only: returning to the app or relaunching offers a pending update again. */
-export function noticeOnForeground(dismissed) {
-  return dismissed?.kind === 'pending' ? null : dismissed;
-}
-
-export function downloadText(progress) {
-  if (typeof progress === 'number' && Number.isFinite(progress) && progress > 0) {
-    return 'Downloading update… ' + Math.min(100, Math.floor(progress * 100)) + '%';
-  }
-  return 'Downloading update…';
 }

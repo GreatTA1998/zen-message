@@ -7,6 +7,7 @@ import { nameMatches } from './people';
 import { FONT_SCALES, INSET, setFont, snapStep, useFont } from './fontPrefs';
 import { crashTest } from './telemetry';
 import { useMediaUri } from './useMediaUri';
+import { UpdateStatusRow } from './UpdateStatusRow';
 import {
   HOURS24, MINUTES5, WHEEL_IDLE_MS, WHEEL_ROW, WHEEL_ROWS,
   clampHour24, initialIndex, snapMinute, valueAtOffset, wheelPad, wheelY,
@@ -48,6 +49,7 @@ export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDelet
       <View style={styles.menuRowQuiet}><FontSlider value={scale} onChange={(step) => setFont({ scale: step })} /></View>
       {menuPress(styles, 'bug-report-button', 'Give feedback', onReportBug, styles.menuRow)}
       {menuPress(styles, 'logout-button', 'Log out', onLogout, styles.menuRow)}
+      <UpdateStatusRow styles={styles} quiet={quiet} tap={tap} />
     </View>
   );
 }
