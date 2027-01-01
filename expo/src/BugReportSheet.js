@@ -12,6 +12,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as Updates from 'expo-updates';
 import { releaseFacts } from './appUpdate';
 import { diagnosticsText } from './telemetry';
+import { nativeApplicationVersion } from './installedVersion.js';
 
 const expo = Constants.expoConfig;
 
@@ -21,7 +22,8 @@ export function BugReportSheet({ visible, report, onChange, onClose, onSend }) {
   const insets = useSafeAreaInsets();
   const { raw, masked, plain } = report || {}, base = plain ? raw : masked, shot = reportShot(report), ready = !busy && Boolean(note.trim() || shot);
   const f = releaseFacts(expo, Updates.createdAt, Updates.updateId, Constants.nativeBuildVersion);
-  const diagText = [`Build ${f.version} (${f.build})`, `Update ${f.hash}`, f.when && `Updated ${f.when}`, ...diagnosticsText().split('\n').slice(2)].filter(Boolean).join('\n');
+  const native = nativeApplicationVersion(Platform.OS);
+  const diagText = [`Build ${native.version || f.version} (${native.build || f.build})`, `Update ${f.hash}${Updates.isEmbeddedLaunch ? ' (built-in)' : ''}`, f.when && `Updated ${f.when}`, `Runtime ${Updates.runtimeVersion ? String(Updates.runtimeVersion).slice(0, 8) : '—'} · channel ${Platform.OS === 'web' ? 'web' : Updates.channel || 'none'}`, ...diagnosticsText().split('\n').slice(2)].filter(Boolean).join('\n');
   const send = async () => { setBusy(true); try { await onSend({ note, shot }); setNote(''); } finally { setBusy(false); } };
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
