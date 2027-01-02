@@ -137,7 +137,17 @@ function setup(web = false, deferred = false) {
   };
   const hold = (id = '1') => { start(id).onLongPress(); render(); };
   return {
-    events, start, hold, emit, contact, props, avatar: (id) => {
+    events, start, hold, emit, contact, props,
+    measureNames(widths) {
+      const measured = nodes.filter((n) => typeof n.type === 'function' && n.type.name === 'MeasuredName');
+      assert.equal(measured.length, contacts.length * 2);
+      for (const n of measured) {
+        const text = n.type(n.props);
+        text.props.onLayout({ nativeEvent: { layout: { width: widths[n.props.name] } } });
+      }
+      render();
+    },
+    avatar: (id) => {
       // ContactSlot has its own hooks in React; isolate them from the parent strip in this mock.
       const slot = nodes.find((n) => n.props?.item?.id === id);
       assert.ok(slot);
@@ -440,6 +450,38 @@ for (const web of [false, true]) {
         assert.equal(t.menu(), null);
         assert.equal(t.marker(), false);
       } finally { t.cleanup(); }
+    }
+  });
+}
+
+for (const web of [false, true]) {
+  test((web ? 'web' : 'native') + ': measured inactive names extend into the gaps without changing uniform spacing', () => {
+    const h = setup(web);
+    h.contacts[0].firstName = 'Dennis';
+    h.contacts[1].firstName = 'Franco';
+    h.contacts.push({ id: 'long', firstName: 'Alexandra Montgomery' }, { id: 'cap', firstName: 'Extremely long contact name' });
+    h.props.selectedContactId = 'none';
+    h.render();
+    const widths = { Dennis: 54, Franco: 53, 'Alexandra Montgomery': 130, 'Extremely long contact name': 500 };
+    // Render the hidden measurement components and deliver their native layout events.
+    h.measureNames(widths);
+    const expected = [
+      { id: '1', width: 54, labelWidth: 56, ellipsis: 'clip' },
+      { id: 'g2', width: 54, labelWidth: 56, ellipsis: 'clip' },
+      { id: 'long', width: 128, labelWidth: 130, ellipsis: 'clip' },
+      { id: 'cap', width: Math.floor(402 * 0.6) - 10, labelWidth: Math.floor(402 * 0.6) - 8, ellipsis: 'tail' },
+    ];
+    const flat = (s) => Array.isArray(s) ? Object.assign({}, ...s.map(flat)) : (s || {});
+    for (const e of expected) {
+      const { all } = h.avatar(e.id);
+      const slot = all[0].props.children.flat(Infinity).find(Boolean);
+      assert.equal(flat(slot.props.style).width, e.width);
+      const caption = all.find((n) => typeof n.type === 'function' && n.type.name === 'ContactCaption');
+      const rendered = caption.type(caption.props);
+      const text = rendered.props.children.flat(Infinity).find(Boolean);
+      assert.equal(flat(text.props.style).width, e.labelWidth);
+      assert.equal(flat(text.props.style).maxWidth, e.labelWidth);
+      assert.equal(text.props.ellipsizeMode, e.ellipsis);
     }
   });
 }
