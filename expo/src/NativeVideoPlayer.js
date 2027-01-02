@@ -5,6 +5,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { createVideoPlayer, useVideoPlayer, VideoView } from 'expo-video';
 import { claimAudioPlayback, formatAudioDuration, releaseAudioPlayback } from './audioPlayback';
 import { tick } from './feedback';
+import { bubblePress } from './chatTheme';
 
 const thumbnails = new Map();
 const THUMBNAIL_CAP = 100;
@@ -113,7 +114,7 @@ export default function NativeVideoPlayer({ id, uri, file, style, onLongPress, r
       {playing ? (
         <PlayingVideo id={id} uri={uri} file={file} onEnd={() => setPlaying(false)} onError={() => { setPlaying(false); setError(true); }} />
       ) : (
-        <Pressable testID="video-play" style={styles.fill} onPress={play} delayLongPress={320}
+        <Pressable testID="video-play" style={styles.fill} onPress={play} {...bubblePress}
           onLongPress={onLongPress ? hold : undefined} accessibilityRole="button"
           accessibilityLabel={'Play ' + (file?.name || 'video')}>
           {thumb ? <Image testID="video-thumbnail" source={{ uri: thumb }} resizeMode="cover" style={styles.fill} /> : null}
