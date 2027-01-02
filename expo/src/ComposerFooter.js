@@ -20,7 +20,7 @@ import { DrawModal } from './DrawModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { composerCardGeometry } from './composerGeometry';
 import { tick } from './feedback';
-import { INK_PILL_HEIGHT, INK_PILL_PAD, INK_PILL_SPRING, clamp, inkPillPalette, compactDeferLabel, lensLabelScale, lensStretch, lensThumbScale, intentIndex, rubberBand, slotWidth, snapSlot } from './inkPill';
+import { INK_PILL_HEIGHT, INK_PILL_PAD, INK_PILL_SPRING, clamp, compactDeferLabel, lensLabelScale, lensStretch, lensThumbScale, intentIndex, rubberBand, slotWidth, snapSlot } from './inkPill';
 import { intentActiveColor } from './themeTokens.js';
 const slop = { top: 8, bottom: 8, left: 4, right: 4 };
 
@@ -33,7 +33,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   const [chrome, setChrome] = useState(0), boxH = useRef(0), inH = useRef(0);
   const growH = useComposerGrow(inputRef, draft);
   const syncChrome = () => setChrome(Math.max(0, boxH.current - inH.current));
-  const composerArmed = useRef(false), theme = useTheme(makeStyles), { ink, paper, quiet, faint, placeholder, mode, styles } = theme, insets = useSafeAreaInsets(), redact = useContext(Redact);
+  const composerArmed = useRef(false), theme = useTheme(makeStyles), { quiet, mode, styles } = theme, insets = useSafeAreaInsets(), redact = useContext(Redact);
   useEffect(() => { if (!persistDraft) return undefined; let live = true; setDraftState(''); loadDraft(persistDraft).then((t) => { if (live) setDraftState(t); }); return () => { live = false; }; }, [persistDraft]);
   useEffect(() => {
     if (!autoFocus && !replyTo?.id) return undefined;
@@ -121,7 +121,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   };
   const activeIndex = intentIndex(INTENTS, intent);
   const input = (
-    <TextInput ref={inputRef} testID={testID} value={draft} onChangeText={setDraft} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={mode === 'dark' ? placeholder : theme.tokens.composer.placeholder} keyboardAppearance={mode} autoFocus={autoFocus} multiline onFocus={() => onAttachMenu?.(testID, null)} onLayout={(e) => { inH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} style={[styles.input, !draft && styles.inputPlaceholder, { height: growH, maxHeight: composerInputMax(room, chrome) }]} />
+    <TextInput ref={inputRef} testID={testID} value={draft} onChangeText={setDraft} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={theme.tokens.composer.placeholder} keyboardAppearance={mode} autoFocus={autoFocus} multiline onFocus={() => onAttachMenu?.(testID, null)} onLayout={(e) => { inH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} style={[styles.input, !draft && styles.inputPlaceholder, { height: growH, maxHeight: composerInputMax(room, chrome) }]} />
   );
   const pasteableInput = Platform.OS === 'web' ? input : (
     <TextInputWrapper onPaste={(payload) => {
@@ -184,7 +184,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
           </Pressable>
           <InkPillSwitcher intent={intent} activeIndex={activeIndex} theme={theme} timesOpen={timesOpen} deferLabel={compactDeferLabel(choiceLabel(selectedAt, now))} onSelect={chooseIntent} onPreview={previewIntent} styles={styles} />
           <Pressable testID={`send${compact ? '-' + testID : ''}`} accessibilityRole="button" accessibilityLabel="Send" disabled={!canSend} onPress={send} hitSlop={6} style={tap(styles.send)}>
-            <OutlineIcon name="send" size={19} color={mode === 'dark' && !canSend ? faint : theme.tokens.composer.text} />
+            <OutlineIcon name="send" size={19} color={theme.tokens.composer.text} />
           </Pressable>
         </View>
         <DrawModal visible={drawOpen} onCancel={() => setDrawOpen(false)} onDone={(dataUri) => { setDrawOpen(false); const next = messageSticker(dataUri); if (next) { setPhoto(null); setSticker(next); } }} />
@@ -195,7 +195,6 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
 
 /** Option A ("Ink Pill") slidable delivery-mode switcher: drag or tap across zen | defer | live with spring physics. */
 function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, onSelect, onPreview, styles }) {
-  const palette = inkPillPalette(theme);
   const mode = theme?.mode === 'dark' ? 'dark' : 'light';
   const count = INTENTS.length, maxIdx = count - 1;
   const pos = useSharedValue(activeIndex);
@@ -306,14 +305,14 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
   return (
     <View testID="intent-switcher" onLayout={onTrackLayout} {...panResponder.panHandlers} style={styles.intentSlot}>
       <Animated.View pointerEvents="none" testID="intent-thumb" style={[styles.inkThumb, { width: slotPx || '33.333%' }, thumbFx]}>
-        <GlassLens moving={moving} mode={mode} />
+        <GlassLens moving={moving} />
       </Animated.View>
       {INTENTS.map((item, idx) => {
         const selected = item.id === intent;
         return (
           <Pressable key={item.id} testID={`intent-${item.id}`} accessibilityRole="button" accessibilityState={{ selected, expanded: item.id === 'scheduled' ? timesOpen : undefined }} onPress={() => onSelect(item.id)} onPressIn={onTapIn} onPressOut={onTapOut} hitSlop={slop} style={styles.intentWord}>
             <LensLabel idx={idx} lift={lift} pos={pos}>
-              <Text numberOfLines={1} style={[styles.intentText, selected && styles.intentTextSelected, { color: selected ? intentActiveColor(mode, item.id) : (theme.tokens?.composer.inactiveLabel ?? palette.inactiveText) }]}>
+              <Text numberOfLines={1} style={[styles.intentText, selected && styles.intentTextSelected, { color: selected ? intentActiveColor(mode, item.id) : theme.tokens.composer.inactiveLabel }]}>
                 {item.id === 'scheduled' && selected ? deferLabel : item.label}
               </Text>
             </LensLabel>
@@ -360,7 +359,7 @@ function ScheduledChoices({ columns, choiceAt, selectedAt, onChoice, style }) {
   );
 }
 
-const makeStyles = ({ ink, quiet, paper, band, edge, mode, tokens: tk }) => StyleSheet.create({
+const makeStyles = ({ tokens: tk }) => StyleSheet.create({
   wrap: { position: 'relative' },
   intentSlot: { position: 'relative', flex: 1, minWidth: 0, minHeight: INK_PILL_HEIGHT, flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', padding: INK_PILL_PAD, borderRadius: 999, userSelect: 'none', touchAction: 'none', cursor: 'grab' },
   inkThumb: { position: 'absolute', top: INK_PILL_PAD, bottom: INK_PILL_PAD, left: INK_PILL_PAD, borderRadius: 999 },
@@ -370,23 +369,23 @@ const makeStyles = ({ ink, quiet, paper, band, edge, mode, tokens: tk }) => Styl
   choices: { position: 'absolute', bottom: '100%', padding: 8, borderRadius: 32, borderCurve: 'continuous', backgroundColor: tk.composer.expanded, boxShadow: tk.composer.shadow, zIndex: 1, elevation: 3 },
   compactChoices: { left: 0, right: 0, borderRadius: 22 },
   choiceColumns: { flexDirection: 'row', gap: 8 }, choiceCol: { maxHeight: 220 },
-  choiceRow: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, borderCurve: 'continuous' }, choiceRowOn: { backgroundColor: band },
-  choiceText: { color: ink, fontSize: 15, lineHeight: 20 }, choiceTextOn: { fontWeight: '700' },
+  choiceRow: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, borderCurve: 'continuous' }, choiceRowOn: { backgroundColor: tk.composer.pickerSelection },
+  choiceText: { color: tk.composer.pickerText, fontSize: 15, lineHeight: 20 }, choiceTextOn: { fontWeight: '700' },
   replyBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 14, paddingRight: 10, paddingVertical: 7, marginBottom: -4, borderRadius: 16, borderCurve: 'continuous', backgroundColor: tk.replyBar.bg, boxShadow: tk.replyBar.shadow, ...(web && { backdropFilter: 'blur(14px)' }) },
   replyBarText: { flex: 1, minWidth: 0, color: tk.replyBar.text, fontSize: 13, lineHeight: 18 },
   replyBarClose: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   composer: { marginTop: 10, marginBottom: 10, overflow: 'hidden', boxShadow: tk.composer.shadow },
   compact: { borderRadius: 22, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: tk.composer.compact, boxShadow: tk.composer.shadow },
   attachError: { color: '#DC2626', fontSize: 12, lineHeight: 16, paddingHorizontal: 14, paddingTop: 6 },
-  audioChip: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginTop: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)' },
+  audioChip: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginTop: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, backgroundColor: tk.composer.attachment },
   audioChipText: { flex: 1, color: tk.composer.text, fontSize: 14, lineHeight: 18 },
   audioChipClear: { padding: 2 },
   previewWrap: { paddingTop: 12, paddingHorizontal: 12 },
   preview: { width: 120, height: 88, borderRadius: 12, backgroundColor: '#f3f3f3' },
-  previewClear: { position: 'absolute', top: 18, left: 104, width: 22, height: 22, borderRadius: 11, backgroundColor: paper, alignItems: 'center', justifyContent: 'center' },
+  previewClear: { position: 'absolute', top: 18, left: 104, width: 22, height: 22, borderRadius: 11, backgroundColor: tk.composer.expanded, alignItems: 'center', justifyContent: 'center' },
   input: { minHeight: 44, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 6, fontSize: 16, lineHeight: 21, color: tk.composer.text, outlineStyle: 'none' },
   // Native placeholders inherit the input font; typed text uses the normal upright style.
-  inputPlaceholder: mode === 'dark' ? {} : { fontWeight: '400' },
+  inputPlaceholder: { fontWeight: '400' },
   boxTools: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingTop: 2, paddingBottom: 10 },
   attachButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
   send: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
