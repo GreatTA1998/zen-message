@@ -121,7 +121,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   };
   const activeIndex = intentIndex(INTENTS, intent);
   const input = (
-    <TextInput ref={inputRef} testID={testID} value={draft} onChangeText={setDraft} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={placeholder} keyboardAppearance={mode} autoFocus={autoFocus} multiline onFocus={() => onAttachMenu?.(testID, null)} onLayout={(e) => { inH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} style={[styles.input, { height: growH, maxHeight: composerInputMax(room, chrome) }]} />
+    <TextInput ref={inputRef} testID={testID} value={draft} onChangeText={setDraft} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={mode === 'dark' ? placeholder : theme.tokens.composer.placeholder} keyboardAppearance={mode} autoFocus={autoFocus} multiline onFocus={() => onAttachMenu?.(testID, null)} onLayout={(e) => { inH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} style={[styles.input, !draft && styles.inputPlaceholder, { height: growH, maxHeight: composerInputMax(room, chrome) }]} />
   );
   const pasteableInput = Platform.OS === 'web' ? input : (
     <TextInputWrapper onPaste={(payload) => {
@@ -162,10 +162,10 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
         {attachError ? <Text testID="attach-error" style={styles.attachError}>{attachError}</Text> : null}
         {audioFile && !photo && !sticker ? (
           <View testID="audio-preview" style={styles.audioChip}>
-            <Feather name={storedAttachmentKind(audioFile) === 'audio' ? 'music' : storedAttachmentKind(audioFile) === 'video' ? 'video' : 'file'} size={15} color={ink} />
+            <Feather name={storedAttachmentKind(audioFile) === 'audio' ? 'music' : storedAttachmentKind(audioFile) === 'video' ? 'video' : 'file'} size={15} color={theme.tokens.composer.text} />
             <Text numberOfLines={1} ellipsizeMode="middle" style={styles.audioChipText}>{audioFile.name}</Text>
             <Pressable testID="audio-clear" accessibilityRole="button" accessibilityLabel={ATTACH_VIDEO_FILE_ENABLED ? 'Remove attachment' : 'Remove audio file'} onPress={() => setAudioFile(null)} hitSlop={10} style={tap(styles.audioChipClear)}>
-              <Feather name="x" size={14} color={ink} />
+              <Feather name="x" size={14} color={theme.tokens.composer.text} />
             </Pressable>
           </View>
         ) : null}
@@ -173,18 +173,18 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
           <View style={styles.previewWrap}>
             <Image testID={photo ? 'photo-preview' : 'draw-preview'} source={{ uri: photo || sticker }} resizeMode={photo ? 'cover' : 'contain'} style={styles.preview} />
             <Pressable testID={photo ? 'photo-clear' : 'draw-clear'} accessibilityRole="button" accessibilityLabel={photo ? 'Remove photo' : 'Remove drawing'} onPress={() => (photo ? setPhoto : setSticker)(null)} hitSlop={11} style={tap(styles.previewClear)}>
-              <Feather name="x" size={14} color={ink} />
+              <Feather name="x" size={14} color={theme.tokens.composer.text} />
             </Pressable>
           </View>
         ) : null}
         {pasteableInput}
         <View style={styles.boxTools}>
           <Pressable testID="attach-menu" accessibilityRole="button" accessibilityLabel="Attach" accessibilityState={{ expanded: attachOpen }} onPress={toggleAttach} hitSlop={6} style={tap(styles.attachButton)}>
-            <PlusIcon size={19} color={ink} />
+            <PlusIcon size={19} color={theme.tokens.composer.text} />
           </Pressable>
           <InkPillSwitcher intent={intent} activeIndex={activeIndex} theme={theme} timesOpen={timesOpen} deferLabel={compactDeferLabel(choiceLabel(selectedAt, now))} onSelect={chooseIntent} onPreview={previewIntent} styles={styles} />
           <Pressable testID={`send${compact ? '-' + testID : ''}`} accessibilityRole="button" accessibilityLabel="Send" disabled={!canSend} onPress={send} hitSlop={6} style={tap(styles.send)}>
-            <OutlineIcon name="send" size={19} color={canSend ? ink : faint} />
+            <OutlineIcon name="send" size={19} color={mode === 'dark' && !canSend ? faint : theme.tokens.composer.text} />
           </Pressable>
         </View>
         <DrawModal visible={drawOpen} onCancel={() => setDrawOpen(false)} onDone={(dataUri) => { setDrawOpen(false); const next = messageSticker(dataUri); if (next) { setPhoto(null); setSticker(next); } }} />
@@ -313,7 +313,7 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
         return (
           <Pressable key={item.id} testID={`intent-${item.id}`} accessibilityRole="button" accessibilityState={{ selected, expanded: item.id === 'scheduled' ? timesOpen : undefined }} onPress={() => onSelect(item.id)} onPressIn={onTapIn} onPressOut={onTapOut} hitSlop={slop} style={styles.intentWord}>
             <LensLabel idx={idx} lift={lift} pos={pos}>
-              <Text numberOfLines={1} style={[styles.intentText, selected && styles.intentTextSelected, { color: selected ? intentActiveColor(mode, item.id) : palette.inactiveText }]}>
+              <Text numberOfLines={1} style={[styles.intentText, selected && styles.intentTextSelected, { color: selected ? intentActiveColor(mode, item.id) : (theme.tokens?.composer.inactiveLabel ?? palette.inactiveText) }]}>
                 {item.id === 'scheduled' && selected ? deferLabel : item.label}
               </Text>
             </LensLabel>
@@ -365,7 +365,7 @@ const makeStyles = ({ ink, quiet, paper, band, edge, mode, tokens: tk }) => Styl
   intentSlot: { position: 'relative', flex: 1, minWidth: 0, minHeight: INK_PILL_HEIGHT, flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', padding: INK_PILL_PAD, borderRadius: 999, userSelect: 'none', touchAction: 'none', cursor: 'grab' },
   inkThumb: { position: 'absolute', top: INK_PILL_PAD, bottom: INK_PILL_PAD, left: INK_PILL_PAD, borderRadius: 999 },
   intentWord: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, paddingVertical: 7, borderRadius: 999 },
-  intentText: { fontSize: 14, fontWeight: '500', letterSpacing: 0.1, textAlign: 'center', includeFontPadding: false },
+  intentText: { fontSize: 14, fontWeight: mode === 'dark' ? '500' : '400', letterSpacing: 0.1, textAlign: 'center', includeFontPadding: false },
   intentTextSelected: { fontWeight: '600' },
   choices: { position: 'absolute', bottom: '100%', padding: 8, borderRadius: 32, borderCurve: 'continuous', backgroundColor: tk.composer.expanded, boxShadow: tk.composer.shadow, zIndex: 1, elevation: 3 },
   compactChoices: { left: 0, right: 0, borderRadius: 22 },
@@ -379,12 +379,14 @@ const makeStyles = ({ ink, quiet, paper, band, edge, mode, tokens: tk }) => Styl
   compact: { borderRadius: 22, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: tk.composer.compact, boxShadow: tk.composer.shadow },
   attachError: { color: '#DC2626', fontSize: 12, lineHeight: 16, paddingHorizontal: 14, paddingTop: 6 },
   audioChip: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginTop: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)' },
-  audioChipText: { flex: 1, color: ink, fontSize: 14, lineHeight: 18 },
+  audioChipText: { flex: 1, color: tk.composer.text, fontSize: 14, lineHeight: 18 },
   audioChipClear: { padding: 2 },
   previewWrap: { paddingTop: 12, paddingHorizontal: 12 },
   preview: { width: 120, height: 88, borderRadius: 12, backgroundColor: '#f3f3f3' },
   previewClear: { position: 'absolute', top: 18, left: 104, width: 22, height: 22, borderRadius: 11, backgroundColor: paper, alignItems: 'center', justifyContent: 'center' },
-  input: { minHeight: 44, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 6, fontSize: 16, lineHeight: 21, color: ink, outlineStyle: 'none' },
+  input: { minHeight: 44, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 6, fontSize: 16, lineHeight: 21, color: tk.composer.text, outlineStyle: 'none' },
+  // Native placeholders inherit the input font; typed text uses the normal upright style.
+  inputPlaceholder: mode === 'dark' ? {} : { fontStyle: 'italic', fontWeight: '400' },
   boxTools: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingTop: 2, paddingBottom: 10 },
   attachButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
   send: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
