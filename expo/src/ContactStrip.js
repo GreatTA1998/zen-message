@@ -13,7 +13,7 @@ import { WILL_REPLY_SOON_LABEL } from './data/willReplySoon.js';
 import { useFont } from './fontPrefs';
 import { normalizeCode } from './people';
 import { Redact, starColor, useTheme, tap, web } from './chatTheme';
-import { themeTokens } from './themeTokens.js';
+import { COMPONENT_COLORS, themeTokens } from './themeTokens.js';
 
 const LONG_PRESS_MS = 350;
 const DRAG_THRESHOLD = 10;
@@ -630,7 +630,7 @@ const makeStyles = ({ ink, paper, tokens: tk }) => StyleSheet.create({
   contactStar: { position: 'absolute', zIndex: 1, bottom: -1, right: -2, width: 18, height: 18, borderRadius: 9, backgroundColor: tk.badge.bg, alignItems: 'center', justifyContent: 'center' },
   contactStarActive: { backgroundColor: tk.badge.activeBg },
   unreadBadge: { position: 'absolute', zIndex: 1, top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' }, unreadText: { fontSize: 10, lineHeight: 12, fontWeight: '700' },
-  avatarHalo: { shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
+  avatarHalo: { shadowColor: COMPONENT_COLORS.avatarHalo, shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
   contactLabelBox: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', alignSelf: 'stretch', flexShrink: 0, overflow: 'visible' },
   contactLabelBoxOn: { marginHorizontal: -ACTIVE_NAME_EXTENSION_X },
   contactLabel: { color: tk.text.primary, fontSize: CAPTION_FONT_SIZE, lineHeight: CAPTION_LINE, fontWeight: '700', textAlign: 'center', includeFontPadding: false, maxWidth: '100%' }, contactLabelOff: { color: tk.contactNameInactive, fontWeight: '500' }, contactLabelOn: { color: tk.island.text },
