@@ -136,7 +136,7 @@ function setup(t, platform = 'ios') {
     },
     './chatTheme': {
       tap: (...base) => base,
-      useTheme: (make) => ({ ink: 'ink', paper: 'paper', faint: 'faint', styles: make({}) }),
+      useTheme: (make) => { const theme = { ink: 'ink', paper: 'paper', faint: 'faint', tokens: { snackbar: { text: 'ink', actionBackground: 'ink', actionText: 'paper' } } }; return { ...theme, styles: make(theme) }; },
     },
     './GlassPill': { GlassPill: 'GlassPill' },
     './useKeyboardInset': { useKeyboardInset: () => [0, { value: 0 }] },
