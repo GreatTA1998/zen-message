@@ -164,3 +164,15 @@ test('active contact island fits measured names, keeps the base width for short 
   assert.equal(contactScrollX({ ...strip, x: 146, width: medium.width, scrollX: 100 }), 100);
   assert.equal(contactScrollX({ ...strip, x: 780, width: medium.width, scrollX: 0 }), 498);
 });
+
+test('inactive names use the full column pitch and widen only when needed', async () => {
+  const { inactiveContactGeometry } = await import('./contactGeometry.js');
+  const shared = { screenWidth: 402, baseWidth: 54, gap: 10, namePadX: 4 };
+  for (const textWidth of [0, 25, 50, 55.2, 56]) {
+    assert.deepEqual(inactiveContactGeometry({ ...shared, textWidth }), { width: 54, labelWidth: 56, truncated: false });
+  }
+  assert.deepEqual(inactiveContactGeometry({ ...shared, textWidth: 56.3 }), { width: 55, labelWidth: 57, truncated: false });
+  assert.deepEqual(inactiveContactGeometry({ ...shared, textWidth: 120 }), { width: 118, labelWidth: 120, truncated: false });
+  const cap = Math.floor(402 * 0.6);
+  assert.deepEqual(inactiveContactGeometry({ ...shared, textWidth: 500 }), { width: cap - 10, labelWidth: cap - 8, truncated: true });
+});
