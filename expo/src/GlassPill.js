@@ -2,6 +2,7 @@ import { useContext } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { Redact, useTheme, web } from './chatTheme';
+import { themeTokens } from './themeTokens.js';
 const liquid = Platform.OS === 'ios' && isLiquidGlassAvailable();
 export const hasNativeGlass = liquid;
 
@@ -32,41 +33,18 @@ export function GlassPill({ style, expanded = false, ...props }) {
 }
 
 
-const tintRGB = {
-  white: [255, 255, 255],
-  slate: [203, 213, 225],
-  warm: [246, 235, 215],
-};
-const intentRGB = {
-  anytime: [187, 247, 208],
-  scheduled: [253, 230, 138],
-  realtime: [191, 219, 254],
-};
-
-/** Composer zen/defer/live thumb: one glass surface stays mounted at rest and while lifted. */
-export function GlassLens({ style, mode = 'light', intent = 'anytime', solidColor }) {
+/** Composer zen/defer/live thumb: one untinted clear glass surface stays mounted at rest and while lifted. */
+export function GlassLens({ style, mode = 'light' }) {
   const dark = mode === 'dark';
-  const material = 'clear';
-  const tintName = 'white';
-  const strength = 0.2;
-  const rgb = tintName === 'intent' ? (intentRGB[intent] || intentRGB.anytime) : tintRGB[tintName];
-  const tint = rgb && strength > 0 ? 'rgba(' + rgb.join(',') + ',' + strength + ')' : undefined;
-  if (material === 'solid') return <View pointerEvents="none" style={[{ borderRadius: 999, backgroundColor: solidColor }, style]} />;
-  if (liquid) return <GlassView pointerEvents="none" tintColor={tint} glassEffectStyle={material} isInteractive colorScheme={mode} style={[lens.native, style]} />;
-  return (
-    <View pointerEvents="none" style={[lens.fallback, dark ? lens.shadowDark : lens.shadow, material === 'regular' && (dark ? lens.regularDark : lens.regular), web && (material === 'regular' ? lens.webRegular : lens.webBlur), style]}>
-      {tint ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: tint, borderRadius: 999 }]} /> : null}
-    </View>
-  );
+  const lensTheme = themeTokens(mode).toggleLens;
+  if (liquid) return <GlassView pointerEvents="none" glassEffectStyle={lensTheme.material} isInteractive colorScheme={mode} style={[lens.native, style]} />;
+  return <View pointerEvents="none" style={[lens.fallback, { backgroundColor: lensTheme.fallback }, dark ? lens.shadowDark : lens.shadow, web && lens.webBlur, style]} />;
 }
 
 const lens = StyleSheet.create({
   native: { borderRadius: 999, overflow: 'visible', backgroundColor: 'transparent' },
-  fallback: { borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.12)' },
-  regular: { backgroundColor: 'rgba(255,255,255,0.45)' },
-  regularDark: { backgroundColor: 'rgba(100,116,139,0.4)' },
+  fallback: { borderRadius: 999 },
   shadow: { boxShadow: '0 2px 6px rgba(15,23,42,0.16)' },
   shadowDark: { boxShadow: '0 2px 6px rgba(0,0,0,0.3)' },
   webBlur: { backdropFilter: 'blur(2px) saturate(140%)' },
-  webRegular: { backdropFilter: 'blur(12px) saturate(160%)' },
 });

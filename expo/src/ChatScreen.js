@@ -28,7 +28,7 @@ import { doc, firestoreDb } from './data/firebase';
 import { useSnapshot } from './data/useSnapshot';
 import { WILL_REPLY_SOON, applyReplyLaterOverrides, lastOwnMessageId, replySoonAction, settleReplyLaterOverrides, willReplySoonDocId, willReplySoonFrom, willReplySoonText } from './data/willReplySoon';
 import { beginAnchor, cancelAnchor, createAnchorState, noteCellLayout, noteContentSize, resolveAnchor } from './threadScrollAnchor';
-import { ContactStrip } from './ContactStrip';
+import { ContactStrip, CHAT_HEADER_INSET_X } from './ContactStrip';
 import { archiveTimestamp, filterAndOrderContacts, latestInboundByContact, staleArchivedIds } from './contactOrder';
 import { GlassPill } from './GlassPill';
 import { ModeSwitch } from './ModeSwitch';
@@ -486,7 +486,7 @@ const makeStyles = ({ ink, paper, edge, well, mode, tokens: tk }) => StyleSheet.
   sceneVeil: { backgroundColor: tk.page.veil },
   top: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4, elevation: 4 },
   headerDismiss: { ...StyleSheet.absoluteFill, zIndex: 11, elevation: 11 },
-  header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 12, paddingVertical: 9, gap: 8 },
+  header: { flexDirection: 'row', alignItems: 'center', paddingLeft: CHAT_HEADER_INSET_X, paddingRight: CHAT_HEADER_INSET_X, paddingTop: 9, paddingBottom: 0, gap: 8 },
   headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
   modeLabel: { flexShrink: 1, marginLeft: 2 },
   popover: { position: 'absolute', right: 16, marginTop: 8, borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden' },

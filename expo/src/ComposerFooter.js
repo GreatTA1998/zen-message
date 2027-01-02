@@ -19,7 +19,7 @@ import { DrawModal } from './DrawModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { composerCardGeometry } from './composerGeometry';
 import { tick } from './feedback';
-import { INK_PILL_HEIGHT, INK_PILL_PAD, INK_PILL_SPRING, clamp, inkPillPalette, compactDeferLabel, lensLabelScale, lensStretch, lensThumbScale, inkSendTone, intentIndex, rubberBand, slotWidth, snapSlot } from './inkPill';
+import { INK_PILL_HEIGHT, INK_PILL_PAD, INK_PILL_SPRING, clamp, inkPillPalette, compactDeferLabel, lensLabelScale, lensStretch, lensThumbScale, intentIndex, rubberBand, slotWidth, snapSlot } from './inkPill';
 import { intentActiveColor } from './themeTokens.js';
 const slop = { top: 8, bottom: 8, left: 4, right: 4 };
 
@@ -109,7 +109,6 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
     setTimesOpen(false);
   };
   const activeIndex = intentIndex(INTENTS, intent);
-  const sendTone = canSend ? inkSendTone(theme, activeIndex) : null;
   const input = (
     <TextInput ref={inputRef} testID={testID} value={draft} onChangeText={setDraft} placeholder={composerPlaceholder(intent, selectedAt, now)} placeholderTextColor={placeholder} keyboardAppearance={mode} autoFocus={autoFocus} multiline onFocus={() => onAttachMenu?.(testID, null)} onLayout={(e) => { inH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} style={[styles.input, { height: growH, maxHeight: composerInputMax(room, chrome) }]} />
   );
@@ -173,8 +172,8 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
             <PlusIcon size={19} color={ink} />
           </Pressable>
           <InkPillSwitcher intent={intent} activeIndex={activeIndex} theme={theme} timesOpen={timesOpen} deferLabel={compactDeferLabel(choiceLabel(selectedAt, now))} onSelect={chooseIntent} onPreview={previewIntent} styles={styles} />
-          <Pressable testID={`send${compact ? '-' + testID : ''}`} accessibilityRole="button" accessibilityLabel="Send" disabled={!canSend} onPress={send} hitSlop={6} style={tap(styles.send, canSend && styles.sendReady, sendTone && { backgroundColor: sendTone.bg })}>
-            <OutlineIcon name="send" size={16} color={sendTone ? sendTone.fg : canSend ? paper : faint} />
+          <Pressable testID={`send${compact ? '-' + testID : ''}`} accessibilityRole="button" accessibilityLabel="Send" disabled={!canSend} onPress={send} hitSlop={6} style={tap(styles.send)}>
+            <OutlineIcon name="send" size={19} color={canSend ? ink : faint} />
           </Pressable>
         </View>
         <DrawModal visible={drawOpen} onCancel={() => setDrawOpen(false)} onDone={(dataUri) => { setDrawOpen(false); const next = messageSticker(dataUri); if (next) { setPhoto(null); setSticker(next); } }} />
@@ -292,7 +291,7 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
   return (
     <View testID="intent-switcher" onLayout={onTrackLayout} {...panResponder.panHandlers} style={styles.intentSlot}>
       <Animated.View pointerEvents="none" testID="intent-thumb" style={[styles.inkThumb, { width: slotPx || '33.333%' }, thumbFx]}>
-        <GlassLens mode={mode} intent={intent} solidColor={palette.fill[0]} style={styles.inkThumbLensFill} />
+        <GlassLens mode={mode} style={styles.inkThumbLensFill} />
       </Animated.View>
       {INTENTS.map((item, idx) => {
         const selected = item.id === intent;
@@ -373,6 +372,5 @@ const makeStyles = ({ ink, quiet, paper, band, edge, mode, tokens: tk }) => Styl
   input: { minHeight: 44, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 6, fontSize: 16, lineHeight: 21, color: ink, outlineStyle: 'none' },
   boxTools: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingTop: 2, paddingBottom: 10 },
   attachButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
-  send: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.64)' },
-  sendReady: { backgroundColor: tk.toggleActive.bg },
+  send: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
 });

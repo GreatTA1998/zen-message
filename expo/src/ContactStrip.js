@@ -25,7 +25,8 @@ const STRIP_PADDING_Y = ISLAND_PAD_Y + STRIP_GUTTER;
 const CAPTION_LINE = 14; // caption line box equals the label line height, so no empty space sits above the glyphs
 const NAME_GAP = 2; // avatar to name: visible gap, since the caption box starts at the glyphs
 const ISLAND_INSET_X = 6; // beyond the contact's own 2px horizontal padding
-const STRIP_PADDING_X = STRIP_GAP + ISLAND_INSET_X; // visible island inset at both screen edges equals the gap between items
+export const CHAT_HEADER_INSET_X = 12; // shared left and right inset for the header controls and the active contact island
+const STRIP_PADDING_X = CHAT_HEADER_INSET_X + ISLAND_INSET_X;
 const SELECTED_UNREAD = { top: -5, right: -5 };
 const SELECTED_STAR = { bottom: -3, right: -4 };
 

@@ -43,6 +43,7 @@ function withAliases(t) {
   return Object.freeze({
     ...t,
     island: t.theirBubble,
+    toggleLens: Object.freeze({ material: 'clear', fallback: 'rgba(255,255,255,0.12)' }),
     menuCheck: Object.freeze({ inactive: t.headerMode.notifyAllInactive, starActive: t.headerMode.notifyAll, checked: t.headerMode.focused }),
     intentZenActive: t.headerMode.focused,
     intentDeferActive: t.headerMode.focused,
