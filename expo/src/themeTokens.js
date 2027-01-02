@@ -56,8 +56,9 @@ const LIGHT = {
   control: { bg: 'rgba(255,255,255,0.58)' },
   badge: { bg: '#FFFFFF', star: ACCENTS.orange, reply: '#007AFF', activeBg: '#FFFFFF', activeStar: ACCENTS.orange, activeReply: '#007AFF' },
   toggle: { inactiveText: '#6a6a6a' },
-  intentThumb: 'rgba(255,255,255,0.5)',
-  intentThumbGlass: { tint: 'rgba(255,255,255,0.28)', moving: 'rgba(255,255,255,0.22)' },
+  intentThumb: 'rgba(255,255,255,0.82)',
+  // Native regular glass adds its own lightening; these tints target about 82% (light) and 90% (dark) effective white.
+  intentThumbGlass: { tint: 'rgba(255,255,255,0.71)', moving: 'rgba(255,255,255,0.22)' },
   headerMode: { focused: ACCENTS.blue, notifyAll: ACCENTS.orange, notifyAllInactive: '#8E8E93', starInactive: '#1C1C1E' },
 };
 
@@ -78,9 +79,8 @@ const DARK = {
   control: { bg: '#1B1F26' },
   badge: { bg: '#000000', star: ACCENTS.orange, reply: '#70BAFF', activeBg: '#FFFFFF', activeStar: ACCENTS.orange, activeReply: '#0066E0' },
   toggle: { inactiveText: '#9AA3B5' },
-  intentThumb: LIGHT.intentThumb,
-  intentThumbGlass: LIGHT.intentThumbGlass,
-  menuIntentBg: LIGHT.myBubble.bg,
+  intentThumb: 'rgba(255,255,255,0.9)',
+  intentThumbGlass: { tint: 'rgba(255,255,255,0.74)', moving: LIGHT.intentThumbGlass.moving },
   headerMode: { focused: ACCENTS.blue, notifyAll: ACCENTS.orange, notifyAllInactive: '#8E97A8', starInactive: '#8E97A8' },
 };
 
@@ -88,22 +88,22 @@ LIGHT.composer.pickerText = LIGHT.text.primary;
 Object.freeze(LIGHT.composer);
 
 function withAliases(t) {
-  const intentBlue = ACCENTS.blue;
+  const intentLabel = LIGHT.composer.text;
   return Object.freeze({
     ...t,
     accents: ACCENTS,
     island: t.theirBubble,
     intentThumb: t.intentThumb,
     menuCheck: Object.freeze({ inactive: t.headerMode.notifyAllInactive, starActive: t.headerMode.notifyAll, checked: t.headerMode.focused }),
-    intentZenActive: intentBlue,
-    intentDeferActive: intentBlue,
-    intentLiveActive: ACCENTS.orange,
-    // The dark message menu stays dark; its small intent badge uses a light surface for the shared accents.
+    intentZenActive: intentLabel,
+    intentDeferActive: intentLabel,
+    intentLiveActive: intentLabel,
+    // Hold-menu status badge matches the composer's selected intent label and thumb.
     menuIntent: Object.freeze({
-      bg: t.menuIntentBg ?? LIGHT.intentThumb,
-      zen: ACCENTS.blue,
-      defer: ACCENTS.blue,
-      live: ACCENTS.orange,
+      bg: t.intentThumb,
+      zen: intentLabel,
+      defer: intentLabel,
+      live: intentLabel,
     }),
     toggleActive: Object.freeze({ bg: t.myBubble.bg, text: t.myBubble.text }),
   });
@@ -122,7 +122,7 @@ export function bubbleRole(incoming, mode) {
   return incoming ? t.theirBubble : t.myBubble;
 }
 
-/** Active color for a delivery intent: zen and defer share the focused blue; live shares the star orange. */
+/** Active color for a delivery intent: zen, defer and live share a neutral label color. */
 export function intentActiveColor(mode, intent) {
   const t = themeTokens(typeof mode === 'object' && mode ? mode.mode : mode);
   if (intent === 'realtime') return t.intentLiveActive;
