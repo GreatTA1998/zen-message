@@ -83,7 +83,7 @@ test('ComposerFooter wires slidable InkPillSwitcher with spring thumb, drag PanR
   assert.match(composer, /function InkPillSwitcher/);
   assert.match(composer, /PanResponder\.create/);
   assert.match(composer, /withSpring\(.*INK_PILL_SPRING\)/);
-  assert.match(composer, /<GlassLens mode=\{mode\} style=\{styles\.inkThumbLensFill\} \/>/);
+  assert.match(composer, /inkThumb: \{[^}]*backgroundColor: tk\.intentThumb \}/);
   assert.match(composer, /send: \{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' \}/);
   assert.match(composer, /testID="intent-switcher"/);
   assert.match(composer, /testID="intent-thumb"/);

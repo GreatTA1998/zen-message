@@ -8,7 +8,7 @@ import { composerInputMax } from './replies';
 import { useComposerGrow } from './composerGrow';
 import { INTENTS, choiceLabel, composerPlaceholder, dayPhrase, messageSticker, scheduledColumns } from './delivery';
 import { Redact, useTheme, tap, web } from './chatTheme';
-import { GlassPill, GlassLens } from './GlassPill';
+import { GlassPill } from './GlassPill';
 import { appendPastedText, captionTextFromClipboard, imageFilesFromClipboardData, photoFromPastePayload, plainTextFromClipboardData, shouldHandleComposerPaste } from './clipboardPhoto';
 import { pickCameraPhoto } from './pickPhoto';
 import { pickAnyFile, pickLibraryMedia } from './pickAttachment';
@@ -252,7 +252,7 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
     },
   }), [maxIdx, pos, lift, stretch]);
 
-  // Tap: briefly lift and scale the same glass thumb, then settle it back.
+  // Tap: briefly lift and scale the same thumb, then settle it back.
   const onTapIn = () => {
     pressedRef.current = true;
     clearTimeout(tapLiftTimer.current);
@@ -288,9 +288,7 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
 
   return (
     <View testID="intent-switcher" onLayout={onTrackLayout} {...panResponder.panHandlers} style={styles.intentSlot}>
-      <Animated.View pointerEvents="none" testID="intent-thumb" style={[styles.inkThumb, { width: slotPx || '33.333%' }, thumbFx]}>
-        <GlassLens mode={mode} style={styles.inkThumbLensFill} />
-      </Animated.View>
+      <Animated.View pointerEvents="none" testID="intent-thumb" style={[styles.inkThumb, { width: slotPx || '33.333%' }, thumbFx]} />
       {INTENTS.map((item, idx) => {
         const selected = item.id === intent;
         return (
@@ -346,8 +344,7 @@ function ScheduledChoices({ columns, choiceAt, selectedAt, onChoice }) {
 const makeStyles = ({ ink, quiet, paper, band, edge, mode, tokens: tk }) => StyleSheet.create({
   wrap: { position: 'relative' },
   intentSlot: { position: 'relative', flex: 1, minWidth: 0, minHeight: INK_PILL_HEIGHT, flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', padding: INK_PILL_PAD, borderRadius: 999, userSelect: 'none', touchAction: 'none', cursor: 'grab' },
-  inkThumb: { position: 'absolute', top: INK_PILL_PAD, bottom: INK_PILL_PAD, left: INK_PILL_PAD, borderRadius: 999 },
-  inkThumbLensFill: { flex: 1, borderRadius: 999 },
+  inkThumb: { position: 'absolute', top: INK_PILL_PAD, bottom: INK_PILL_PAD, left: INK_PILL_PAD, borderRadius: 999, backgroundColor: tk.intentThumb },
   intentWord: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, paddingVertical: 7, borderRadius: 999 },
   intentText: { fontSize: 14, fontWeight: '500', letterSpacing: 0.1, textAlign: 'center', includeFontPadding: false },
   intentTextSelected: { fontWeight: '600' },
