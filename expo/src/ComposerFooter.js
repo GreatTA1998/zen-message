@@ -363,7 +363,7 @@ const makeStyles = ({ ink, quiet, paper, band, edge, mode, tokens: tk }) => Styl
   intentSlot: { position: 'relative', flex: 1, minWidth: 0, minHeight: INK_PILL_HEIGHT, flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', padding: INK_PILL_PAD, borderRadius: 999, userSelect: 'none', touchAction: 'none', cursor: 'grab' },
   inkThumb: { position: 'absolute', top: INK_PILL_PAD, bottom: INK_PILL_PAD, left: INK_PILL_PAD, borderRadius: 999 },
   intentWord: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, paddingVertical: 7, borderRadius: 999 },
-  intentText: { fontSize: 14, fontWeight: mode === 'dark' ? '500' : '400', letterSpacing: 0.1, textAlign: 'center', includeFontPadding: false },
+  intentText: { fontSize: 14, fontWeight: '500', letterSpacing: 0.1, textAlign: 'center', includeFontPadding: false },
   intentTextSelected: { fontWeight: '600' },
   choices: { position: 'absolute', bottom: '100%', padding: 8, borderRadius: 32, borderCurve: 'continuous', backgroundColor: tk.composer.expanded, boxShadow: tk.composer.shadow, zIndex: 1, elevation: 3 },
   compactChoices: { left: 0, right: 0, borderRadius: 22 },
