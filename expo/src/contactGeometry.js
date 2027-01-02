@@ -1,15 +1,27 @@
 const MAX_ACTIVE_ISLAND_FRACTION = 0.6;
 
+/** Shared fit for a contact: keep the base column unless the measured name needs more room. */
+function fittedContactGeometry({ textWidth, screenWidth, baseWidth, outerInsetX, namePadX }) {
+  const baseOuter = baseWidth + 2 * outerInsetX;
+  const maxOuter = Math.max(baseOuter, Math.floor(screenWidth * MAX_ACTIVE_ISLAND_FRACTION));
+  const desiredOuter = Math.ceil(textWidth) + 2 * namePadX;
+  const outerWidth = Math.max(baseOuter, Math.min(desiredOuter, maxOuter));
+  return {
+    width: outerWidth - 2 * outerInsetX,
+    labelWidth: outerWidth - 2 * namePadX,
+    truncated: desiredOuter > maxOuter,
+  };
+}
+
 /** Derive the active contact width from its unconstrained, rendered single-line name. */
 export function activeContactGeometry({ textWidth, screenWidth, baseWidth, islandInsetX, namePadX }) {
-  const baseIsland = baseWidth + 2 * islandInsetX;
-  const maxIsland = Math.max(baseIsland, Math.floor(screenWidth * MAX_ACTIVE_ISLAND_FRACTION));
-  const desiredIsland = Math.ceil(textWidth) + 2 * namePadX;
-  const islandWidth = Math.max(baseIsland, Math.min(desiredIsland, maxIsland));
-  return {
-    width: islandWidth - 2 * islandInsetX,
-    truncated: desiredIsland > maxIsland,
-  };
+  const { width, truncated } = fittedContactGeometry({ textWidth, screenWidth, baseWidth, outerInsetX: islandInsetX, namePadX });
+  return { width, truncated };
+}
+
+/** Inactive names may use the whole column pitch, leaving a small margin between neighboring names. */
+export function inactiveContactGeometry({ textWidth, screenWidth, baseWidth, gap, namePadX }) {
+  return fittedContactGeometry({ textWidth, screenWidth, baseWidth, outerInsetX: gap / 2, namePadX });
 }
 
 /** Minimum scroll movement that reveals the entire island while preserving the strip's edge inset. */
