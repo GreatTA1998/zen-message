@@ -9,21 +9,16 @@ export function messageBubbleParts(message) {
   return parts;
 }
 
-/**
- * Bubble color depends only on who sent it and light/dark theme, never on delivery mode (shown in the long-press menu).
- * Incoming keeps the frosted neutral; outgoing is inverted (Deep Slate in light, Soft Frost in dark), matching the S1 composer pill.
- */
-const BUBBLES = {
-  in: { light: { fill: 'rgba(255,255,255,0.92)' }, dark: { fill: 'rgba(34,40,54,0.92)' } },
-  out: {
-    light: { fill: 'rgba(30,41,59,0.94)', text: '#FFFFFF', link: '#93C5FD' },
-    dark: { fill: 'rgba(226,232,240,0.94)', text: '#0F172A', link: '#1D4ED8' },
-  },
-};
+import { bubbleRole } from './themeTokens.js';
 
-/** { fill, text?, link? }; outgoing carries its own text/link colors, incoming falls back to the theme ink/link. */
+/**
+ * Bubble color depends only on who sent it, never on light/dark theme or delivery mode.
+ * Incoming (theirs) is always dark ink with light text; outgoing (mine) is always light with dark text.
+ */
+/** { fill, text, link, secondary, inset, track } from the theirBubble / myBubble roles. */
 export function bubbleColors(incoming, mode) {
-  return BUBBLES[incoming ? 'in' : 'out'][mode === 'dark' ? 'dark' : 'light'];
+  const { bg, text, link, secondary, inset, track } = bubbleRole(incoming, mode);
+  return { fill: bg, text, link, secondary, inset, track };
 }
 
 /** Bug-report mask: every non-space character becomes a password-style dot; spaces and line breaks stay so the shape still reads as text. */

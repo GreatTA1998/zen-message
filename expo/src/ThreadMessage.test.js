@@ -101,7 +101,7 @@ test('contact notification indicator is a circular star pill at the bottom-right
   const strip = src('./ContactStrip.js');
   assert.ok(strip.includes('<MaterialCommunityIcons name="star" size={12}'));
   assert.doesNotMatch(strip, /name="bell-ring"|#b3261e/i);
-  assert.match(strip, /contactStar: \{ position: 'absolute', zIndex: 1, bottom: -1, right: -2, width: 18, height: 18, borderRadius: 9, backgroundColor: paper,/);
+  assert.match(strip, /contactStar: \{ position: 'absolute', zIndex: 1, bottom: -1, right: -2, width: 18, height: 18, borderRadius: 9, backgroundColor: tk.badge.bg,/);
   assert.match(strip, /unreadBadge: \{ position: 'absolute', zIndex: 1, top: -3, right: -3,/);
   assert.match(strip, /paddingTop: [4-9]/);
 });

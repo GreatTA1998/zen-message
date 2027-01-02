@@ -1,0 +1,59 @@
+/**
+ * Semantic color roles, one set per mode. Components read roles, never raw colors, so a palette change edits only this file.
+ * Role identity is fixed across modes: theirBubble is always dark ink with light text, myBubble is always light with dark text.
+ * island aliases theirBubble and toggleActive aliases myBubble, so "their" and "mine" read the same everywhere.
+ */
+const LIGHT = {
+  page: { bg: '#FFFFFF', veil: 'rgba(255,255,255,0.14)', sceneOpacity: 1 },
+  panel: { bg: 'rgba(255,255,255,0.76)', shadow: '0 10px 28px rgba(0,0,0,0.08)' },
+  text: { primary: '#1c1c1c', secondary: '#6a6a6a' },
+  theirBubble: { bg: 'rgba(30,41,59,0.94)', text: '#FFFFFF', secondary: '#E2E8F0', link: '#BFDBFE', inset: 'rgba(255,255,255,0.16)', track: 'rgba(255,255,255,0.24)' },
+  myBubble: { bg: 'rgba(255,255,255,0.92)', text: '#1c1c1c', secondary: '#475569', link: '#1D4ED8', inset: 'rgba(15,23,42,0.08)', track: 'rgba(15,23,42,0.14)' },
+  timestamp: { bg: 'rgba(255,255,255,0.64)', text: '#4A4A4F', title: '#2C2C2E' },
+  composer: { glass: 'rgba(255,255,255,0.68)', nativeGlass: 'rgba(255,255,255,0.88)', compact: 'rgba(255,255,255,0.92)', inset: 'rgba(255,255,255,0.88)', placeholder: '#787878', shadow: '0 10px 28px rgba(0,0,0,0.10)' },
+  replyBar: { bg: 'rgba(255,255,255,0.88)', text: '#6a6a6a', shadow: '0 4px 12px rgba(0,0,0,0.08)' },
+  menu: { bg: 'rgba(255,255,255,0.92)', shadow: '0 6px 20px rgba(0,0,0,0.14)' },
+  reaction: { bg: 'rgba(255,255,255,0.92)', mineBg: 'rgba(30,41,59,0.14)', text: '#4A4A4F', mineText: '#1E293B', shadow: '0 1px 4px rgba(0,0,0,0.10)' },
+  replyPill: { bg: 'rgba(255,255,255,0.88)', speakerBg: 'rgba(255,255,255,0.76)', line: 'rgba(30,41,59,0.16)' },
+  control: { bg: 'rgba(255,255,255,0.58)' },
+  badge: { bg: '#FFFFFF', star: '#D97706', reply: '#007AFF', activeBg: '#FFFFFF', activeStar: '#D97706', activeReply: '#007AFF' },
+  toggle: { inactiveText: '#6a6a6a' },
+};
+
+const DARK = {
+  page: { bg: '#05070A', veil: 'rgba(5,7,10,0.92)', sceneOpacity: 1 },
+  panel: { bg: '#000000', shadow: '0 10px 28px rgba(0,0,0,0.42)' },
+  text: { primary: '#DDE2EA', secondary: '#AEB6C3' },
+  theirBubble: { bg: '#4A5D78', text: '#FFFFFF', secondary: '#F1F5F9', link: '#E0EEFF', inset: 'rgba(255,255,255,0.12)', track: 'rgba(255,255,255,0.22)' },
+  myBubble: { bg: '#D5DCE5', text: '#111827', secondary: '#334155', link: '#1E40AF', inset: 'rgba(15,23,42,0.10)', track: 'rgba(15,23,42,0.18)' },
+  timestamp: { bg: '#202630', text: '#AEB6C3', title: '#DDE2EA' },
+  composer: { glass: '#1A1F2B', nativeGlass: '#1A1F2B', compact: '#1A1F2B', inset: '#242B38', placeholder: '#9DA6B5', shadow: '0 10px 28px rgba(0,0,0,0.45)' },
+  replyBar: { bg: '#242B38', text: '#AEB6C3', shadow: '0 4px 12px rgba(0,0,0,0.35)' },
+  menu: { bg: '#1A1F2B', shadow: '0 6px 20px rgba(0,0,0,0.45)' },
+  reaction: { bg: '#202630', mineBg: 'rgba(255,255,255,0.16)', text: '#AEB6C3', mineText: '#FFFFFF', shadow: '0 1px 4px rgba(0,0,0,0.45)' },
+  replyPill: { bg: '#202630', speakerBg: '#171C24', line: 'rgba(226,232,240,0.18)' },
+  control: { bg: '#1B1F26' },
+  badge: { bg: '#000000', star: '#FBBF24', reply: '#70BAFF', activeBg: '#FFFFFF', activeStar: '#B45309', activeReply: '#0066E0' },
+  toggle: { inactiveText: '#9AA3B5' },
+};
+
+function withAliases(t) {
+  return Object.freeze({
+    ...t,
+    island: t.theirBubble,
+    toggleActive: Object.freeze({ bg: t.myBubble.bg, text: t.myBubble.text }),
+  });
+}
+
+export const THEME_TOKENS = Object.freeze({ light: withAliases(LIGHT), dark: withAliases(DARK) });
+
+/** Tokens for a mode ('dark' or anything else for light). */
+export function themeTokens(mode) {
+  return THEME_TOKENS[mode === 'dark' ? 'dark' : 'light'];
+}
+
+/** Bubble role for a message: incoming uses theirBubble, outgoing uses myBubble. */
+export function bubbleRole(incoming, mode) {
+  const t = themeTokens(mode);
+  return incoming ? t.theirBubble : t.myBubble;
+}

@@ -7,13 +7,14 @@ export function WillReplySoonLine({ id, text, flat = false }) {
   if (!text) return null;
   return (
     <View testID={'will-reply-soon-' + id} pointerEvents="none" style={[styles.row, { alignSelf: flat ? 'flex-start' : 'flex-end' }]}>
-      <View style={[styles.dot, { backgroundColor: mode === 'dark' ? '#70BAFF' : '#007AFF' }]} />
+      <View style={[styles.dot, { backgroundColor: styles.replyDot.backgroundColor }]} />
       <Text style={styles.text}>{text}</Text>
     </View>
   );
 }
 
-const makeStyles = ({ quiet }) => StyleSheet.create({
+const makeStyles = ({ quiet, tokens: tk }) => StyleSheet.create({
+  replyDot: { backgroundColor: tk.badge.reply },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   text: { color: quiet, fontSize: 13, lineHeight: 17 },

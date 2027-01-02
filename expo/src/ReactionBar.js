@@ -140,7 +140,7 @@ const styles = StyleSheet.create({
   thumbPaper: { backgroundColor: '#FFFFFF' },
 });
 
-const makeStyles = ({ ink, mode }) => StyleSheet.create({
+const makeStyles = ({ ink, mode, tokens: tk }) => StyleSheet.create({
   // Messenger-style: bottom-right corner of the bubble's own anchor, overlapping the bottom edge by about half the pill; marginBottom keeps the overhang clear of the next bubble.
   pillsRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4, alignSelf: 'flex-end', marginTop: -12, marginBottom: 8, marginRight: 4, zIndex: 2 },
   pill: {
@@ -150,19 +150,19 @@ const makeStyles = ({ ink, mode }) => StyleSheet.create({
     height: 26,
     paddingHorizontal: 7,
     borderRadius: 13,
-    backgroundColor: mode === 'dark' ? 'rgba(34,40,54,0.92)' : 'rgba(255,255,255,0.92)',
-    boxShadow: mode === 'dark' ? '0 1px 4px rgba(0,0,0,0.45)' : '0 1px 4px rgba(0,0,0,0.10)',
+    backgroundColor: tk.reaction.bg,
+    boxShadow: tk.reaction.shadow,
     ...(web && { backdropFilter: 'blur(10px)' }),
   },
   pillMine: {
-    backgroundColor: mode === 'dark' ? 'rgba(96,165,250,0.32)' : 'rgba(30,41,59,0.14)',
+    backgroundColor: tk.reaction.mineBg,
   },
   // Drawing reactions: the drawing itself, no pill surface or padding around it.
   stickerPill: { flexDirection: 'row', alignItems: 'center', gap: 2, height: 28 },
-  countBadge: { minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: mode === 'dark' ? 'rgba(34,40,54,0.92)' : 'rgba(255,255,255,0.92)' },
+  countBadge: { minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: tk.reaction.bg },
   pillEmoji: { fontSize: 14, lineHeight: 18 },
-  pillCount: { color: mode === 'dark' ? '#C9D0DC' : '#4A4A4F', fontSize: 12, lineHeight: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  pillCountMine: { color: mode === 'dark' ? '#FFFFFF' : '#1E293B' },
+  pillCount: { color: tk.reaction.text, fontSize: 12, lineHeight: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  pillCountMine: { color: tk.reaction.mineText },
   // Native horizontal ScrollView defaults to flexGrow: 1, which stretched the pill vertically on iOS; pin it to one compact row.
   strip: { flexGrow: 0, flexShrink: 0, height: 50 },
   stripContent: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 6 },

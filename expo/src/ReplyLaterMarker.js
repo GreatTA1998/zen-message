@@ -12,7 +12,7 @@ function lowerLeftOffset(avatarSize) {
 }
 
 /** "Will reply soon" presence badge, surrounded by a thin ring matching the surface beneath it. */
-export function ReplyLaterMarker({ id, mode, avatarSize, ringColor }) {
+export function ReplyLaterMarker({ id, avatarSize, ringColor, dotColor }) {
   const offset = lowerLeftOffset(avatarSize);
   return (
     <View
@@ -22,7 +22,7 @@ export function ReplyLaterMarker({ id, mode, avatarSize, ringColor }) {
       accessibilityElementsHidden
       style={[styles.ring, { left: offset, bottom: offset, backgroundColor: ringColor }]}
     >
-      <View style={[styles.dot, { backgroundColor: mode === 'dark' ? '#70BAFF' : '#007AFF' }]} />
+      <View style={[styles.dot, { backgroundColor: dotColor }]} />
     </View>
   );
 }
