@@ -1,7 +1,7 @@
 import { useContext, useRef } from 'react';
 import { ActivityIndicator, Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { bubbleColors, linkParts, maskText, messageBubbleParts } from './messageBubble';
-import { Redact, web, photoMaxWidth, useTheme, tap } from './chatTheme';
+import { Redact, web, photoMaxWidth, useTheme, tap, bubblePress } from './chatTheme';
 import { useMediaUri } from './useMediaUri';
 import { ReplyTrigger } from './RecursiveMessage';
 import { ReactionPills } from './ReactionBar';
@@ -94,7 +94,7 @@ function TextBubble({ message, incoming, flat, onLongPress, onToggleCollapse }) 
     <Pressable
       ref={ref}
       testID={incoming ? 'bubble-in' : 'bubble-out'}
-      delayLongPress={320}
+      {...bubblePress}
       onPress={onToggleCollapse ? handleTap : undefined}
       onLongPress={onLongPress ? () => measureAndOpen(ref, onLongPress) : undefined}
       style={({ pressed }) => [
@@ -146,7 +146,7 @@ function MediaBubble({ kind, uri: stored, incoming, flat, onOpenPhoto, onLongPre
       testID={incoming ? `${kind}-in` : `${kind}-out`}
       accessibilityRole="button"
       accessibilityLabel={sticker ? 'View drawing' : 'View photo'}
-      delayLongPress={320}
+      {...bubblePress}
       onPress={() => { if (uri) onOpenPhoto?.(uri, sticker ? stored : null, stored); }}
       onLongPress={onLongPress ? () => measureAndOpen(ref, onLongPress) : undefined}
       style={tap(styles.mediaBubble, sticker && styles.stickerBubble, !incoming && !flat && styles.mediaBubbleOut)}
