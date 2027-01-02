@@ -55,10 +55,10 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   useEffect(() => { if (deferDismiss) setTimesOpen(false); }, [deferDismiss]);
   useEffect(() => { if (drawRequest && drawEnabled) { Keyboard.dismiss(); setDrawOpen(true); } }, [drawRequest, drawEnabled]);
   const intentChangeRef = useRef(onIntentChange); intentChangeRef.current = onIntentChange;
-  const scheduledAtMs = intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() ?? null : null;
-  useEffect(() => { intentChangeRef.current?.({ intent, releaseAt: scheduledAtMs }); }, [intent, scheduledAtMs]);
   const setDraft = (next) => setDraftState((cur) => { const v = typeof next === 'function' ? next(cur) : next; if (persistDraft) saveDraft(v, persistDraft).catch(() => {}); return v; });
   const now = new Date(), columns = scheduledColumns(now), choices = columns.today.concat(columns.tomorrow), selectedAt = choices.find((at) => at.getTime() === choiceAt) ?? choices[0];
+  const scheduledAtMs = intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() ?? null : null;
+  useEffect(() => { intentChangeRef.current?.({ intent, releaseAt: scheduledAtMs }); }, [intent, scheduledAtMs]);
   const canSend = !disabled && (!!draft.trim() || photo || sticker || audioFile);
   const send = async () => {
     if (!canSend) return;
