@@ -105,7 +105,7 @@ export function ModeSwitch({ focused, onChange }) {
             hitSlop={4}
             style={tap(styles.disc)}
           >
-            {i ? <NotifyAllIcon mode={mode} position={position} inactiveColor={tokens.headerMode.notifyAllInactive} /> : <Ionicons name={on ? 'moon' : 'moon-outline'} size={22} color={on ? '#fff' : modeIcon} />}
+            {i ? <NotifyAllIcon mode={mode} position={position} inactiveColor={tokens.headerMode.starInactive} /> : <Ionicons name={on ? 'moon' : 'moon-outline'} size={22} color={on ? '#fff' : modeIcon} />}
           </Pressable>
         );
       })}
