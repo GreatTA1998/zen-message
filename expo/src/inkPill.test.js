@@ -83,7 +83,7 @@ test('ComposerFooter wires slidable InkPillSwitcher with spring thumb, drag PanR
   assert.match(composer, /function InkPillSwitcher/);
   assert.match(composer, /PanResponder\.create/);
   assert.match(composer, /withSpring\(.*INK_PILL_SPRING\)/);
-  assert.match(composer, /backgroundColor: palette\.fill\[0\]/);
+  assert.match(composer, /solidColor=\{palette\.fill\[0\]\}/);
   assert.match(composer, /sendReady: \{ backgroundColor: tk\.toggleActive\.bg \}/);
   assert.match(composer, /testID="intent-switcher"/);
   assert.match(composer, /testID="intent-thumb"/);

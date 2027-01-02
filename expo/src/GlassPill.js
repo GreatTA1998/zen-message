@@ -11,9 +11,9 @@ export function GlassPill({ style, ...props }) {
   if (redact) return <View style={[{ backgroundColor: paper }, style]} {...props} />; // the masked capture must not see live glass blur of the thread beneath
   // Composer adds a milky frosted tint inside UIGlassEffect so scrolling chat text blurs out behind the controls without a native build.
   const composerTint = tk.composer.glass;
-  // Light native composer uses the deeper translucent glass token, keeping the light active toggle visible.
-  if (composer && mode === 'light' && !web && liquid) {
-    return <View style={[{ backgroundColor: tk.composer.nativeGlass, boxShadow: tk.composer.shadow }, style]} {...props} />;
+  // Light composer: white frosted at 82% opacity.
+  if (composer && mode === 'light') {
+    return <View style={[{ backgroundColor: tk.composer.glass, boxShadow: tk.composer.shadow }, style]} {...props} />;
   }
   // Dark mode: the top panel is solid black, as in the approved dark mock, instead of native Liquid Glass.
   if (liquid && !(mode === 'dark' && !composer)) return <GlassView glassEffectStyle="regular" tintColor={composer ? composerTint : undefined} style={style} {...props} />;
@@ -31,27 +31,42 @@ export function GlassPill({ style, ...props }) {
   );
 }
 
-/**
- * Lifted thumb lens for the composer zen/defer/live switcher.
- * iOS 26+: Apple's own clear, interactive Liquid Glass, without tint or backing. Elsewhere a close imitation.
- */
-export function GlassLens({ style, mode = 'light' }) {
+
+const tintRGB = {
+  white: [255, 255, 255],
+  slate: [203, 213, 225],
+  warm: [246, 235, 215],
+};
+const intentRGB = {
+  anytime: [187, 247, 208],
+  scheduled: [253, 230, 138],
+  realtime: [191, 219, 254],
+};
+
+/** Composer zen/defer/live thumb: one glass surface stays mounted at rest and while lifted. */
+export function GlassLens({ style, mode = 'light', intent = 'anytime', solidColor }) {
   const dark = mode === 'dark';
-  if (liquid) return <GlassView pointerEvents="none" glassEffectStyle="clear" isInteractive colorScheme="auto" style={[lens.native, style]} />;
+  const material = 'clear';
+  const tintName = 'white';
+  const strength = 0.2;
+  const rgb = tintName === 'intent' ? (intentRGB[intent] || intentRGB.anytime) : tintRGB[tintName];
+  const tint = rgb && strength > 0 ? 'rgba(' + rgb.join(',') + ',' + strength + ')' : undefined;
+  if (material === 'solid') return <View pointerEvents="none" style={[{ borderRadius: 999, backgroundColor: solidColor }, style]} />;
+  if (liquid) return <GlassView pointerEvents="none" tintColor={tint} glassEffectStyle={material} isInteractive colorScheme={mode} style={[lens.native, style]} />;
   return (
-    <View pointerEvents="none" style={[lens.clip, dark ? lens.shadowDark : lens.shadow, { backgroundColor: 'rgba(255,255,255,0.25)' }, web && lens.webBlur, style]}>
-      <View pointerEvents="none" style={lens.sheen} />
-      <View pointerEvents="none" style={lens.lowerSheen} />
+    <View pointerEvents="none" style={[lens.fallback, dark ? lens.shadowDark : lens.shadow, material === 'regular' && (dark ? lens.regularDark : lens.regular), web && (material === 'regular' ? lens.webRegular : lens.webBlur), style]}>
+      {tint ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: tint, borderRadius: 999 }]} /> : null}
     </View>
   );
 }
 
 const lens = StyleSheet.create({
   native: { borderRadius: 999, overflow: 'visible', backgroundColor: 'transparent' },
-  clip: { overflow: 'hidden', borderRadius: 999 },
-  shadow: { boxShadow: 'inset 0 1px 1px rgba(255,255,255,0.95), inset 0 -1px 1px rgba(255,255,255,0.65), 0 2px 8px rgba(0,0,0,0.12)' },
-  shadowDark: { boxShadow: 'inset 0 1px 1px rgba(255,255,255,0.65), inset 0 -1px 1px rgba(255,255,255,0.35), 0 2px 8px rgba(0,0,0,0.25)' },
+  fallback: { borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.12)' },
+  regular: { backgroundColor: 'rgba(255,255,255,0.45)' },
+  regularDark: { backgroundColor: 'rgba(100,116,139,0.4)' },
+  shadow: { boxShadow: '0 2px 6px rgba(15,23,42,0.16)' },
+  shadowDark: { boxShadow: '0 2px 6px rgba(0,0,0,0.3)' },
   webBlur: { backdropFilter: 'blur(2px) saturate(140%)' },
-  sheen: { position: 'absolute', top: 2, left: '12%', right: '12%', height: 2, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.45)' },
-  lowerSheen: { position: 'absolute', bottom: 2, left: '20%', right: '20%', height: 1, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.3)' },
+  webRegular: { backdropFilter: 'blur(12px) saturate(160%)' },
 });

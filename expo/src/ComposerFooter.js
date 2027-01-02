@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Keyboard, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';
 import { OutlineIcon, PlusIcon } from './OutlineIcons';
 import { TextInputWrapper } from 'expo-paste-input';
@@ -8,7 +8,7 @@ import { composerInputMax } from './replies';
 import { useComposerGrow } from './composerGrow';
 import { INTENTS, choiceLabel, composerPlaceholder, dayPhrase, messageSticker, scheduledColumns } from './delivery';
 import { Redact, useTheme, tap, web } from './chatTheme';
-import { GlassPill, GlassLens, hasNativeGlass } from './GlassPill';
+import { GlassPill, GlassLens } from './GlassPill';
 import { appendPastedText, captionTextFromClipboard, imageFilesFromClipboardData, photoFromPastePayload, plainTextFromClipboardData, shouldHandleComposerPaste } from './clipboardPhoto';
 import { pickCameraPhoto, pickLibraryPhoto } from './pickPhoto';
 import { pickAudioFile } from './pickAudio';
@@ -192,7 +192,6 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
   const lift = useSharedValue(0);
   const stretch = useSharedValue(0);
   const [slotPx, setSlotPx] = useState(0);
-  const [lensMounted, setLensMounted] = useState(false);
   const slotWRef = useRef(0), isDraggingRef = useRef(false), dragStartRef = useRef(activeIndex), dragNearRef = useRef(activeIndex);
   const pressedRef = useRef(false), tapLiftTimer = useRef(null), lastMove = useRef({ x: 0, t: 0 });
   const cbRef = useRef({ onSelect, onPreview });
@@ -203,13 +202,8 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
   }, [activeIndex, pos]);
   useEffect(() => () => clearTimeout(tapLiftTimer.current), []);
 
-  const finishSettling = () => {
-    if (!pressedRef.current && !isDraggingRef.current) setLensMounted(false);
-  };
   const settleLens = () => {
-    lift.value = withSpring(0, INK_PILL_SPRING, (finished) => {
-      if (finished) runOnJS(finishSettling)();
-    });
+    lift.value = withSpring(0, INK_PILL_SPRING);
     stretch.value = withSpring(0, INK_PILL_SPRING);
   };
 
@@ -223,7 +217,6 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
       clearTimeout(tapLiftTimer.current);
       dragStartRef.current = pos.value;
       dragNearRef.current = clamp(Math.round(pos.value), 0, maxIdx);
-      setLensMounted(true);
       lastMove.current = { x: gs.moveX, t: Date.now() };
       lift.value = withSpring(1, INK_PILL_SPRING);
     },
@@ -261,11 +254,10 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
     },
   }), [maxIdx, pos, lift, stretch]);
 
-  // Tap: a brief lift into the lens, then settle back into the solid pill.
+  // Tap: briefly lift and scale the same glass thumb, then settle it back.
   const onTapIn = () => {
     pressedRef.current = true;
     clearTimeout(tapLiftTimer.current);
-    setLensMounted(true);
     if (!isDraggingRef.current) lift.value = withSpring(1, INK_PILL_SPRING);
   };
   const onTapOut = () => {
@@ -287,13 +279,6 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
     };
   }, []);
 
-  // The solid fill disappears as soon as the thumb lifts and returns as it settles.
-  const solidFx = useAnimatedStyle(() => ({
-    backgroundColor: palette.fill[0],
-    opacity: Math.max(0, Math.min(1, 1 - lift.value * 2)),
-  }), [palette]);
-
-  const lensFx = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, lift.value)) }), []);
   const onTrackLayout = (e) => {
     const sw = slotWidth(e.nativeEvent.layout.width, count, INK_PILL_PAD);
     if (sw > 0 && Math.abs(sw - slotWRef.current) > 0.25) {
@@ -303,32 +288,23 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
     }
   };
 
-  const liftedLens = lensMounted ? (
-    <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="intent-lens" style={[styles.inkThumb, styles.inkLensLayer, { width: slotPx || '33.333%' }, thumbFx, !hasNativeGlass && lensFx]}>
-      <GlassLens mode={mode} style={styles.inkThumbLensFill} />
-    </Animated.View>
-  ) : null;
-
   return (
     <View testID="intent-switcher" onLayout={onTrackLayout} {...panResponder.panHandlers} style={styles.intentSlot}>
       <Animated.View pointerEvents="none" testID="intent-thumb" style={[styles.inkThumb, { width: slotPx || '33.333%' }, thumbFx]}>
-        <Animated.View pointerEvents="none" style={[styles.inkThumbSolid, solidFx]} />
+        <GlassLens mode={mode} intent={intent} solidColor={palette.fill[0]} style={styles.inkThumbLensFill} />
       </Animated.View>
-      {/* Keep magnified labels sharp above native glass; its refraction blurs and duplicates small text. */}
-      {hasNativeGlass ? liftedLens : null}
       {INTENTS.map((item, idx) => {
         const selected = item.id === intent;
         return (
           <Pressable key={item.id} testID={`intent-${item.id}`} accessibilityRole="button" accessibilityState={{ selected, expanded: item.id === 'scheduled' ? timesOpen : undefined }} onPress={() => onSelect(item.id)} onPressIn={onTapIn} onPressOut={onTapOut} hitSlop={slop} style={styles.intentWord}>
             <LensLabel idx={idx} lift={lift} pos={pos}>
-              <Text numberOfLines={1} style={[styles.intentText, selected && styles.intentTextSelected, { color: selected ? palette.text[idx] : palette.inactiveText }]}>
+              <Text numberOfLines={1} style={[styles.intentText, selected && styles.intentTextSelected, { color: selected ? (mode === 'dark' ? theme.ink : palette.text[idx]) : palette.inactiveText }]}>
                 {item.id === 'scheduled' && selected ? deferLabel : item.label}
               </Text>
             </LensLabel>
           </Pressable>
         );
       })}
-      {hasNativeGlass ? null : liftedLens}
     </View>
   );
 }
@@ -373,8 +349,6 @@ const makeStyles = ({ ink, quiet, paper, band, edge, mode, tokens: tk }) => Styl
   wrap: { position: 'relative' },
   intentSlot: { position: 'relative', flex: 1, minWidth: 0, minHeight: INK_PILL_HEIGHT, flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', padding: INK_PILL_PAD, borderRadius: 999, userSelect: 'none', touchAction: 'none', cursor: 'grab' },
   inkThumb: { position: 'absolute', top: INK_PILL_PAD, bottom: INK_PILL_PAD, left: INK_PILL_PAD, borderRadius: 999 },
-  inkThumbSolid: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 999 },
-  inkLensLayer: { backgroundColor: 'transparent' },
   inkThumbLensFill: { flex: 1, borderRadius: 999 },
   intentWord: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, paddingVertical: 7, borderRadius: 999 },
   intentText: { fontSize: 14, fontWeight: '500', letterSpacing: 0.1, textAlign: 'center', includeFontPadding: false },
