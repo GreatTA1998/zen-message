@@ -57,15 +57,15 @@ export function InlineReplies({ depth, replies, renderMessage }) {
   );
 }
 
-const makeStyles = ({ quiet, ink, mode }) => StyleSheet.create({
+const makeStyles = ({ quiet, ink, mode, tokens: tk }) => StyleSheet.create({
   meta: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10 },
-  speaker: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: 160, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, backgroundColor: mode === 'dark' ? 'rgba(26,31,43,0.72)' : 'rgba(255,255,255,0.76)' },
+  speaker: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: 160, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, backgroundColor: tk.replyPill.speakerBg },
   trigger: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 11, paddingVertical: 4, borderRadius: 14, borderCurve: 'continuous' },
-  triggerOn: { backgroundColor: mode === 'dark' ? 'rgba(34,40,54,0.84)' : 'rgba(255,255,255,0.88)', shadowColor: '#000', shadowOpacity: mode === 'dark' ? 0.28 : 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, ...(web && { backdropFilter: 'blur(12px)' }) },
+  triggerOn: { backgroundColor: tk.replyPill.bg, shadowColor: '#000', shadowOpacity: mode === 'dark' ? 0.28 : 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, ...(web && { backdropFilter: 'blur(12px)' }) },
   label: { color: quiet, fontSize: 12, lineHeight: 16 },
   labelOn: { color: ink, fontWeight: '500' },
   thread: { marginLeft: 16, paddingLeft: 14, paddingTop: 8, paddingBottom: 2 },
   threadNested: { marginLeft: 10, paddingLeft: 12, paddingTop: 8 },
-  line: { position: 'absolute', left: 0, top: 6, bottom: 4, width: 1.5, borderRadius: 1, backgroundColor: mode === 'dark' ? 'rgba(226,232,240,0.18)' : 'rgba(30,41,59,0.16)' },
+  line: { position: 'absolute', left: 0, top: 6, bottom: 4, width: 1.5, borderRadius: 1, backgroundColor: tk.replyPill.line },
   list: { gap: 8 },
 });

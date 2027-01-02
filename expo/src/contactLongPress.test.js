@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import * as contactOrder from './contactOrder.js';
 import * as messageBubble from './messageBubble.js';
+import * as themeTokens from './themeTokens.js';
 import * as willReplySoon from './data/willReplySoon.js';
 const { replySoonAction } = willReplySoon;
 
@@ -61,6 +62,7 @@ function setup(web = false, deferred = false) {
     './fontPrefs': { useFont: () => ({ scale: 1.25 }) },
     './people': { normalizeCode: (id) => id },
     './messageBubble.js': messageBubble,
+    './themeTokens.js': themeTokens,
     './chatTheme': {
       Redact: {}, web, tap: (...s) => s,
       useTheme: () => ({ styles: {}, mode: 'dark' }),

@@ -164,14 +164,14 @@ function MediaBubble({ kind, uri: stored, incoming, flat, onOpenPhoto, onLongPre
 /** Bubbles may grow to the full row width, edge to edge with the screen (0pt side gap, like YouTube feed cards); short messages stay compact. */
 export const BUBBLE_EDGE_INSET = 0;
 
-const makeStyles = ({ ink, quiet, bubble, link, mode }) => StyleSheet.create({
+const makeStyles = ({ ink, quiet, bubble, link, mode, tokens: tk }) => StyleSheet.create({
   reactionAnchor: { maxWidth: '100%' }, anchorStart: { alignSelf: 'flex-start' }, anchorEnd: { alignSelf: 'flex-end' },
   messageStack: { gap: 6, alignSelf: 'stretch', paddingHorizontal: BUBBLE_EDGE_INSET },
   stackFlat: { marginTop: 0, gap: 6, paddingHorizontal: 0 },
   messageStackIn: { marginTop: 6 },
-  dividerPill: { alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 14, borderCurve: 'continuous', marginVertical: 6, backgroundColor: mode === 'dark' ? 'rgba(26,31,43,0.68)' : 'rgba(255,255,255,0.64)', boxShadow: mode === 'dark' ? '0 0 0 0.5px rgba(255,255,255,0.12)' : '0 0 0 0.5px rgba(255,255,255,0.72), 0 1px 4px rgba(0,0,0,0.04)', ...(web && { backdropFilter: 'blur(12px)' }) },
-  dividerText: { color: mode === 'dark' ? '#C9D0DC' : '#4A4A4F', fontSize: 11, lineHeight: 15, fontVariant: ['tabular-nums'] },
-  dividerDay: { color: mode === 'dark' ? '#F2F4F8' : '#2C2C2E', fontWeight: '600' },
+  dividerPill: { alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 14, borderCurve: 'continuous', marginVertical: 6, backgroundColor: tk.timestamp.bg, ...(web && { backdropFilter: 'blur(12px)' }) },
+  dividerText: { color: tk.timestamp.text, fontSize: 11, lineHeight: 15, fontVariant: ['tabular-nums'] },
+  dividerDay: { color: tk.timestamp.title, fontWeight: '600' },
   menuTextQuiet: { color: quiet, fontSize: 13, lineHeight: 17, paddingHorizontal: 16 },
   mediaBubble: { width: photoMaxWidth, maxWidth: '100%', aspectRatio: 4 / 3, borderRadius: 16, overflow: 'hidden', backgroundColor: bubble },
   stickerBubble: { width: 148, height: 148, aspectRatio: 1, backgroundColor: '#fff' },
