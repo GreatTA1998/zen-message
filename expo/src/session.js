@@ -13,6 +13,7 @@ const F = 'zen-message.font';
 const C = 'zen-message.cache.';
 const R = 'zen-message.contact-order.';
 const A = 'zen-message.archived-contacts.';
+const T = 'zen-message.contact-prefs-at.';
 
 async function get(key, fallback = null) {
   try {
@@ -138,4 +139,17 @@ export async function saveArchivedContacts(uid, map) {
   if (!id) return;
   const clean = normalizeArchivedMap(map);
   await put(A + id, Object.keys(clean).length ? JSON.stringify(clean) : null);
+}
+
+/** When this device last saved a synced contact pref ('order' | 'archived'), ms; 0 if saved before syncing existed. */
+export async function loadContactPrefStamp(uid, field) {
+  const id = normalizeCode(uid);
+  if (!id) return 0;
+  const at = Number(await get(T + field + '.' + id));
+  return Number.isFinite(at) && at > 0 ? at : 0;
+}
+export async function saveContactPrefStamp(uid, field, at) {
+  const id = normalizeCode(uid);
+  if (!id) return;
+  await put(T + field + '.' + id, Number(at) > 0 ? String(Number(at)) : null);
 }

@@ -51,7 +51,8 @@ import { normalizeCode } from './people';
 import { PlusView } from './PlusView';
 import { setBadge } from './notify';
 import { newestByChat, unreadCounts } from './unread';
-import { dropLegacyOpenedAt, takeLegacyOpenedAt, loadArchivedContacts, loadContactOrder, loadOutbox, loadPickedContact, outboxMedia, saveArchivedContacts, saveContactOrder, saveOutbox, savePickedContact } from './session';
+import { dropLegacyOpenedAt, takeLegacyOpenedAt, loadOutbox, loadPickedContact, outboxMedia, saveOutbox, savePickedContact } from './session';
+import { useContactPrefs } from './useContactPrefs';
 import { createOutbox } from './outbox';
 import { keyboardShiftConfig, useKeyboardInset } from './useKeyboardInset';
 import { useThreadZoom } from './useThreadZoom';
@@ -71,7 +72,6 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
   const [stickerTray, setStickerTray] = useState(null), [drawRequest, setDrawRequest] = useState(0);
   const composerIntentRef = useRef({ intent: 'anytime', releaseAt: null });
   const [groupSheet, setGroupSheet] = useState(null), [contactMenu, setContactMenu] = useState(null), [attachMenu, setAttachMenu] = useState(null), [deferOpen, setDeferOpen] = useState(false), [deferDismiss, setDeferDismiss] = useState(0), [reporting, setReporting] = useState(null), [stageH, setStageH] = useState(0);
-  const [contactOrder, setContactOrder] = useState([]), [archivedContacts, setArchivedContacts] = useState({});
   // Scroll anchoring for inline reply threads: in the inverted list a root cell grows upward, so after a tap
   // toggles its replies we scroll by the cell's height delta and the tapped message stays at the same screen Y.
   const listRef = useRef(null), scrollOffsetRef = useRef(0), anchorRef = useRef(createAnchorState()), cellHeightsRef = useRef(new Map()), anchorTimer = useRef(null);
@@ -117,6 +117,8 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
   const kbTiming = web ? { duration: 0 } : keyboardShiftConfig(kbDuration);
   const chrome = useDerivedValue(() => withTiming(hideChrome ? 1 : 0, kbTiming), [hideChrome, kbDuration]), topFx = useAnimatedStyle(() => ({ transform: [{ translateY: -headerH * chrome.value }] }));
   const state = inbox?.state, rawContacts = inbox?.contacts ?? [], latestInbound = useMemo(() => latestInboundByContact(state?.messages), [state?.messages]);
+  // Contact order and archived contacts follow the account (zenContactPrefs), cached locally for first paint.
+  const { contactOrder, archivedContacts, setOrder: setContactOrder, setArchived: setArchivedContacts } = useContactPrefs(inbox?.user?.id ?? '');
   const inboxContacts = useMemo(() => filterAndOrderContacts(rawContacts, { order: contactOrder, archived: archivedContacts, latestInbound }), [rawContacts, contactOrder, archivedContacts, latestInbound]);
   // My "Will reply soon" taps, shown at once on top of the inbox copy until that copy catches up.
   const [replyLaterTaps, setReplyLaterTaps] = useState({});
@@ -169,23 +171,12 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
   ownerRef.current = accountId;
   useEffect(() => { if (accountId) syncOffset().catch(() => {}); }, [accountId]);
   useEffect(() => {
-    if (!accountId) { setContactOrder([]); setArchivedContacts({}); return undefined; }
-    let alive = true;
-    Promise.all([loadContactOrder(accountId), loadArchivedContacts(accountId)]).then(([ord, arch]) => {
-      if (!alive) return;
-      setContactOrder(ord);
-      setArchivedContacts(arch);
-    });
-    return () => { alive = false; };
-  }, [accountId]);
-  useEffect(() => {
     const stale = staleArchivedIds(archivedContacts, latestInbound);
     if (!stale.length) return;
     setArchivedContacts((prev) => {
       const next = { ...prev };
       let changed = false;
       for (const id of stale) { if (id in next) { delete next[id]; changed = true; } }
-      if (changed && accountId) saveArchivedContacts(accountId, next).catch(() => {});
       return changed ? next : prev;
     });
   }, [archivedContacts, latestInbound, accountId]);
@@ -247,7 +238,6 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
     const at = archiveTimestamp(id, latestInbound);
     setArchivedContacts((prev) => {
       const next = { ...prev, [id]: at };
-      if (accountId) saveArchivedContacts(accountId, next).catch(() => {});
       return next;
     });
     syncPickedAfterRemoval(id);
@@ -261,7 +251,6 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
       if (!(id in prev)) return prev;
       const next = { ...prev };
       delete next[id];
-      if (accountId) saveArchivedContacts(accountId, next).catch(() => {});
       return next;
     });
     if (select) {
@@ -271,7 +260,6 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
   };
   const reorderContacts = (nextOrder) => {
     setContactOrder(nextOrder);
-    if (accountId) saveContactOrder(accountId, nextOrder).catch(() => {});
   };
   const withRequestBusy = async (fn) => { setRequestBusy(true); try { await fn(); } finally { setRequestBusy(false); } };
   if (!outboxRef.current) outboxRef.current = createOutbox({ load: () => loadOutbox(ownerRef.current), save: (items) => saveOutbox(items, ownerRef.current), media: outboxMedia, onChange: setPendingOutbound, onQueued: (item) => { Promise.resolve().then(() => { setReplyLaterTaps((cur) => ({ ...cur, [item.contactId]: false })); return clearReplyLaterOnSend(item.contactId); }).catch((e) => console.warn('[reply-later] clear', e)); }, send: (item) => sendMessage(item) });
