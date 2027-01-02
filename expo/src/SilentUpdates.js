@@ -104,7 +104,7 @@ function NativeSilentUpdates() {
   return (
     <Snackbar
       testID="update-ready-notice"
-      text={visible ? (failed ? "Couldn't restart, try again" : 'Update ready') : ''}
+      text={visible ? (failed ? "Couldn't restart, try again" : 'New version ready') : ''}
       durationMs={null}
       action={{ label: 'Restart', busyLabel: 'Restarting…', busy: restarting, onPress: restart }}
       onDismiss={() => setDismissedId(pendingId)}
