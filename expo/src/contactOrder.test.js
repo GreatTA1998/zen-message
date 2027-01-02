@@ -147,3 +147,20 @@ test('clampScrollX keeps offsets within [0, maxScroll]', () => {
   assert.equal(clampScrollX(900, 400, 1000), 600);
   assert.equal(clampScrollX(50, 400, 300), 0);
 });
+
+
+test('active contact island fits measured names, keeps the base width for short names, and caps only very long names', async () => {
+  const { activeContactGeometry, contactScrollX } = await import('./contactGeometry.js');
+  const shared = { screenWidth: 402, baseWidth: 54, islandInsetX: 6, namePadX: 4 };
+  assert.deepEqual(activeContactGeometry({ ...shared, textWidth: 25 }), { width: 54, truncated: false });
+  const medium = activeContactGeometry({ ...shared, textWidth: 110.4 });
+  assert.deepEqual(medium, { width: 111 + 8 - 12, truncated: false });
+  const long = activeContactGeometry({ ...shared, textWidth: 500 });
+  assert.deepEqual(long, { width: Math.floor(402 * 0.6) - 12, truncated: true });
+
+  const strip = { viewportWidth: 402, contentWidth: 900, islandInsetX: 6, edgeInsetX: 12 };
+  assert.equal(contactScrollX({ ...strip, x: 18, width: medium.width, scrollX: 100 }), 0);
+  assert.equal(contactScrollX({ ...strip, x: 400, width: medium.width, scrollX: 0 }), 400 + medium.width + 6 + 12 - 402);
+  assert.equal(contactScrollX({ ...strip, x: 146, width: medium.width, scrollX: 100 }), 100);
+  assert.equal(contactScrollX({ ...strip, x: 780, width: medium.width, scrollX: 0 }), 498);
+});
