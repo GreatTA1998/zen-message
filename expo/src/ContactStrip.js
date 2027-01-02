@@ -419,6 +419,6 @@ const makeStyles = ({ ink, paper, tokens: tk }) => StyleSheet.create({
   unreadBadge: { position: 'absolute', zIndex: 1, top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' }, unreadText: { fontSize: 10, lineHeight: 12, fontWeight: '700' },
   avatarHalo: { shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
   contactLabelBox: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', alignSelf: 'stretch', flexShrink: 0, overflow: 'visible' },
-  contactLabel: { color: tk.text.primary, fontSize: 11, lineHeight: 14, fontWeight: '700', textAlign: 'center', includeFontPadding: false, maxWidth: '100%' }, contactLabelOff: { color: tk.text.primary, fontWeight: '500' }, contactLabelOn: { color: tk.island.text },
+  contactLabel: { color: tk.text.primary, fontSize: 11, lineHeight: 14, fontWeight: '700', textAlign: 'center', includeFontPadding: false, maxWidth: '100%' }, contactLabelOff: { color: tk.contactNameInactive, fontWeight: '500' }, contactLabelOn: { color: tk.island.text },
   plus: { width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: AVATAR_SIZE / 2, backgroundColor: tk.control.bg, alignItems: 'center', justifyContent: 'center' },
 });
