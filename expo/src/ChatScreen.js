@@ -435,8 +435,9 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
               </Pressable>
             </View>
           <ContactStrip contacts={contacts} selectedContactId={selectedContactId} panel={panel} mode={mode} unread={unread} onPick={pickContact} onHold={(item, anchor) => { if (isGroupId(item.id)) setGroupSheet(item.id); else if (anchor) { closeMenus(); swallowLiftClick.current = web; setContactMenu({ id: item.id, anchor }); } }} onHoldDrag={(item) => { if (isGroupId(item.id)) setGroupSheet((cur) => cur === item.id ? null : cur); else setContactMenu((cur) => cur?.id === item.id ? null : cur); }} onReorder={reorderContacts} onToggleAdd={() => setPanel((cur) => (cur === 'add' ? 'chat' : 'add'))} />
+            {deferMenuOpen ? <Pressable testID="header-defer-dismiss" accessibilityLabel="Close menu" onPress={closeAllMenus} style={styles.headerDismiss} /> : null}
         </Animated.View>
-        <View style={[styles.stage, deferMenuOpen && styles.deferStage]} onLayout={(e) => setStageH(Math.ceil(e.nativeEvent.layout.height))}>
+        <View style={styles.stage} onLayout={(e) => setStageH(Math.ceil(e.nativeEvent.layout.height))}>
           {panel === 'add' ? <View style={[styles.stage, { paddingTop: stripPad }, panelBottomStyle]}><PlusView code={myCode} onLookup={onLookup} onNewGroup={() => setPanel('group')} onAdd={async (code) => { if (addFailed) addFailed.current = () => { setPickedId(null); setPanel('add'); flashNotice('Could not add that ID. Try again.', true); }; const result = await onAdd(code); if (!result?.error) { const resolved = normalizeCode(result?.id) || normalizeCode(code); unarchiveContact(resolved, true); setPanel('chat'); } return result?.error || ''; }} /></View> : null}
           {panel === 'group' ? <View style={[styles.stage, { paddingTop: stripPad }, panelBottomStyle]}><GroupCreate contacts={directs} onCreate={openGroup} /></View> : null}
           {panel === 'request' && contactPendingIn && contact ? <View style={[styles.stage, { paddingTop: stripPad }, panelBottomStyle]}><FriendRequestView contact={contact} busy={requestBusy} onAccept={() => withRequestBusy(async () => { await acceptRequest(contact.id); setPanel('chat'); })} onDecline={() => withRequestBusy(async () => { const declinedId = contact.id; await declineRequest(declinedId); syncPickedAfterRemoval(declinedId); setPanel('chat'); })} onBlock={() => withRequestBusy(async () => flashNotice(await block(contact), true))} onReport={() => setReporting({ id: contact.id, name: contact.firstName || contact.id, canBlock: true })} /></View> : null}
@@ -483,7 +484,8 @@ const makeStyles = ({ ink, paper, edge, well, mode, tokens: tk }) => StyleSheet.
   root: { flex: 1, backgroundColor: tk.page.bg }, phone: { flex: 1, width: '100%', backgroundColor: tk.page.bg, overflow: 'hidden' },
   webScreen: { minHeight: 0 },
   sceneVeil: { backgroundColor: tk.page.veil },
-  top: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4 },
+  top: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4, elevation: 4 },
+  headerDismiss: { ...StyleSheet.absoluteFill, zIndex: 11, elevation: 11 },
   header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 12, paddingVertical: 9, gap: 8 },
   headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
   modeLabel: { flexShrink: 1, marginLeft: 2 },
@@ -498,5 +500,5 @@ const makeStyles = ({ ink, paper, edge, well, mode, tokens: tk }) => StyleSheet.
   photoViewerSaveText: { color: '#fff', fontSize: 15, fontWeight: '600' },
   pendingMain: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }, pendingText: { color: ink, fontSize: 17, lineHeight: 22, textAlign: 'center' },
   removeChat: { marginTop: 20, minHeight: 48, minWidth: 180, paddingHorizontal: 24, backgroundColor: ink, alignItems: 'center', justifyContent: 'center' }, removeChatText: { color: paper, fontSize: 17 },
-  stage: { flex: 1, minHeight: 0 }, deferStage: { zIndex: 11 }, threadContent: { gap: 14 }, footer: { position: 'absolute', left: 0, right: 0, zIndex: 2 },
+  stage: { flex: 1, minHeight: 0, zIndex: 0, elevation: 0 }, threadContent: { gap: 14 }, footer: { position: 'absolute', left: 0, right: 0, zIndex: 2, elevation: 2 },
 });

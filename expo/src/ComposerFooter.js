@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { composerCardGeometry } from './composerGeometry';
 import { tick } from './feedback';
 import { INK_PILL_HEIGHT, INK_PILL_PAD, INK_PILL_SPRING, clamp, inkPillPalette, compactDeferLabel, lensLabelScale, lensStretch, lensThumbScale, inkSendTone, intentIndex, rubberBand, slotWidth, snapSlot } from './inkPill';
+import { intentActiveColor } from './themeTokens.js';
 const slop = { top: 8, bottom: 8, left: 4, right: 4 };
 
 /** The one composer: root chat and every reply popover render this, so replies keep text, photos, camera, drawing, paste and intents. */
@@ -146,7 +147,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
           </Pressable>
         </View>
       ) : null}
-      <Shell onLayout={(e) => { boxH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} testID={compact ? undefined : 'composer-bar'} style={compact ? styles.compact : [styles.composer, cardGeo]}>
+      <Shell onLayout={(e) => { boxH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} testID={compact ? undefined : 'composer-bar'} {...(compact ? {} : { expanded: timesOpen })} style={compact ? [styles.compact, timesOpen && { backgroundColor: theme.tokens.composer.expanded }] : [styles.composer, cardGeo]}>
         {timesOpen ? <ScheduledChoices columns={columns} choiceAt={choiceAt} selectedAt={selectedAt} onChoice={(at) => { setChoiceAt(at); setTimesOpen(false); }} /> : null}
         {attachError ? <Text testID="attach-error" style={styles.attachError}>{attachError}</Text> : null}
         {audioFile && !photo && !sticker ? (
@@ -298,7 +299,7 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
         return (
           <Pressable key={item.id} testID={`intent-${item.id}`} accessibilityRole="button" accessibilityState={{ selected, expanded: item.id === 'scheduled' ? timesOpen : undefined }} onPress={() => onSelect(item.id)} onPressIn={onTapIn} onPressOut={onTapOut} hitSlop={slop} style={styles.intentWord}>
             <LensLabel idx={idx} lift={lift} pos={pos}>
-              <Text numberOfLines={1} style={[styles.intentText, selected && styles.intentTextSelected, { color: selected ? (mode === 'dark' ? theme.ink : palette.text[idx]) : palette.inactiveText }]}>
+              <Text numberOfLines={1} style={[styles.intentText, selected && styles.intentTextSelected, { color: selected ? intentActiveColor(mode, item.id) : palette.inactiveText }]}>
                 {item.id === 'scheduled' && selected ? deferLabel : item.label}
               </Text>
             </LensLabel>
