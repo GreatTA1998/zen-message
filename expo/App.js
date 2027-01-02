@@ -29,6 +29,7 @@ import { addPushTokenListener, readExpoPushToken } from './src/push';
 import { SilentUpdates, UpdatedNotice } from './src/SilentUpdates';
 import { runningLabel } from './src/appUpdate';
 import { useFont } from './src/fontPrefs';
+import { DevTuner } from './src/devTuner'; // TEMP-TUNER
 const MISSING = {
   apple_unavailable: 'Apple sign-in is not available right now.',
   google_unavailable: 'Google sign-in is not available right now.',
@@ -47,6 +48,7 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="auto" />
       <Root />
+      <DevTuner /> {/* TEMP-TUNER */}
     </SafeAreaProvider>
   );
 }
