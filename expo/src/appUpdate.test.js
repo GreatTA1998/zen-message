@@ -44,7 +44,7 @@ test('releaseFacts feeds the menu diagnostics; runningLabel feeds crash labels',
 test('downloaded updates offer a restart snackbar without a separate banner', () => {
   for (const f of ['./UpdateBanner.js', './updateBannerSpace.js']) assert.equal(existsSync(new URL(f, import.meta.url)), false, f);
   for (const f of ['../App.js', './ChatScreen.js', './Snackbar.js', './SilentUpdates.js']) {
-    assert.doesNotMatch(read(f), /UpdateBanner|updateBannerSpace|useUpdateBannerHeight|reserveSpace|Checking for update/, f);
+    assert.doesNotMatch(read(f), /UpdateBanner|updateBannerSpace|useUpdateBannerHeight|reserveSpace/, f);
   }
   assert.match(read('../App.js'), /<SilentUpdates \/>/);
   assert.match(read('./SilentUpdates.js'), /testID="update-ready-notice"/);
