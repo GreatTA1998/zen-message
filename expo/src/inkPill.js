@@ -1,20 +1,15 @@
-/** S1 ("Single Deep Slate Pill") delivery-mode switcher tokens and pure drag/snap math. */
+import { themeTokens } from './themeTokens.js';
+
+/** S1 delivery-mode switcher tokens and pure drag/snap math. */
 export const INK_PILL_PAD = 3;
 export const INK_PILL_HEIGHT = 36;
 export const INK_PILL_SPRING = Object.freeze({ stiffness: 340, damping: 38, mass: 1, overshootClamping: true });
 
-export const INK_PILL_PALETTE = Object.freeze({
-  light: Object.freeze({
-    fill: '#1E293B',
-    text: '#FFFFFF',
-    inactiveText: '#6a6a6a',
-  }),
-  dark: Object.freeze({
-    fill: '#E2E8F0',
-    text: '#0F172A',
-    inactiveText: '#9AA3B5',
-  }),
-});
+/** Active segment uses the myBubble role (light fill, dark text) in both modes; inactive labels keep the theme quiet color. */
+export const INK_PILL_PALETTE = Object.freeze(Object.fromEntries(['light', 'dark'].map((mode) => {
+  const t = themeTokens(mode);
+  return [mode, Object.freeze({ fill: t.toggleActive.bg, text: t.toggleActive.text, inactiveText: t.toggle.inactiveText })];
+})));
 
 export function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));

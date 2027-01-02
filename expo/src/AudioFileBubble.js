@@ -97,14 +97,14 @@ export function AudioFileBubble({ id, file, incoming, flat, onLongPress }) {
   const ref = useRef(null);
   const uri = useMediaUri(file?.ref || file?.uri || null);
   const { ink, quiet, mode, styles } = useTheme(makeStyles);
-  const { fill, text } = bubbleColors(incoming, mode);
+  const { fill, text, secondary, inset, track } = bubbleColors(incoming, mode);
   const redact = useContext(Redact);
   const [active, setActive] = useState(false);
   const [playback, setPlayback] = useState({ playing: false, loading: false, currentTime: 0, duration: 0 });
 
-  const fg = text || ink;
-  const sub = text ? (mode === 'dark' ? 'rgba(15,23,42,0.68)' : 'rgba(255,255,255,0.74)') : quiet;
-  const trackBg = text ? (mode === 'dark' ? 'rgba(15,23,42,0.18)' : 'rgba(255,255,255,0.24)') : (mode === 'dark' ? 'rgba(255,255,255,0.16)' : 'rgba(15,23,42,0.14)');
+  const fg = text;
+  const sub = secondary;
+  const trackBg = track;
   const totalSec = playback.duration || file?.duration || 0;
   const progress = totalSec > 0 ? Math.min(1, Math.max(0, playback.currentTime / totalSec)) : 0;
   const timeLabel = active && playback.currentTime > 0

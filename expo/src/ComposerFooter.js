@@ -295,7 +295,7 @@ function ScheduledChoices({ columns, choiceAt, selectedAt, onChoice }) {
   );
 }
 
-const makeStyles = ({ ink, quiet, paper, band, edge, mode }) => StyleSheet.create({
+const makeStyles = ({ ink, quiet, paper, band, edge, mode, tokens: tk }) => StyleSheet.create({
   wrap: { position: 'relative' },
   intentSlot: { position: 'relative', flex: 1, minWidth: 0, minHeight: INK_PILL_HEIGHT, flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', padding: INK_PILL_PAD, borderRadius: 999, userSelect: 'none', touchAction: 'none', cursor: 'grab' },
   inkThumb: { position: 'absolute', top: INK_PILL_PAD, bottom: INK_PILL_PAD, left: INK_PILL_PAD, borderRadius: 999 },
@@ -306,11 +306,11 @@ const makeStyles = ({ ink, quiet, paper, band, edge, mode }) => StyleSheet.creat
   choiceColumns: { flexDirection: 'row', gap: 8 }, choiceCol: { maxHeight: 220 },
   choiceRow: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, borderCurve: 'continuous' }, choiceRowOn: { backgroundColor: band },
   choiceText: { color: ink, fontSize: 15, lineHeight: 20 }, choiceTextOn: { fontWeight: '700' },
-  replyBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 14, paddingRight: 10, paddingVertical: 7, marginBottom: -4, borderRadius: 16, borderCurve: 'continuous', backgroundColor: mode === 'dark' ? 'rgba(26,31,43,0.88)' : 'rgba(255,255,255,0.88)', boxShadow: mode === 'dark' ? '0 0 0 0.5px rgba(255,255,255,0.16), 0 4px 12px rgba(0,0,0,0.35)' : '0 0 0 0.5px rgba(255,255,255,0.78), 0 4px 12px rgba(0,0,0,0.08)', ...(web && { backdropFilter: 'blur(14px)' }) },
-  replyBarText: { flex: 1, minWidth: 0, color: quiet, fontSize: 13, lineHeight: 18 },
+  replyBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 14, paddingRight: 10, paddingVertical: 7, marginBottom: -4, borderRadius: 16, borderCurve: 'continuous', backgroundColor: tk.replyBar.bg, boxShadow: tk.replyBar.shadow, ...(web && { backdropFilter: 'blur(14px)' }) },
+  replyBarText: { flex: 1, minWidth: 0, color: tk.replyBar.text, fontSize: 13, lineHeight: 18 },
   replyBarClose: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  composer: { marginTop: 10, marginBottom: 10, overflow: 'hidden', boxShadow: mode === 'dark' ? '0 0 0 0.5px rgba(255,255,255,0.18), 0 10px 28px rgba(0,0,0,0.45)' : '0 0 0 0.5px rgba(255,255,255,0.78), 0 10px 28px rgba(0,0,0,0.10)' },
-  compact: { borderRadius: 22, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: mode === 'dark' ? 'rgba(26,31,43,0.92)' : 'rgba(255,255,255,0.92)', boxShadow: mode === 'dark' ? `0 0 0 0.5px ${edge}, 0 8px 20px rgba(0,0,0,0.4)` : '0 0 0 0.5px rgba(255,255,255,0.85), 0 8px 20px rgba(0,0,0,0.08)' },
+  composer: { marginTop: 10, marginBottom: 10, overflow: 'hidden', boxShadow: tk.composer.shadow },
+  compact: { borderRadius: 22, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: tk.composer.compact, boxShadow: tk.composer.shadow },
   attachError: { color: '#DC2626', fontSize: 12, lineHeight: 16, paddingHorizontal: 14, paddingTop: 6 },
   audioChip: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginTop: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)' },
   audioChipText: { flex: 1, color: ink, fontSize: 14, lineHeight: 18 },
@@ -322,5 +322,5 @@ const makeStyles = ({ ink, quiet, paper, band, edge, mode }) => StyleSheet.creat
   boxTools: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingTop: 2, paddingBottom: 10 },
   attachButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
   send: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.64)' },
-  sendReady: { backgroundColor: mode === 'dark' ? '#E2E8F0' : '#1E293B' },
+  sendReady: { backgroundColor: tk.toggleActive.bg },
 });
