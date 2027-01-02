@@ -322,9 +322,7 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
 /** Magnifies and brightens the label sitting under the lifted lens; unchanged at rest. */
 function LensLabel({ idx, lift, pos, children }) {
   const fx = useAnimatedStyle(() => {
-    const l = Math.max(0, Math.min(1, lift.value));
     return {
-      opacity: 1 - 0.0 * l,
       transform: [{ scale: lensLabelScale(lift.value, pos.value, idx) }],
     };
   }, [idx]);
