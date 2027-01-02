@@ -63,9 +63,9 @@ const LIGHT = {
 };
 
 const DARK = {
-  page: { bg: '#05070A', veil: 'rgba(5,7,10,0.92)', sceneOpacity: 1 },
+  page: { bg: '#05070A', veil: 'rgba(5,7,10,0)', sceneOpacity: 1 },
   snackbar: { text: '#F2F4F8', actionBackground: '#F2F4F8', actionText: '#0E1117' },
-  panel: { bg: '#000000', shadow: '0 10px 28px rgba(0,0,0,0.42)' },
+  panel: { bg: '#000000', shadow: '0 10px 28px rgba(0,0,0,0.42)', headerGlass: 'rgba(8,12,20,0.55)', headerTint: 'rgba(8,12,20,0.35)', headerScheme: 'dark' },
   text: { primary: '#DDE2EA', secondary: '#AEB6C3' },
   contactNameInactive: '#D1D1D6',
   theirBubble: { bg: '#4A5D78', text: '#FFFFFF', secondary: '#F1F5F9', link: '#E0EEFF', inset: 'rgba(255,255,255,0.12)', track: 'rgba(255,255,255,0.22)' },
@@ -81,7 +81,7 @@ const DARK = {
   toggle: { inactiveText: '#9AA3B5' },
   intentThumb: 'rgba(255,255,255,0.9)',
   intentThumbGlass: { tint: 'rgba(255,255,255,0.74)', moving: LIGHT.intentThumbGlass.moving },
-  headerMode: { focused: ACCENTS.blue, notifyAll: ACCENTS.orange, notifyAllInactive: '#8E97A8', starInactive: '#8E97A8' },
+  headerMode: { focused: ACCENTS.blue, notifyAll: ACCENTS.orange, notifyAllInactive: '#8E97A8', starInactive: '#E6E9F0' },
 };
 
 LIGHT.composer.pickerText = LIGHT.text.primary;
