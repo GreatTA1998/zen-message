@@ -17,7 +17,6 @@ export function clamp(v, lo, hi) {
 
 /**
  * Single inverted slate active pill for all 3 intents (zen | defer | live):
- * Light: #1E293B pill / #FFFFFF active text; Dark: #E2E8F0 pill / #0F172A active text.
  * Inactive labels stay transparent with theme quiet color.
  */
 export function inkPillPalette(theme) {
