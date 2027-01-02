@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { doc, firestoreDb, onSnapshot, setDoc } from './data/firebase';
+import { doc, firestoreDb, setDoc } from './data/firebase';
+// This runtime's firebase wrappers do not re-export onSnapshot; useSnapshot.js imports it from firebase/firestore directly.
+import { onSnapshot } from 'firebase/firestore';
 import { CONTACT_PREFS, PREF_FIELDS, prefPatch, reconcilePref, remotePref } from './contactPrefsSync';
 import {
   loadArchivedContacts, loadContactOrder, loadContactPrefStamp, saveArchivedContacts, saveContactOrder, saveContactPrefStamp,
