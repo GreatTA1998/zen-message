@@ -20,14 +20,14 @@ export function pendingUpdateId({ isUpdatePending, downloadedUpdate } = {}) {
 
 /**
  * Safe-moment decision. Reload whenever the app comes back to the foreground, an update is downloaded and
- * pending, and this update was not already auto-applied. Never while the app is in use, and never when
+ * pending, and this update was not already auto-applied. Never while the app is in use, when there is an unsent draft or an open picker or menu, or when
  * returning from a system flow the app launched itself.
  */
-export function shouldAutoReloadOnForeground({ returned, externalFlowActive = false, pendingId, lastAutoReloadId, platform = 'ios' } = {}) {
+export function shouldAutoReloadOnForeground({ returned, externalFlowActive = false, hasDraft = false, overlayOpen = false, pendingId, lastAutoReloadId, platform = 'ios' } = {}) {
   if (platform === 'web') return false;
   if (!returned) return false;
   if (!pendingId) return false;
-  if (externalFlowActive) return false;
+  if (externalFlowActive || hasDraft || overlayOpen) return false;
   if (sameId(pendingId, lastAutoReloadId)) return false;
   return true;
 }
@@ -120,6 +120,46 @@ async function writeKey(storage, key, value) {
  * Safe-moment reload. Records the update id first (once per id), saves where the user was, then reloads.
  * Resolves true when a reload was requested.
  */
+const updateBlockers = new Set();
+
+/** Mounted chats and composers register what would be lost or interrupted by an automatic reload. */
+export function registerUpdateBlocker(reader) {
+  const entry = { reader };
+  updateBlockers.add(entry);
+  return () => { updateBlockers.delete(entry); };
+}
+
+export function currentUpdateBlockers() {
+  const result = { hasDraft: false, overlayOpen: false };
+  for (const { reader } of updateBlockers) {
+    try {
+      const state = reader() || {};
+      result.hasDraft ||= Boolean(state.hasDraft);
+      result.overlayOpen ||= Boolean(state.overlayOpen);
+    } catch {
+      result.overlayOpen = true; // Do not reload if the current state cannot be read.
+    }
+  }
+  return result;
+}
+
+export function shouldShowUpdatePrompt({ pendingId, dismissedId, platform = 'ios' } = {}) {
+  return platform !== 'web' && Boolean(pendingId) && !sameId(pendingId, dismissedId);
+}
+
+let promptVisible = false;
+const promptListeners = new Set();
+export const isUpdatePromptVisible = () => promptVisible;
+export function subscribeUpdatePrompt(listener) {
+  promptListeners.add(listener);
+  return () => { promptListeners.delete(listener); };
+}
+export function setUpdatePromptVisible(visible) {
+  if (promptVisible === visible) return;
+  promptVisible = visible;
+  for (const listener of promptListeners) listener();
+}
+
 export async function autoReload(updates, { pendingId, storage, snapshot, manual = false, canReload } = {}) {
   if (!pendingId) return false;
   const last = await readKey(storage, AUTO_RELOAD_KEY);
@@ -129,6 +169,7 @@ export async function autoReload(updates, { pendingId, storage, snapshot, manual
   if (!recorded && !manual) return false;
   if (snapshot) await writeKey(storage, RESTORE_KEY, JSON.stringify({ ...snapshot, at: Date.now() }));
   try {
+    if (canReload && !canReload()) throw new Error('Reload no longer safe');
     await updates.reloadAsync();
     return true;
   } catch {

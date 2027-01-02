@@ -41,18 +41,40 @@ test('releaseFacts feeds the menu diagnostics; runningLabel feeds crash labels',
   assert.equal(UPDATE_NOTICE_MS, 5000);
 });
 
-test('no update UI in the normal flow: banners, pill and their plumbing are gone', () => {
+test('downloaded updates offer a restart snackbar without a separate banner', () => {
   for (const f of ['./UpdateBanner.js', './updateBannerSpace.js']) assert.equal(existsSync(new URL(f, import.meta.url)), false, f);
   for (const f of ['../App.js', './ChatScreen.js', './Snackbar.js', './SilentUpdates.js']) {
-    assert.doesNotMatch(read(f), /UpdateBanner|updateBannerSpace|useUpdateBannerHeight|reserveSpace|Checking for update|Update ready/, f);
+    assert.doesNotMatch(read(f), /UpdateBanner|updateBannerSpace|useUpdateBannerHeight|reserveSpace|Checking for update/, f);
   }
   assert.match(read('../App.js'), /<SilentUpdates \/>/);
-  assert.equal(read('./SilentUpdates.js').includes('return null;'), true);
+  assert.match(read('./SilentUpdates.js'), /testID="update-ready-notice"/);
   // Android bottom inset from #482 stays.
   assert.match(read('./ChatScreen.js'), /const androidBottom = Platform\.OS === 'android' && !lifted \? insets\.bottom : 0;/);
   const config = JSON.parse(read('../app.json')).expo.updates;
   assert.equal(config.checkAutomatically, 'ON_LOAD');
   assert.equal(config.fallbackToCacheTimeout, 0);
+});
+
+test('background return reloads a pending update only without drafts or open pickers and menus', async () => {
+  const { registerUpdateBlocker, currentUpdateBlockers, shouldShowUpdatePrompt } = await import('./silentUpdate.js');
+  const decide = (returned, pendingId = 'next', platform = 'ios') =>
+    shouldAutoReloadOnForeground({ returned, pendingId, platform, ...currentUpdateBlockers() });
+  let blocker = { hasDraft: true };
+  const unregister = registerUpdateBlocker(() => blocker);
+  try {
+    assert.equal(decide(true), false);
+    blocker = { overlayOpen: true };
+    assert.equal(decide(true), false);
+    blocker = {};
+    assert.equal(decide(false), false);
+    assert.equal(decide(true, null), false);
+    assert.equal(decide(true), true);
+    assert.equal(decide(true, 'next', 'web'), false);
+    assert.equal(shouldShowUpdatePrompt({ pendingId: 'next', dismissedId: 'next' }), false);
+    assert.equal(shouldShowUpdatePrompt({ pendingId: 'next', platform: 'web' }), false);
+  } finally {
+    unregister();
+  }
 });
 
 test('Snackbar keeps its tap and swipe behaviour', () => {
