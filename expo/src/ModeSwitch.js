@@ -34,7 +34,7 @@ function NotifyAllIcon({ mode, position, inactiveColor }) {
 
 /** Header mode switch: one recessed capsule track with a sliding active pill behind the two mode icons. */
 export function ModeSwitch({ focused, onChange }) {
-  const { styles, ink, mode, modeIcon } = useTheme(makeStyles);
+  const { styles, ink, mode, modeIcon, tokens } = useTheme(makeStyles);
   const target = focused ? 0 : 1;
   const position = useSharedValue(target);
   const latest = useRef({ target, onChange });
@@ -105,7 +105,7 @@ export function ModeSwitch({ focused, onChange }) {
             hitSlop={4}
             style={tap(styles.disc)}
           >
-            {i ? <NotifyAllIcon mode={mode} position={position} inactiveColor={mode === 'dark' ? '#8E97A8' : '#8E8E93'} /> : <Ionicons name={on ? 'moon' : 'moon-outline'} size={22} color={on ? '#fff' : modeIcon} />}
+            {i ? <NotifyAllIcon mode={mode} position={position} inactiveColor={tokens.headerMode.notifyAllInactive} /> : <Ionicons name={on ? 'moon' : 'moon-outline'} size={22} color={on ? '#fff' : modeIcon} />}
           </Pressable>
         );
       })}

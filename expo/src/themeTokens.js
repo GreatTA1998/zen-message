@@ -18,7 +18,7 @@ const LIGHT = {
   control: { bg: 'rgba(255,255,255,0.58)' },
   badge: { bg: '#FFFFFF', star: '#D97706', reply: '#007AFF', activeBg: '#FFFFFF', activeStar: '#D97706', activeReply: '#007AFF' },
   toggle: { inactiveText: '#6a6a6a' },
-  headerMode: { focused: '#5E5CE6', notifyAll: '#D97706' },
+  headerMode: { focused: '#5E5CE6', notifyAll: '#D97706', notifyAllInactive: '#8E8E93' },
 };
 
 const DARK = {
@@ -36,13 +36,14 @@ const DARK = {
   control: { bg: '#1B1F26' },
   badge: { bg: '#000000', star: '#FBBF24', reply: '#70BAFF', activeBg: '#FFFFFF', activeStar: '#B45309', activeReply: '#0066E0' },
   toggle: { inactiveText: '#9AA3B5' },
-  headerMode: { focused: '#5E5CE6', notifyAll: '#F59E0B' },
+  headerMode: { focused: '#5E5CE6', notifyAll: '#F59E0B', notifyAllInactive: '#8E97A8' },
 };
 
 function withAliases(t) {
   return Object.freeze({
     ...t,
     island: t.theirBubble,
+    menuCheck: Object.freeze({ inactive: t.headerMode.notifyAllInactive, starActive: t.headerMode.notifyAll, checked: t.headerMode.focused }),
     intentZenActive: t.headerMode.focused,
     intentDeferActive: t.headerMode.focused,
     intentLiveActive: t.headerMode.notifyAll,

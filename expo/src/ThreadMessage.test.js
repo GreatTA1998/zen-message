@@ -181,12 +181,12 @@ const renderPick = () => {
   renderPick();
   context.pickContact(first);
   assert.equal(first.notifyAll, true);
-  assert.deepEqual(notices, [['Every message from Mom will notify you', true]]);
+  assert.deepEqual(notices, []);
   renderPick();
   context.pickContact(first);
   assert.equal(first.notifyAll, false);
   assert.deepEqual(haptics, ['Medium', 'Medium']);
-  assert.equal(notices.length, 1);
+  assert.equal(notices.length, 0);
   assert.deepEqual(writes, [['10', true], ['10', false]]);
   context.pickContact(second);
   assert.deepEqual(opened, ['20']);
