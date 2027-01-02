@@ -5,6 +5,7 @@
  */
 const LIGHT = {
   page: { bg: '#FFFFFF', veil: 'rgba(255,255,255,0.14)', sceneOpacity: 1 },
+  snackbar: { text: '#1C1C1E', actionBackground: '#1C1C1E', actionText: '#FFFFFF' },
   panel: { bg: 'rgba(255,255,255,0.76)', shadow: '0 10px 28px rgba(0,0,0,0.08)' },
   text: { primary: '#1c1c1c', secondary: '#6a6a6a' },
   contactNameInactive: '#3A3A3C',
@@ -26,6 +27,7 @@ const LIGHT = {
 
 const DARK = {
   page: { bg: '#05070A', veil: 'rgba(5,7,10,0.92)', sceneOpacity: 1 },
+  snackbar: { text: '#F2F4F8', actionBackground: '#F2F4F8', actionText: '#0E1117' },
   panel: { bg: '#000000', shadow: '0 10px 28px rgba(0,0,0,0.42)' },
   text: { primary: '#DDE2EA', secondary: '#AEB6C3' },
   contactNameInactive: '#D1D1D6',
