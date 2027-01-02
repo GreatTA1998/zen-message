@@ -3,7 +3,7 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from '
 import { Feather } from '@expo/vector-icons';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { bubbleColors } from './messageBubble';
-import { Redact, tap, useTheme, web } from './chatTheme';
+import { Redact, tap, useTheme, web, bubblePress } from './chatTheme';
 import { useMediaUri } from './useMediaUri';
 import { claimAudioPlayback, formatAudioDuration, releaseAudioPlayback } from './audioPlayback';
 
@@ -150,7 +150,7 @@ export function AudioFileBubble({ id, file, incoming, flat, onLongPress }) {
     <Pressable
       ref={ref}
       testID="audio-file-bubble"
-      delayLongPress={320}
+      {...bubblePress}
       onPress={togglePlay}
       onLongPress={onLongPress ? handleLongPress : undefined}
       accessibilityRole="button"

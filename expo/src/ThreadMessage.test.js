@@ -12,7 +12,6 @@ test('bubble body uses non-selectable Text (no TextInput selection hijack) and s
   assert.doesNotMatch(source, /<Text[^>]*\bselectable\b/);
   assert.match(source, /noSelect: \{ userSelect: 'none' \}/);
   assert.match(source, /onLongPress/);
-  assert.match(source, /delayLongPress=\{320\}/);
   assert.doesNotMatch(source, /Report or block|onReportIncoming|onBlockIncoming|Message actions|zen-mark|zenMark/);
   assert.match(source, /accessibilityLabel="Retry send"/);
   assert.doesNotMatch(screen, /reportContact|blockContact|onReportIncoming|onBlockIncoming|ContactActionsMenu|contactMenuId/);
@@ -133,7 +132,7 @@ test('long-press menu survives the touch lift on web, and native bubbles use Pre
   assert.match(screen, /document\.addEventListener\('click', onClick, true\)/);
   assert.match(screen, /e\.pointerType !== 'touch'/);
   assert.doesNotMatch(source, /useNativeHold/);
-  assert.equal((source.match(/delayLongPress=\{320\}/g) || []).length, 2, 'text and media bubbles both support 320ms hold');
+  assert.equal((source.match(/\{\.\.\.bubblePress\}/g) || []).length, 2, 'text and media bubbles both use the shared bubble press settings');
 });
 
 test('tapping the selected contact again or using the long-press menu toggles notifications for that contact', async () => {
