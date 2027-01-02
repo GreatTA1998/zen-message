@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { Redact, useTheme, web } from './chatTheme';
 const liquid = Platform.OS === 'ios' && isLiquidGlassAvailable();
@@ -29,3 +29,25 @@ export function GlassPill({ style, ...props }) {
     />
   );
 }
+
+/**
+ * Lifted thumb lens for the composer zen/defer/live switcher.
+ * iOS 26+: Apple's own clear, interactive Liquid Glass. Elsewhere a close imitation:
+ * translucent white fill, a soft specular sheen toward the top, and a soft shadow. No outlines.
+ */
+export function GlassLens({ style, mode = 'light' }) {
+  const dark = mode === 'dark';
+  if (liquid) return <GlassView glassEffectStyle="clear" isInteractive colorScheme={dark ? 'dark' : 'light'} style={[lens.clip, style]} />;
+  return (
+    <View style={[lens.clip, lens.shadow, { backgroundColor: dark ? 'rgba(255,255,255,0.20)' : 'rgba(255,255,255,0.46)' }, web && lens.webBlur, style]}>
+      <View pointerEvents="none" style={[lens.sheen, { backgroundColor: dark ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.55)' }]} />
+    </View>
+  );
+}
+
+const lens = StyleSheet.create({
+  clip: { overflow: 'hidden', borderRadius: 999 },
+  shadow: { boxShadow: '0 6px 16px rgba(0,0,0,0.18), 0 1px 3px rgba(0,0,0,0.10)' },
+  webBlur: { backdropFilter: 'blur(10px) saturate(180%)' },
+  sheen: { position: 'absolute', top: 1, left: '8%', right: '8%', height: '42%', borderRadius: 999 },
+});

@@ -23,7 +23,7 @@ function NotifyAllIcon({ mode, position, inactiveColor }) {
   return (
     <View>
       <Animated.View style={inactiveFx}>
-        <MaterialCommunityIcons name="star" size={24} color={inactiveColor} />
+        <MaterialCommunityIcons name="star-outline" size={24} color={inactiveColor} />
       </Animated.View>
       <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, activeFx]}>
         <MaterialCommunityIcons name="star" size={24} color={gold} />
@@ -105,7 +105,7 @@ export function ModeSwitch({ focused, onChange }) {
             hitSlop={4}
             style={tap(styles.disc)}
           >
-            {i ? <NotifyAllIcon mode={mode} position={position} inactiveColor={modeIcon} /> : <Ionicons name={on ? 'moon' : 'moon-outline'} size={22} color={on ? '#fff' : modeIcon} />}
+            {i ? <NotifyAllIcon mode={mode} position={position} inactiveColor={mode === 'dark' ? '#8E97A8' : '#8E8E93'} /> : <Ionicons name={on ? 'moon' : 'moon-outline'} size={22} color={on ? '#fff' : modeIcon} />}
           </Pressable>
         );
       })}

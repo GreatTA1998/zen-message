@@ -8,7 +8,7 @@ import { composerInputMax } from './replies';
 import { useComposerGrow } from './composerGrow';
 import { INTENTS, choiceLabel, composerPlaceholder, dayPhrase, messageSticker, scheduledColumns } from './delivery';
 import { Redact, useTheme, tap, web } from './chatTheme';
-import { GlassPill } from './GlassPill';
+import { GlassPill, GlassLens } from './GlassPill';
 import { appendPastedText, captionTextFromClipboard, imageFilesFromClipboardData, photoFromPastePayload, plainTextFromClipboardData, shouldHandleComposerPaste } from './clipboardPhoto';
 import { pickCameraPhoto, pickLibraryPhoto } from './pickPhoto';
 import { pickAudioFile } from './pickAudio';
@@ -19,7 +19,7 @@ import { DrawModal } from './DrawModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { composerCardGeometry } from './composerGeometry';
 import { tick } from './feedback';
-import { INK_PILL_HEIGHT, INK_PILL_PAD, INK_PILL_SPRING, clamp, inkPillPalette, compactDeferLabel, inkSendTone, intentIndex, rubberBand, slotWidth, snapSlot } from './inkPill';
+import { INK_PILL_HEIGHT, INK_PILL_PAD, INK_PILL_SPRING, clamp, inkPillPalette, compactDeferLabel, lensLabelScale, lensStretch, lensThumbScale, inkSendTone, intentIndex, rubberBand, slotWidth, snapSlot } from './inkPill';
 const slop = { top: 8, bottom: 8, left: 4, right: 4 };
 
 /** The one composer: root chat and every reply popover render this, so replies keep text, photos, camera, drawing, paste and intents. */
@@ -185,33 +185,50 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
 /** Option A ("Ink Pill") slidable delivery-mode switcher: drag or tap across zen | defer | live with spring physics. */
 function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, onSelect, onPreview, styles }) {
   const palette = inkPillPalette(theme);
+  const mode = theme?.mode === 'dark' ? 'dark' : 'light';
   const count = INTENTS.length, maxIdx = count - 1;
   const pos = useSharedValue(activeIndex);
   const slotWShared = useSharedValue(0);
+  const lift = useSharedValue(0);
+  const stretch = useSharedValue(0);
   const [slotPx, setSlotPx] = useState(0);
   const slotWRef = useRef(0), isDraggingRef = useRef(false), dragStartRef = useRef(activeIndex), dragNearRef = useRef(activeIndex);
+  const pressedRef = useRef(false), tapLiftTimer = useRef(null), lastMove = useRef({ x: 0, t: 0 });
   const cbRef = useRef({ onSelect, onPreview });
   cbRef.current = { onSelect, onPreview };
 
   useEffect(() => {
     if (!isDraggingRef.current) pos.value = withSpring(activeIndex, INK_PILL_SPRING);
   }, [activeIndex, pos]);
+  useEffect(() => () => clearTimeout(tapLiftTimer.current), []);
+
+  const settleLens = () => {
+    lift.value = withSpring(0, INK_PILL_SPRING);
+    stretch.value = withSpring(0, INK_PILL_SPRING);
+  };
 
   const panResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
     onMoveShouldSetPanResponder: (_, gs) => Math.abs(gs.dx) > 4 && Math.abs(gs.dx) > Math.abs(gs.dy) * 0.8,
     onMoveShouldSetPanResponderCapture: (_, gs) => Math.abs(gs.dx) > 4 && Math.abs(gs.dx) > Math.abs(gs.dy) * 0.8,
     onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: () => {
+    onPanResponderGrant: (_, gs) => {
       isDraggingRef.current = true;
+      clearTimeout(tapLiftTimer.current);
       dragStartRef.current = pos.value;
       dragNearRef.current = clamp(Math.round(pos.value), 0, maxIdx);
+      lastMove.current = { x: gs.moveX, t: Date.now() };
+      lift.value = withSpring(1, INK_PILL_SPRING);
     },
     onPanResponderMove: (_, gs) => {
       const sw = slotWRef.current;
       if (sw <= 0) return;
       const nextPos = rubberBand(dragStartRef.current + gs.dx / sw, maxIdx);
       pos.value = nextPos;
+      const now = Date.now(), dt = now - lastMove.current.t;
+      const vx = Number.isFinite(gs.vx) && gs.vx !== 0 ? gs.vx : (dt > 0 ? (gs.moveX - lastMove.current.x) / dt : 0);
+      lastMove.current = { x: gs.moveX, t: now };
+      stretch.value = lensStretch((vx * 1000) / sw);
       const near = clamp(Math.round(nextPos), 0, maxIdx);
       if (near !== dragNearRef.current) {
         dragNearRef.current = near;
@@ -225,22 +242,49 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
       const velSlots = sw > 0 ? (gs.vx * 1000) / sw : 0;
       const target = snapSlot(pos.value, velSlots, maxIdx);
       pos.value = withSpring(target, INK_PILL_SPRING);
+      settleLens();
       cbRef.current.onSelect(INTENTS[target].id, { fromDrag: true });
     },
     onPanResponderTerminate: () => {
       isDraggingRef.current = false;
       const target = clamp(Math.round(pos.value), 0, maxIdx);
       pos.value = withSpring(target, INK_PILL_SPRING);
+      settleLens();
       cbRef.current.onSelect(INTENTS[target].id, { fromDrag: true });
     },
-  }), [maxIdx, pos]);
+  }), [maxIdx, pos, lift, stretch]);
 
-  const thumbFx = useAnimatedStyle(() => ({
+  // Tap: a brief lift into the lens, then settle back into the solid pill.
+  const onTapIn = () => {
+    pressedRef.current = true;
+    clearTimeout(tapLiftTimer.current);
+    if (!isDraggingRef.current) lift.value = withSpring(1, INK_PILL_SPRING);
+  };
+  const onTapOut = () => {
+    if (!pressedRef.current) return;
+    pressedRef.current = false;
+    if (isDraggingRef.current) return;
+    clearTimeout(tapLiftTimer.current);
+    tapLiftTimer.current = setTimeout(() => { if (!isDraggingRef.current && !pressedRef.current) settleLens(); }, 140);
+  };
+
+  const thumbFx = useAnimatedStyle(() => {
+    const { scaleX, scaleY } = lensThumbScale(lift.value, stretch.value);
+    return {
+      transform: [
+        { translateX: pos.value * slotWShared.value },
+        { scaleX },
+        { scaleY },
+      ],
+    };
+  }, []);
+
+  const solidFx = useAnimatedStyle(() => ({
     backgroundColor: palette.fill[0],
-    transform: [
-      { translateX: pos.value * slotWShared.value },
-    ],
+    opacity: 1 - Math.max(0, Math.min(1, lift.value)),
   }), [palette]);
+
+  const lensFx = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, lift.value)) }), []);
 
   const onTrackLayout = (e) => {
     const sw = slotWidth(e.nativeEvent.layout.width, count, INK_PILL_PAD);
@@ -254,19 +298,37 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
   return (
     <View testID="intent-switcher" onLayout={onTrackLayout} {...panResponder.panHandlers} style={styles.intentSlot}>
       <Animated.View pointerEvents="none" testID="intent-thumb" style={[styles.inkThumb, { width: slotPx || '33.333%' }, thumbFx]}>
+        <Animated.View pointerEvents="none" style={[styles.inkThumbSolid, solidFx]} />
+        <Animated.View pointerEvents="none" testID="intent-lens" style={[styles.inkThumbLens, lensFx]}>
+          <GlassLens mode={mode} style={styles.inkThumbLensFill} />
+        </Animated.View>
       </Animated.View>
       {INTENTS.map((item, idx) => {
         const selected = item.id === intent;
         return (
-          <Pressable key={item.id} testID={`intent-${item.id}`} accessibilityRole="button" accessibilityState={{ selected, expanded: item.id === 'scheduled' ? timesOpen : undefined }} onPress={() => onSelect(item.id)} hitSlop={slop} style={styles.intentWord}>
-            <Text numberOfLines={1} style={[styles.intentText, selected && styles.intentTextSelected, { color: selected ? palette.text[idx] : palette.inactiveText }]}>
-              {item.id === 'scheduled' && selected ? deferLabel : item.label}
-            </Text>
+          <Pressable key={item.id} testID={`intent-${item.id}`} accessibilityRole="button" accessibilityState={{ selected, expanded: item.id === 'scheduled' ? timesOpen : undefined }} onPress={() => onSelect(item.id)} onPressIn={onTapIn} onPressOut={onTapOut} hitSlop={slop} style={styles.intentWord}>
+            <LensLabel idx={idx} lift={lift} pos={pos}>
+              <Text numberOfLines={1} style={[styles.intentText, selected && styles.intentTextSelected, { color: selected ? palette.text[idx] : palette.inactiveText }]}>
+                {item.id === 'scheduled' && selected ? deferLabel : item.label}
+              </Text>
+            </LensLabel>
           </Pressable>
         );
       })}
     </View>
   );
+}
+
+/** Magnifies and brightens the label sitting under the lifted lens; unchanged at rest. */
+function LensLabel({ idx, lift, pos, children }) {
+  const fx = useAnimatedStyle(() => {
+    const l = Math.max(0, Math.min(1, lift.value));
+    return {
+      opacity: 1 - 0.0 * l,
+      transform: [{ scale: lensLabelScale(lift.value, pos.value, idx) }],
+    };
+  }, [idx]);
+  return <Animated.View pointerEvents="none" style={fx}>{children}</Animated.View>;
 }
 
 /** Flexible time grid, inline at the top of whichever composer chose it (root or reply). */
@@ -299,6 +361,9 @@ const makeStyles = ({ ink, quiet, paper, band, edge, mode, tokens: tk }) => Styl
   wrap: { position: 'relative' },
   intentSlot: { position: 'relative', flex: 1, minWidth: 0, minHeight: INK_PILL_HEIGHT, flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', padding: INK_PILL_PAD, borderRadius: 999, userSelect: 'none', touchAction: 'none', cursor: 'grab' },
   inkThumb: { position: 'absolute', top: INK_PILL_PAD, bottom: INK_PILL_PAD, left: INK_PILL_PAD, borderRadius: 999 },
+  inkThumbSolid: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 999 },
+  inkThumbLens: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 999 },
+  inkThumbLensFill: { flex: 1, borderRadius: 999 },
   intentWord: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, paddingVertical: 7, borderRadius: 999 },
   intentText: { fontSize: 14, fontWeight: '500', letterSpacing: 0.1, textAlign: 'center', includeFontPadding: false },
   intentTextSelected: { fontWeight: '600' },
