@@ -14,6 +14,7 @@ import { pickCameraPhoto } from './pickPhoto';
 import { pickAnyFile, pickLibraryMedia } from './pickAttachment';
 import { storedAttachmentKind } from './attachments';
 import { loadDraft, saveDraft } from './session';
+import { registerUpdateBlocker } from './silentUpdate';
 import { DrawModal } from './DrawModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { composerCardGeometry } from './composerGeometry';
@@ -38,6 +39,14 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
     const id = setTimeout(() => { inputRef.current?.focus?.(); }, 40);
     return () => clearTimeout(id);
   }, [autoFocus, replyTo?.id]);
+  const updateBlocker = useRef(null);
+  const sendingForUpdate = useRef(0);
+  updateBlocker.current = () => ({
+    hasDraft: draft.length > 0 || Boolean(photo || sticker || audioFile) || sendingForUpdate.current > 0,
+    overlayOpen: Boolean(drawOpen || timesOpen || attachOpen || attachBusy.current),
+  });
+  useEffect(() => registerUpdateBlocker(() => updateBlocker.current()), []);
+
   // The defer time grid lives inside the composer card, so ChatScreen learns when it is open to show its shared menu backdrop behind the composer.
   const deferChange = useRef(onDeferMenuChange); deferChange.current = onDeferMenuChange;
   useEffect(() => { deferChange.current?.(timesOpen); }, [timesOpen]);
@@ -53,7 +62,9 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   const send = async () => {
     if (!canSend) return;
     onAttachMenu?.(testID, null);
-    const sent = await onSend({ body: draft.trim(), photo: sticker ? null : photo, sticker, file: sticker || photo ? null : audioFile, intent, releaseAt: intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() : null });
+    sendingForUpdate.current += 1;
+    let sent;
+    try { sent = await onSend({ body: draft.trim(), photo: sticker ? null : photo, sticker, file: sticker || photo ? null : audioFile, intent, releaseAt: intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() : null }); } finally { sendingForUpdate.current -= 1; }
     if (sent === false) return;
     tick(); setDraft(''); setPhoto(null); setSticker(null); setAudioFile(null);
   };
