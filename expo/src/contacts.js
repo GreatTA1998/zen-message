@@ -8,6 +8,7 @@ import { Redact, useTheme } from './chatTheme';
 import { useMediaUri } from './useMediaUri';
 import { isMediaRef } from './mediaRef';
 
+import { COMPONENT_COLORS } from './themeTokens.js';
 export const LOGO = require('../assets/logo.jpg');
 const round = (d) => ({ width: d, height: d, borderRadius: d / 2, alignItems: 'center', justifyContent: 'center' });
 
@@ -16,7 +17,7 @@ export function PersonAvatar({ id, name, uri: ref, avatarIndex, size = 54, style
   const redact = useContext(Redact), uri = useMediaUri(redact || (isMediaRef(ref) && !ref.includes(`/${id}/`)) ? null : ref);
   const disk = dashed ? size - 8 : size;
   const { scale } = useFont();
-  const dark = useTheme().mode === 'dark', bg = dark ? '#2A3040' : '#E6E7EA', fg = dark ? '#C9D0DC' : '#4A4F59';
+  const dark = useTheme().mode === 'dark', bg = dark ? COMPONENT_COLORS.avatarDarkBg : COMPONENT_COLORS.avatarLightBg, fg = dark ? COMPONENT_COLORS.avatarDarkText : COMPONENT_COLORS.avatarLightText;
   const defaultSource = Number.isInteger(avatarIndex)
     ? DEFAULT_AVATARS[((avatarIndex % DEFAULT_AVATARS.length) + DEFAULT_AVATARS.length) % DEFAULT_AVATARS.length]
     : defaultAvatarFor(avatarSeed(id, name));

@@ -7,6 +7,7 @@ import { claimAudioPlayback, formatAudioDuration, releaseAudioPlayback } from '.
 import { tick } from './feedback';
 import { bubblePress } from './chatTheme';
 
+import { COMPONENT_COLORS } from './themeTokens.js';
 const thumbnails = new Map();
 const THUMBNAIL_CAP = 100;
 
@@ -120,8 +121,8 @@ export default function NativeVideoPlayer({ id, uri, file, style, onLongPress, r
           {thumb ? <Image testID="video-thumbnail" source={{ uri: thumb }} resizeMode="cover" style={styles.fill} /> : null}
           <View pointerEvents="none" style={styles.center}>
             {uri ? (
-              <View style={styles.play}><Feather name="play" size={24} color="#fff" style={styles.nudge} /></View>
-            ) : <ActivityIndicator color="#fff" />}
+              <View style={styles.play}><Feather name="play" size={24} color={COMPONENT_COLORS.white} style={styles.nudge} /></View>
+            ) : <ActivityIndicator color={COMPONENT_COLORS.white} />}
           </View>
           {duration || error ? (
             <Text pointerEvents="none" style={styles.duration}>{error ? 'Could not play · Tap to open' : duration}</Text>
@@ -137,5 +138,5 @@ const styles = StyleSheet.create({
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   play: { width: 52, height: 52, borderRadius: 26, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
   nudge: { marginLeft: 3 },
-  duration: { position: 'absolute', right: 10, bottom: 10, backgroundColor: 'rgba(0,0,0,0.55)', color: '#fff', fontSize: 12, lineHeight: 16, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
+  duration: { position: 'absolute', right: 10, bottom: 10, backgroundColor: 'rgba(0,0,0,0.55)', color: COMPONENT_COLORS.white, fontSize: 12, lineHeight: 16, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
 });
