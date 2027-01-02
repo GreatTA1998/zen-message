@@ -4,6 +4,7 @@ import { useTheme, tap, web } from './chatTheme';
 import { useMediaUri } from './useMediaUri';
 import { DEFAULT_REACTIONS, reactionEntries } from './stickers';
 
+import { COMPONENT_COLORS } from './themeTokens.js';
 const REACTION_OVERLAP = 12;
 const STICKER_REACTION_BASE_SIZE = 28;
 export const STICKER_REACTION_SCALE = 2;
@@ -157,7 +158,7 @@ export function ReactionStrip({ myReaction, stickers = [], onReact, onMoreSticke
 
 const styles = StyleSheet.create({
   thumbLoading: { alignItems: 'center', justifyContent: 'center' },
-  thumbPaper: { backgroundColor: '#FFFFFF' },
+  thumbPaper: { backgroundColor: COMPONENT_COLORS.white },
 });
 
 const makeStyles = ({ ink, mode, tokens: tk }) => StyleSheet.create({

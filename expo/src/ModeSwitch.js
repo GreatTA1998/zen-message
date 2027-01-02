@@ -5,6 +5,7 @@ import Animated, { cancelAnimation, interpolateColor, useAnimatedStyle, useShare
 import { moon, starColor, tap, useTheme, web } from './chatTheme';
 import { INK_PILL_SPRING, clamp, snapSlot } from './inkPill';
 
+import { COMPONENT_COLORS } from './themeTokens.js';
 const MODE_SEG_W = 52;
 
 export function dragModePosition(start, dx) {
@@ -105,7 +106,7 @@ export function ModeSwitch({ focused, onChange }) {
             hitSlop={4}
             style={tap(styles.disc)}
           >
-            {i ? <NotifyAllIcon mode={mode} position={position} inactiveColor={tokens.headerMode.starInactive} /> : <Ionicons name={on ? 'moon' : 'moon-outline'} size={22} color={on ? '#fff' : modeIcon} />}
+            {i ? <NotifyAllIcon mode={mode} position={position} inactiveColor={tokens.headerMode.starInactive} /> : <Ionicons name={on ? 'moon' : 'moon-outline'} size={22} color={on ? COMPONENT_COLORS.white : modeIcon} />}
           </Pressable>
         );
       })}

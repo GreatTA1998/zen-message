@@ -7,6 +7,7 @@ import { formatAudioDuration } from './audioPlayback';
 import { pickInitialShareTarget } from './shareIntent';
 import { isGroupId } from './data/schema';
 
+import { COMPONENT_COLORS } from './themeTokens.js';
 const label = (p, redact) => (redact ? '••' : p?.firstName || p?.id || '');
 
 /** "Send to which chat?" sheet for content shared from iOS Share Sheet or Android Share Intent. */
@@ -193,7 +194,7 @@ const makeStyles = ({ ink, paper, quiet, mode }) => StyleSheet.create({
   personOn: { backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.09)' : 'rgba(15,23,42,0.06)' },
   personName: { flex: 1, color: ink, fontSize: 16 },
   hint: { color: quiet, fontSize: 14, paddingVertical: 8 },
-  warn: { color: '#DC2626', fontSize: 13, lineHeight: 17 },
+  warn: { color: COMPONENT_COLORS.error, fontSize: 13, lineHeight: 17 },
   actions: { flexDirection: 'row', gap: 10, marginTop: 2 },
   grow: { flex: 1 },
   btn: {

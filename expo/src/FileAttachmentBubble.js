@@ -8,6 +8,7 @@ import { formatBytes, storedAttachmentKind } from './attachments';
 import { formatAudioDuration } from './audioPlayback';
 import { canPlayVideoInline, openAttachment } from './openAttachment';
 
+import { COMPONENT_COLORS } from './themeTokens.js';
 const EXT_LABEL = (name) => { const m = /\.([A-Za-z0-9]{1,8})$/.exec(String(name || '')); return m ? m[1].toUpperCase() : ''; };
 
 /** Video attachment: inline player on web; elsewhere a thumbnail-style card with a play button that opens Quick Look / the system viewer. */
@@ -37,7 +38,7 @@ function WebVideoBubble({ file, incoming, flat, onLongPress }) {
         onTouchEnd={cancel}
         onTouchCancel={cancel}
       >
-        {uri ? <video src={uri} controls playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover', backgroundColor: '#000', borderRadius: 16 }} /> : <ActivityIndicator style={styles.mediaImage} color="#fff" />}
+        {uri ? <video src={uri} controls playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover', backgroundColor: COMPONENT_COLORS.black, borderRadius: 16 }} /> : <ActivityIndicator style={styles.mediaImage} color={COMPONENT_COLORS.white} />}
       </div>
     </View>
   );
@@ -113,7 +114,7 @@ const makeStyles = () => StyleSheet.create({
   meta: { flex: 1, minWidth: 0, gap: 2 },
   name: { fontSize: 14, lineHeight: 18, fontWeight: '500' },
   detail: { fontSize: 11, lineHeight: 14 },
-  video: { width: 240, maxWidth: '100%', aspectRatio: 4 / 3, borderRadius: 16, overflow: 'hidden', backgroundColor: '#000', marginBottom: 4, alignSelf: 'flex-end' },
+  video: { width: 240, maxWidth: '100%', aspectRatio: 4 / 3, borderRadius: 16, overflow: 'hidden', backgroundColor: COMPONENT_COLORS.black, marginBottom: 4, alignSelf: 'flex-end' },
   videoOut: { alignSelf: 'flex-end' },
   mediaImage: { width: '100%', height: '100%' },
 });
