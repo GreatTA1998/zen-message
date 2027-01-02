@@ -60,6 +60,14 @@ test('R34: outside tap / Escape closes menus; receive-by shares screen backdrop'
   assert.doesNotMatch(settings, /hasNativeDateTimePicker/);
 });
 
+test('defer time picker overlays messages without changing the composer height', () => {
+  assert.match(composer, /choices: \{ position: 'absolute', bottom: '100%'[^}]*backgroundColor: tk\.composer\.expanded/);
+  assert.ok(composer.indexOf('{timesOpen ? <ScheduledChoices') < composer.indexOf('<Shell '));
+  assert.doesNotMatch(chat, /deferStage/);
+  assert.ok(chat.indexOf('testID="menu-backdrop"') > chat.indexOf('testID="thread"'));
+  assert.ok(chat.indexOf('testID="menu-backdrop"') < chat.indexOf('styles.footer'));
+});
+
 test('menus share one root layer above header and thread; backdrop catches every outside tap', () => {
   const layer = chat.slice(chat.indexOf('testID="menu-layer"'));
   assert.match(chat, /layer: \{ \.\.\.StyleSheet\.absoluteFill, zIndex: 10 \}/);
