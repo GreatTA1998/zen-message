@@ -2,7 +2,6 @@ import { useContext } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { Redact, useTheme, web } from './chatTheme';
-import { useTune } from './devTuner'; // TEMP-TUNER
 const liquid = Platform.OS === 'ios' && isLiquidGlassAvailable();
 export const hasNativeGlass = liquid;
 
@@ -47,22 +46,12 @@ const intentRGB = {
 /** Composer zen/defer/live thumb: one glass surface stays mounted at rest and while lifted. */
 export function GlassLens({ style, mode = 'light', intent = 'anytime', solidColor }) {
   const dark = mode === 'dark';
-  const material = useTune('material', 'clear'); // TEMP-TUNER
-  const tintName = useTune('tint', 'white'); // TEMP-TUNER
-  const strength = useTune('strength', 0.2); // TEMP-TUNER
-  const solidTinted = useTune('solidTinted', false); // TEMP-TUNER
+  const material = 'clear';
+  const tintName = 'white';
+  const strength = 0.2;
   const rgb = tintName === 'intent' ? (intentRGB[intent] || intentRGB.anytime) : tintRGB[tintName];
   const tint = rgb && strength > 0 ? 'rgba(' + rgb.join(',') + ',' + strength + ')' : undefined;
-  if (material === 'solid') {
-    // TEMP-TUNER start
-    let fill = solidColor;
-    if (solidTinted && rgb) {
-      const base = solidColor.startsWith('#') ? [1, 3, 5].map((i) => parseInt(solidColor.slice(i, i + 2), 16)) : solidColor.split('(')[1].split(')')[0].split(',').slice(0, 3).map(Number);
-      fill = 'rgb(' + base.map((c, i) => Math.round(c + (rgb[i] - c) * strength)).join(',') + ')';
-    }
-    // TEMP-TUNER end
-    return <View pointerEvents="none" style={[{ borderRadius: 999, backgroundColor: fill }, style]} />;
-  }
+  if (material === 'solid') return <View pointerEvents="none" style={[{ borderRadius: 999, backgroundColor: solidColor }, style]} />;
   if (liquid) return <GlassView pointerEvents="none" tintColor={tint} glassEffectStyle={material} isInteractive colorScheme={mode} style={[lens.native, style]} />;
   return (
     <View pointerEvents="none" style={[lens.fallback, dark ? lens.shadowDark : lens.shadow, material === 'regular' && (dark ? lens.regularDark : lens.regular), web && (material === 'regular' ? lens.webRegular : lens.webBlur), style]}>
