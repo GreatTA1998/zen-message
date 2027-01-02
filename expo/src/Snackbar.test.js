@@ -149,6 +149,8 @@ function setup(t, platform = 'ios') {
       module, exports: module.exports, Date, Promise, Math,
       setTimeout: (...args) => setTimeout(...args),
       clearTimeout: (...args) => clearTimeout(...args),
+      setInterval: () => 1,
+      clearInterval: () => {},
       require: (id) => { assert.ok(id in modules, 'unexpected import ' + id); return modules[id]; },
       React: { createElement: (type, p, ...children) => ({ type, props: { ...p, children } }) },
     });
@@ -187,6 +189,30 @@ function setup(t, platform = 'ios') {
       root = (p) => reactCreate(UpdatedNotice, p);
       render();
       await advance(500);
+    },
+    async startDownloadUpdates(initial = {}) {
+      const silent = await import('./silentUpdate.js');
+      modules['./silentUpdate'] = silent;
+      modules['./Snackbar'] = load('Snackbar');
+      let state = { ...initial };
+      modules['expo-updates'].useUpdates = () => state;
+      modules['react-native'].AppState = {
+        currentState: 'active',
+        addEventListener: () => ({ remove() {} }),
+      };
+      modules['./updateNotice'] = { createForegroundUpdateChecker: () => async () => {}, FOREGROUND_UPDATE_CHECK_MS: 60000 };
+      const { SilentUpdates, UpdatedNotice } = load('SilentUpdates');
+      root = () => ({ type: 'Root', props: { children: [reactCreate(SilentUpdates, {}), reactCreate(UpdatedNotice, { ready: true })] } });
+      render();
+      return {
+        set(next) { state = { ...state, ...next }; render(); },
+        ready: (id = 'new-update') => { state = { isDownloading: false, isUpdatePending: true, downloadedUpdate: { updateId: id } }; render(); },
+        banner: () => find((n) => n.props.testID === 'update-ready-notice'),
+        restart: () => find((n) => n.props.testID === 'update-ready-notice-action'),
+        spinner: () => find((n) => n.type === 'ActivityIndicator'),
+        bannerText: () => { const n = find((node) => node.props.testID === 'update-ready-notice'); return n ? text([n]) : ''; },
+        close: () => find((n) => n.props.testID === 'update-ready-notice-close'),
+      };
     },
     startSnackbar(onDismiss) {
       const { Snackbar } = load('Snackbar');
@@ -244,4 +270,89 @@ test('snackbar keeps its deadline and calls the latest dismiss callback after re
   assert.deepEqual(calls, []);
   await h.advance(1);
   assert.deepEqual(calls, ['latest']);
+});
+
+for (const platform of ['ios', 'android']) {
+  test(platform + ': checking without a download or finishing a fast download shows no download snackbar', async (t) => {
+    const h = setup(t, platform);
+    const u = await h.startDownloadUpdates({ isChecking: true });
+    await h.advance(1000);
+    u.set({ isChecking: false });
+    assert.equal(u.banner(), null);
+
+    u.set({ isDownloading: true });
+    await h.advance(299);
+    assert.equal(u.banner(), null);
+    u.ready();
+    await h.advance(300);
+    assert.match(h.text(), /New version ready/);
+    assert.ok(u.restart());
+    assert.equal(u.spinner(), null);
+  });
+
+  test(platform + ': download snackbar transitions in place to the ready restart snackbar', async (t) => {
+    const h = setup(t, platform);
+    const u = await h.startDownloadUpdates({ isDownloading: true });
+    await h.advance(200);
+    u.set({ downloadProgress: 0.5 });
+    await h.advance(100);
+    assert.ok(u.banner());
+    assert.equal(h.text(), 'Checking for updates…');
+    assert.ok(u.spinner());
+    assert.equal(u.restart(), null);
+
+    await h.advance(20000);
+    assert.equal(h.text(), 'Checking for updates…');
+    u.ready();
+    assert.equal(u.bannerText(), 'New version readyRestart');
+    assert.ok(u.restart());
+    assert.equal(u.spinner(), null);
+    u.close().props.onPress();
+    assert.equal(u.banner(), null);
+  });
+
+  test(platform + ': failed download hides quietly and a later download can show again', async (t) => {
+    const h = setup(t, platform);
+    const u = await h.startDownloadUpdates({ isDownloading: true });
+    await h.advance(300);
+    assert.ok(u.banner());
+    u.set({ isDownloading: false, downloadError: new Error('offline') });
+    assert.equal(u.banner(), null);
+
+    u.set({ isDownloading: true });
+    await h.advance(299);
+    assert.equal(u.banner(), null);
+    u.set({ isDownloading: false });
+    await h.advance(1000);
+    assert.equal(u.banner(), null);
+
+    u.set({ isDownloading: true, downloadError: undefined });
+    await h.advance(300);
+    assert.ok(u.banner());
+    assert.equal(h.text().includes('Checking for updates…'), true);
+  });
+
+  test(platform + ': dismissing a download does not dismiss the completed update', async (t) => {
+    const h = setup(t, platform);
+    const u = await h.startDownloadUpdates({ isDownloading: true });
+    await h.advance(500);
+    u.close().props.onPress();
+    assert.equal(u.banner(), null);
+    u.set({ downloadProgress: 0.8 });
+    await h.advance(500);
+    assert.equal(u.banner(), null);
+    u.ready();
+    h.rerender();
+    assert.ok(u.banner());
+    assert.equal(h.notice(), null);
+    assert.equal(u.bannerText(), 'New version readyRestart');
+    assert.ok(u.restart());
+  });
+}
+
+test('web does not show an update download snackbar', async (t) => {
+  const h = setup(t, 'web');
+  const u = await h.startDownloadUpdates({ isDownloading: true });
+  await h.advance(1000);
+  assert.equal(u.banner(), null);
 });
