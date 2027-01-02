@@ -50,7 +50,12 @@ function rgba(color, alpha) {
   return 'rgba(' + p[0] + ', ' + p[1] + ', ' + p[2] + ', ' + Math.round((alpha === undefined ? p[3] : alpha) * 100) / 100 + ')';
 }
 
-const value = (k, fallback) => (has(overrides, k) ? overrides[k] : has(defaults, k) ? defaults[k] : fallback);
+const value = (k, fallback) => {
+  if (has(overrides, k)) return overrides[k];
+  const colorKey = k.endsWith('Alpha') ? k.slice(0, -5) + 'Color' : null;
+  if (colorKey && has(overrides, colorKey)) return parse(overrides[colorKey])[3];
+  return has(defaults, k) ? defaults[k] : fallback;
+};
 const intentColors = { anytime: '#BBF7D0', scheduled: '#FDE68A', realtime: '#BFDBFE' };
 
 function resolveColor(group, fallback, context) {
