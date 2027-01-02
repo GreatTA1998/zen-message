@@ -7,7 +7,7 @@ export const hasNativeGlass = liquid;
 
 /** iOS 26 native Liquid Glass (regular); elsewhere a luminous frosted glass surface. The composer is light in both modes. */
 export function GlassPill({ style, ...props }) {
-  const { mode, paper, tokens: tk } = useTheme(), redact = useContext(Redact), composer = props.testID === 'composer-bar';
+  const { mode, paper, tokens: tk } = useTheme(), redact = useContext(Redact), composer = props.testID === 'composer-bar', header = props.testID === 'top-sheet';
   if (redact) return <View style={[{ backgroundColor: paper }, style]} {...props} />; // the masked capture must not see live glass blur of the thread beneath
   // Composer sits directly over the message list, tinted white so it stays light over dark messages.
   if (composer) {
@@ -16,7 +16,14 @@ export function GlassPill({ style, ...props }) {
     // Android and older iOS: 82% white fill.
     return <View style={[{ backgroundColor: tk.composer.glass, boxShadow: tk.composer.shadow }, style]} {...props} />;
   }
-  // Dark mode: the top panel is solid black, as in the approved dark mock, instead of native Liquid Glass.
+  // Dark mode header: dark frosted glass, mirroring the light header, so the night scene runs full-screen behind it.
+  if (header && mode === 'dark') {
+    if (liquid) return <GlassView glassEffectStyle="regular" tintColor={tk.panel.headerTint} colorScheme={tk.panel.headerScheme} style={[{ backgroundColor: 'transparent', opacity: 1 }, style]} {...props} />;
+    if (web) return <View style={[{ backgroundColor: tk.panel.headerGlass, boxShadow: tk.panel.shadow, backdropFilter: 'blur(24px) saturate(180%)', WebkitBackdropFilter: 'blur(24px) saturate(180%)' }, style]} {...props} />;
+    // Android and older iOS: dark translucent fill.
+    return <View style={[{ backgroundColor: tk.panel.headerGlass, boxShadow: tk.panel.shadow }, style]} {...props} />;
+  }
+  // Dark mode: other glass panels stay solid black.
   if (liquid && mode !== 'dark') return <GlassView glassEffectStyle="regular" style={style} {...props} />;
   if (liquid) return <View style={[{ backgroundColor: tk.panel.bg }, style]} {...props} />;
   return (
