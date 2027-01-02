@@ -32,15 +32,15 @@ export function runUpdateCheck(updates, { onPending, pendingId } = {}) {
   });
 }
 
-/** Launch already checks natively. Later foreground returns check at most once a minute; failed checks retry sooner. */
+/** Launch already checks natively. Foreground returns can check immediately; periodic checks are throttled, and failed checks retry sooner. */
 export function createForegroundUpdateChecker(updates, { now = Date.now, onPending } = {}) {
   let lastCheck = now();
   let running = false;
   let retrySoon = false;
-  return async function checkOnForeground(state = {}) {
+  return async function checkOnForeground(state = {}, { immediate = false } = {}) {
     try {
       const time = now();
-      if (running || (time >= lastCheck && time - lastCheck < (retrySoon ? FAILED_UPDATE_CHECK_RETRY_MS : FOREGROUND_UPDATE_CHECK_MS))) return 'skipped';
+      if (running || (!immediate && time >= lastCheck && time - lastCheck < (retrySoon ? FAILED_UPDATE_CHECK_RETRY_MS : FOREGROUND_UPDATE_CHECK_MS))) return 'skipped';
       if (!updates.isEnabled || typeof updates.checkForUpdateAsync !== 'function' || typeof updates.fetchUpdateAsync !== 'function') return 'skipped';
       // Android serializes update operations; don't queue another check behind a healthy one.
       if ((state.isChecking || state.isDownloading) && !state.timedOut) return 'skipped';
