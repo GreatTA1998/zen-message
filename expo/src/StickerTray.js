@@ -6,6 +6,7 @@ import { StickerThumb } from './ReactionBar';
 import { useTheme, tap } from './chatTheme';
 import { isStickerRef, isStickerSaved } from './stickers';
 
+import { COMPONENT_COLORS } from './themeTokens.js';
 /**
  * Reusable drawing sticker sheet:
  * - mode="send" (from composer): tap a sticker to send immediately reusing its existing mediaRef.
@@ -59,7 +60,7 @@ export function StickerTray({
             onPress={() => onToggleSave(ref, !isSaved)}
             style={tap(styles.badge, isSaved && styles.badgeSaved)}
           >
-            <Feather name={isSaved ? 'check' : 'bookmark'} size={11} color={isSaved ? '#fff' : ink} />
+            <Feather name={isSaved ? 'check' : 'bookmark'} size={11} color={isSaved ? COMPONENT_COLORS.white : ink} />
           </Pressable>
         ) : null}
       </View>
@@ -218,7 +219,7 @@ const makeStyles = ({ ink, paper, well, quiet, meta, mode }) => StyleSheet.creat
     boxShadow: '0 1px 3px rgba(0,0,0,0.18)',
   },
   badgeSaved: {
-    backgroundColor: mode === 'dark' ? '#3B82F6' : '#1E293B',
+    backgroundColor: mode === 'dark' ? COMPONENT_COLORS.stickerSavedDark : COMPONENT_COLORS.stickerSavedLight,
   },
   empty: { paddingVertical: 28, paddingHorizontal: 12, alignItems: 'center', gap: 6 },
   emptyTitle: { color: ink, fontSize: 16, fontWeight: '600' },

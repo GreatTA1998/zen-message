@@ -1,4 +1,5 @@
-const ink = '#1c1c1c';
+import { COMPONENT_COLORS } from './themeTokens.js';
+const ink = COMPONENT_COLORS.ink;
 export const STROKE_WIDTH = 4;
 const MIN_CROP = 48;
 

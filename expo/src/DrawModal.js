@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { applyCropDrag, captureWithinCap, clampCrop, exportScale, hasDrawnInk, paintStrokes, STROKE_WIDTH } from './stickerExport.js';
 import { light, useTheme, tap } from './chatTheme.js';
+import { COMPONENT_COLORS } from './themeTokens.js';
 const pad = 20, hit = 44, pathProps = { stroke: light.ink, strokeWidth: STROKE_WIDTH, strokeLinecap: 'round', strokeLinejoin: 'round', fill: 'none' };
 const dim = 'rgba(0,0,0,0.45)', rim = 22, grip = (styles, mode) => (mode.length > 1 ? styles.cropKnobCorner : mode === 'n' || mode === 's' ? styles.cropKnobEdgeH : styles.cropKnobEdgeV);
 const pointsToPath = (pts) => { if (!pts.length) return ''; let d = `M ${pts[0].x} ${pts[0].y}`; for (let i = 1; i < pts.length; i += 1) d += ` L ${pts[i].x} ${pts[i].y}`; return d; };
@@ -69,11 +70,11 @@ async function exportOverImage(uri, strokes, view, size) {
   if (!hasDrawnInk(strokes)) return uri;
   if (Platform.OS !== 'web') return (await import('react-native-view-shot')).captureRef(view, { format: 'jpg', quality: 0.85, result: 'data-uri' });
   const img = new window.Image(), out = document.createElement('canvas'), ink = document.createElement('canvas'), { width: w, height: h } = size;
-  img.src = uri; await img.decode(); out.width = ink.width = w; out.height = ink.height = h; paintStrokes(ink.getContext('2d'), strokes, w, h, null, '#FF3B30');
+  img.src = uri; await img.decode(); out.width = ink.width = w; out.height = ink.height = h; paintStrokes(ink.getContext('2d'), strokes, w, h, null, COMPONENT_COLORS.drawingInk);
   const k = Math.min(w / img.width, h / img.height), ctx = out.getContext('2d');
   ctx.drawImage(img, (w - img.width * k) / 2, (h - img.height * k) / 2, img.width * k, img.height * k); ctx.drawImage(ink, 0, 0); return out.toDataURL('image/jpeg', 0.85);
 }
-export function DrawModal({ visible, onCancel, onDone, backgroundUri, color = backgroundUri ? '#FF3B30' : undefined }) {
+export function DrawModal({ visible, onCancel, onDone, backgroundUri, color = backgroundUri ? COMPONENT_COLORS.drawingInk : undefined }) {
   const insets = useSafeAreaInsets(), [strokes, setStrokes] = useState([]), [size, setSize] = useState({ width: 0, height: 0 }), [crop, setCrop] = useState(null), { styles } = useTheme(makeStyles);
   const captureRefView = useRef(null), canvasView = useRef(null), saving = useRef(false);
   const commitStrokes = useCallback((next) => { setStrokes(next); if (!backgroundUri) setCrop((prev) => prev ?? fullCrop(size)); }, [size, backgroundUri]);
