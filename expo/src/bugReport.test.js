@@ -130,10 +130,11 @@ test('masked capture swaps live Liquid Glass for an opaque paper surface and wai
 test('screenshot drawing defaults to bright iOS red so ink is legible on dark-mode screenshots; sticker drawing stays ink', async () => {
   const draw = src('./DrawModal.js'), exportSrc = src('./stickerExport.js');
   assert.equal(draw.match(/stroke=\{color \?\? pathProps\.stroke\}/g).length, 3);
-  assert.match(draw, /color = backgroundUri \? '#FF3B30' : undefined \}\) \{/);
+  assert.match(draw, /color = backgroundUri \? COMPONENT_COLORS\.drawingInk : undefined \}\) \{/);
+  assert.equal((await import('./themeTokens.js')).COMPONENT_COLORS.drawingInk, '#FF3B30');
   assert.match(draw, /<DrawSurface[^\n]*color=\{color\} \/>/);
   assert.match(draw, /stroke=\{color \?\? pathProps\.stroke\}/);
-  assert.match(draw, /paintStrokes\(ink\.getContext\('2d'\), strokes, w, h, null, '#FF3B30'\)/);
+  assert.match(draw, /paintStrokes\(ink\.getContext\('2d'\), strokes, w, h, null, COMPONENT_COLORS\.drawingInk\)/);
   assert.match(draw, /pathProps = \{ stroke: light\.ink,/);
   assert.match(src('./ComposerFooter.js'), /<DrawModal visible=\{drawOpen\} onCancel/);
   const { paintStrokes } = await import('./stickerExport.js');
