@@ -301,3 +301,16 @@ test('will reply soon: chat members read the shared signal; each person sets or 
   assert.equal(await soonNow(g, '99', x), 403, 'non-member cannot write');
   assert.equal(await soonNow('zenWillReplySoon/G3001', '55', c), 403, 'no such group');
 });
+
+test('contact prefs: only the owner reads or writes zenContactPrefs/{uid}, and only known fields', { skip: skipAuth }, async () => {
+  const a = await idToken('07'), b = await idToken('42');
+  const prefs = { order: arr([s('42'), s('99')]), orderAt: n(1000), archived: { mapValue: { fields: { '99': n(5) } } }, archivedAt: n(1000) };
+  assert.equal(await commit('zenContactPrefs/07', prefs, a), 200, 'owner can write');
+  assert.equal(await status('/zenContactPrefs/07', { auth: a }), 200, 'owner can read');
+  assert.equal(await status('/zenContactPrefs/07', { auth: b }), 403, 'other user cannot read');
+  assert.equal(await commit('zenContactPrefs/07', prefs, b), 403, 'other user cannot write');
+  assert.equal(await status('/zenContactPrefs/07'), 403, 'signed-out cannot read');
+  assert.equal(await commit('zenContactPrefs/07', { ...prefs, extra: s('x') }, a), 403, 'unknown field rejected');
+  assert.equal(await commit('zenContactPrefs/07', { order: s('42') }, a), 403, 'order must be a list');
+  assert.equal(await status('/zenContactPrefs/07', { method: 'DELETE', auth: a }), 403, 'client delete refused');
+});
