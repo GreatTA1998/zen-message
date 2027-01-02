@@ -10,7 +10,7 @@ const LIGHT = {
   theirBubble: { bg: 'rgba(30,41,59,0.94)', text: '#FFFFFF', secondary: '#E2E8F0', link: '#BFDBFE', inset: 'rgba(255,255,255,0.16)', track: 'rgba(255,255,255,0.24)' },
   myBubble: { bg: 'rgba(255,255,255,0.92)', text: '#1c1c1c', secondary: '#475569', link: '#1D4ED8', inset: 'rgba(15,23,42,0.08)', track: 'rgba(15,23,42,0.14)' },
   timestamp: { bg: 'rgba(255,255,255,0.64)', text: '#4A4A4F', title: '#2C2C2E' },
-  composer: { glass: 'rgba(255,255,255,0.68)', nativeGlass: 'rgba(255,255,255,0.88)', compact: 'rgba(255,255,255,0.92)', inset: 'rgba(255,255,255,0.88)', placeholder: '#787878', shadow: '0 10px 28px rgba(0,0,0,0.10)' },
+  composer: { glass: 'rgba(255,255,255,0.68)', nativeGlass: 'rgba(220,224,230,0.78)', compact: 'rgba(255,255,255,0.92)', inset: 'rgba(255,255,255,0.88)', placeholder: '#787878', shadow: '0 10px 28px rgba(0,0,0,0.10)' },
   replyBar: { bg: 'rgba(255,255,255,0.88)', text: '#6a6a6a', shadow: '0 4px 12px rgba(0,0,0,0.08)' },
   menu: { bg: 'rgba(255,255,255,0.92)', shadow: '0 6px 20px rgba(0,0,0,0.14)' },
   reaction: { bg: 'rgba(255,255,255,0.92)', mineBg: 'rgba(30,41,59,0.14)', text: '#4A4A4F', mineText: '#1E293B', shadow: '0 1px 4px rgba(0,0,0,0.10)' },
