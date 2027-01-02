@@ -19,6 +19,7 @@ const LIGHT = {
   badge: { bg: '#FFFFFF', star: '#D97706', reply: '#007AFF', activeBg: '#FFFFFF', activeStar: '#D97706', activeReply: '#007AFF' },
   toggle: { inactiveText: '#6a6a6a' },
   intentThumb: 'rgba(255,255,255,0.5)',
+  intentThumbGlass: { tint: 'rgba(255,255,255,0.28)', moving: 'rgba(255,255,255,0.22)' },
   headerMode: { focused: '#5E5CE6', notifyAll: '#D97706', notifyAllInactive: '#8E8E93' },
 };
 
@@ -38,6 +39,7 @@ const DARK = {
   badge: { bg: '#000000', star: '#FBBF24', reply: '#70BAFF', activeBg: '#FFFFFF', activeStar: '#B45309', activeReply: '#0066E0' },
   toggle: { inactiveText: '#9AA3B5' },
   intentThumb: 'rgba(255,255,255,0.12)',
+  intentThumbGlass: { tint: 'rgba(255,255,255,0.06)', moving: 'rgba(255,255,255,0.05)' },
   intentBlueTint: 0.5,
   headerMode: { focused: '#5E5CE6', notifyAll: '#F59E0B', notifyAllInactive: '#8E97A8' },
 };
