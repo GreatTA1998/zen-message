@@ -22,3 +22,11 @@ test('every scene has an optimized JPEG asset', () => {
   }
   assert.equal(chatSceneForId('HOLA').id, CHAT_SCENES[chatSceneIndex('HOLA')].id);
 });
+
+test('every scene has an optimized dark-mode JPEG asset', () => {
+  for (const scene of CHAT_SCENES) {
+    const file = new URL('../assets/scenes/' + scene.id + '-dark.jpg', import.meta.url);
+    assert.ok(existsSync(file), 'missing dark scene asset: ' + scene.id + '-dark.jpg');
+    assert.ok(statSync(file).size < 160_000, 'dark scene asset too large: ' + scene.id + '-dark.jpg');
+  }
+});
