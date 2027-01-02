@@ -131,7 +131,7 @@ export function MessageMenu({
           <>
             <View style={[styles.header, styles.headerRow]}>
               {timestamp ? <Text testID="message-menu-time" numberOfLines={1} style={[styles.headerText, styles.headerTime]}>{timestamp}</Text> : null}
-              {messageType ? <View testID="message-menu-type-badge" style={styles.typeBadge}><Text testID="message-menu-type" numberOfLines={1} style={[styles.headerText, styles.typeBadgeText]}>{messageType}</Text></View> : null}
+              {messageType ? <View testID="message-menu-type-badge" style={styles.typeBadge}><Text testID="message-menu-type" numberOfLines={1} style={[styles.headerText, styles.typeBadgeText, messageType === 'live' ? styles.typeBadgeLive : messageType === 'defer' ? styles.typeBadgeDefer : styles.typeBadgeZen]}>{messageType}</Text></View> : null}
             </View>
             <View style={styles.divider} />
           </>
@@ -192,15 +192,18 @@ const makeStyles = ({ ink, paper, well, alert, meta, mode, tokens: tk }) => Styl
   holdAlignStart: { alignItems: 'flex-start' },
   holdAlignEnd: { alignItems: 'flex-end' },
   // Same near-opaque backing as the hold card so message text behind the reaction bar does not bleed through.
-  reactionPill: { height: 50, flexGrow: 0, maxWidth: '100%', borderRadius: 25, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: tk.menu.bg, boxShadow: mode === 'dark' ? '0 6px 20px rgba(0,0,0,0.45)' : '0 6px 20px rgba(0,0,0,0.14)' },
+  reactionPill: { flexGrow: 0, flexShrink: 0, width: '100%', maxWidth: '100%', borderRadius: 25, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: tk.menu.bg, boxShadow: mode === 'dark' ? '0 6px 20px rgba(0,0,0,0.45)' : '0 6px 20px rgba(0,0,0,0.14)' },
   // Near-opaque surface so the header stays crisp when the card floats over a dark navy bubble (Liquid Glass / frosted glass let it bleed through).
   holdCard: { backgroundColor: tk.menu.bg },
   menu: { borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden', paddingVertical: 4, boxShadow: mode === 'dark' ? '0 6px 20px rgba(0,0,0,0.45)' : '0 6px 20px rgba(0,0,0,0.14)' },
   header: { paddingVertical: 8, paddingHorizontal: 16 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
   headerTime: { flexShrink: 1, color: ink },
-  typeBadge: { flexShrink: 0, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: tk.theirBubble.bg },
-  typeBadgeText: { fontSize: 11, lineHeight: 14, fontWeight: '600', color: tk.theirBubble.text },
+  typeBadge: { flexShrink: 0, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: tk.intentThumb },
+  typeBadgeText: { fontSize: 11, lineHeight: 14, fontWeight: '600' },
+  typeBadgeZen: { color: tk.intentZenActive },
+  typeBadgeDefer: { color: tk.intentDeferActive },
+  typeBadgeLive: { color: tk.intentLiveActive },
   headerText: { color: meta, fontSize: 12, lineHeight: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(60,60,67,0.12)', marginHorizontal: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 16 },
