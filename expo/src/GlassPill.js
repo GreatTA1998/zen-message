@@ -11,9 +11,9 @@ export function GlassPill({ style, ...props }) {
   if (redact) return <View style={[{ backgroundColor: paper }, style]} {...props} />; // the masked capture must not see live glass blur of the thread beneath
   // Composer adds a milky frosted tint inside UIGlassEffect so scrolling chat text blurs out behind the controls without a native build.
   const composerTint = tk.composer.glass;
-  // Light composer sits directly over the message list, at full opacity, so it blurs the messages beneath.
+  // Light composer sits directly over the message list, tinted white so it stays light over dark messages.
   if (composer && mode === 'light') {
-    if (liquid) return <GlassView glassEffectStyle="regular" colorScheme={mode} style={[{ backgroundColor: tk.composer.nativeClear, opacity: 1 }, style]} {...props} />;
+    if (liquid) return <GlassView glassEffectStyle="regular" tintColor={tk.composer.nativeTint} colorScheme={mode} style={[{ backgroundColor: 'transparent', opacity: 1 }, style]} {...props} />;
     if (web) return <View style={[{ backgroundColor: tk.composer.webBlur, boxShadow: tk.composer.shadow, backdropFilter: tk.composer.webFilter, WebkitBackdropFilter: tk.composer.webFilter }, style]} {...props} />;
     // Android and older iOS: 82% white fill.
     return <View style={[{ backgroundColor: tk.composer.glass, boxShadow: tk.composer.shadow }, style]} {...props} />;
