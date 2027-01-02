@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { FlatList, Image, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
+import { MenuMoreRow } from './MenuMoreRow';
 import { useTheme, tap } from './chatTheme';
 import { nameMatches } from './people';
 import { FONT_SCALES, INSET, setFont, snapStep, useFont } from './fontPrefs';
@@ -45,10 +46,9 @@ export function AccountMenu({ userId, blocked = [], onUnblock, onLogout, onDelet
       )) : null}
       <View style={styles.menuRowQuiet}><FontSlider value={scale} onChange={(step) => setFont({ scale: step })} /></View>
       {menuPress(styles, 'bug-report-button', 'Give feedback', onReportBug, styles.menuRow)}
-      <View testID="logout-row" style={styles.logoutRow}>
+      <MenuMoreRow testID="logout-row" moreID="account-more" expanded={more} onToggle={() => setMore((v) => !v)}>
         {menuPress(styles, 'logout-button', 'Log out', onLogout, [styles.menuRow, styles.logoutButton])}
-        <Pressable testID="account-more" accessibilityRole="button" accessibilityLabel="More" accessibilityState={{ expanded: more }} onPress={() => setMore((v) => !v)} style={tap(styles.accountMore)}><Feather name="more-horizontal" size={18} color={quiet} /></Pressable>
-      </View>
+      </MenuMoreRow>
       {more ? <Pressable testID="delete-account-button" accessibilityRole="button" accessibilityLabel="Delete account" onPress={onDeleteAccount} style={tap(styles.menuRow)}><Text style={[styles.menuText, styles.menuTextAlert]}>Delete account</Text></Pressable> : null}
       {onUpdateHistory ? menuPress(styles, 'update-history-button', 'Update history', onUpdateHistory, styles.menuRow) : null}
       <UpdateStatusRow styles={styles} quiet={quiet} tap={tap} />
@@ -200,9 +200,7 @@ const makeStyles = ({ ink, paper, well, quiet, alert, band, faint, link }) => St
   menuTextAlert: { color: alert },
   menuRow: { paddingVertical: 13, paddingHorizontal: 18 },
   identityRow: { paddingHorizontal: 18, paddingVertical: 8, gap: 12 },
-  logoutRow: { flexDirection: 'row', alignItems: 'stretch' },
   logoutButton: { flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center' },
-  accountMore: { width: 46, minHeight: 44, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
   identityId: { flex: 1, paddingHorizontal: 0, paddingVertical: 0, alignSelf: 'stretch', justifyContent: 'center' },
   photoAvatar: { width: 40, height: 40, borderRadius: 20, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: band },
   photoPreview: { width: 40, height: 40, borderRadius: 20 },

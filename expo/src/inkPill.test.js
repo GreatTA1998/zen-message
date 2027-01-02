@@ -14,6 +14,11 @@ import {
   rubberBand,
   slotWidth,
   snapSlot,
+  LENS_MAX_STRETCH,
+  LENS_SCALE,
+  lensLabelScale,
+  lensStretch,
+  lensThumbScale,
 } from './inkPill.js';
 
 const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
@@ -78,8 +83,8 @@ test('ComposerFooter wires slidable InkPillSwitcher with spring thumb, drag PanR
   assert.match(composer, /function InkPillSwitcher/);
   assert.match(composer, /PanResponder\.create/);
   assert.match(composer, /withSpring\(.*INK_PILL_SPRING\)/);
-  assert.match(composer, /backgroundColor: palette\.fill\[0\]/);
-  assert.match(composer, /sendReady: \{ backgroundColor: tk\.toggleActive\.bg \}/);
+  assert.match(composer, /<GlassLens mode=\{mode\} style=\{styles\.inkThumbLensFill\} \/>/);
+  assert.match(composer, /send: \{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' \}/);
   assert.match(composer, /testID="intent-switcher"/);
   assert.match(composer, /testID="intent-thumb"/);
   assert.match(composer, /testID=\{`intent-\$\{item\.id\}`\}/);
@@ -105,4 +110,36 @@ test('compactDeferLabel keeps today times intact and shortens tomorrow to fit th
   assert.equal(compactDeferLabel('5pm'), '5pm');
   assert.equal(compactDeferLabel('8am tomorrow'), '8am+');
   assert.equal(compactDeferLabel(''), 'defer');
+});
+
+
+test('snapSlot picks the nearest of the three slots and clamps to the ends', () => {
+  assert.equal(snapSlot(0.2), 0);
+  assert.equal(snapSlot(0.6), 1);
+  assert.equal(snapSlot(1.7), 2);
+  assert.equal(snapSlot(-0.2), 0);
+  assert.equal(snapSlot(2.3), 2);
+  assert.equal(snapSlot(0.4, 6), 1); // a flick carries the thumb onward
+  assert.equal(snapSlot(1.6, -6), 1);
+});
+
+test('lensStretch grows with drag speed, is symmetric, and clamps at LENS_MAX_STRETCH', () => {
+  assert.equal(lensStretch(0), 0);
+  assert.ok(lensStretch(2) > 0 && lensStretch(2) < lensStretch(4));
+  assert.equal(lensStretch(-4), lensStretch(4));
+  assert.equal(lensStretch(8), LENS_MAX_STRETCH);
+  assert.equal(lensStretch(100), LENS_MAX_STRETCH);
+  assert.equal(lensStretch(NaN), 0);
+  assert.equal(lensStretch(undefined), 0);
+});
+
+test('lens scale: solid at rest, ~1.12 lifted, jelly stretch only while lifted', () => {
+  assert.deepEqual(lensThumbScale(0, 0.1), { scaleX: 1, scaleY: 1 });
+  const up = lensThumbScale(1, 0);
+  assert.ok(Math.abs(up.scaleX - LENS_SCALE) < 1e-9 && Math.abs(up.scaleY - LENS_SCALE) < 1e-9);
+  const jelly = lensThumbScale(1, 0.1);
+  assert.ok(jelly.scaleX > up.scaleX && jelly.scaleY < up.scaleY);
+  assert.equal(lensLabelScale(0, 1, 1), 1);
+  assert.ok(lensLabelScale(1, 1, 1) > 1.1);
+  assert.equal(lensLabelScale(1, 0, 2), 1);
 });
