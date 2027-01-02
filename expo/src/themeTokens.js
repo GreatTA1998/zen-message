@@ -10,7 +10,7 @@ const LIGHT = {
   theirBubble: { bg: 'rgba(30,41,59,0.94)', text: '#FFFFFF', secondary: '#E2E8F0', link: '#BFDBFE', inset: 'rgba(255,255,255,0.16)', track: 'rgba(255,255,255,0.24)' },
   myBubble: { bg: 'rgba(255,255,255,0.92)', text: '#1c1c1c', secondary: '#475569', link: '#1D4ED8', inset: 'rgba(15,23,42,0.08)', track: 'rgba(15,23,42,0.14)' },
   timestamp: { bg: 'rgba(255,255,255,0.64)', text: '#4A4A4F', title: '#2C2C2E' },
-  composer: { glass: 'rgba(255,255,255,0.68)', nativeGlass: 'rgba(220,224,230,0.78)', compact: 'rgba(255,255,255,0.92)', inset: 'rgba(255,255,255,0.88)', placeholder: '#787878', shadow: '0 10px 28px rgba(0,0,0,0.10)' },
+  composer: { expanded: '#FFFFFF', glass: 'rgba(255,255,255,0.82)', nativeGlass: 'rgba(255,255,255,0.82)', compact: 'rgba(255,255,255,0.92)', inset: 'rgba(255,255,255,0.88)', placeholder: '#787878', shadow: '0 10px 28px rgba(0,0,0,0.10)' },
   replyBar: { bg: 'rgba(255,255,255,0.88)', text: '#6a6a6a', shadow: '0 4px 12px rgba(0,0,0,0.08)' },
   menu: { bg: 'rgba(255,255,255,0.92)', shadow: '0 6px 20px rgba(0,0,0,0.14)' },
   reaction: { bg: 'rgba(255,255,255,0.92)', mineBg: 'rgba(30,41,59,0.14)', text: '#4A4A4F', mineText: '#1E293B', shadow: '0 1px 4px rgba(0,0,0,0.10)' },
@@ -18,6 +18,7 @@ const LIGHT = {
   control: { bg: 'rgba(255,255,255,0.58)' },
   badge: { bg: '#FFFFFF', star: '#D97706', reply: '#007AFF', activeBg: '#FFFFFF', activeStar: '#D97706', activeReply: '#007AFF' },
   toggle: { inactiveText: '#6a6a6a' },
+  headerMode: { focused: '#5E5CE6', notifyAll: '#D97706', notifyAllInactive: '#8E8E93' },
 };
 
 const DARK = {
@@ -27,7 +28,7 @@ const DARK = {
   theirBubble: { bg: '#4A5D78', text: '#FFFFFF', secondary: '#F1F5F9', link: '#E0EEFF', inset: 'rgba(255,255,255,0.12)', track: 'rgba(255,255,255,0.22)' },
   myBubble: { bg: '#D5DCE5', text: '#111827', secondary: '#334155', link: '#1E40AF', inset: 'rgba(15,23,42,0.10)', track: 'rgba(15,23,42,0.18)' },
   timestamp: { bg: '#202630', text: '#AEB6C3', title: '#DDE2EA' },
-  composer: { glass: '#1A1F2B', nativeGlass: '#1A1F2B', compact: '#1A1F2B', inset: '#242B38', placeholder: '#9DA6B5', shadow: '0 10px 28px rgba(0,0,0,0.45)' },
+  composer: { expanded: '#1A1F2B', glass: '#1A1F2B', nativeGlass: '#1A1F2B', compact: '#1A1F2B', inset: '#242B38', placeholder: '#9DA6B5', shadow: '0 10px 28px rgba(0,0,0,0.45)' },
   replyBar: { bg: '#242B38', text: '#AEB6C3', shadow: '0 4px 12px rgba(0,0,0,0.35)' },
   menu: { bg: '#1A1F2B', shadow: '0 6px 20px rgba(0,0,0,0.45)' },
   reaction: { bg: '#202630', mineBg: 'rgba(255,255,255,0.16)', text: '#AEB6C3', mineText: '#FFFFFF', shadow: '0 1px 4px rgba(0,0,0,0.45)' },
@@ -35,12 +36,18 @@ const DARK = {
   control: { bg: '#1B1F26' },
   badge: { bg: '#000000', star: '#FBBF24', reply: '#70BAFF', activeBg: '#FFFFFF', activeStar: '#B45309', activeReply: '#0066E0' },
   toggle: { inactiveText: '#9AA3B5' },
+  headerMode: { focused: '#5E5CE6', notifyAll: '#F59E0B', notifyAllInactive: '#8E97A8' },
 };
 
 function withAliases(t) {
   return Object.freeze({
     ...t,
     island: t.theirBubble,
+    toggleLens: Object.freeze({ material: 'clear', fallback: 'rgba(255,255,255,0.12)' }),
+    menuCheck: Object.freeze({ inactive: t.headerMode.notifyAllInactive, starActive: t.headerMode.notifyAll, checked: t.headerMode.focused }),
+    intentZenActive: t.headerMode.focused,
+    intentDeferActive: t.headerMode.focused,
+    intentLiveActive: t.headerMode.notifyAll,
     toggleActive: Object.freeze({ bg: t.myBubble.bg, text: t.myBubble.text }),
   });
 }
@@ -56,4 +63,12 @@ export function themeTokens(mode) {
 export function bubbleRole(incoming, mode) {
   const t = themeTokens(mode);
   return incoming ? t.theirBubble : t.myBubble;
+}
+
+/** Active color for a delivery intent: zen and defer use focused blue; live uses the notify-all star. */
+export function intentActiveColor(mode, intent) {
+  const t = themeTokens(typeof mode === 'object' && mode ? mode.mode : mode);
+  if (intent === 'realtime') return t.intentLiveActive;
+  if (intent === 'scheduled') return t.intentDeferActive;
+  return t.intentZenActive;
 }

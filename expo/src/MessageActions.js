@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassPill } from './GlassPill';
 import { OutlineIcon } from './OutlineIcons';
 import { ToggleMenuRow } from './Toggle';
+import { MenuMoreRow } from './MenuMoreRow';
 import { ReactionStrip } from './ReactionBar';
 import { useTheme, tap } from './chatTheme';
 import { popoverFrame } from './replies';
@@ -15,7 +16,7 @@ const REACTION_MENU_WIDTH = 332;
 export const ATTACH_MENU_WIDTH = 196;
 /** placement 'above' keeps the menu over its anchor's top edge (the attach menu sits above its composer); align 'start' lines its left edge up with the anchor's. */
 export function ActionMenu({ testID, anchor, origin, header, detail, rows, placement = 'auto', align = 'center', width = MENU_WIDTH, minTop = 0 }) {
-  const screen = useWindowDimensions(), insets = useSafeAreaInsets(), [height, setHeight] = useState(0), { ink, alert: alertColor, styles } = useTheme(makeStyles);
+  const screen = useWindowDimensions(), insets = useSafeAreaInsets(), [height, setHeight] = useState(0), [more, setMore] = useState(null), { ink, alert: alertColor, styles } = useTheme(makeStyles);
   const f = popoverFrame({ anchor, width, height, screen, top: Math.max(insets.top, minTop), bottom: insets.bottom, placement, align });
   return (
     <View testID={testID} onLayout={(e) => setHeight(Math.ceil(e.nativeEvent.layout.height))} style={{ position: 'absolute', width, left: f.left - origin.x, top: f.top - origin.y, opacity: height ? 1 : 0 }}>
@@ -29,14 +30,34 @@ export function ActionMenu({ testID, anchor, origin, header, detail, rows, place
             <View style={styles.divider} />
           </>
         ) : null}
-        {rows.map(({ id, label, icon, onPress, alert, toggle }) => toggle ? (
-          <ToggleMenuRow key={id} testID={id} label={label} value={toggle.value} onPress={onPress} style={styles.row} textStyle={styles.text} />
-        ) : (
-          <Pressable key={id} testID={id} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={tap(styles.row)}>
-            {icon ? <OutlineIcon name={icon} size={17} color={alert ? alertColor : ink} /> : null}
-            <Text style={[styles.text, alert && styles.alert]}>{label}</Text>
-          </Pressable>
-        ))}
+        {rows.map(({ id, label, icon, onPress, alert, toggle, more: moreRows }) => {
+          if (toggle) {
+            return <ToggleMenuRow key={id} testID={id} label={label} value={toggle.value} kind={toggle.kind} onPress={onPress} style={styles.row} textStyle={styles.text} />;
+          }
+          const main = (
+            <Pressable key={id} testID={id} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={moreRows ? tap(styles.row, styles.moreMain) : tap(styles.row)}>
+              {icon ? <OutlineIcon name={icon} size={17} color={alert ? alertColor : ink} /> : null}
+              <Text style={[styles.text, alert && styles.alert]}>{label}</Text>
+            </Pressable>
+          );
+          if (!moreRows) return main;
+          const expanded = more === id;
+          return (
+            <View key={id}>
+              <MenuMoreRow moreID={id + '-more'} expanded={expanded} onToggle={() => setMore((current) => current === id ? null : id)}>{main}</MenuMoreRow>
+              {expanded ? (
+                <View testID={id + '-submenu'} style={styles.submenu}>
+                  {moreRows.map((sub) => (
+                    <Pressable key={sub.id} testID={sub.id} accessibilityRole="button" accessibilityLabel={sub.label} onPress={sub.onPress} style={tap(styles.row)}>
+                      {sub.icon ? <OutlineIcon name={sub.icon} size={17} color={sub.alert ? alertColor : ink} /> : null}
+                      <Text style={[styles.text, sub.alert && styles.alert]}>{sub.label}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          );
+        })}
       </GlassPill>
     </View>
   );
@@ -182,6 +203,8 @@ const makeStyles = ({ ink, paper, well, alert, meta, mode, tokens: tk }) => Styl
   headerText: { color: meta, fontSize: 12, lineHeight: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(60,60,67,0.12)', marginHorizontal: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 16 },
+  moreMain: { flex: 1, minWidth: 0, minHeight: 44 },
+  submenu: { marginHorizontal: 8, marginBottom: 4, borderRadius: 12, borderCurve: 'continuous', backgroundColor: well, overflow: 'hidden' },
   text: { color: ink, fontSize: 15, lineHeight: 20, fontWeight: '500' }, alert: { color: alert }, onText: { color: paper },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.35)' },
   card: { position: 'absolute', top: 110, left: 24, right: 24, padding: 20, gap: 12, borderRadius: 24, borderCurve: 'continuous', backgroundColor: paper },

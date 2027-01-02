@@ -247,7 +247,18 @@ function menuSetup(web) {
     block: async (item) => { actions.push(['block', item.id]); return ''; },
   };
   const modules = {
-    react: { useState: (v) => [v, () => {}] },
+    react: (() => {
+      const states = [];
+      let cursor = 0;
+      return {
+        reset() { cursor = 0; },
+        useState: (v) => {
+          const i = cursor++;
+          if (!(i in states)) states[i] = v;
+          return [states[i], (next) => { states[i] = typeof next === 'function' ? next(states[i]) : next; }];
+        },
+      };
+    })(),
     'react-native': {
       Modal: 'Modal', Pressable: 'Pressable', StyleSheet: { create: (x) => x }, Text: 'Text', TextInput: 'TextInput', View: 'View',
       useWindowDimensions: () => ({ width: 402, height: 874 }),
@@ -255,6 +266,7 @@ function menuSetup(web) {
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     './GlassPill': { GlassPill: 'GlassPill' },
     './Toggle': { ToggleMenuRow: 'ToggleMenuRow' },
+    './MenuMoreRow': { MenuMoreRow: (props) => ({ type: 'View', props: { children: [props.children, { type: 'Pressable', props: { testID: props.moreID, onPress: props.onToggle, children: [] } }] } }) },
     './OutlineIcons': { OutlineIcon: 'OutlineIcon' },
     './ReactionBar': { ReactionStrip: 'ReactionStrip' },
     './chatTheme': { useTheme: () => ({ styles: {} }), tap: (...x) => x },
@@ -312,12 +324,19 @@ function menuSetup(web) {
   const walk = (el, out = []) => {
     if (Array.isArray(el)) { el.forEach((x) => walk(x, out)); return out; }
     if (!el || typeof el !== 'object' || !el.props) return out;
+    if (typeof el.type === 'function' && el.type && modules['./MenuMoreRow'].MenuMoreRow === el.type) return walk(el.type(el.props), out);
     out.push(el);
     walk(el.props.children, out);
     return out;
   };
   const menu = () => chat.render();
-  const item = (id) => { const m = menu(); return m ? walk(m.type(m.props)).find((n) => n.props.testID === id) : null; };
+  const item = (id) => {
+    const m = menu();
+    if (!m) return null;
+    modules.react.reset();
+    const nodes = walk(m.type(m.props));
+    return nodes.find((n) => n.props.testID === id) || null;
+  };
   const marker = () => {
     h.render();
     const { avatar, all } = h.avatar('1');
@@ -362,23 +381,25 @@ for (const web of [false, true]) {
       try {
         assert.equal(t.marker(), false);
         t.open(compatibilityClick);
-        assert.equal(t.item('contact-reply-later').props.accessibilityLabel, 'Mark as "Will reply soon"');
+        assert.equal(t.item('contact-reply-later').props.label, 'Will reply soon');
+        assert.equal(t.item('contact-reply-later').props.kind, 'checkbox');
+        assert.equal(t.item('contact-reply-later').props.value, false);
         t.press('contact-reply-later');
         assert.equal(t.c.replyLater, true);
         assert.equal(t.marker(), true);
-        assert.equal(t.menu(), null);
-        t.open(compatibilityClick);
-        assert.equal(t.item('contact-reply-later').props.accessibilityLabel, 'Remove "Will reply soon"');
+        assert.ok(t.menu(), 'menu stays open');
+        assert.equal(t.item('contact-reply-later').props.label, 'Will reply soon');
+        assert.equal(t.item('contact-reply-later').props.value, true);
         t.press('contact-reply-later');
         assert.equal(t.c.replyLater, false);
         assert.equal(t.marker(), false);
-        assert.equal(t.menu(), null);
+        assert.ok(t.menu(), 'menu stays open');
         assert.deepEqual(t.actions, [['unread', '1', true], ['unread', '1', false]]);
       } finally { t.cleanup(); }
     });
   }
 
-  test(platform + ': all other contact long-press menu items run their actions and close the menu', () => {
+  test(platform + ': contact menu toggles stay open, and other actions close the menu', () => {
     const cases = [
       ['contact-notify', ['notify', '1', true]],
       ['contact-archive', ['archive', '1']],
@@ -393,7 +414,22 @@ for (const web of [false, true]) {
           const row = t.item(id);
           assert.equal(row.type, 'ToggleMenuRow');
           assert.equal(row.props.label, 'Always notify');
+          assert.equal(row.props.kind, undefined);
           assert.equal(row.props.value, false);
+          t.press(id);
+          assert.ok(t.menu(), 'starring keeps the menu open');
+          assert.equal(t.item(id).props.value, true);
+          t.press(id);
+          assert.ok(t.menu(), 'unstarring keeps the menu open');
+          assert.equal(t.item(id).props.value, false);
+          assert.deepEqual(t.actions, [expected, ['notify', '1', false]]);
+          continue;
+        }
+        if (id === 'contact-report' || id === 'contact-block') {
+          assert.equal(t.item(id), null);
+          t.press('contact-archive-more');
+          assert.ok(t.menu(), 'submenu keeps the menu open');
+          if (id === 'contact-block') assert.ok(t.item(id).props.children);
         }
         t.press(id);
         assert.deepEqual(t.actions, [expected]);

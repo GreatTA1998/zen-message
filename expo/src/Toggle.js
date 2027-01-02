@@ -17,19 +17,17 @@ export function Toggle({ testID, label, value, onChange, icon = 'moon', text, te
   );
 }
 
-/** Compact star switch row: the entire menu row is one accessible control. */
-export function ToggleMenuRow({ testID, label, value, onPress, style, textStyle }) {
-  const { styles, mode, quiet } = useTheme(makeStyles), dark = mode === 'dark', on = Boolean(value);
-  const gold = starColor(mode);
+/** Menu row whose star or checkbox is itself the toggle. */
+export function ToggleMenuRow({ testID, label, value, onPress, style, textStyle, kind = 'star' }) {
+  const { styles, tokens } = useTheme(makeStyles), on = Boolean(value), checkbox = kind === 'checkbox';
+  const name = checkbox ? (on ? 'checkbox-marked' : 'checkbox-blank-outline') : (on ? 'star' : 'star-outline');
+  const color = on ? (checkbox ? tokens.menuCheck.checked : tokens.menuCheck.starActive) : tokens.menuCheck.inactive;
   return (
-    <Pressable testID={testID} accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: on }} onPress={onPress} style={tap(style, styles.menuRow)}>
+    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked: on }} onPress={onPress} style={tap(style, styles.menuRow)}>
       <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.menuIcon}>
-        <MaterialCommunityIcons name={on ? 'star' : 'star-outline'} size={21} color={on ? gold : quiet} />
+        <MaterialCommunityIcons name={name} size={21} color={color} />
       </View>
       <Text style={[textStyle, styles.menuText]}>{label}</Text>
-      <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.track, styles.compactTrack, dark && styles.trackDark, { backgroundColor: on ? gold : dark ? 'rgba(255,255,255,0.16)' : 'rgba(120,120,128,0.22)' }]}>
-        <View style={[styles.knob, !on && dark && styles.knobDark, styles.compactKnob, { transform: [{ translateX: on ? 17 : 0 }] }]} />
-      </View>
     </Pressable>
   );
 }
@@ -44,6 +42,4 @@ const makeStyles = ({ ink }) => StyleSheet.create({
   menuRow: { minHeight: 44, paddingVertical: 7 },
   menuIcon: { width: 21, height: 21, marginHorizontal: -2, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   menuText: { flex: 1, flexShrink: 1 },
-  compactTrack: { width: 44, height: 27, borderRadius: 13.5, flexShrink: 0 },
-  compactKnob: { width: 23, height: 23, borderRadius: 11.5 },
 });
