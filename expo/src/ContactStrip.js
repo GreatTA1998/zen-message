@@ -1,10 +1,11 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { PlusIcon } from './OutlineIcons';
 import { PersonAvatar } from './contacts';
 import { assignContactAvatars } from './defaultAvatarPick';
 import { DEFAULT_SLOT_STEP, clampScrollX, edgeScrollStep, reorderIds, siblingShiftForIndex, targetIndexFromLayouts } from './contactOrder';
+import { activeContactGeometry, contactScrollX } from './contactGeometry.js';
 import { tick } from './feedback';
 import { starKind } from './notifications/policy';
 import { ReplyLaterMarker } from './ReplyLaterMarker';
@@ -22,9 +23,13 @@ const AVATAR_SIZE = 50;
 const ISLAND_PAD_Y = 6; // island padding above the avatar and below the name
 const STRIP_GUTTER = 8; // equal gap from the island to the strip's top (below the header) and to the panel's bottom edge
 const STRIP_PADDING_Y = ISLAND_PAD_Y + STRIP_GUTTER;
+const CAPTION_FONT_SIZE = 11;
 const CAPTION_LINE = 14; // caption line box equals the label line height, so no empty space sits above the glyphs
 const NAME_GAP = 2; // avatar to name: visible gap, since the caption box starts at the glyphs
 const CONTACT_PAD_X = 2;
+const CONTACT_MIN_WIDTH = 52;
+const BASE_CONTACT_WIDTH = Math.max(CONTACT_MIN_WIDTH, AVATAR_SIZE + 2 * CONTACT_PAD_X);
+const WIDTH_DURATION = 180;
 const ISLAND_RADIUS = 12;
 const ISLAND_INSET_X = 6; // beyond the contact's own 2px horizontal padding
 const ISLAND_NAME_PAD_X = 4; // distance from the active name to either side of the island
@@ -44,11 +49,27 @@ function ContactIsland({ id, styles }) {
 }
 
 /** Shared caption so every contact, including the add button, has the same label geometry. */
-function ContactCaption({ name, active, styles, scale }) {
+function ContactCaption({ name, active, styles, scale, fits = false, animatedWidth = null, geometry = null }) {
+  const CaptionView = animatedWidth ? Animated.View : View;
+  const widthStyle = useMemo(() => animatedWidth ? {
+    alignSelf: 'center',
+    marginHorizontal: 0,
+    width: animatedWidth.interpolate({
+      inputRange: [0, 1000],
+      outputRange: [2 * ACTIVE_NAME_EXTENSION_X - 2 * CONTACT_PAD_X, 1000 + 2 * ACTIVE_NAME_EXTENSION_X - 2 * CONTACT_PAD_X],
+    }),
+  } : null, [animatedWidth]);
   return (
-    <View style={[styles.contactLabelBox, active && styles.contactLabelBoxOn, { marginTop: NAME_GAP, height: CAPTION_LINE * scale }]}>
-      <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.contactLabel, !active && styles.contactLabelOff, active && styles.contactLabelOn]}>{name}</Text>
-    </View>
+    <CaptionView style={[styles.contactLabelBox, active && styles.contactLabelBoxOn, widthStyle, { marginTop: NAME_GAP, height: CAPTION_LINE * scale }]}>
+      <Text numberOfLines={1} ellipsizeMode={active && fits ? 'clip' : 'tail'} style={[
+        styles.contactLabel, !active && styles.contactLabelOff, active && styles.contactLabelOn,
+        active && geometry ? {
+          width: geometry.width + 2 * (ISLAND_INSET_X - ISLAND_NAME_PAD_X),
+          maxWidth: geometry.width + 2 * (ISLAND_INSET_X - ISLAND_NAME_PAD_X),
+          flexShrink: 0,
+        } : null,
+      ]}>{name}</Text>
+    </CaptionView>
   );
 }
 
@@ -72,6 +93,7 @@ function ContactSlot({
   item, id, index, selected, on, pending, override, star, hint, name, unreadCount, avatarIndex,
   isDragged, shift, dragDx, dragScale, styles, ink, paper, mode, fontScale,
   onLayout, cellRef, onPress, onLongPress, onPointerDown,
+  geometry, inactiveWidth, onNaturalWidth,
 }) {
   const shiftAnim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -86,6 +108,52 @@ function ContactSlot({
     Animated.timing(shiftAnim, { toValue: shift, duration: 140, useNativeDriver: !web }).start();
   }, [shift, isDragged, shiftAnim]);
 
+  // Keep JS-driven width animation separate from the outer slot's native drag transforms.
+  const activeWidth = on && geometry ? geometry.width : null;
+  const widthAnim = useRef(null);
+  if (!widthAnim.current) widthAnim.current = new Animated.Value(activeWidth ?? inactiveWidth ?? BASE_CONTACT_WIDTH);
+  const width = widthAnim.current;
+  const [retainingWidth, setRetainingWidth] = useState(false);
+  const sizing = useRef({ initialized: false, controlled: false, inactiveWidth });
+  sizing.current.inactiveWidth = inactiveWidth;
+
+  useLayoutEffect(() => {
+    const state = sizing.current;
+    let animation;
+    let cancelled = false;
+    if (on) {
+      if (activeWidth == null) return undefined;
+      const animate = state.initialized;
+      state.initialized = true;
+      state.controlled = true;
+      setRetainingWidth(true);
+      if (animate) {
+        animation = Animated.timing(width, { toValue: activeWidth, duration: WIDTH_DURATION, useNativeDriver: false });
+        animation.start();
+      } else {
+        width.setValue(activeWidth);
+      }
+    } else {
+      state.initialized = true;
+      if (!state.controlled) return undefined;
+      animation = Animated.timing(width, {
+        toValue: state.inactiveWidth ?? BASE_CONTACT_WIDTH,
+        duration: WIDTH_DURATION,
+        useNativeDriver: false,
+      });
+      animation.start(({ finished } = {}) => {
+        if (finished && !cancelled) {
+          state.controlled = false;
+          setRetainingWidth(false);
+        }
+      });
+    }
+    return () => {
+      cancelled = true;
+      animation?.stop?.();
+    };
+  }, [on, activeWidth, width]);
+
   const animStyle = isDragged
     ? { zIndex: 10, opacity: 0.94, transform: [{ translateX: dragDx }, { scale: dragScale }] }
     : { zIndex: on ? 1 : 0, transform: [{ translateX: shiftAnim }] };
@@ -96,6 +164,16 @@ function ContactSlot({
       style={[styles.slot, animStyle]}
       {...(web ? { onPointerDown } : null)}
     >
+      <Animated.View
+        style={[styles.slot, activeWidth != null || retainingWidth ? { width } : null]}
+        onLayout={(e) => {
+          const w = e.nativeEvent?.layout?.width;
+          if (!on && !sizing.current.controlled && Number.isFinite(w) && w > 0) {
+            width.setValue(w);
+            onNaturalWidth(w);
+          }
+        }}
+      >
       <Pressable
         ref={cellRef}
         testID={`contact-${item.id}`}
@@ -110,8 +188,9 @@ function ContactSlot({
       >
         {on ? <ContactIsland id={item.id} styles={styles} /> : null}
         <ContactAvatar item={item} id={id} unreadCount={unreadCount} pending={pending} avatarIndex={avatarIndex} star={star} on={on} styles={styles} ink={ink} paper={paper} mode={mode} />
-        <ContactCaption name={name} active={on} styles={styles} scale={fontScale} />
+        <ContactCaption name={name} active={on} styles={styles} scale={fontScale} fits={!!geometry && !geometry.truncated} animatedWidth={activeWidth != null ? width : null} geometry={geometry} />
       </Pressable>
+      </Animated.View>
     </Animated.View>
   );
 }
@@ -126,6 +205,12 @@ function ContactSlot({
 export function ContactStrip({ contacts, selectedContactId, panel, mode, unread = {}, onPick, onHold, onHoldDrag, onReorder, onToggleAdd }) {
   const { styles, ink, paper, mode: colorMode } = useTheme(makeStyles), redact = useContext(Redact);
   const { scale: fontScale } = useFont();
+  const { width: screenWidth, fontScale: systemFontScale } = useWindowDimensions();
+  const [textWidths, setTextWidths] = useState({});
+  const [naturalWidths, setNaturalWidths] = useState({});
+  const [stripViewport, setStripViewport] = useState(0);
+  const revealedKey = useRef(null);
+  const revealTimer = useRef(null);
   const cells = useRef({}), layouts = useRef([]), scrollRef = useRef(null), stripRef = useRef(null);
   // Edge auto-scroll bookkeeping while dragging: scroll offset, viewport/content sizes, strip window left.
   const scrollX = useRef(0), viewportWidth = useRef(0), contentWidth = useRef(0), stripLeft = useRef(0);
@@ -298,6 +383,77 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
     startEdgeScroll();
   }, [dragDx, dragScale, openHoldMenu, setStripScroll, startEdgeScroll]);
 
+  const entries = contacts.map((item) => {
+    const id = normalizeCode(item.id);
+    const on = panel !== 'add' && panel !== 'group' && id === selectedContactId;
+    const name = redact ? '••' : item.firstName || item.id;
+    const key = JSON.stringify([String(name), fontScale, systemFontScale]);
+    const textWidth = textWidths[key];
+    const geometry = Number.isFinite(textWidth)
+      ? activeContactGeometry({ textWidth, screenWidth, baseWidth: BASE_CONTACT_WIDTH, islandInsetX: ISLAND_INSET_X, namePadX: ISLAND_NAME_PAD_X })
+      : null;
+    return { item, id, on, name, key, geometry };
+  });
+  const measuredNames = [...new Map(entries.map((entry) => [entry.key, entry])).values()];
+  const measurementWidth = Math.max(
+    screenWidth,
+    ...measuredNames.map((entry) => (String(entry.name).length + 1) * CAPTION_FONT_SIZE * fontScale * Math.max(1, systemFontScale || 1) * 4),
+  );
+  const recordNaturalWidth = (key, w) => {
+    if (!Number.isFinite(w) || w <= 0) return;
+    setNaturalWidths((prev) => prev[key] === w ? prev : { ...prev, [key]: w });
+  };
+
+  // Compute final positions rather than intermediate animation frames.
+  let contentX = STRIP_PADDING_X;
+  let geometryReady = true;
+  let reveal = null;
+  for (const entry of entries) {
+    const natural = naturalWidths['contact:' + entry.item.id];
+    const width = entry.on ? entry.geometry?.width : natural;
+    if (!Number.isFinite(width)) geometryReady = false;
+    const resolved = width ?? BASE_CONTACT_WIDTH;
+    if (entry.on) reveal = { x: contentX, width: resolved };
+    contentX += resolved + STRIP_GAP;
+  }
+  const addWidth = naturalWidths.add;
+  if (!Number.isFinite(addWidth)) geometryReady = false;
+  if (panel === 'add' || panel === 'group') reveal = { x: contentX, width: addWidth ?? BASE_CONTACT_WIDTH };
+  const finalContentWidth = contentX + (addWidth ?? BASE_CONTACT_WIDTH) + STRIP_PADDING_X;
+  const revealX = reveal?.x;
+  const revealWidth = reveal?.width;
+  const revealKey = JSON.stringify([selectedContactId, panel, revealX, revealWidth, stripViewport]);
+
+  useEffect(() => {
+    if (!geometryReady || !Number.isFinite(revealX) || stripViewport <= 0) return undefined;
+    if (revealedKey.current === revealKey) return undefined;
+    if (dragRef.current.armed) return undefined;
+    const initial = revealedKey.current == null;
+    revealedKey.current = revealKey;
+    const show = (animated) => {
+      if (dragRef.current.armed) return;
+      const next = contactScrollX({
+        x: revealX, width: revealWidth, scrollX: scrollX.current,
+        viewportWidth: stripViewport, contentWidth: finalContentWidth,
+        islandInsetX: ISLAND_INSET_X, edgeInsetX: CHAT_HEADER_INSET_X,
+      });
+      if (Math.abs(next - scrollX.current) > 0.5) {
+        scrollRef.current?.scrollTo?.({ x: next, animated });
+      }
+    };
+    show(!initial);
+    if (initial) return undefined;
+    // Correct a platform clamp if the growing content had not yet reached its final width.
+    revealTimer.current = setTimeout(() => {
+      revealTimer.current = null;
+      show(true);
+    }, WIDTH_DURATION + 250);
+    return () => {
+      if (revealTimer.current != null) clearTimeout(revealTimer.current);
+      revealTimer.current = null;
+    };
+  }, [revealKey, geometryReady]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <View
       ref={stripRef}
@@ -329,6 +485,10 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
         showsHorizontalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         scrollEventThrottle={16}
+        onScrollBeginDrag={() => {
+          if (revealTimer.current != null) clearTimeout(revealTimer.current);
+          revealTimer.current = null;
+        }}
         onScroll={(e) => {
           // While dragging, the edge-scroll loop owns scrollX (programmatic scrollTo events can lag a frame).
           const x = e.nativeEvent?.contentOffset?.x;
@@ -336,7 +496,10 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
         }}
         onLayout={(e) => {
           const w = e.nativeEvent?.layout?.width;
-          if (Number.isFinite(w)) viewportWidth.current = w;
+          if (Number.isFinite(w)) {
+            viewportWidth.current = w;
+            setStripViewport(w);
+          }
           stripRef.current?.measureInWindow?.((x) => { if (Number.isFinite(x)) stripLeft.current = x; });
         }}
         onContentSizeChange={(w) => { if (Number.isFinite(w)) contentWidth.current = w; }}
@@ -379,6 +542,9 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
               paper={paper}
               mode={colorMode}
               fontScale={fontScale}
+              geometry={entries[index].geometry}
+              inactiveWidth={naturalWidths['contact:' + item.id]}
+              onNaturalWidth={(w) => recordNaturalWidth('contact:' + item.id, w)}
               onLayout={(e) => { layouts.current[index] = e.nativeEvent.layout; }}
               cellRef={(r) => { cells.current[id] = r; }}
               onPointerDown={(e) => {
@@ -393,7 +559,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
             />
           );
         })}
-        <Pressable testID="add-person" accessibilityRole="button" accessibilityLabel="new contact" accessibilityState={{ selected: panel === 'add' || panel === 'group' }} onPress={onToggleAdd} style={tap([styles.contact])}>
+        <Pressable testID="add-person" accessibilityRole="button" accessibilityLabel="new contact" accessibilityState={{ selected: panel === 'add' || panel === 'group' }} onPress={onToggleAdd} onLayout={(e) => recordNaturalWidth('add', e.nativeEvent?.layout?.width)} style={tap([styles.contact])}>
           {panel === 'add' || panel === 'group' ? <ContactIsland styles={styles} /> : null}
           <View style={styles.plus}>
             <PlusIcon size={22} color={ink} />
@@ -401,18 +567,45 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
           <ContactCaption name="new" active={panel === 'add' || panel === 'group'} styles={styles} scale={fontScale} />
         </Pressable>
       </ScrollView>
+      <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden
+        style={styles.nameMeasurement}>
+        <View style={[styles.nameMeasurementContent, { width: Number.isFinite(measurementWidth) ? measurementWidth : screenWidth }]}>
+          {measuredNames.map((entry) => (
+            <Text key={entry.key} numberOfLines={1}
+              style={[styles.contactLabel, styles.contactLabelOn, styles.measuredName]}
+              onLayout={(e) => {
+                const w = e.nativeEvent?.layout?.width;
+                if (Number.isFinite(w) && w > 0) {
+                  setTextWidths((prev) => prev[entry.key] === w ? prev : { ...prev, [entry.key]: w });
+                }
+              }}>
+              {entry.name}
+            </Text>
+          ))}
+          {entries.filter((entry) => entry.on && !Number.isFinite(naturalWidths['contact:' + entry.item.id])).map((entry) => (
+            <View key={'inactive:' + entry.item.id} style={styles.contact}
+              onLayout={(e) => recordNaturalWidth('contact:' + entry.item.id, e.nativeEvent?.layout?.width)}>
+              <View style={styles.contactAvatar} />
+              <ContactCaption name={entry.name} active={false} styles={styles} scale={fontScale} />
+            </View>
+          ))}
+        </View>
+      </View>
     </View>
   );
 }
 const makeStyles = ({ ink, paper, tokens: tk }) => StyleSheet.create({
   contacts: { alignItems: 'flex-start', paddingLeft: STRIP_PADDING_X, paddingRight: STRIP_PADDING_X, paddingTop: STRIP_PADDING_Y, paddingBottom: STRIP_PADDING_Y, gap: STRIP_GAP },
   slot: { overflow: 'visible' },
-  contact: { position: 'relative', alignItems: 'center', justifyContent: 'flex-start', minWidth: 52, paddingHorizontal: CONTACT_PAD_X },
+  nameMeasurement: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, overflow: 'hidden', opacity: 0 },
+  nameMeasurementContent: { position: 'absolute', left: 0, top: 0, alignItems: 'flex-start' },
+  measuredName: { alignSelf: 'flex-start', flexShrink: 0 },
+  contact: { position: 'relative', alignItems: 'center', justifyContent: 'flex-start', minWidth: CONTACT_MIN_WIDTH, paddingHorizontal: CONTACT_PAD_X },
   noSelect: Platform.OS === 'web' ? { userSelect: 'none' } : {},
   selectedUnreadBadge: { ...SELECTED_UNREAD, zIndex: 2 },
   selectedStar: { ...SELECTED_STAR, zIndex: 2 },
   contactAvatar: { position: 'relative', width: AVATAR_SIZE, height: AVATAR_SIZE, overflow: 'visible' },
-  // Decorative overflow keeps every contact's position and tap target unchanged when selection moves.
+  // The island follows the contact width, extending equally on both sides.
   contactIsland: {
     position: 'absolute', top: -ISLAND_PAD_Y, left: -ISLAND_INSET_X, right: -ISLAND_INSET_X,
     bottom: -ISLAND_PAD_Y, borderRadius: ISLAND_RADIUS, borderCurve: 'continuous',
@@ -424,6 +617,6 @@ const makeStyles = ({ ink, paper, tokens: tk }) => StyleSheet.create({
   avatarHalo: { shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
   contactLabelBox: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', alignSelf: 'stretch', flexShrink: 0, overflow: 'visible' },
   contactLabelBoxOn: { marginHorizontal: -ACTIVE_NAME_EXTENSION_X },
-  contactLabel: { color: tk.text.primary, fontSize: 11, lineHeight: 14, fontWeight: '700', textAlign: 'center', includeFontPadding: false, maxWidth: '100%' }, contactLabelOff: { color: tk.contactNameInactive, fontWeight: '500' }, contactLabelOn: { color: tk.island.text },
+  contactLabel: { color: tk.text.primary, fontSize: CAPTION_FONT_SIZE, lineHeight: CAPTION_LINE, fontWeight: '700', textAlign: 'center', includeFontPadding: false, maxWidth: '100%' }, contactLabelOff: { color: tk.contactNameInactive, fontWeight: '500' }, contactLabelOn: { color: tk.island.text },
   plus: { width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: AVATAR_SIZE / 2, backgroundColor: tk.control.bg, alignItems: 'center', justifyContent: 'center' },
 });
