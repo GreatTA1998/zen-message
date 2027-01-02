@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { bubbleColors } from './messageBubble';
-import { Redact, tap, useTheme, web } from './chatTheme';
+import { Redact, tap, useTheme, web, bubblePress } from './chatTheme';
 import { useMediaUri } from './useMediaUri';
 import { formatBytes, storedAttachmentKind } from './attachments';
 import { formatAudioDuration } from './audioPlayback';
@@ -82,7 +82,7 @@ export function FileCard({ id, file, incoming, flat, onLongPress, video = false 
     <Pressable
       ref={ref}
       testID={video ? 'video-bubble' : 'file-bubble'}
-      delayLongPress={320}
+      {...bubblePress}
       onPress={open}
       onLongPress={onLongPress ? hold : undefined}
       accessibilityRole="button"
