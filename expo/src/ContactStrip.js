@@ -24,7 +24,11 @@ const STRIP_GUTTER = 8; // equal gap from the island to the strip's top (below t
 const STRIP_PADDING_Y = ISLAND_PAD_Y + STRIP_GUTTER;
 const CAPTION_LINE = 14; // caption line box equals the label line height, so no empty space sits above the glyphs
 const NAME_GAP = 2; // avatar to name: visible gap, since the caption box starts at the glyphs
+const CONTACT_PAD_X = 2;
+const ISLAND_RADIUS = 12;
 const ISLAND_INSET_X = 6; // beyond the contact's own 2px horizontal padding
+const ISLAND_NAME_PAD_X = 4; // distance from the active name to either side of the island
+const ACTIVE_NAME_EXTENSION_X = ISLAND_INSET_X + CONTACT_PAD_X - ISLAND_NAME_PAD_X;
 export const CHAT_HEADER_INSET_X = 12; // shared left and right inset for the header controls and the active contact island
 const STRIP_PADDING_X = CHAT_HEADER_INSET_X + ISLAND_INSET_X;
 const SELECTED_UNREAD = { top: -5, right: -5 };
@@ -42,8 +46,8 @@ function ContactIsland({ id, styles }) {
 /** Shared caption so every contact, including the add button, has the same label geometry. */
 function ContactCaption({ name, active, styles, scale }) {
   return (
-    <View style={[styles.contactLabelBox, { marginTop: NAME_GAP, height: CAPTION_LINE * scale }]}>
-      <Text numberOfLines={1} style={[styles.contactLabel, !active && styles.contactLabelOff, active && styles.contactLabelOn]}>{name}</Text>
+    <View style={[styles.contactLabelBox, active && styles.contactLabelBoxOn, { marginTop: NAME_GAP, height: CAPTION_LINE * scale }]}>
+      <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.contactLabel, !active && styles.contactLabelOff, active && styles.contactLabelOn]}>{name}</Text>
     </View>
   );
 }
@@ -403,7 +407,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
 const makeStyles = ({ ink, paper, tokens: tk }) => StyleSheet.create({
   contacts: { alignItems: 'flex-start', paddingLeft: STRIP_PADDING_X, paddingRight: STRIP_PADDING_X, paddingTop: STRIP_PADDING_Y, paddingBottom: STRIP_PADDING_Y, gap: STRIP_GAP },
   slot: { overflow: 'visible' },
-  contact: { position: 'relative', alignItems: 'center', justifyContent: 'flex-start', minWidth: 52, paddingHorizontal: 2 },
+  contact: { position: 'relative', alignItems: 'center', justifyContent: 'flex-start', minWidth: 52, paddingHorizontal: CONTACT_PAD_X },
   noSelect: Platform.OS === 'web' ? { userSelect: 'none' } : {},
   selectedUnreadBadge: { ...SELECTED_UNREAD, zIndex: 2 },
   selectedStar: { ...SELECTED_STAR, zIndex: 2 },
@@ -411,7 +415,7 @@ const makeStyles = ({ ink, paper, tokens: tk }) => StyleSheet.create({
   // Decorative overflow keeps every contact's position and tap target unchanged when selection moves.
   contactIsland: {
     position: 'absolute', top: -ISLAND_PAD_Y, left: -ISLAND_INSET_X, right: -ISLAND_INSET_X,
-    bottom: -ISLAND_PAD_Y, borderRadius: 20, borderCurve: 'continuous',
+    bottom: -ISLAND_PAD_Y, borderRadius: ISLAND_RADIUS, borderCurve: 'continuous',
     backgroundColor: tk.island.bg,
   },
   contactStar: { position: 'absolute', zIndex: 1, bottom: -1, right: -2, width: 18, height: 18, borderRadius: 9, backgroundColor: tk.badge.bg, alignItems: 'center', justifyContent: 'center' },
@@ -419,6 +423,7 @@ const makeStyles = ({ ink, paper, tokens: tk }) => StyleSheet.create({
   unreadBadge: { position: 'absolute', zIndex: 1, top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' }, unreadText: { fontSize: 10, lineHeight: 12, fontWeight: '700' },
   avatarHalo: { shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
   contactLabelBox: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', alignSelf: 'stretch', flexShrink: 0, overflow: 'visible' },
+  contactLabelBoxOn: { marginHorizontal: -ACTIVE_NAME_EXTENSION_X },
   contactLabel: { color: tk.text.primary, fontSize: 11, lineHeight: 14, fontWeight: '700', textAlign: 'center', includeFontPadding: false, maxWidth: '100%' }, contactLabelOff: { color: tk.contactNameInactive, fontWeight: '500' }, contactLabelOn: { color: tk.island.text },
   plus: { width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: AVATAR_SIZE / 2, backgroundColor: tk.control.bg, alignItems: 'center', justifyContent: 'center' },
 });
