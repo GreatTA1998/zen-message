@@ -11,17 +11,18 @@ import { ReplyLaterMarker } from './ReplyLaterMarker';
 import { WILL_REPLY_SOON_LABEL } from './data/willReplySoon.js';
 import { useFont } from './fontPrefs';
 import { normalizeCode } from './people';
-import { bubbleColors } from './messageBubble.js';
 import { Redact, starColor, useTheme, tap, web } from './chatTheme';
+import { themeTokens } from './themeTokens.js';
 
 const LONG_PRESS_MS = 350;
 const DRAG_THRESHOLD = 10;
 const STRIP_GAP = 10;
 
 const AVATAR_SIZE = 50;
-const ISLAND_INSET_Y = 7;
-const STRIP_EDGE_GAP = 3;
-const STRIP_PADDING_Y = ISLAND_INSET_Y + STRIP_EDGE_GAP;
+const ISLAND_PAD_Y = 6; // island padding above the avatar and below the name
+const STRIP_GUTTER = 8; // equal gap from the island to the strip's top (below the header) and to the panel's bottom edge
+const STRIP_PADDING_Y = ISLAND_PAD_Y + STRIP_GUTTER;
+const NAME_GAP = 3; // avatar to name
 const ISLAND_INSET_X = 6; // beyond the contact's own 2px horizontal padding
 const SELECTED_UNREAD = { top: -5, right: -5 };
 const SELECTED_STAR = { bottom: -3, right: -4 };
@@ -38,13 +39,13 @@ function ContactIsland({ id, styles }) {
 /** Shared caption so every contact, including the add button, has the same label geometry. */
 function ContactCaption({ name, active, styles, scale }) {
   return (
-    <View style={[styles.contactLabelBox, { marginTop: 9 - 4 * scale, height: 18 * scale }]}>
+    <View style={[styles.contactLabelBox, { marginTop: NAME_GAP, height: 18 * scale }]}>
       {/* An invisible, identical reference fixes the baseline for bold, Latin and CJK labels. */}
       <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden
         style={[styles.contactBaseline, { paddingTop: 4 * scale }]}>
         <Text accessible={false} numberOfLines={1} style={styles.contactBaselineText}>Hg</Text>
       </View>
-      <Text numberOfLines={1} style={[styles.contactLabel, !active && styles.contactLabelOff]}>{name}</Text>
+      <Text numberOfLines={1} style={[styles.contactLabel, !active && styles.contactLabelOff, active && styles.contactLabelOn]}>{name}</Text>
     </View>
   );
 }
@@ -55,10 +56,11 @@ function ContactAvatar({ item, id, unreadCount, pending, avatarIndex, star, on, 
     <View style={styles.contactAvatar}>
       {unreadCount ? <View testID={'unread-' + item.id} style={[styles.unreadBadge, { backgroundColor: ink }, on && styles.selectedUnreadBadge]} importantForAccessibility="no"><Text style={[styles.unreadText, { color: paper }]}>{unreadCount > 99 ? '99+' : unreadCount}</Text></View> : null}
       <PersonAvatar id={id} name={item.firstName} uri={item.avatar} avatarIndex={avatarIndex} size={AVATAR_SIZE} dashed={pending} style={unreadCount ? styles.avatarHalo : null} />
-      {star ? <View testID={'notify-star-' + item.id} pointerEvents="none" style={[styles.contactStar, on && styles.selectedStar]} importantForAccessibility="no"><MaterialCommunityIcons name="star" size={12} color={starColor(mode)} /></View> : null}
+      {star ? <View testID={'notify-star-' + item.id} pointerEvents="none" style={[styles.contactStar, on && styles.selectedStar, on && styles.contactStarActive]} importantForAccessibility="no"><MaterialCommunityIcons name="star" size={12} color={on ? themeTokens(mode).badge.activeStar : starColor(mode)} /></View> : null}
       {item.replyLater === true ? (
         <ReplyLaterMarker id={id} mode={mode} avatarSize={AVATAR_SIZE}
-          ringColor={on ? bubbleColors(true, mode).fill : paper} />
+          ringColor={on ? themeTokens(mode).badge.activeBg : themeTokens(mode).badge.bg}
+          dotColor={on ? themeTokens(mode).badge.activeReply : themeTokens(mode).badge.reply} />
       ) : null}
     </View>
   );
@@ -400,7 +402,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
     </View>
   );
 }
-const makeStyles = ({ ink, paper, band, mode, edge }) => StyleSheet.create({
+const makeStyles = ({ ink, paper, tokens: tk }) => StyleSheet.create({
   contacts: { alignItems: 'flex-start', paddingHorizontal: 12, paddingTop: STRIP_PADDING_Y, paddingBottom: STRIP_PADDING_Y, gap: STRIP_GAP },
   slot: { overflow: 'visible' },
   contact: { position: 'relative', alignItems: 'center', justifyContent: 'flex-start', minWidth: 52, paddingHorizontal: 2 },
@@ -410,19 +412,17 @@ const makeStyles = ({ ink, paper, band, mode, edge }) => StyleSheet.create({
   contactAvatar: { position: 'relative', width: AVATAR_SIZE, height: AVATAR_SIZE, overflow: 'visible' },
   // Decorative overflow keeps every contact's position and tap target unchanged when selection moves.
   contactIsland: {
-    position: 'absolute', top: -ISLAND_INSET_Y, left: -ISLAND_INSET_X, right: -ISLAND_INSET_X,
-    bottom: -ISLAND_INSET_Y, borderRadius: 18, borderCurve: 'continuous',
-    backgroundColor: bubbleColors(true, mode).fill,
-    boxShadow: mode === 'dark'
-      ? `0 0 0 1px ${edge}`
-      : '0 1px 2px rgba(28,28,28,0.08), 0 3px 6px rgba(28,28,28,0.12)',
+    position: 'absolute', top: -ISLAND_PAD_Y, left: -ISLAND_INSET_X, right: -ISLAND_INSET_X,
+    bottom: -ISLAND_PAD_Y, borderRadius: 20, borderCurve: 'continuous',
+    backgroundColor: tk.island.bg,
   },
-  contactStar: { position: 'absolute', zIndex: 1, bottom: -1, right: -2, width: 18, height: 18, borderRadius: 9, backgroundColor: paper, boxShadow: mode === 'dark' ? '0 0 0 1px rgba(255,255,255,0.16), 0 1px 2px rgba(0,0,0,0.35)' : '0 0 0 1px rgba(60,60,67,0.14), 0 1px 2px rgba(0,0,0,0.10)', alignItems: 'center', justifyContent: 'center' },
+  contactStar: { position: 'absolute', zIndex: 1, bottom: -1, right: -2, width: 18, height: 18, borderRadius: 9, backgroundColor: tk.badge.bg, alignItems: 'center', justifyContent: 'center' },
+  contactStarActive: { backgroundColor: tk.badge.activeBg },
   unreadBadge: { position: 'absolute', zIndex: 1, top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' }, unreadText: { fontSize: 10, lineHeight: 12, fontWeight: '700' },
   avatarHalo: { shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
   contactLabelBox: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', alignSelf: 'stretch', flexShrink: 0, overflow: 'visible' },
   contactBaseline: { width: 0, flexShrink: 0, overflow: 'hidden', opacity: 0 },
   contactBaselineText: { width: 30, fontSize: 11, lineHeight: 14, fontWeight: '500', includeFontPadding: false },
-  contactLabel: { color: ink, fontSize: 11, lineHeight: 14, fontWeight: '700', textAlign: 'center', includeFontPadding: false, maxWidth: '100%' }, contactLabelOff: { color: ink, fontWeight: '500' },
-  plus: { width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: AVATAR_SIZE / 2, backgroundColor: mode === 'dark' ? band : 'rgba(255,255,255,0.58)', boxShadow: mode === 'dark' ? '0 0 0 1px rgba(255,255,255,0.14)' : '0 0 0 1px rgba(60,60,67,0.16)', alignItems: 'center', justifyContent: 'center' },
+  contactLabel: { color: tk.text.primary, fontSize: 11, lineHeight: 14, fontWeight: '700', textAlign: 'center', includeFontPadding: false, maxWidth: '100%' }, contactLabelOff: { color: tk.text.primary, fontWeight: '500' }, contactLabelOn: { color: tk.island.text },
+  plus: { width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: AVATAR_SIZE / 2, backgroundColor: tk.control.bg, alignItems: 'center', justifyContent: 'center' },
 });

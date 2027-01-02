@@ -457,11 +457,11 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
     </View></Redact.Provider>
   );
 }
-const makeStyles = ({ ink, paper, edge, well, mode }) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: paper }, phone: { flex: 1, width: '100%', backgroundColor: paper, overflow: 'hidden' },
+const makeStyles = ({ ink, paper, edge, well, mode, tokens: tk }) => StyleSheet.create({
+  root: { flex: 1, backgroundColor: tk.page.bg }, phone: { flex: 1, width: '100%', backgroundColor: tk.page.bg, overflow: 'hidden' },
   webScreen: { minHeight: 0 },
-  sceneVeil: { backgroundColor: mode === 'dark' ? 'rgba(10,14,22,0.52)' : 'rgba(255,255,255,0.14)' },
-  top: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: mode === 'dark' ? edge : 'rgba(60,60,67,0.14)' },
+  sceneVeil: { backgroundColor: tk.page.veil },
+  top: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4 },
   header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 12, paddingVertical: 9, gap: 8 },
   headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
   modeLabel: { flexShrink: 1, marginLeft: 2 },
