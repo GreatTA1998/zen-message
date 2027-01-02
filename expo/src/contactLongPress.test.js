@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import * as contactOrder from './contactOrder.js';
+import * as contactGeometry from './contactGeometry.js';
 import * as messageBubble from './messageBubble.js';
 import * as themeTokens from './themeTokens.js';
 import * as willReplySoon from './data/willReplySoon.js';
@@ -32,6 +33,7 @@ function setup(web = false, deferred = false) {
       if (!(i in hooks)) hooks[i] = initial;
       return [hooks[i], (next) => { hooks[i] = typeof next === 'function' ? next(hooks[i]) : next; }];
     },
+    useLayoutEffect(fn, deps) { return react.useEffect(fn, deps); },
     useEffect(fn, deps) {
       const i = cursor++;
       const prev = hooks[i];
@@ -45,6 +47,7 @@ function setup(web = false, deferred = false) {
     Animated: { Value, View: 'Animated.View', timing: () => ({ start() {} }) },
     Platform: { OS: web ? 'web' : 'ios' }, Pressable: 'Pressable', ScrollView: 'ScrollView',
     StyleSheet: { create: (s) => s }, Text: 'Text', View: 'View',
+    useWindowDimensions: () => ({ width: 402, height: 874, fontScale: 1 }),
   };
   const modules = {
     react,
@@ -55,6 +58,7 @@ function setup(web = false, deferred = false) {
     './contacts': { PersonAvatar: 'PersonAvatar' },
     './defaultAvatarPick': { assignContactAvatars: () => ({}) },
     './contactOrder': contactOrder,
+    './contactGeometry.js': contactGeometry,
     './feedback': { tick: (kind) => events.push(['haptic', kind]) },
     './notifications/policy': { starKind: () => null },
     './ReplyLaterMarker': { ReplyLaterMarker: 'ReplyLaterMarker' },
