@@ -1,4 +1,5 @@
 const MAX_ACTIVE_ISLAND_FRACTION = 0.6;
+export const ACTIVE_ISLAND_NAME_PAD_X = 10; // minimum distance from a long active name to either side of the island
 
 /** Shared fit for a contact: keep the base column unless the measured name needs more room. */
 function fittedContactGeometry({ textWidth, screenWidth, baseWidth, outerInsetX, namePadX }) {
@@ -14,9 +15,11 @@ function fittedContactGeometry({ textWidth, screenWidth, baseWidth, outerInsetX,
 }
 
 /** Derive the active contact width from its unconstrained, rendered single-line name. */
-export function activeContactGeometry({ textWidth, screenWidth, baseWidth, islandInsetX, namePadX }) {
-  const { width, truncated } = fittedContactGeometry({ textWidth, screenWidth, baseWidth, outerInsetX: islandInsetX, namePadX });
-  return { width, truncated };
+export function activeContactGeometry({ textWidth, screenWidth, baseWidth, islandInsetX }) {
+  const { width, labelWidth, truncated } = fittedContactGeometry({
+    textWidth, screenWidth, baseWidth, outerInsetX: islandInsetX, namePadX: ACTIVE_ISLAND_NAME_PAD_X,
+  });
+  return { width, labelWidth, truncated };
 }
 
 /** Inactive names may use the whole column pitch, leaving a small margin between neighboring names. */
