@@ -35,7 +35,7 @@ export function Snackbar({ testID = 'snackbar', text, onDismiss, durationMs = SN
       <GlassPill style={s.bar}>
         {showSpinner ? <ActivityIndicator testID={`${testID}-spinner`} color={colors.text} /> : null}
         <View style={s.content}>
-        <Text style={[s.text, action && s.textWithAction]}>{text}</Text>
+        <View style={[s.message, action && s.textWithAction]}><Text style={s.text}>{text}</Text></View>
         {action ? (
           <Pressable testID={`${testID}-action`} accessibilityRole="button" accessibilityLabel={action.busy ? action.busyLabel : action.label} accessibilityHint={action.accessibilityHint} accessibilityState={{ busy: !!action.busy, disabled: !!action.busy }} disabled={!!action.busy} onPress={action.onPress} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} style={tap(s.action)}>
             <View style={s.actionInner}>
@@ -55,8 +55,9 @@ const makeStyles = ({ tokens: { snackbar: c } }) => StyleSheet.create({
   wrap: { position: 'absolute', left: 16, right: 16, alignItems: 'center', zIndex: 30 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 8, width: '100%', maxWidth: 480, borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden', paddingLeft: 18, paddingRight: 8, paddingVertical: 10 },
   content: { flex: 1, minWidth: 0, flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 6 },
-  text: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, color: c.text, fontSize: 15, lineHeight: 20, fontWeight: '600' },
-  textWithAction: { flexBasis: '40%' },
+  message: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
+  text: { color: c.text, fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  textWithAction: { flexBasis: 120 },
   close: { width: 44, minHeight: 44, marginVertical: -6, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
   action: { minHeight: 34, maxWidth: '100%', paddingHorizontal: 14, paddingVertical: 7, borderRadius: 17, borderCurve: 'continuous', backgroundColor: c.actionBackground, alignItems: 'center', justifyContent: 'center' },
   actionInner: { alignItems: 'center', justifyContent: 'center', maxWidth: '100%' },
