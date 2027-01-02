@@ -66,3 +66,40 @@ export function inkSendTone(theme) {
 export function compactDeferLabel(label) {
   return String(label || 'defer').replace(/\s+tomorrow\b/i, '+');
 }
+
+/**
+ * Liquid Glass lens lift for the zen/defer/live thumb (iOS 26 switch feel, adapted to 3 slots).
+ * lift 0 = resting solid pill, 1 = lifted translucent lens.
+ */
+export const LENS_SCALE = 1.12; // lifted lens grows ~12%, overlapping the track edge a little
+export const LENS_MAGNIFY = 1.18; // label under the lens is magnified by this factor at full lift
+export const LENS_MAX_STRETCH = 0.1; // jelly: at most 10% extra width along the drag direction
+
+/** Extra width fraction from drag velocity (slots per second), clamped; 0 at rest. */
+export function lensStretch(velocitySlotsPerSec, maxStretch = LENS_MAX_STRETCH) {
+  const v = Math.abs(Number(velocitySlotsPerSec));
+  if (!Number.isFinite(v)) return 0;
+  return Math.min(maxStretch, (v / 8) * maxStretch);
+}
+
+/** Thumb scale while lifted: grows with lift, stretches horizontally with velocity and thins slightly vertically. */
+export function lensThumbScale(lift, stretch = 0) {
+  'worklet';
+  const l = Math.max(0, Math.min(1, lift));
+  const base = 1 + (LENS_SCALE - 1) * l;
+  const st = Math.max(0, stretch) * l;
+  return { scaleX: base * (1 + st), scaleY: base * (1 - st * 0.5) };
+}
+
+/** How strongly slot index sits under the thumb at position pos (1 = centered, 0 = a slot or more away). */
+export function lensCoverage(pos, index) {
+  'worklet';
+  return Math.max(0, 1 - Math.abs(pos - index));
+}
+
+/** Label scale under the lifted lens: magnified in proportion to lift and coverage. */
+export function lensLabelScale(lift, pos, index) {
+  'worklet';
+  const l = Math.max(0, Math.min(1, lift));
+  return 1 + (LENS_MAGNIFY - 1) * l * lensCoverage(pos, index);
+}

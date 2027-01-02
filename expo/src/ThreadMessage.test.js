@@ -103,7 +103,9 @@ test('contact notification indicator is a circular star pill at the bottom-right
   assert.doesNotMatch(strip, /name="bell-ring"|#b3261e/i);
   assert.match(strip, /contactStar: \{ position: 'absolute', zIndex: 1, bottom: -1, right: -2, width: 18, height: 18, borderRadius: 9, backgroundColor: tk.badge.bg,/);
   assert.match(strip, /unreadBadge: \{ position: 'absolute', zIndex: 1, top: -3, right: -3,/);
-  assert.match(strip, /paddingTop: [4-9]/);
+  // The hidden baseline reference (paddingTop 4 * scale) is gone so names sit ~2pt under the avatars.
+  assert.doesNotMatch(strip, /contactBaseline/);
+  assert.match(strip, /height: CAPTION_LINE \* scale/);
 });
 
 test('messages open a long-press / right-click floating glass menu with timestamp, Reply, Edit, and Delete', () => {
@@ -179,12 +181,12 @@ const renderPick = () => {
   renderPick();
   context.pickContact(first);
   assert.equal(first.notifyAll, true);
-  assert.deepEqual(notices, [['Every message from Mom will notify you', true]]);
+  assert.deepEqual(notices, []);
   renderPick();
   context.pickContact(first);
   assert.equal(first.notifyAll, false);
   assert.deepEqual(haptics, ['Medium', 'Medium']);
-  assert.equal(notices.length, 1);
+  assert.equal(notices.length, 0);
   assert.deepEqual(writes, [['10', true], ['10', false]]);
   context.pickContact(second);
   assert.deepEqual(opened, ['20']);
