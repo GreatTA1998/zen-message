@@ -10,6 +10,10 @@ export function GlassPill({ style, ...props }) {
   if (redact) return <View style={[{ backgroundColor: paper }, style]} {...props} />; // the masked capture must not see live glass blur of the thread beneath
   // Composer adds a milky frosted tint inside UIGlassEffect so scrolling chat text blurs out behind the controls without a native build.
   const composerTint = tk.composer.glass;
+  // Light native composer uses the deeper translucent glass token, keeping the light active toggle visible.
+  if (composer && mode === 'light' && !web && liquid) {
+    return <View style={[{ backgroundColor: tk.composer.nativeGlass, boxShadow: tk.composer.shadow }, style]} {...props} />;
+  }
   // Dark mode: the top panel is solid black, as in the approved dark mock, instead of native Liquid Glass.
   if (liquid && !(mode === 'dark' && !composer)) return <GlassView glassEffectStyle="regular" tintColor={composer ? composerTint : undefined} style={style} {...props} />;
   if (liquid) return <View style={[{ backgroundColor: tk.panel.bg }, style]} {...props} />;
