@@ -114,7 +114,7 @@ export function ModeSwitch({ focused, onChange }) {
 }
 
 const makeStyles = ({ ink, mode }) => StyleSheet.create({
-  seg: { flexDirection: 'row', padding: 3, borderRadius: 999, backgroundColor: mode === 'dark' ? 'rgba(8,12,20,0.40)' : 'rgba(0,0,0,0.07)', boxShadow: mode === 'dark' ? 'inset 0 1px 3px rgba(0,0,0,0.35), 0 0 0 0.5px rgba(255,255,255,0.14)' : 'inset 0 1px 2px rgba(0,0,0,0.08), 0 0 0 0.5px rgba(0,0,0,0.06)' },
+  seg: { flexDirection: 'row', padding: 3, borderRadius: 999, backgroundColor: mode === 'dark' ? 'rgba(8,12,20,0.40)' : 'rgba(0,0,0,0.07)', boxShadow: mode === 'dark' ? 'inset 0 1px 3px rgba(0,0,0,0.35)' : 'inset 0 1px 2px rgba(0,0,0,0.08)' },
   webSeg: { userSelect: 'none', touchAction: 'none', cursor: 'pointer' },
   segThumb: { position: 'absolute', top: 3, left: 3, width: MODE_SEG_W, height: 42, borderRadius: 999, boxShadow: '0 2px 8px rgba(0,0,0,0.30)' },
   disc: { width: MODE_SEG_W, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
