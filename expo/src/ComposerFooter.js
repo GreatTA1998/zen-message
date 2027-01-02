@@ -47,17 +47,17 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   });
   useEffect(() => registerUpdateBlocker(() => updateBlocker.current()), []);
 
-  // The defer time grid lives inside the composer card, so ChatScreen learns when it is open to show its shared menu backdrop behind the composer.
+  // ChatScreen shows its shared menu backdrop behind the composer while the defer time grid is open.
   const deferChange = useRef(onDeferMenuChange); deferChange.current = onDeferMenuChange;
   useEffect(() => { deferChange.current?.(timesOpen); }, [timesOpen]);
   useEffect(() => () => deferChange.current?.(false), []);
   useEffect(() => { if (deferDismiss) setTimesOpen(false); }, [deferDismiss]);
   useEffect(() => { if (drawRequest && drawEnabled) { Keyboard.dismiss(); setDrawOpen(true); } }, [drawRequest, drawEnabled]);
   const intentChangeRef = useRef(onIntentChange); intentChangeRef.current = onIntentChange;
-  const scheduledAtMs = intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() ?? null : null;
-  useEffect(() => { intentChangeRef.current?.({ intent, releaseAt: scheduledAtMs }); }, [intent, scheduledAtMs]);
   const setDraft = (next) => setDraftState((cur) => { const v = typeof next === 'function' ? next(cur) : next; if (persistDraft) saveDraft(v, persistDraft).catch(() => {}); return v; });
   const now = new Date(), columns = scheduledColumns(now), choices = columns.today.concat(columns.tomorrow), selectedAt = choices.find((at) => at.getTime() === choiceAt) ?? choices[0];
+  const scheduledAtMs = intent === 'scheduled' || intent === 'receiveBy' ? selectedAt?.getTime() ?? null : null;
+  useEffect(() => { intentChangeRef.current?.({ intent, releaseAt: scheduledAtMs }); }, [intent, scheduledAtMs]);
   const canSend = !disabled && (!!draft.trim() || photo || sticker || audioFile);
   const send = async () => {
     if (!canSend) return;
@@ -145,6 +145,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
   const Shell = compact ? View : GlassPill;
   return (
     <View ref={composerRef} style={styles.wrap}>
+      {timesOpen ? <ScheduledChoices columns={columns} choiceAt={choiceAt} selectedAt={selectedAt} onChoice={(at) => { setChoiceAt(at); setTimesOpen(false); }} style={compact ? styles.compactChoices : { left: cardGeo.marginHorizontal, right: cardGeo.marginHorizontal, borderRadius: cardGeo.borderRadius }} /> : null}
       {replyTo ? (
         <View testID="replying-to-bar" style={[styles.replyBar, cardGeo?.marginHorizontal != null && { marginHorizontal: cardGeo.marginHorizontal }]}>
           <Text numberOfLines={1} ellipsizeMode="tail" style={styles.replyBarText}>
@@ -155,8 +156,7 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
           </Pressable>
         </View>
       ) : null}
-      <Shell onLayout={(e) => { boxH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} testID={compact ? undefined : 'composer-bar'} {...(compact ? {} : { expanded: timesOpen })} style={compact ? [styles.compact, timesOpen && { backgroundColor: theme.tokens.composer.expanded }] : [styles.composer, cardGeo]}>
-        {timesOpen ? <ScheduledChoices columns={columns} choiceAt={choiceAt} selectedAt={selectedAt} onChoice={(at) => { setChoiceAt(at); setTimesOpen(false); }} /> : null}
+      <Shell onLayout={(e) => { boxH.current = Math.ceil(e.nativeEvent.layout.height); syncChrome(); }} testID={compact ? undefined : 'composer-bar'} style={compact ? styles.compact : [styles.composer, cardGeo]}>
         {attachError ? <Text testID="attach-error" style={styles.attachError}>{attachError}</Text> : null}
         {audioFile && !photo && !sticker ? (
           <View testID="audio-preview" style={styles.audioChip}>
@@ -332,8 +332,8 @@ function LensLabel({ idx, lift, pos, children }) {
   return <Animated.View pointerEvents="none" style={fx}>{children}</Animated.View>;
 }
 
-/** Flexible time grid, inline at the top of whichever composer chose it (root or reply). */
-function ScheduledChoices({ columns, choiceAt, selectedAt, onChoice }) {
+/** Flexible time grid overlaid above whichever composer chose it (root or reply). */
+function ScheduledChoices({ columns, choiceAt, selectedAt, onChoice, style }) {
   const { styles } = useTheme(makeStyles);
   const choiceCell = (at, index) => {
     const on = (choiceAt ?? selectedAt?.getTime()) === at.getTime();
@@ -345,7 +345,7 @@ function ScheduledChoices({ columns, choiceAt, selectedAt, onChoice }) {
   };
 
   return (
-    <View testID="scheduled-choices" style={styles.choices}>
+    <View testID="scheduled-choices" style={[styles.choices, style]}>
       <View style={styles.choiceColumns}>
         {[['Today', columns.today, 0], ['Tomorrow', columns.tomorrow, columns.today.length]].map(([title, slots, offset]) => (
           <View key={title} style={{ flex: 1 }}>
@@ -365,7 +365,8 @@ const makeStyles = ({ ink, quiet, paper, band, edge, mode, tokens: tk }) => Styl
   intentWord: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, paddingVertical: 7, borderRadius: 999 },
   intentText: { fontSize: 14, fontWeight: '500', letterSpacing: 0.1, textAlign: 'center', includeFontPadding: false },
   intentTextSelected: { fontWeight: '600' },
-  choices: { padding: 8, paddingBottom: 0 },
+  choices: { position: 'absolute', bottom: '100%', padding: 8, borderRadius: 32, borderCurve: 'continuous', backgroundColor: tk.composer.expanded, boxShadow: tk.composer.shadow, zIndex: 1, elevation: 3 },
+  compactChoices: { left: 0, right: 0, borderRadius: 22 },
   choiceColumns: { flexDirection: 'row', gap: 8 }, choiceCol: { maxHeight: 220 },
   choiceRow: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, borderCurve: 'continuous' }, choiceRowOn: { backgroundColor: band },
   choiceText: { color: ink, fontSize: 15, lineHeight: 20 }, choiceTextOn: { fontWeight: '700' },
