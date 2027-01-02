@@ -8,7 +8,7 @@ import { composerInputMax } from './replies';
 import { useComposerGrow } from './composerGrow';
 import { INTENTS, choiceLabel, composerPlaceholder, dayPhrase, messageSticker, scheduledColumns } from './delivery';
 import { Redact, useTheme, tap, web } from './chatTheme';
-import { GlassPill } from './GlassPill';
+import { GlassPill, GlassLens } from './GlassPill';
 import { appendPastedText, captionTextFromClipboard, imageFilesFromClipboardData, photoFromPastePayload, plainTextFromClipboardData, shouldHandleComposerPaste } from './clipboardPhoto';
 import { pickCameraPhoto } from './pickPhoto';
 import { pickAnyFile, pickLibraryMedia } from './pickAttachment';
@@ -211,9 +211,11 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
   }, [activeIndex, pos]);
   useEffect(() => () => clearTimeout(tapLiftTimer.current), []);
 
+  const [moving, setMoving] = useState(false); // thumb material only: clear glass while pressed/dragged, frosted at rest
   const settleLens = () => {
     lift.value = withSpring(0, INK_PILL_SPRING);
     stretch.value = withSpring(0, INK_PILL_SPRING);
+    setMoving(false);
   };
 
   const panResponder = useMemo(() => PanResponder.create({
@@ -228,6 +230,7 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
       dragNearRef.current = clamp(Math.round(pos.value), 0, maxIdx);
       lastMove.current = { x: gs.moveX, t: Date.now() };
       lift.value = withSpring(1, INK_PILL_SPRING);
+      setMoving(true);
     },
     onPanResponderMove: (_, gs) => {
       const sw = slotWRef.current;
@@ -268,6 +271,7 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
     pressedRef.current = true;
     clearTimeout(tapLiftTimer.current);
     if (!isDraggingRef.current) lift.value = withSpring(1, INK_PILL_SPRING);
+    setMoving(true);
   };
   const onTapOut = () => {
     if (!pressedRef.current) return;
@@ -299,7 +303,9 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
 
   return (
     <View testID="intent-switcher" onLayout={onTrackLayout} {...panResponder.panHandlers} style={styles.intentSlot}>
-      <Animated.View pointerEvents="none" testID="intent-thumb" style={[styles.inkThumb, { width: slotPx || '33.333%' }, thumbFx]} />
+      <Animated.View pointerEvents="none" testID="intent-thumb" style={[styles.inkThumb, { width: slotPx || '33.333%' }, thumbFx]}>
+        <GlassLens moving={moving} mode={mode} />
+      </Animated.View>
       {INTENTS.map((item, idx) => {
         const selected = item.id === intent;
         return (
@@ -355,7 +361,7 @@ function ScheduledChoices({ columns, choiceAt, selectedAt, onChoice, style }) {
 const makeStyles = ({ ink, quiet, paper, band, edge, mode, tokens: tk }) => StyleSheet.create({
   wrap: { position: 'relative' },
   intentSlot: { position: 'relative', flex: 1, minWidth: 0, minHeight: INK_PILL_HEIGHT, flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', padding: INK_PILL_PAD, borderRadius: 999, userSelect: 'none', touchAction: 'none', cursor: 'grab' },
-  inkThumb: { position: 'absolute', top: INK_PILL_PAD, bottom: INK_PILL_PAD, left: INK_PILL_PAD, borderRadius: 999, backgroundColor: tk.intentThumb },
+  inkThumb: { position: 'absolute', top: INK_PILL_PAD, bottom: INK_PILL_PAD, left: INK_PILL_PAD, borderRadius: 999 },
   intentWord: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, paddingVertical: 7, borderRadius: 999 },
   intentText: { fontSize: 14, fontWeight: '500', letterSpacing: 0.1, textAlign: 'center', includeFontPadding: false },
   intentTextSelected: { fontWeight: '600' },
