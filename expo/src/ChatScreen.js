@@ -104,7 +104,7 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
     if (restore && normalizeCode(restore.contactId) === normalizeCode(selectedContactId)) listRef.current?.scrollToOffset({ offset: restore.offset, animated: false });
   };
   const focusRequest = useRef(0), outboxRef = useRef(null), ownerRef = useRef(''), layerRef = useRef(null);
-  const [keyboardInset, , kbDuration] = useKeyboardInset(), insets = useSafeAreaInsets(), lifted = keyboardInset > 0, footBottom = composerFootBottom({ os: Platform.OS, bottomInset: insets.bottom, keyboardOpen: lifted }), hideChrome = Platform.OS !== 'web' && lifted && panel === 'chat', stripPad = hideChrome ? 0 : headerH, { styles, quiet, ink, paper, modeIcon } = useTheme(makeStyles), { scale: fontScale } = useFont();
+  const [keyboardInset, , kbDuration] = useKeyboardInset(), insets = useSafeAreaInsets(), lifted = keyboardInset > 0, footBottom = composerFootBottom({ os: Platform.OS, bottomInset: insets.bottom, keyboardOpen: lifted }), hideChrome = Platform.OS !== 'web' && lifted && panel === 'chat', stripPad = hideChrome ? 0 : headerH, { styles, quiet, ink, paper, modeIcon, mode: colorScheme } = useTheme(makeStyles), { scale: fontScale } = useFont();
   useEffect(() => { loadPickedContact().then((id) => { if (id) setPickedId(id); }); }, []);
   // Silent update reloads save where the user was; put it back once so the reload feels seamless.
   const restoreScrollRef = useRef(null);
@@ -167,7 +167,7 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
     const all = [...base, ...pending];
     return { messages: all.filter(isRoot).reverse(), replies: repliesByParent(all), byId: new Map(all.map((m) => [m.id, m])), chatStickers: collectPeerChatStickers(all, inbox?.user?.id), ownMessages: all.filter((m) => m.direction === 'out') };
   }, [selectedContactId, contact, thread.messages, contactActive, pendingOutbound, inbox?.user?.id, blockedIds]);
-  const scene = useMemo(() => chatSceneAsset(selectedContactId), [selectedContactId]);
+  const scene = useMemo(() => chatSceneAsset(selectedContactId, colorScheme), [selectedContactId, colorScheme]);
   const timeDividers = useMemo(() => timeDividerMap([...messages].reverse()), [messages]);
   const mode = pendingMode ?? state?.mode ?? 'batched', focused = mode !== 'relaxed', serverClock = dailyClock(state);
   const clock = pendingClock && (pendingClock.hour !== serverClock.hour || pendingClock.minute !== serverClock.minute) ? pendingClock : serverClock;
