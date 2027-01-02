@@ -28,7 +28,6 @@ import { clearHarnessToken, clearHarnessPassword, clearOutbox, loadHarness, clea
 import { addPushTokenListener, readExpoPushToken } from './src/push';
 import { SilentUpdates, UpdatedNotice } from './src/SilentUpdates';
 import { runningLabel } from './src/appUpdate';
-import DevIslandSwitch from './src/devIslandSwitch'; // TEMP-ISLAND
 import { useFont } from './src/fontPrefs';
 const MISSING = {
   apple_unavailable: 'Apple sign-in is not available right now.',
@@ -48,7 +47,6 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="auto" />
       <Root />
-      <DevIslandSwitch /> {/* TEMP-ISLAND */}
     </SafeAreaProvider>
   );
 }

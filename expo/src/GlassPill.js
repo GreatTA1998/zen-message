@@ -2,7 +2,6 @@ import { useContext } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { Redact, useTheme, web } from './chatTheme';
-import { useIslandTint } from './devIslandSwitch'; // TEMP-ISLAND
 const liquid = Platform.OS === 'ios' && isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
 export const hasNativeGlass = liquid;
 
@@ -42,13 +41,12 @@ const lensFill = { ...StyleSheet.absoluteFill, borderRadius: 999 };
  */
 export function GlassLens({ moving = false, mode = 'light', style }) {
   const { tokens: tk } = useTheme(), redact = useContext(Redact);
-  const islandTint = useIslandTint(mode); // TEMP-ISLAND
   if (liquid && !redact) {
     return (
       <GlassView
         pointerEvents="none"
         glassEffectStyle={{ style: moving ? 'clear' : 'regular', animate: true, animationDuration: 0.25 }}
-        tintColor={moving ? undefined : (islandTint ?? tk.intentThumbGlass.tint)} /* TEMP-ISLAND */
+        tintColor={moving ? undefined : tk.intentThumbGlass.tint}
         colorScheme={mode}
         style={[lensFill, { backgroundColor: 'transparent' }, style]}
       />
