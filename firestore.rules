@@ -196,6 +196,20 @@ service cloud.firestore {
         && request.resource.data.at is map && request.resource.data.at.size() <= 500;
     }
 
+    // Contact strip order and archived contacts, synced across the owner's devices. Private to the owner.
+    match /zenContactPrefs/{id} {
+      function validContactPrefs() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['order', 'orderAt', 'archived', 'archivedAt'])
+          && (!('order' in d) || (d.order is list && d.order.size() <= 500))
+          && (!('orderAt' in d) || (d.orderAt is number && d.orderAt >= 0))
+          && (!('archived' in d) || (d.archived is map && d.archived.size() <= 500))
+          && (!('archivedAt' in d) || (d.archivedAt is number && d.archivedAt >= 0));
+      }
+      allow get: if signedIn() && zenId(id) && uid() == id;
+      allow create, update: if signedIn() && zenId(id) && uid() == id && validContactPrefs();
+    }
+
     match /zenPushTokens/{t} {
       allow create, update: if signedIn() && request.resource.data.keys().hasOnly(['uid', 'updatedAt'])
         && request.resource.data.uid == uid()
