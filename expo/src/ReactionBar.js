@@ -9,7 +9,7 @@ const STICKER_REACTION_BASE_SIZE = 28;
 export const STICKER_REACTION_SCALE = 2;
 const STICKER_REACTION_SIZE = STICKER_REACTION_BASE_SIZE * STICKER_REACTION_SCALE;
 // Keep most of the larger drawing below the text while retaining its connection to the bubble corner.
-const STICKER_REACTION_OVERLAP = REACTION_OVERLAP * (1 + (STICKER_REACTION_SCALE - 1) / 3);
+const STICKER_REACTION_OVERLAP = STICKER_REACTION_SIZE / (3 * STICKER_REACTION_SCALE + 1);
 
 /** Bare drawing thumbnail: the exported drawing already has its own solid paper background, so the image itself fills the slot with rounded corners and no outer box or padding. */
 export function StickerThumb({ uri: stored, size = 24, style }) {
