@@ -24,6 +24,7 @@ const STRIP_GUTTER = 8; // equal gap from the island to the strip's top (below t
 const STRIP_PADDING_Y = ISLAND_PAD_Y + STRIP_GUTTER;
 const NAME_GAP = 3; // avatar to name
 const ISLAND_INSET_X = 6; // beyond the contact's own 2px horizontal padding
+const STRIP_PADDING_X = STRIP_GAP + ISLAND_INSET_X; // visible island inset at both screen edges equals the gap between items
 const SELECTED_UNREAD = { top: -5, right: -5 };
 const SELECTED_STAR = { bottom: -3, right: -4 };
 
@@ -403,7 +404,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
   );
 }
 const makeStyles = ({ ink, paper, tokens: tk }) => StyleSheet.create({
-  contacts: { alignItems: 'flex-start', paddingHorizontal: 12, paddingTop: STRIP_PADDING_Y, paddingBottom: STRIP_PADDING_Y, gap: STRIP_GAP },
+  contacts: { alignItems: 'flex-start', paddingLeft: STRIP_PADDING_X, paddingRight: STRIP_PADDING_X, paddingTop: STRIP_PADDING_Y, paddingBottom: STRIP_PADDING_Y, gap: STRIP_GAP },
   slot: { overflow: 'visible' },
   contact: { position: 'relative', alignItems: 'center', justifyContent: 'flex-start', minWidth: 52, paddingHorizontal: 2 },
   noSelect: Platform.OS === 'web' ? { userSelect: 'none' } : {},
