@@ -384,7 +384,7 @@ const makeStyles = ({ ink, quiet, paper, band, edge, mode, tokens: tk }) => Styl
   previewClear: { position: 'absolute', top: 18, left: 104, width: 22, height: 22, borderRadius: 11, backgroundColor: paper, alignItems: 'center', justifyContent: 'center' },
   input: { minHeight: 44, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 6, fontSize: 16, lineHeight: 21, color: tk.composer.text, outlineStyle: 'none' },
   // Native placeholders inherit the input font; typed text uses the normal upright style.
-  inputPlaceholder: mode === 'dark' ? {} : { fontStyle: 'italic', fontWeight: '400' },
+  inputPlaceholder: mode === 'dark' ? {} : { fontWeight: '400' },
   boxTools: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingTop: 2, paddingBottom: 10 },
   attachButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
   send: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
