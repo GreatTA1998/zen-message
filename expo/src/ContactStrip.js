@@ -5,7 +5,7 @@ import { PlusIcon } from './OutlineIcons';
 import { PersonAvatar } from './contacts';
 import { assignContactAvatars } from './defaultAvatarPick';
 import { DEFAULT_SLOT_STEP, clampScrollX, edgeScrollStep, reorderIds, siblingShiftForIndex, targetIndexFromLayouts } from './contactOrder';
-import { activeContactGeometry, inactiveContactGeometry, contactScrollX } from './contactGeometry.js';
+import { ACTIVE_ISLAND_NAME_PAD_X as ISLAND_NAME_PAD_X, activeContactGeometry, inactiveContactGeometry, contactScrollX } from './contactGeometry.js';
 import { tick } from './feedback';
 import { starKind } from './notifications/policy';
 import { ReplyLaterMarker } from './ReplyLaterMarker';
@@ -32,7 +32,6 @@ const BASE_CONTACT_WIDTH = Math.max(CONTACT_MIN_WIDTH, AVATAR_SIZE + 2 * CONTACT
 const WIDTH_DURATION = 180;
 const ISLAND_RADIUS = 12;
 const ISLAND_INSET_X = 6; // beyond the contact's own 2px horizontal padding
-const ISLAND_NAME_PAD_X = 4; // distance from the active name to either side of the island
 const INACTIVE_NAME_MARGIN_X = 4; // minimum distance from an inactive name to either edge of its column
 const ACTIVE_NAME_EXTENSION_X = ISLAND_INSET_X + CONTACT_PAD_X - ISLAND_NAME_PAD_X;
 export const CHAT_HEADER_INSET_X = 12; // shared left and right inset for the header controls and the active contact island
@@ -68,8 +67,8 @@ function ContactCaption({ name, active, styles, scale, fits = false, animatedWid
       <Text numberOfLines={1} ellipsizeMode={(active || inactive) && !labelTruncated ? 'clip' : 'tail'} style={[
         styles.contactLabel, !active && styles.contactLabelOff, active && styles.contactLabelOn,
         active && geometry ? {
-          width: geometry.width + 2 * (ISLAND_INSET_X - ISLAND_NAME_PAD_X),
-          maxWidth: geometry.width + 2 * (ISLAND_INSET_X - ISLAND_NAME_PAD_X),
+          width: geometry.labelWidth,
+          maxWidth: geometry.labelWidth,
           flexShrink: 0,
         } : null,
         inactive ? {
@@ -415,7 +414,7 @@ export function ContactStrip({ contacts, selectedContactId, panel, mode, unread 
     const textWidth = textWidths[key];
     const inactiveTextWidth = textWidths[inactiveKey];
     const geometry = Number.isFinite(textWidth)
-      ? activeContactGeometry({ textWidth, screenWidth, baseWidth: BASE_CONTACT_WIDTH, islandInsetX: ISLAND_INSET_X, namePadX: ISLAND_NAME_PAD_X })
+      ? activeContactGeometry({ textWidth, screenWidth, baseWidth: BASE_CONTACT_WIDTH, islandInsetX: ISLAND_INSET_X })
       : null;
     const inactiveGeometry = inactiveContactGeometry({
       textWidth: Number.isFinite(inactiveTextWidth) ? inactiveTextWidth : 0,
