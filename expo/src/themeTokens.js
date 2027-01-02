@@ -18,6 +18,7 @@ const LIGHT = {
   control: { bg: 'rgba(255,255,255,0.58)' },
   badge: { bg: '#FFFFFF', star: '#D97706', reply: '#007AFF', activeBg: '#FFFFFF', activeStar: '#D97706', activeReply: '#007AFF' },
   toggle: { inactiveText: '#6a6a6a' },
+  intentThumb: 'rgba(255,255,255,0.5)',
   headerMode: { focused: '#5E5CE6', notifyAll: '#D97706', notifyAllInactive: '#8E8E93' },
 };
 
@@ -43,7 +44,7 @@ function withAliases(t) {
   return Object.freeze({
     ...t,
     island: t.theirBubble,
-    toggleLens: Object.freeze({ material: 'clear', fallback: 'rgba(255,255,255,0.12)' }),
+    intentThumb: t.intentThumb ?? 'rgba(' + [1, 3, 5].map((i) => parseInt(t.myBubble.bg.slice(i, i + 2), 16)).join(',') + ',0.5)',
     menuCheck: Object.freeze({ inactive: t.headerMode.notifyAllInactive, starActive: t.headerMode.notifyAll, checked: t.headerMode.focused }),
     intentZenActive: t.headerMode.focused,
     intentDeferActive: t.headerMode.focused,
