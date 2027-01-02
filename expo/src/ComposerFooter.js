@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { composerCardGeometry } from './composerGeometry';
 import { tick } from './feedback';
 import { INK_PILL_HEIGHT, INK_PILL_PAD, INK_PILL_SPRING, clamp, compactDeferLabel, lensLabelScale, lensStretch, lensThumbScale, intentIndex, rubberBand, slotWidth, snapSlot } from './inkPill';
-import { intentActiveColor } from './themeTokens.js';
+import { COMPONENT_COLORS, intentActiveColor } from './themeTokens.js';
 const slop = { top: 8, bottom: 8, left: 4, right: 4 };
 
 /** The one composer: root chat and every reply popover render this, so replies keep text, photos, camera, drawing, paste and intents. */
@@ -374,12 +374,12 @@ const makeStyles = ({ tokens: tk }) => StyleSheet.create({
   replyBarClose: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   composer: { marginTop: 10, marginBottom: 10, overflow: 'hidden', boxShadow: tk.composer.shadow },
   compact: { borderRadius: 22, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: tk.composer.compact, boxShadow: tk.composer.shadow },
-  attachError: { color: '#DC2626', fontSize: 12, lineHeight: 16, paddingHorizontal: 14, paddingTop: 6 },
+  attachError: { color: COMPONENT_COLORS.error, fontSize: 12, lineHeight: 16, paddingHorizontal: 14, paddingTop: 6 },
   audioChip: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginTop: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, backgroundColor: tk.composer.attachment },
   audioChipText: { flex: 1, color: tk.composer.text, fontSize: 14, lineHeight: 18 },
   audioChipClear: { padding: 2 },
   previewWrap: { paddingTop: 12, paddingHorizontal: 12 },
-  preview: { width: 120, height: 88, borderRadius: 12, backgroundColor: '#f3f3f3' },
+  preview: { width: 120, height: 88, borderRadius: 12, backgroundColor: COMPONENT_COLORS.attachmentPreview },
   previewClear: { position: 'absolute', top: 18, left: 104, width: 22, height: 22, borderRadius: 11, backgroundColor: tk.composer.expanded, alignItems: 'center', justifyContent: 'center' },
   input: { minHeight: 44, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 6, fontSize: 16, lineHeight: 21, color: tk.composer.text, outlineStyle: 'none' },
   // Native placeholders inherit the input font; typed text uses the normal upright style.

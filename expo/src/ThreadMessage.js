@@ -9,6 +9,7 @@ import { tick } from './feedback';
 import { FileAttachmentBubble } from './FileAttachmentBubble';
 import { WillReplySoonLine } from './WillReplySoonLine';
 
+import { COMPONENT_COLORS } from './themeTokens.js';
 /** Same view at every depth: a root in the chat list or a nested inline reply, with centered time-jump divider, frosted glass bubble, reaction pills, tap-to-collapse replies, and long-press/right-click hold menu. */
 export function ThreadMessage({ message, myUid = '', timeDivider = null, onRetry, onOpenPhoto, who, onLongPress, onToggleReaction, onToggleCollapse, collapsed = false, replyCount = 0, flat = false, thread = null, willReplySoon = '' }) {
   const incoming = message.direction === 'in', { styles } = useTheme(makeStyles);
@@ -170,7 +171,7 @@ const makeStyles = ({ ink, quiet, bubble, link, mode, tokens: tk }) => StyleShee
   dividerDay: { color: tk.timestamp.title, fontWeight: '600' },
   menuTextQuiet: { color: quiet, fontSize: 13, lineHeight: 17, paddingHorizontal: 16 },
   mediaBubble: { width: photoMaxWidth, maxWidth: '100%', aspectRatio: 4 / 3, borderRadius: 16, overflow: 'hidden', backgroundColor: bubble },
-  stickerBubble: { width: 148, height: 148, aspectRatio: 1, backgroundColor: '#fff' },
+  stickerBubble: { width: 148, height: 148, aspectRatio: 1, backgroundColor: COMPONENT_COLORS.white },
   mediaBubbleOut: { alignSelf: 'flex-end' },
   mediaImage: { width: '100%', height: '100%' },
   bubble: { alignSelf: 'flex-end', maxWidth: '100%', borderRadius: 24, paddingHorizontal: 16, paddingVertical: 10, marginBottom: 4, ...(web && { backdropFilter: 'blur(14px)' }) },
