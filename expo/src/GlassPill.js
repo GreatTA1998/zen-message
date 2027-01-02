@@ -2,22 +2,12 @@ import { useContext } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { Redact, useTheme, web } from './chatTheme';
-import { useTune } from './devTuner'; // TEMP-TUNER
 const liquid = Platform.OS === 'ios' && isLiquidGlassAvailable();
 export const hasNativeGlass = liquid;
 
 /** iOS 26 native Liquid Glass (regular, follows Light/Dark); elsewhere a luminous frosted glass surface. */
 export function GlassPill({ style, ...props }) {
   const { mode, paper, tokens: tk } = useTheme(), redact = useContext(Redact), composer = props.testID === 'composer-bar';
-  // TEMP-TUNER start
-  const tunedComposer = useTune('composer', composer ? { color: liquid && mode === 'dark' ? tk.composer.glass : web ? tk.composer.glass : tk.composer.nativeGlass, glass: liquid && mode === 'dark' ? 'regular' : 'none' } : null);
-  if (composer && tunedComposer?.changed && !redact) {
-    const useGlass = liquid && tunedComposer.glass !== 'none';
-    const tunedStyle = [{ boxShadow: tk.composer.shadow }, style, { backgroundColor: useGlass ? 'transparent' : tunedComposer.color }];
-    if (useGlass) return <GlassView glassEffectStyle={tunedComposer.glass} tintColor={tunedComposer.color.endsWith(', 0)') ? undefined : tunedComposer.color} style={tunedStyle} {...props} />;
-    return <View style={[tunedStyle, web && tunedComposer.glass !== 'none' && { backdropFilter: 'blur(24px) saturate(180%)' }]} {...props} />;
-  }
-  // TEMP-TUNER end
   if (redact) return <View style={[{ backgroundColor: paper }, style]} {...props} />; // the masked capture must not see live glass blur of the thread beneath
   // Composer adds a milky frosted tint inside UIGlassEffect so scrolling chat text blurs out behind the controls without a native build.
   const composerTint = tk.composer.glass;
@@ -47,11 +37,9 @@ export function GlassPill({ style, ...props }) {
  */
 export function GlassLens({ style, mode = 'light' }) {
   const dark = mode === 'dark';
-  const tunedGlass = useTune('lensGlass', 'clear'); // TEMP-TUNER
-  const tunedTint = useTune('lensTint', liquid ? 'transparent' : 'rgba(255,255,255,0.25)'); // TEMP-TUNER
-  if (liquid) return <GlassView pointerEvents="none" tintColor={tunedTint !== 'transparent' ? tunedTint : undefined} glassEffectStyle={tunedGlass} isInteractive colorScheme="auto" style={[lens.native, style]} />;
+  if (liquid) return <GlassView pointerEvents="none" glassEffectStyle="clear" isInteractive colorScheme="auto" style={[lens.native, style]} />;
   return (
-    <View pointerEvents="none" style={[lens.clip, dark ? lens.shadowDark : lens.shadow, { backgroundColor: tunedTint }, web && lens.webBlur, style]}>
+    <View pointerEvents="none" style={[lens.clip, dark ? lens.shadowDark : lens.shadow, { backgroundColor: 'rgba(255,255,255,0.25)' }, web && lens.webBlur, style]}>
       <View pointerEvents="none" style={lens.sheen} />
       <View pointerEvents="none" style={lens.lowerSheen} />
     </View>

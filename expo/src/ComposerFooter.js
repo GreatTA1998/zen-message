@@ -9,7 +9,6 @@ import { useComposerGrow } from './composerGrow';
 import { INTENTS, choiceLabel, composerPlaceholder, dayPhrase, messageSticker, scheduledColumns } from './delivery';
 import { Redact, useTheme, tap, web } from './chatTheme';
 import { GlassPill, GlassLens, hasNativeGlass } from './GlassPill';
-import { useTune } from './devTuner'; // TEMP-TUNER
 import { appendPastedText, captionTextFromClipboard, imageFilesFromClipboardData, photoFromPastePayload, plainTextFromClipboardData, shouldHandleComposerPaste } from './clipboardPhoto';
 import { pickCameraPhoto, pickLibraryPhoto } from './pickPhoto';
 import { pickAudioFile } from './pickAudio';
@@ -186,15 +185,6 @@ export function ComposerFooter({ testID, onSend, disabled = false, persistDraft 
 /** Option A ("Ink Pill") slidable delivery-mode switcher: drag or tap across zen | defer | live with spring physics. */
 function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, onSelect, onPreview, styles }) {
   const palette = inkPillPalette(theme);
-  // TEMP-TUNER start
-  const tuneTrack = useTune('track', 'transparent');
-  const tuneContrast = useTune('trackContrast', 0);
-  const tuneThumb = useTune('thumb', palette.fill[0], intent);
-  const tuneSolid = useTune('lensSolid', 0);
-  const tuneScale = useTune('lensScale', 1.12);
-  const tuneActiveLabel = useTune('activeLabel', null);
-  const tuneInactiveLabel = useTune('inactiveLabel', null);
-  // TEMP-TUNER end
   const mode = theme?.mode === 'dark' ? 'dark' : 'light';
   const count = INTENTS.length, maxIdx = count - 1;
   const pos = useSharedValue(activeIndex);
@@ -288,25 +278,20 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
 
   const thumbFx = useAnimatedStyle(() => {
     const { scaleX, scaleY } = lensThumbScale(lift.value, stretch.value);
-    // TEMP-TUNER start
-    const tuneL = Math.max(0, Math.min(1, lift.value));
-    const tuneFactor = (1 + (tuneScale - 1) * tuneL) / (1 + 0.12 * tuneL);
-    // TEMP-TUNER end
     return {
       transform: [
         { translateX: pos.value * slotWShared.value },
-        { scaleX: scaleX * tuneFactor }, // TEMP-TUNER original: { scaleX }
-        { scaleY: scaleY * tuneFactor }, // TEMP-TUNER original: { scaleY }
+        { scaleX },
+        { scaleY },
       ],
     };
-  }, [tuneScale]); // TEMP-TUNER original: [],
+  }, []);
 
   // The solid fill disappears as soon as the thumb lifts and returns as it settles.
   const solidFx = useAnimatedStyle(() => ({
-    backgroundColor: palette.fill[0] === tuneThumb ? palette.fill[0] : tuneThumb, // TEMP-TUNER original: palette.fill[0]
-    opacity: tuneSolid + (1 - tuneSolid) * Math.max(0, Math.min(1, 1 - lift.value * 2)), // TEMP-TUNER original: Math.max(0, Math.min(1, 1 - lift.value * 2))
-  }), [tuneThumb, tuneSolid]); // TEMP-TUNER original: [palette]
-  const tuneContrastFx = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, lift.value)) * tuneContrast }), [tuneContrast]); // TEMP-TUNER
+    backgroundColor: palette.fill[0],
+    opacity: Math.max(0, Math.min(1, 1 - lift.value * 2)),
+  }), [palette]);
 
   const lensFx = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, lift.value)) }), []);
   const onTrackLayout = (e) => {
@@ -325,8 +310,7 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
   ) : null;
 
   return (
-    <View testID="intent-switcher" onLayout={onTrackLayout} {...panResponder.panHandlers} style={[styles.intentSlot, { backgroundColor: tuneTrack }]}> {/* TEMP-TUNER original style: styles.intentSlot */}
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000000', borderRadius: 999 }, tuneContrastFx]} /> {/* TEMP-TUNER */}
+    <View testID="intent-switcher" onLayout={onTrackLayout} {...panResponder.panHandlers} style={styles.intentSlot}>
       <Animated.View pointerEvents="none" testID="intent-thumb" style={[styles.inkThumb, { width: slotPx || '33.333%' }, thumbFx]}>
         <Animated.View pointerEvents="none" style={[styles.inkThumbSolid, solidFx]} />
       </Animated.View>
@@ -337,7 +321,7 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
         return (
           <Pressable key={item.id} testID={`intent-${item.id}`} accessibilityRole="button" accessibilityState={{ selected, expanded: item.id === 'scheduled' ? timesOpen : undefined }} onPress={() => onSelect(item.id)} onPressIn={onTapIn} onPressOut={onTapOut} hitSlop={slop} style={styles.intentWord}>
             <LensLabel idx={idx} lift={lift} pos={pos}>
-              <Text numberOfLines={1} style={[styles.intentText, selected && styles.intentTextSelected, { color: selected ? (tuneActiveLabel || palette.text[idx]) : (tuneInactiveLabel || palette.inactiveText) /* TEMP-TUNER original: selected ? palette.text[idx] : palette.inactiveText */ }]}>
+              <Text numberOfLines={1} style={[styles.intentText, selected && styles.intentTextSelected, { color: selected ? palette.text[idx] : palette.inactiveText }]}>
                 {item.id === 'scheduled' && selected ? deferLabel : item.label}
               </Text>
             </LensLabel>
@@ -351,12 +335,11 @@ function InkPillSwitcher({ intent, activeIndex, theme, timesOpen, deferLabel, on
 
 /** Magnifies and brightens the label sitting under the lifted lens; unchanged at rest. */
 function LensLabel({ idx, lift, pos, children }) {
-  const tuneMagnify = useTune('lensMagnify', 1.18); // TEMP-TUNER
   const fx = useAnimatedStyle(() => {
     return {
-      transform: [{ scale: 1 + (lensLabelScale(lift.value, pos.value, idx) - 1) * (tuneMagnify - 1) / 0.18 }], // TEMP-TUNER original: lensLabelScale(lift.value, pos.value, idx)
+      transform: [{ scale: lensLabelScale(lift.value, pos.value, idx) }],
     };
-  }, [idx, tuneMagnify]); // TEMP-TUNER original: [idx]
+  }, [idx]);
   return <Animated.View pointerEvents="none" style={fx}>{children}</Animated.View>;
 }
 
