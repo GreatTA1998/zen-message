@@ -58,12 +58,12 @@ export function FileCard({ id, file, incoming, flat, onLongPress, video = false 
   const ref = useRef(null);
   const uri = useMediaUri(file?.ref || file?.uri || null);
   const { ink, quiet, mode, styles } = useTheme(makeStyles);
-  const { fill, text } = bubbleColors(incoming, mode);
+  const { fill, text, secondary, inset, track } = bubbleColors(incoming, mode);
   const redact = useContext(Redact);
   const [busy, setBusy] = useState(false);
-  const fg = text || ink;
-  const sub = text ? (mode === 'dark' ? 'rgba(15,23,42,0.68)' : 'rgba(255,255,255,0.74)') : quiet;
-  const tile = text ? (mode === 'dark' ? 'rgba(15,23,42,0.12)' : 'rgba(255,255,255,0.18)') : (mode === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.08)');
+  const fg = text;
+  const sub = secondary;
+  const tile = inset;
   const name = redact ? '••••' : (file?.name || (video ? 'Video' : 'File'));
   const detail = [video ? (formatAudioDuration(file?.duration) || 'Video') : EXT_LABEL(file?.name), formatBytes(file?.size), video && !web ? 'Tap to open' : ''].filter(Boolean).join(' · ');
 
