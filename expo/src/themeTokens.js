@@ -37,17 +37,27 @@ const DARK = {
   control: { bg: '#1B1F26' },
   badge: { bg: '#000000', star: '#FBBF24', reply: '#70BAFF', activeBg: '#FFFFFF', activeStar: '#B45309', activeReply: '#0066E0' },
   toggle: { inactiveText: '#9AA3B5' },
+  intentThumb: 'rgba(255,255,255,0.12)',
+  intentBlueTint: 0.5,
   headerMode: { focused: '#5E5CE6', notifyAll: '#F59E0B', notifyAllInactive: '#8E97A8' },
 };
 
+function tintTowardsWhite(hex, amount) {
+  return '#' + [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16);
+    return Math.round(c + (255 - c) * amount).toString(16).padStart(2, '0');
+  }).join('').toUpperCase();
+}
+
 function withAliases(t) {
+  const intentBlue = t.intentBlueTint ? tintTowardsWhite(t.headerMode.focused, t.intentBlueTint) : t.headerMode.focused;
   return Object.freeze({
     ...t,
     island: t.theirBubble,
-    intentThumb: t.intentThumb ?? 'rgba(' + [1, 3, 5].map((i) => parseInt(t.myBubble.bg.slice(i, i + 2), 16)).join(',') + ',0.5)',
+    intentThumb: t.intentThumb,
     menuCheck: Object.freeze({ inactive: t.headerMode.notifyAllInactive, starActive: t.headerMode.notifyAll, checked: t.headerMode.focused }),
-    intentZenActive: t.headerMode.focused,
-    intentDeferActive: t.headerMode.focused,
+    intentZenActive: intentBlue,
+    intentDeferActive: intentBlue,
     intentLiveActive: t.headerMode.notifyAll,
     toggleActive: Object.freeze({ bg: t.myBubble.bg, text: t.myBubble.text }),
   });
