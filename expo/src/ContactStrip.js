@@ -22,9 +22,11 @@ const AVATAR_SIZE = 50;
 const ISLAND_PAD_Y = 6; // island padding above the avatar and below the name
 const STRIP_GUTTER = 8; // equal gap from the island to the strip's top (below the header) and to the panel's bottom edge
 const STRIP_PADDING_Y = ISLAND_PAD_Y + STRIP_GUTTER;
-const NAME_GAP = 3; // avatar to name
+const CAPTION_LINE = 14; // caption line box equals the label line height, so no empty space sits above the glyphs
+const NAME_GAP = 2; // avatar to name: visible gap, since the caption box starts at the glyphs
 const ISLAND_INSET_X = 6; // beyond the contact's own 2px horizontal padding
-const STRIP_PADDING_X = STRIP_GAP + ISLAND_INSET_X; // visible island inset at both screen edges equals the gap between items
+export const CHAT_HEADER_INSET_X = 12; // shared left and right inset for the header controls and the active contact island
+const STRIP_PADDING_X = CHAT_HEADER_INSET_X + ISLAND_INSET_X;
 const SELECTED_UNREAD = { top: -5, right: -5 };
 const SELECTED_STAR = { bottom: -3, right: -4 };
 
@@ -40,12 +42,7 @@ function ContactIsland({ id, styles }) {
 /** Shared caption so every contact, including the add button, has the same label geometry. */
 function ContactCaption({ name, active, styles, scale }) {
   return (
-    <View style={[styles.contactLabelBox, { marginTop: NAME_GAP, height: 18 * scale }]}>
-      {/* An invisible, identical reference fixes the baseline for bold, Latin and CJK labels. */}
-      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden
-        style={[styles.contactBaseline, { paddingTop: 4 * scale }]}>
-        <Text accessible={false} numberOfLines={1} style={styles.contactBaselineText}>Hg</Text>
-      </View>
+    <View style={[styles.contactLabelBox, { marginTop: NAME_GAP, height: CAPTION_LINE * scale }]}>
       <Text numberOfLines={1} style={[styles.contactLabel, !active && styles.contactLabelOff, active && styles.contactLabelOn]}>{name}</Text>
     </View>
   );
@@ -422,8 +419,6 @@ const makeStyles = ({ ink, paper, tokens: tk }) => StyleSheet.create({
   unreadBadge: { position: 'absolute', zIndex: 1, top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' }, unreadText: { fontSize: 10, lineHeight: 12, fontWeight: '700' },
   avatarHalo: { shadowColor: '#3f9a6e', shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 } },
   contactLabelBox: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', alignSelf: 'stretch', flexShrink: 0, overflow: 'visible' },
-  contactBaseline: { width: 0, flexShrink: 0, overflow: 'hidden', opacity: 0 },
-  contactBaselineText: { width: 30, fontSize: 11, lineHeight: 14, fontWeight: '500', includeFontPadding: false },
   contactLabel: { color: tk.text.primary, fontSize: 11, lineHeight: 14, fontWeight: '700', textAlign: 'center', includeFontPadding: false, maxWidth: '100%' }, contactLabelOff: { color: tk.text.primary, fontWeight: '500' }, contactLabelOn: { color: tk.island.text },
   plus: { width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: AVATAR_SIZE / 2, backgroundColor: tk.control.bg, alignItems: 'center', justifyContent: 'center' },
 });
