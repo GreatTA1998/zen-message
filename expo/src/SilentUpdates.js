@@ -81,10 +81,24 @@ function NativeSilentUpdates() {
   }, []);
 
   const visible = shouldShowUpdatePrompt({ pendingId, dismissedId, platform: Platform.OS });
+  const downloading = Platform.OS !== 'web' && Boolean(u.isDownloading) && !pendingId && !u.isRestarting;
+  const [downloadDelayed, setDownloadDelayed] = useState(false);
+  const [downloadDismissed, setDownloadDismissed] = useState(false);
   useEffect(() => {
-    setUpdatePromptVisible(visible);
+    if (!downloading) return undefined;
+    const timer = setTimeout(() => setDownloadDelayed(true), SNACKBAR_TIMING.downloadDelayMs);
+    return () => {
+      clearTimeout(timer);
+      setDownloadDelayed(false);
+      setDownloadDismissed(false);
+    };
+  }, [downloading]);
+  const showDownload = downloading && downloadDelayed && !downloadDismissed;
+  const anyVisible = visible || showDownload;
+  useEffect(() => {
+    setUpdatePromptVisible(anyVisible);
     return () => setUpdatePromptVisible(false);
-  }, [visible]);
+  }, [anyVisible]);
 
   useEffect(() => { setFailed(false); }, [pendingId]);
 
@@ -104,10 +118,11 @@ function NativeSilentUpdates() {
   return (
     <Snackbar
       testID="update-ready-notice"
-      text={visible ? (failed ? "Couldn't restart, try again" : 'New version ready') : ''}
+      text={visible ? (failed ? "Couldn't restart, try again" : 'New version ready') : showDownload ? 'Checking for updates…' : ''}
       durationMs={null}
-      action={{ label: 'Restart', busyLabel: 'Restarting…', busy: restarting, onPress: restart }}
-      onDismiss={() => setDismissedId(pendingId)}
+      showSpinner={showDownload}
+      action={showDownload ? undefined : { label: 'Restart', busyLabel: 'Restarting…', busy: restarting, onPress: restart }}
+      onDismiss={() => { if (showDownload) setDownloadDismissed(true); else setDismissedId(pendingId); }}
     />
   );
 }
