@@ -108,7 +108,6 @@ function NativeSilentUpdates() {
       durationMs={null}
       action={{ label: 'Restart', busyLabel: 'Restarting…', busy: restarting, onPress: restart }}
       onDismiss={() => setDismissedId(pendingId)}
-      respectSafeArea
     />
   );
 }
@@ -149,5 +148,5 @@ export function UpdatedNotice({ ready }) {
     setPromptVisible(isUpdatePromptVisible());
     return subscribeUpdatePrompt(() => setPromptVisible(isUpdatePromptVisible()));
   }, []);
-  return <Snackbar testID="updated-notice" text={promptVisible ? '' : (notice?.text ?? '')} durationMs={notice?.durationMs ?? SNACKBAR_TIMING.updateVisibleMs} onDismiss={dismiss} respectSafeArea />;
+  return <Snackbar testID="updated-notice" text={promptVisible ? '' : (notice?.text ?? '')} durationMs={notice?.durationMs ?? SNACKBAR_TIMING.updateVisibleMs} onDismiss={dismiss} />;
 }
