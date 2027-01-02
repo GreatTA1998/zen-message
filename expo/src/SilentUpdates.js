@@ -7,51 +7,110 @@ import { createForegroundUpdateChecker, FOREGROUND_UPDATE_CHECK_MS } from './upd
 import { Snackbar } from './Snackbar';
 import { SNACKBAR_TIMING } from './snackbarTiming.js';
 import { isExternalFlowActive } from './externalFlow.js';
-import { AUTO_RELOAD_KEY, autoReload, claimUpdatedNotice, createBackgroundTracker, currentPlace, pendingUpdateId, shouldAutoReloadOnForeground } from './silentUpdate';
+import {
+  AUTO_RELOAD_KEY, autoReload, claimUpdatedNotice, createBackgroundTracker, currentPlace, currentUpdateBlockers,
+  isUpdatePromptVisible, pendingUpdateId, setUpdatePromptVisible, shouldAutoReloadOnForeground, shouldShowUpdatePrompt, subscribeUpdatePrompt,
+} from './silentUpdate';
 
 /**
- * Invisible update flow. Updates download silently (native check on launch, throttled check on foreground).
- * A downloaded update applies on the next cold start, or on every return to the foreground except from a
- * system flow the app launched itself, at most once per update id. Nothing is shown and nothing ever waits.
+ * Updates download on launch and on foreground returns. A downloaded update offers an immediate restart
+ * and applies automatically on the next foreground return when there is no draft or open picker or menu.
  */
 export function SilentUpdates() {
+  return Platform.OS === 'web' ? null : <NativeSilentUpdates />;
+}
+
+function NativeSilentUpdates() {
   const u = Updates.useUpdates();
+  const pendingId = pendingUpdateId(u);
+  const [dismissedId, setDismissedId] = useState(null);
+  const [restarting, setRestarting] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const reloading = useRef(false);
   const latest = useRef(null);
   latest.current = {
     isChecking: u.isChecking, isDownloading: u.isDownloading, isRestarting: u.isRestarting,
-    pendingId: pendingUpdateId(u),
+    pendingId,
   };
 
   useEffect(() => {
-    if (Platform.OS === 'web') return undefined;
     const check = createForegroundUpdateChecker(Updates);
     const tracker = createBackgroundTracker();
-    let reloading = false;
+    let appState = AppState.currentState || 'active';
     const subscription = AppState.addEventListener('change', (next) => {
+      appState = next;
       const { returned, externalFlowActive } = tracker.change(next);
       if (!returned) return;
+      const checkNow = () => { void check(latest.current || {}, { immediate: true }); };
+      if (!latest.current?.pendingId) { checkNow(); return; }
       void (async () => {
         try {
           const lastAutoReloadId = await AsyncStorage.getItem(AUTO_RELOAD_KEY).catch(() => null);
           const state = latest.current || {};
-          if (!reloading && shouldAutoReloadOnForeground({ returned, externalFlowActive: externalFlowActive || isExternalFlowActive(), pendingId: state.pendingId, lastAutoReloadId, platform: Platform.OS })) {
-            reloading = true;
-            const started = await autoReload(Updates, { pendingId: state.pendingId, storage: AsyncStorage, snapshot: currentPlace(), canReload: () => !isExternalFlowActive() });
+          const safe = () => appState === 'active' && !isExternalFlowActive();
+          if (!reloading.current && safe() && shouldAutoReloadOnForeground({
+            returned,
+            externalFlowActive: externalFlowActive || isExternalFlowActive(),
+            ...currentUpdateBlockers(),
+            pendingId: state.pendingId,
+            lastAutoReloadId,
+            platform: Platform.OS,
+          })) {
+            reloading.current = true;
+            const started = await autoReload(Updates, {
+              pendingId: state.pendingId,
+              storage: AsyncStorage,
+              snapshot: currentPlace(),
+              canReload: () => {
+                const blockers = currentUpdateBlockers();
+                return safe() && !blockers.hasDraft && !blockers.overlayOpen && latest.current?.pendingId === state.pendingId;
+              },
+            });
             if (started) return;
-            reloading = false;
+            reloading.current = false;
           }
-        } catch { /* never block the app */ }
-        void check(latest.current || {});
+        } catch { reloading.current = false; /* never block the app */ }
+        checkNow();
       })();
     });
     // Keep the downloaded-update state current even while the app stays open for a long time.
     const timer = setInterval(() => {
-      if (AppState.currentState === 'active' && !reloading) void check(latest.current || {});
+      if (AppState.currentState === 'active' && !reloading.current) void check(latest.current || {});
     }, FOREGROUND_UPDATE_CHECK_MS);
     return () => { clearInterval(timer); subscription.remove(); };
   }, []);
 
-  return null;
+  const visible = shouldShowUpdatePrompt({ pendingId, dismissedId, platform: Platform.OS });
+  useEffect(() => {
+    setUpdatePromptVisible(visible);
+    return () => setUpdatePromptVisible(false);
+  }, [visible]);
+
+  useEffect(() => { setFailed(false); }, [pendingId]);
+
+  const restart = async () => {
+    if (!pendingId || reloading.current) return;
+    reloading.current = true;
+    setRestarting(true);
+    setFailed(false);
+    const started = await autoReload(Updates, { pendingId, storage: AsyncStorage, snapshot: currentPlace(), manual: true }).catch(() => false);
+    if (!started) {
+      reloading.current = false;
+      setRestarting(false);
+      setFailed(true);
+    }
+  };
+
+  return (
+    <Snackbar
+      testID="update-ready-notice"
+      text={visible ? (failed ? "Couldn't restart, try again" : 'Update ready') : ''}
+      durationMs={null}
+      action={{ label: 'Restart', busyLabel: 'Restarting…', busy: restarting, onPress: restart }}
+      onDismiss={() => setDismissedId(pendingId)}
+      respectSafeArea
+    />
+  );
 }
 
 let noticeClaim = null;
@@ -85,5 +144,10 @@ export function UpdatedNotice({ ready }) {
     return () => { live = false; clearTimeout(delay); };
   }, [ready]);
   const dismiss = useCallback(() => { noticeUntil = 0; setNotice(null); }, []);
-  return <Snackbar testID="updated-notice" text={notice?.text ?? ''} durationMs={notice?.durationMs ?? SNACKBAR_TIMING.updateVisibleMs} onDismiss={dismiss} respectSafeArea />;
+  const [promptVisible, setPromptVisible] = useState(isUpdatePromptVisible);
+  useEffect(() => {
+    setPromptVisible(isUpdatePromptVisible());
+    return subscribeUpdatePrompt(() => setPromptVisible(isUpdatePromptVisible()));
+  }, []);
+  return <Snackbar testID="updated-notice" text={promptVisible ? '' : (notice?.text ?? '')} durationMs={notice?.durationMs ?? SNACKBAR_TIMING.updateVisibleMs} onDismiss={dismiss} respectSafeArea />;
 }

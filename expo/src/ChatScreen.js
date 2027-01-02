@@ -21,7 +21,7 @@ import { chatSceneAsset } from './chatScenes';
 import { formatTimeDivider, timeDividerMap } from './timeDividers';
 import { ComposerFooter } from './ComposerFooter';
 import { composerFootBottom } from './composerGeometry';
-import { registerPlaceReader, takeRestoreSnapshot } from './silentUpdate';
+import { registerPlaceReader, registerUpdateBlocker, takeRestoreSnapshot } from './silentUpdate';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ThreadMessage } from './ThreadMessage';
 import { doc, firestoreDb } from './data/firebase';
@@ -417,6 +417,11 @@ export function ChatScreen({ inbox, onAdd, addFailed, onLookup, onLogout, onDele
   const otherPanelBottom = Math.max(androidBottom, 0);
   const panelBottomStyle = otherPanelBottom ? { paddingBottom: otherPanelBottom } : null;
   const { zoomProps, recordZoom } = useThreadZoom(listRef, selectedContactId + ':' + fontScale);
+  const updateBlocker = useRef(null);
+  updateBlocker.current = () => ({
+    overlayOpen: Boolean(panel !== 'chat' || layerOpen || deferOpen || stickerTray || groupSheet || reporting || report || msgSheet || updateHistory || photoViewerUri || photoViewerMedia || photoOptions || deleting || redacted || replyingTo || pendingOutbound.length),
+  });
+  useEffect(() => registerUpdateBlocker(() => updateBlocker.current()), []);
   return (
     <Redact.Provider value={redacted}><View style={[styles.root, { marginTop: -insets.top }]}>
       <Animated.View style={[styles.phone, web && styles.webScreen, padKb]}>
