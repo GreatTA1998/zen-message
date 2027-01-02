@@ -4,6 +4,7 @@ import { PersonAvatar } from './contacts';
 import { Redact, useTheme, tap, web } from './chatTheme';
 import { replyLabel } from './replies';
 
+import { COMPONENT_COLORS } from './themeTokens.js';
 /** Tracks collapsed reply branches by parent message id. All replies are open by default. */
 export function useCollapsedThreads() {
   const [collapsed, setCollapsed] = useState(() => new Set());
@@ -61,7 +62,7 @@ const makeStyles = ({ quiet, ink, mode, tokens: tk }) => StyleSheet.create({
   meta: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10 },
   speaker: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: 160, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, backgroundColor: tk.replyPill.speakerBg },
   trigger: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 11, paddingVertical: 4, borderRadius: 14, borderCurve: 'continuous' },
-  triggerOn: { backgroundColor: tk.replyPill.bg, shadowColor: '#000', shadowOpacity: mode === 'dark' ? 0.28 : 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, ...(web && { backdropFilter: 'blur(12px)' }) },
+  triggerOn: { backgroundColor: tk.replyPill.bg, shadowColor: COMPONENT_COLORS.black, shadowOpacity: mode === 'dark' ? 0.28 : 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, ...(web && { backdropFilter: 'blur(12px)' }) },
   label: { color: quiet, fontSize: 12, lineHeight: 16 },
   labelOn: { color: ink, fontWeight: '500' },
   thread: { marginLeft: 16, paddingLeft: 14, paddingTop: 8, paddingBottom: 2 },

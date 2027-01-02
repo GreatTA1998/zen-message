@@ -9,6 +9,7 @@ import { FONT_SCALES, INSET, setFont, snapStep, useFont } from './fontPrefs';
 import { crashTest } from './telemetry';
 import { useMediaUri } from './useMediaUri';
 import { UpdateStatusRow } from './UpdateStatusRow';
+import { COMPONENT_COLORS } from './themeTokens.js';
 import {
   HOURS24, MINUTES5, WHEEL_IDLE_MS, WHEEL_ROW, WHEEL_ROWS,
   clampHour24, initialIndex, snapMinute, valueAtOffset, wheelPad, wheelY,
@@ -113,7 +114,7 @@ export function DeleteAccountSheet({ visible, name, onCancel, onConfirm }) {
         <TextInput testID="delete-account-name" value={typed} onChangeText={setTyped} placeholder={name} placeholderTextColor={placeholder} keyboardAppearance={mode} autoCapitalize="none" autoCorrect={false} autoFocus style={styles.confirmInput} />
         <View style={styles.confirmRow}>
           <Pressable testID="delete-account-cancel" accessibilityRole="button" onPress={close(onCancel)} style={tap(styles.confirmBtn)}><Text style={styles.menuText}>Cancel</Text></Pressable>
-          <Pressable testID="delete-account-confirm" accessibilityRole="button" accessibilityLabel="Delete account permanently" accessibilityState={{ disabled: !ok }} disabled={!ok} onPress={close(onConfirm)} style={tap(styles.confirmBtn, ok && styles.confirmBtnOn)}><Text style={[styles.menuText, ok ? { color: '#fff' } : { color: faint }]}>Delete</Text></Pressable>
+          <Pressable testID="delete-account-confirm" accessibilityRole="button" accessibilityLabel="Delete account permanently" accessibilityState={{ disabled: !ok }} disabled={!ok} onPress={close(onConfirm)} style={tap(styles.confirmBtn, ok && styles.confirmBtnOn)}><Text style={[styles.menuText, ok ? { color: COMPONENT_COLORS.white } : { color: faint }]}>Delete</Text></Pressable>
         </View>
       </View>
     </Modal>
@@ -233,7 +234,7 @@ const makeStyles = ({ ink, paper, well, quiet, alert, band, faint, link }) => St
   fontSmall: { color: ink, fontSize: 14, lineHeight: 18 }, fontBig: { color: ink, fontSize: 22, lineHeight: 26 }, slider: { flex: 1, height: 32 },
   track: { position: 'absolute', left: 4, right: 4, top: 14.5, height: 3, borderRadius: 1.5, backgroundColor: faint, opacity: 0.4 },
   tick: { position: 'absolute', top: 11, width: 2, height: 10, borderRadius: 1, backgroundColor: faint, opacity: 0.55 },
-  thumb: { position: 'absolute', top: 5, width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff', boxShadow: '0 2px 6px rgba(0,0,0,0.25), 0 0 1px rgba(0,0,0,0.25)' },
+  thumb: { position: 'absolute', top: 5, width: 22, height: 22, borderRadius: 11, backgroundColor: COMPONENT_COLORS.white, boxShadow: '0 2px 6px rgba(0,0,0,0.25), 0 0 1px rgba(0,0,0,0.25)' },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.35)' },
   confirm: { position: 'absolute', top: 110, left: 24, right: 24, padding: 20, gap: 12, borderRadius: 24, borderCurve: 'continuous', backgroundColor: paper },
   confirmTitle: { color: ink, fontSize: 18, fontWeight: '700' },
